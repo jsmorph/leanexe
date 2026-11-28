@@ -10,7 +10,8 @@ driver's part, or a driver on some of its modules.
 
 The memory of an item is the peak that the full check of 2026-11-27 measured for its step, with a
 margin.  tools/check sets LEANRUN_MEMORY_HIGH to 2G less, and at least 4G, for the Lean commands
-whose drivers name no limit of their own.
+whose drivers name no limit of their own, and ISLA_MEMORY_HIGH, the limit of the Isla drivers, to the
+same value.
 """
 
 import json
@@ -375,12 +376,14 @@ def items(root):
              cpus=2, tools=['qemu', 'node'], inputs=tree, timeout=4 * 3600, targets=['Demos.BignumCalc.BytesBare']))
 
     # The Isla theorems, a module to an item.  An A64 elaboration keeps one thread busy, and those of
-    # Branch, Immediate, and Register two; the largest A64 process reaches about 8 GB.
+    # Branch, Immediate, and Register two.  The largest A64 item reached 7.3 GiB of RSS and 8.0 GiB
+    # with its page cache, so an A64 item takes 10 GiB, and its ISLA_MEMORY_HIGH of 8G keeps the
+    # scope of its elaboration within that.
     for f in sorted(os.listdir(os.path.join(root, 'tests/TestSupport/A64/Isla'))):
         if f.endswith('.lean'):
             m = f.removesuffix('.lean')
             cpus = 2 if m in ('Branch', 'Immediate', 'Register') else 1
-            add(item(f'isla/{m}', 'isla', f'ISLA_CPUS={cpus} tests/isla/theorems.sh {m}', mem=9,
+            add(item(f'isla/{m}', 'isla', f'ISLA_CPUS={cpus} tests/isla/theorems.sh {m}', mem=10,
                      cpus=cpus, timeout=4 * 3600, portable=True, peak=8.5,
                      inputs=['tests/isla/theorems.sh', f'lean:tests/TestSupport/A64/Isla/{f}', 'tests/isla']))
     for f in sorted(os.listdir(os.path.join(root, 'tests/TestSupport/M7/Isla'))):

@@ -611,7 +611,9 @@ class Check:
             # Every scope of the item stays within the machine's largest item.
             high = min(int(env['LEANRUN_MEMORY_HIGH'].removesuffix('G')), h.item_max - 2)
             env['LEANRUN_MEMORY_HIGH'] = f'{max(1, high)}G'
-            env['ISLA_MEMORY_HIGH'] = f'{max(1, min(8, h.item_max - 2))}G'
+        # The Isla drivers' scopes take the same limit, so that their MemoryMax, 2G above it, stays
+        # within the item's memory.
+        env.setdefault('ISLA_MEMORY_HIGH', env['LEANRUN_MEMORY_HIGH'])
         unit = 'leanexe-check-' + self.run_id + '-' + re.sub(r'[^A-Za-z0-9]', '-', it['id'])
         inner = (self.exports(env) + f' && mkdir -p {shlex.quote(env["LEANRUN_LOCKDIR"])} && '
                  f'exec systemd-run --user --scope --quiet --collect --unit={unit} '
