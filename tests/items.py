@@ -375,22 +375,22 @@ def items(root):
     add(item('bignum-calc/image', 'bignum-calc-image', 'ACCEL=tcg tests/bignum-calc/image.sh --check', mem=31,
              cpus=2, tools=['qemu', 'node'], inputs=tree, timeout=4 * 3600, targets=['Demos.BignumCalc.BytesBare']))
 
-    # The Isla theorems, a module to an item.  An A64 elaboration keeps one thread busy, and those of
-    # Branch, Immediate, and Register two.  The largest A64 item reached 7.3 GiB of RSS and 8.0 GiB
+    # The Isla theorems, a module to an item, each elaborated at -j 1.  At -j 2, isla/Register kept 9
+    # threads runnable on average, 12 at the 90th percentile, and used 1.94 CPUs for 893 s; at -j 1 it
+    # kept one runnable and took 878 s.  The largest A64 item reached 7.3 GiB of RSS and 8.0 GiB
     # with its page cache, so an A64 item takes 10 GiB, and its ISLA_MEMORY_HIGH of 8G keeps the
     # scope of its elaboration within that.
     for f in sorted(os.listdir(os.path.join(root, 'tests/TestSupport/A64/Isla'))):
         if f.endswith('.lean'):
             m = f.removesuffix('.lean')
-            cpus = 2 if m in ('Branch', 'Immediate', 'Register') else 1
-            add(item(f'isla/{m}', 'isla', f'ISLA_CPUS={cpus} tests/isla/theorems.sh {m}', mem=10,
-                     cpus=cpus, timeout=4 * 3600, portable=True, peak=8.5,
+            add(item(f'isla/{m}', 'isla', f'ISLA_CPUS=1 tests/isla/theorems.sh {m}', mem=10,
+                     cpus=1, timeout=4 * 3600, portable=True, peak=8.5,
                      inputs=['tests/isla/theorems.sh', f'lean:tests/TestSupport/A64/Isla/{f}', 'tests/isla']))
     for f in sorted(os.listdir(os.path.join(root, 'tests/TestSupport/M7/Isla'))):
         if f.endswith('.lean'):
             m = f.removesuffix('.lean')
-            add(item(f'm7-isla/{m}', 'm7-isla', f'ISLA_CPUS=2 tests/isla/m7-theorems.sh {m}', mem=6,
-                     cpus=2, tools=['time'], timeout=4 * 3600, portable=True,
+            add(item(f'm7-isla/{m}', 'm7-isla', f'ISLA_CPUS=1 tests/isla/m7-theorems.sh {m}', mem=6,
+                     cpus=1, tools=['time'], timeout=4 * 3600, portable=True,
                      inputs=['tests/isla/m7-theorems.sh', f'lean:tests/TestSupport/M7/Isla/{f}', 'tests/isla']))
 
     # The VKB check reads the history of the entries with Git, which only the primary's tree has.
