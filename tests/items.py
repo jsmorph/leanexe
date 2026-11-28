@@ -13,6 +13,8 @@ margin.  tools/check sets LEANRUN_MEMORY_HIGH to 2G less, and at least 4G, for t
 whose drivers name no limit of their own.
 """
 
+import json
+import math
 import os
 import re
 import subprocess
@@ -162,6 +164,15 @@ def baremetal_seconds(root):
     return {m: v for m, (_, v) in newest.items()}
 
 
+def recorded_peaks(root):
+    """The peak memory in GiB of each item in its last run, which tools/check records."""
+    try:
+        with open(os.path.join(root, 'build/check/peaks.json')) as f:
+            return json.load(f)
+    except OSError:
+        return {}
+
+
 def baremetal_groups(root, modules, n, jobs):
     """n groups of modules of about equal seconds by the largest first, and the slices of the
     modules above one group's share, as (id, modules, slice, expected wall seconds)."""
@@ -253,9 +264,13 @@ def items(root):
     vitem('verified/slew-edges', ['slew-edges'], ['slew'])
     files = [p for p in parts if p.startswith('file:')]
     # The file theorems, audits, and accuracy checks read only modules and written files, so they run
-    # on any processor.
+    # on any processor.  A file group takes its recorded peak rounded up, at least 3 GiB, so that a
+    # machine of 10 GiB runs three of the groups of 2.3 to 3 GiB at once, and 9 GiB before a record.
+    peaks = recorded_peaks(root)
     for i, group in enumerate(batches(files, 8)):
-        vitem(f'verified/file-{i + 1:02d}', group, [p[5:] for p in group], mem=9, portable=True, peak=4)
+        id = f'verified/file-{i + 1:02d}'
+        vitem(id, group, [p[5:] for p in group], portable=True,
+              **({'mem': max(3, math.ceil(peaks[id]))} if id in peaks else {'mem': 9, 'peak': 4}))
     cases = [p for p in parts if p.startswith('cases:')]
     for i, group in enumerate(chunks(cases, 12)):
         vitem(f'verified/cases-{i + 1:02d}', group, [p[6:] for p in group])
