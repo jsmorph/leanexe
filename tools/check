@@ -23,8 +23,9 @@ tools/leanrun, with a lock directory of their own.
 An item whose dependency failed or did not run does not run, and a failure stops no other item.  The
 outputs of an item that another machine's item reads go to that machine through the primary.  An
 item whose inputs hash to the key of its recorded pass is not run again, unless --all is given, and
-the status counts its recorded log.  --affected selects the items of the drivers, modules, and Lean
-files that tools/affected reports for a change, with their dependencies.
+the status counts its recorded log.  A failure removes the item's recorded pass.  --affected
+selects the items of the drivers, modules, and Lean files that tools/affected reports for a change,
+with their dependencies.
 
 The run writes build/check/logs/ITEM.log, build/check/results.json, build/check/items.md with each
 item's machine, time, and memory, build/check/samples-HOST.txt with the readings of each machine,
@@ -705,6 +706,9 @@ class Check:
                 os.makedirs(os.path.dirname(os.path.join(self.dir, 'passes', it['id'])), exist_ok=True)
                 with open(log, 'rb') as src, open(os.path.join(self.dir, 'passes', it['id'] + '.log'), 'wb') as dst:
                     dst.write(src.read())
+            elif self.passes.pop(it['id'], None) is not None:
+                # A failure voids a pass of the same inputs, so that a later run runs the item again.
+                self.save_passes()
             self.lock.notify_all()
 
     def save_passes(self):
