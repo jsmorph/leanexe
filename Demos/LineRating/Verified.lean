@@ -2,6 +2,8 @@ module
 
 public import Verified.Reflect.Command
 public import Demos.LineRating.Flat
+public meta import Demos.LineRating.Line
+public meta import Demos.LineRating.NetworkGrid
 
 @[expose] public section
 
