@@ -13,6 +13,7 @@ margin.  tools/check sets LEANRUN_MEMORY_HIGH to 2G less, and at least 4G, for t
 whose drivers name no limit of their own.
 """
 
+import json
 import os
 import re
 import subprocess
@@ -163,6 +164,28 @@ def baremetal_seconds(root):
 
 
 def baremetal_groups(root, modules, n, jobs):
+    """The groups of the modules of tests/baremetal/verified.sh, as (id, modules, slice, expected
+    wall seconds).  build/check/baremetal-groups.json keeps a grouping while the module set, n, and
+    jobs stay the same, so that a later run repeats the commands, and with them the keys, of the
+    recorded passes; otherwise the modules are grouped again from the recorded seconds and the file
+    keeps the new grouping.  Removing the file groups the modules again."""
+    path = os.path.join(root, 'build/check/baremetal-groups.json')
+    try:
+        with open(path) as f:
+            kept = json.load(f)
+        if kept['modules'] == sorted(modules) and kept['n'] == n and kept['jobs'] == jobs:
+            return [tuple(g) for g in kept['groups']]
+    except FileNotFoundError:
+        pass
+    out = baremetal_grouping(root, modules, n, jobs)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + '.tmp', 'w') as f:
+        json.dump({'modules': sorted(modules), 'n': n, 'jobs': jobs, 'groups': out}, f, indent=1)
+    os.replace(path + '.tmp', path)
+    return out
+
+
+def baremetal_grouping(root, modules, n, jobs):
     """n groups of modules of about equal seconds by the largest first, and the slices of the
     modules above one group's share, as (id, modules, slice, expected wall seconds)."""
     seconds = baremetal_seconds(root)
