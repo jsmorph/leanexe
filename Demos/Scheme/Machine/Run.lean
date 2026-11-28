@@ -11,18 +11,22 @@ public import Demos.Scheme.Machine.Eval
 phase, and the bytes of the outcome, a status byte followed by text, as [the profile](../profile.md)
 states them.  `runWith names mode cap outCap fuel src` runs at most `fuel` steps on the program
 whose bytes are `src`, with an arena of `cap` slots and an output buffer of `outCap` bytes, both at
-most `2^24`, and `mode` 0 to read and write the data, 1 to expand and write the code, and 2 to
-evaluate and write the value. -/
+most `2^24` and the buffer at least 1 byte, and `mode` 0 to read and write the data, 1 to expand
+and write the code, and 2 to evaluate and write the value. -/
 
 namespace Demos.Scheme.Machine
 
 /-- The largest arena and output buffer. -/
 def MAXCAP : UInt64 := 16777216
 
+/-- The size of the output buffer for the argument `outCap`: at least 1 byte, for the status
+byte, and at most `MAXCAP`. -/
+@[inline] def outSize (outCap : UInt64) : UInt64 := if outCap == 0 then 1 else min outCap MAXCAP
+
 /-- The initial machine, with the status byte 0 in the output buffer. -/
 def initMachine (cap outCap runMode : UInt64) : Machine :=
   let cap := min cap MAXCAP
-  let outCap := min outCap MAXCAP
+  let outCap := outSize outCap
   let m : Machine := ⟨LeanExe.build cap fun _ => ⟨0, 0, 0, 0, 0⟩,
     LeanExe.build outCap fun _ => 0, 1, cap, 0, outCap, READ, 0, 0, 0, 0, NONE, 0, NILV, 0, NONE,
     NONE, NONE, NONE, runMode⟩
@@ -80,21 +84,24 @@ def step (names : Array UInt64) (src : LeanExe.Bytes) (m : Machine) : Machine :=
   else { m with mode := DONE }
 
 /-- The output buffer with the bytes of an outcome other than a value: its status byte, and for a
-read error, a syntax error, an error, or a restriction, its text and irritant. -/
+read error, a syntax error, an error, or a restriction, its text and irritant.  An outcome whose
+bytes do not fit the buffer gives the outcome *output limit*, the status byte 7 alone. -/
 def renderOutcome (names : Array UInt64) (m : Machine) : Machine :=
   let cls := if m.status == 0 then 6 else m.status / 256
   let entry := m.status % 256
   let detail := m.detail
   let spelling := fa m.heap detail
   let m := emit { m with outLen := 0, status := 0 } cls
-  if cls == 0 || cls > 4 then m
-  else
-    let code := names[(entry * 6).toNat]!
-    let m := emitEntry names m entry
-    if code == T_KEYWORD then emitEntry names m (detail - 1)
-    else if code == T_SYMBOL then emitString m spelling false
-    else if code == T_OFFSET then emitInt (emitEntry names m M_T_AT) detail.toInt64
-    else m
+  let m :=
+    if cls == 0 || cls > 4 then m
+    else
+      let code := names[(entry * 6).toNat]!
+      let m := emitEntry names m entry
+      if code == T_KEYWORD then emitEntry names m (detail - 1)
+      else if code == T_SYMBOL then emitString m spelling false
+      else if code == T_OFFSET then emitInt (emitEntry names m M_T_AT) detail.toInt64
+      else m
+  if m.status == 0 then m else emit { m with outLen := 0, status := 0 } 7
 
 /-- The bytes of the run's outcome, at most `size`, the size of the output buffer. -/
 def finish (names : Array UInt64) (size : UInt64) (m : Machine) : LeanExe.Bytes :=
@@ -106,6 +113,6 @@ def runWith (names : Array UInt64) (mode cap outCap fuel : UInt64) (src : LeanEx
     LeanExe.Bytes :=
   let m := LeanExe.repeatWhile fuel (initMachine cap outCap mode)
     (fun m => m.status == 0 && m.mode != DONE) fun m => step names src m
-  finish names (min outCap MAXCAP) m
+  finish names (outSize outCap) m
 
 end Demos.Scheme.Machine

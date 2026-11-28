@@ -65,13 +65,19 @@ def reference (mode : UInt64) (src : List UInt8) : Option (List UInt8) :=
   else outcome Numeric.fixnum 100000000 src
 
 /-- Programs whose outcomes depend on the arena, the output buffer, or the fuel, with the export's
-arguments and the expected bytes. -/
+arguments and the expected bytes: among them a buffer of 0 bytes, which counts as 1, and errors
+whose texts do not fit, which give status 7 alone. -/
 def resourceCases : List (String × UInt64 × UInt64 × UInt64 × List UInt8) :=
   [("(letrec ((f (lambda () (f)))) (f))", 65536, 64, 100000, [6]),
     ("(letrec ((f (lambda () (f)))) (f))", 256, 64, 100000000, [5]),
     ("(let ((p (list 1 2))) (set-cdr! (cdr p) p) p)", 4096, 64, 100000, [7]),
     ("(list 1 2 3)", 4096, 4, 100000, [7]),
     ("(list 1 2 3)", 4096, 8, 100000, 0 :: bytes "(1 2 3)"),
+    ("42", 4096, 0, 100000, [7]),
+    ("42", 4096, 1, 100000, [7]),
+    ("(foo)", 4096, 8, 100000, [7]),
+    ("(car '())", 4096, 4, 100000, [7]),
+    ("(1 2", 4096, 8, 100000, [7]),
     ("(+ 1 2)", 4096, 64, 0, [6]),
     ("(letrec ((loop (lambda (n) (if (= n 0) 'done (loop (- n 1)))))) (loop 100000))",
       16777216, 64, 100000000, 0 :: bytes "done")]

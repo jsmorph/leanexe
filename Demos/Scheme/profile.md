@@ -71,4 +71,4 @@ Every error situation that the interpreter can detect is signalled, including th
 | 6 | Fuel exhausted | None |
 | 7 | Output limit | None |
 
-The reference semantics has no bound on its store and no fuel in its rules, so its outcomes are those of statuses 0 to 4, and a run that reaches none of them diverges.  The executable adds statuses 5 to 7 for its arena, its step budget, and its output buffer.
+The reference semantics has no bound on its store and no fuel in its rules, so its outcomes are those of statuses 0 to 4, and a run that reaches none of them diverges.  The executable adds statuses 5 to 7 for its arena, its step budget, and its output buffer.  The output buffer holds at least the status byte, so a size of 0 bytes counts as 1, and an outcome whose bytes do not fit the buffer, a value's text or an error's, gives status 7 alone, so that every result starts with its status byte.

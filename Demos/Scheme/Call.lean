@@ -12,8 +12,9 @@ with the words `mode`, `cap`, `outCap`, and `fuel` and a borrowed buffer of sour
 without a trap a new buffer that holds `run mode cap outCap fuel src`, the bytes that native Lean
 computes, and leaves a ready store.  The heap's top rises by at most `runBound cap outCap` bytes:
 the arena's block of five words for each of `min cap 2^24` slots, the output's block of
-`min outCap 2^24` words, and the result's buffer of at most `min outCap 2^24` bytes, for every
-program and every number of steps.  `repeatedEscape_call` states that the export returns status 0
+`outSize outCap` words, and the result's buffer of at most `outSize outCap` bytes, for every
+program and every number of steps, where `outSize outCap` is `min outCap 2^24` or 1 when `outCap`
+is 0.  `repeatedEscape_call` states that the export returns status 0
 and `(13 3)` for the bytes of the repeated-escape program, the outcome that the reference
 semantics gives it (`Demos.Scheme.MachineResults.repeatedEscape_agrees`). -/
 
@@ -33,8 +34,8 @@ theorem run_export_unique :
 
 /-- The allocation bound of `run`. -/
 def runBound (cap outCap : UInt64) : Nat :=
-  Verified.blockCost ((min cap MAXCAP).toNat * 5) + Verified.blockCost (min outCap MAXCAP).toNat +
-    Verified.Bytes.allocationCost (min outCap MAXCAP).toNat
+  Verified.blockCost ((min cap MAXCAP).toNat * 5) + Verified.blockCost (outSize outCap).toNat +
+    Verified.Bytes.allocationCost (outSize outCap).toNat
 
 /-- The bound of the repeated-escape call's arguments. -/
 theorem runBound_512_64 : runBound 512 64 = 21216 := by decide
