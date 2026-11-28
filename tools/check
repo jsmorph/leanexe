@@ -301,6 +301,11 @@ class Host:
         return r['load'] < r['cpus']
 
 
+def platform(h):
+    """The processor of machine h, as STATUS.md names it."""
+    return 'AArch64' if 'aarch64' in h.tools else 'x86-64'
+
+
 def die(message):
     print(f'check: {message}', file=sys.stderr)
     sys.exit(2)
@@ -709,7 +714,7 @@ class Check:
         with self.lock:
             h.running.pop(it['id'], None)
             if status == 'passed':
-                self.passes[it['id']] = it['key']
+                self.passes[it['id']] = {'key': it['key'], 'platform': platform(h)}
                 self.save_passes()
                 os.makedirs(os.path.dirname(os.path.join(self.dir, 'passes', it['id'])), exist_ok=True)
                 with open(log, 'rb') as src, open(os.path.join(self.dir, 'passes', it['id'] + '.log'), 'wb') as dst:
@@ -756,10 +761,11 @@ class Check:
     def schedule(self):
         pending = [it for it in self.chosen]
         if not self.args.all:
-            pending = [it for it in pending if self.passes.get(it['id']) != it['key']]
+            pending = [it for it in pending if self.passes.get(it['id'], {}).get('key') != it['key']]
             for it in self.chosen:
                 if it not in pending:
-                    self.results[it['id']] = {'status': 'passed', 'reused': True}
+                    self.results[it['id']] = {'status': 'passed', 'reused': True,
+                                              'platform': self.passes[it['id']]['platform']}
         for it in pending:
             self.results[it['id']] = {'status': 'pending'}
         history = self.history()
@@ -955,6 +961,8 @@ class Check:
                 self.passes = json.load(f)
         except OSError:
             self.passes = {}
+        # A pass recorded before passes kept their platform has the key alone.
+        self.passes = {i: v if isinstance(v, dict) else {'key': v, 'platform': None} for i, v in self.passes.items()}
         signal.signal(signal.SIGTERM, self.abort)
         signal.signal(signal.SIGINT, self.abort)
         self.started = time.time()
@@ -1077,8 +1085,12 @@ class Check:
         commit, subject, committed, web, changed = (self.tree[k] for k in ('commit', 'subject', 'committed', 'web', 'changed'))
         toolchain = open(os.path.join(self.root, 'lean-toolchain')).readline().strip()
         utc = lambda t: datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
-        platforms = sorted({f"Linux on {'AArch64' if 'aarch64' in h.tools else 'x86-64'}"
-                            for h in self.hosts if any(r.get('host') == h.name for r in self.results.values())})
+        older = sum(1 for r in self.results.values() if r.get('reused') and not r.get('platform'))
+        unknown = (f'; the platforms of {older} recorded passes from before passes kept them are not known'
+                   if older else '')
+        platforms = sorted({f'Linux on {platform(h)}' for h in self.hosts
+                            if any(r.get('host') == h.name for r in self.results.values())} |
+                           {f"Linux on {r['platform']}" for r in self.results.values() if r.get('platform')})
         dur = lambda s: f'{s:.0f} s' if s < 120 else f'{(s + 30) // 60:.0f} min'
         rows = []
         failed_items = []
@@ -1145,7 +1157,7 @@ class Check:
                 f'| Lean toolchain | `{toolchain}` |',
                 *([f"| Threads of each `lean` that `lake build` starts | {threads}, from"
                    f" `lake -R -K leanThreads={threads}` before the build |"] if threads else []),
-                f"| Platforms | {', '.join(platforms)} |",
+                f"| Platforms | {', '.join(platforms)}{unknown} |",
                 f'| Items | {len(self.results)}, {reused} of them passed in an earlier run with the same inputs |', '',
                 '| Step | Status | Duration | Counts |', '|---|---|---|---|']
         for r in rows:
