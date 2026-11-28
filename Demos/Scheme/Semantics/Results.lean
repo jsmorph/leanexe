@@ -87,8 +87,8 @@ theorem repeated_escape : Determines fixnum repeatedEscape (Datum.list [.int 13,
 theorem letrec_reentry : Determines fixnum letrecReentry (Datum.list [.int 10, .int 1]) :=
   determines_of_run 200 (by decide +kernel)
 
-/-- The bytes of each outcome, a status byte 0 and the written value, which the executable
-interpreter writes for the same programs. -/
+/-- The bytes of each outcome: a status byte 0 and the written value.  `Demos.Scheme.MachineResults`
+states that the executable interpreter writes the same bytes for the three programs. -/
 theorem outcomes :
     outcome fixnum 100 orCase = some (0 :: bytes "42") ∧
     outcome fixnum 200 repeatedEscape = some (0 :: bytes "(13 3)") ∧

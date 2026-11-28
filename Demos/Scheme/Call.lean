@@ -25,6 +25,12 @@ theorem run_export :
     ({ name := "run", funcIdx := 132 } : Wasm.Export) ∈ compiled.module.exports := by
   decide +kernel
 
+/-- The module has one export named `run`. -/
+theorem run_export_unique :
+    compiled.module.exports.filter (fun e => e.name == "run") =
+      [({ name := "run", funcIdx := 132 } : Wasm.Export)] := by
+  decide +kernel
+
 /-- The allocation bound of `run`. -/
 def runBound (cap outCap : UInt64) : Nat :=
   Verified.blockCost ((min cap MAXCAP).toNat * 5) + Verified.blockCost (min outCap MAXCAP).toNat +
@@ -104,23 +110,31 @@ theorem run_call :
   have := congrArg List.reverse hv
   simpa using this
 
-/-- The export returns status 0 and `(13 3)` for the bytes of the repeated-escape program, with an
-arena of 512 slots, an output buffer of 64 bytes, and 1,000 steps. -/
-theorem repeatedEscape_call (env : HostEnv Unit) (heap : Heap) (store : Store Unit)
-    (root len : UInt64) (hR : Verified.Ready compiled.module compiled.tables heap store)
-    (hsrc : Bytes.Rep heap store root len MachineResults.repeatedEscapeSrc)
-    (hroom : heap.Within store compiled.module (runBound 512 64)) :
-    Runs false env compiled.module 132 store
-      [.i64 len, .i64 root, .i64 1000, .i64 64, .i64 512, .i64 2] fun final values =>
-        ∃ root' len' : UInt64, values = [.i64 len', .i64 root'] ∧ ∃ heap' : Heap,
-          ∃ out : LeanExe.Bytes, Bytes.Rep heap' final root' len' out ∧
-            out.data.data.toList = 0 :: Demos.Scheme.Semantics.bytes "(13 3)" := by
+/-- The bytes of `compiled.module` decode to the module, whose export `run` is function 132.
+Called from a ready store on the bytes of the repeated-escape program, with an arena of 512 slots,
+an output buffer of 64 bytes, 1,000 steps, and room for `runBound 512 64` bytes, function 132
+returns a buffer that holds status 0 and `(13 3)`. -/
+theorem repeatedEscape_call :
+    (∃ bytes, Wasm.Encoding.encode compiled.module = .ok bytes ∧
+      Wasm.Encoding.decode bytes = .ok compiled.module) ∧
+    ({ name := "run", funcIdx := 132 } : Wasm.Export) ∈ compiled.module.exports ∧
+    ∀ (env : HostEnv Unit) (heap : Heap) (store : Store Unit) (root len : UInt64),
+      Verified.Ready compiled.module compiled.tables heap store →
+      Bytes.Rep heap store root len MachineResults.repeatedEscapeSrc →
+      heap.Within store compiled.module (runBound 512 64) →
+      Runs false env compiled.module 132 store
+        [.i64 len, .i64 root, .i64 1000, .i64 64, .i64 512, .i64 2] fun final values =>
+          ∃ root' len' : UInt64, values = [.i64 len', .i64 root'] ∧ ∃ heap' : Heap,
+            ∃ out : LeanExe.Bytes, Bytes.Rep heap' final root' len' out ∧
+              out.data.data.toList = 0 :: Demos.Scheme.Semantics.bytes "(13 3)" := by
+  refine ⟨run_call.1, run_export, fun env heap store root len hR hsrc hroom => ?_⟩
   refine (run_call.2.2.2 env heap store 2 512 64 1000 root len _ hR hsrc hroom).mono ?_
   intro final values ⟨root', len', hv, heap', hrep, _⟩
   exact ⟨root', len', hv, heap', _, hrep, MachineResults.repeatedEscape_runWith⟩
 
 #print axioms run_bound
 #print axioms runBound_512_64
+#print axioms run_export_unique
 #print axioms run_callSpec
 #print axioms run_call
 #print axioms repeatedEscape_call

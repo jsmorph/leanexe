@@ -33,10 +33,10 @@ theorem cross_check :
       Report.answerOf 1000 p = resultDatum (Semantics.run fixnum 1000 (Semantics.start fixnum p)) := by
   decide +kernel
 
-/-- Programs that reach the parts of the transcription that the three programs leave
+/-- Programs chosen to reach the parts of the transcription that the three programs leave
 unreached: a variable-arity lambda and a rest list (`tievalsrest`, `dropfirst`, `takefirst`),
 `apply` and `valueslist`, `car`, `cdr`, and `setcar`, `eqv`, an escape through `apply`, and the
-whole-program translation of definitions. -/
+whole-program translation of definitions.  No theorem states which clauses a run reaches. -/
 def morePrograms : List (List UInt8) :=
   ["((lambda (a . r) (cons a r)) 1 2 3)", "((lambda r r) 1 2)",
     "(apply (lambda (x y) (cons y x)) (list 1 2))",
