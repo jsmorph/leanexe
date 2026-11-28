@@ -9,10 +9,21 @@ and `tools/leanrun` adds `-R` when they differ from a command's
 (`docs/verified-manual.md#fast-builds`). -/
 def fast : Bool := get_config? fast == some "true"
 
+/-- The thread count `-j N` of the `lean` processes that `lake build` starts for this package's
+modules, from `-K leanThreads=N`, and Lean's default, the processor count, without it.  The option
+stays with the cached configuration until the next `lake -R`, and `tools/check` sets it to 1
+(`docs/verified-manual.md#toolsleanrun-and-the-shared-lock`).  Lake leaves weak arguments out of a
+module's trace, so the option rebuilds nothing. -/
+def leanThreads : Array String :=
+  match get_config? leanThreads with
+  | some n => #["-j", n]
+  | none => #[]
+
 package leanexe where
   version := v!"0.1.0"
   buildDir := if fast then ".lake/build-fast" else defaultBuildDir
   leanOptions := if fast then #[⟨`debug.skipKernelTC, true⟩] else #[]
+  weakLeanArgs := leanThreads
 
 /-- The revision of Talos that supplies both CodeLib and WasmInterpreterLean. -/
 def talosRev : String := "468f66de75d4386ebe08808af2cb6970257ec6f2"

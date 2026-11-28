@@ -6,7 +6,9 @@
 # -R when the configuration cached in the working directory has other options than the command's,
 # or when the command names another directory or configuration file.  `-K fast=true` selects the
 # fast build of docs/verified-manual.md#fast-builds, LEANRUN_FAST=1 adds that option to every lake
-# command, and a command without it builds checked.
+# command, and a command without it builds checked.  `-K leanThreads=N` sets the -j of the lean
+# processes that lake build starts, and a command without it keeps the cached configuration's
+# value, which the runner passes again when it adds -R.  A command that gives -R itself drops it.
 set -eu
 
 script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
@@ -163,32 +165,63 @@ esac
 if [ "${1##*/}" = "lake" ]; then
   lake="$1"
   shift
-  options='{}'
+  fast=0
+  threads=""
+  reconfigure=0
   elsewhere=0
   previous=""
   for argument in "$@"; do
     if [ "$previous $argument" = "-K fast=true" ] || [ "$argument" = "-Kfast=true" ]; then
-      options='{"fast": "true"}'
+      fast=1
+    fi
+    if [ "$previous" = "-K" ]; then
+      case "$argument" in
+        leanThreads=*)
+          threads="${argument#leanThreads=}"
+          ;;
+      esac
     fi
     case "$argument" in
+      -KleanThreads=*)
+        threads="${argument#-KleanThreads=}"
+        ;;
+      -R|--reconfigure)
+        reconfigure=1
+        ;;
       -d|-d?*|--dir|--dir=*|-f|-f?*|--file|--file=*)
         elsewhere=1
         ;;
     esac
     previous="$argument"
   done
-  if [ "$fast_mode" = "1" ] && [ "$options" = '{}' ]; then
+  if [ "$fast_mode" = "1" ] && [ "$fast" = "0" ]; then
     set -- -K fast=true "$@"
-    options='{"fast": "true"}'
+    fast=1
   fi
   trace=".lake/config/0/lakefile.olean.trace"
   if [ "$elsewhere" = "1" ]; then
     set -- -R "$@"
-  elif [ -f "$trace" ]; then
+  elif [ "$reconfigure" = "0" ] && [ -f "$trace" ]; then
     cached="$(sed -n 's/^[{ ]*"options": \({.*}\),$/\1/p' "$trace")"
-    if [ "$cached" != "$options" ]; then
-      echo "leanrun: Lake's cached configuration has the options ${cached:-unknown} and this" \
-        "command $options, so the command runs with -R" >&2
+    cached_fast=0
+    case "$cached" in
+      *'"fast": "true"'*)
+        cached_fast=1
+        ;;
+    esac
+    cached_threads="$(printf '%s\n' "$cached" | sed -n 's/.*"leanThreads": "\([^"]*\)".*/\1/p')"
+    keys="$(printf '%s' "$cached" | grep -o '": "' | wc -l)"
+    known="$cached_fast"
+    if [ -n "$cached_threads" ]; then
+      known=$((known + 1))
+    fi
+    if [ -z "$cached" ] || [ "$keys" -ne "$known" ] || [ "$cached_fast" != "$fast" ] ||
+        [ "${threads:-$cached_threads}" != "$cached_threads" ]; then
+      echo "leanrun: Lake's cached configuration has the options ${cached:-unknown}, which differ" \
+        "from this command's, so the command runs with -R" >&2
+      if [ -z "$threads" ] && [ -n "$cached_threads" ]; then
+        set -- -K "leanThreads=$cached_threads" "$@"
+      fi
       set -- -R "$@"
     fi
   fi
