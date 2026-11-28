@@ -46,9 +46,9 @@ reserved, item_max, and peak_max again every ten seconds.  An item that runs on 
 first to the machines with the fewest tools.  Of the others, an item goes to the machine of lowest
 rank, 0 unless set, that holds it, and among those to the one with the most memory left.  Items
 start in the order of their chains, the longest first, where an item's chain is its recorded time
-and the longest chain of the items that depend on it.  When the ready items that a ready machine
-admits would not fill its free CPUs, the pending items that its waiting items depend on start
-first.  A reserved entry
+and the longest chain of the items that depend on it.  Items that a machine cannot run while it can
+run some of their dependents, such as the emissions whose file items the x86-64 machines run, start
+first, so that those machines have the dependents early.  A reserved entry
 stands for other work whose scopes run in dir, so that only the entry counts for them.  env holds
 the variables of the machine's tools, such as PATH, CCOMP, CLIGHTGEN, CCOMP_STDLIB, COMPCERT_TREE,
 QEMU, and QEMU_USER.
@@ -794,8 +794,8 @@ class Check:
                 if self.stopping:
                     break
                 progress = False
-                # A ready machine that admits no ready item waits for items that other machines
-                # must run first, so those go to the front of the order.
+                # Items that other machines must run before a machine can run their dependents go
+                # to the front of the order.
                 first = self.feeders(pending)
                 pending.sort(key=lambda it: (it['id'] not in first, rank[it['id']]))
                 for it in list(pending):
@@ -853,22 +853,28 @@ class Check:
                     self.lock.wait(5)
 
     def feeders(self, pending):
-        """The pending items, with their own pending dependencies, that the pending items of a
-        starved machine depend on: a ready machine whose free CPUs the ready items it admits would
-        not fill."""
+        """The pending items that a machine cannot run while it can run some of their pending
+        dependents, such as the emissions whose file items the x86-64 machines run, with their own
+        pending dependencies."""
         ids = {it['id'] for it in pending}
-        ready = [it for it in pending
-                 if all(self.results.get(d, {}).get('status', 'passed') == 'passed' for d in it['deps'])]
-        starved = []
-        for h in self.hosts:
-            if not h.items or h.failed or not h.ready.is_set() or h.reading is None:
-                continue
-            free = h.budget()[1] - sum(r['cpus'] for r in h.running.values())
-            if sum(it['cpus'] for it in ready if h.admits(it)) < free:
-                starved.append(h)
-        todo = [d for it in pending if it not in ready and any(h.admits(it) for h in starved)
-                for d in it['deps']]
+        hosts = [h for h in self.hosts if h.items and not h.failed]
+        below = {}
+        for it in pending:
+            for d in it['deps']:
+                below.setdefault(d, []).append(it)
         out = set()
+        for it in pending:
+            todo, seen = list(below.get(it['id'], [])), set()
+            while todo:
+                d = todo.pop()
+                if d['id'] in seen:
+                    continue
+                seen.add(d['id'])
+                if any(h.admits(d) and not h.admits(it) for h in hosts):
+                    out.add(it['id'])
+                    break
+                todo.extend(below.get(d['id'], []))
+        todo = [d for i in out for d in self.items[i]['deps']]
         while todo:
             d = todo.pop()
             if d in ids and d not in out:
