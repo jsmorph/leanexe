@@ -10,7 +10,8 @@ driver's part, or a driver on some of its modules.
 
 The memory of an item is the peak that the full check of 2026-11-27 measured for its step, with a
 margin.  tools/check sets LEANRUN_MEMORY_HIGH to 2G less, and at least 4G, for the Lean commands
-whose drivers name no limit of their own.
+whose drivers name no limit of their own, and ISLA_MEMORY_HIGH, the limit of the Isla drivers, to the
+same value.
 """
 
 import json
@@ -351,57 +352,60 @@ def items(root):
     for name in ['programs', 'inputs', 'ctl']:
         add(item(f'baremetal-{name}', f'baremetal-{name}', f'ACCEL=tcg tests/baremetal/{name}.sh',
                  mem=2, tools=bm + ['clightgen'], inputs=tree, scripts=[f'tests/baremetal/{name}.sh']))
-    # A group runs JOBS QEMU processes at once, each a little above one CPU, so three of them take
-    # four CPUs.  The groups hold about the same seconds of cases, and a module of more than one
-    # group's share runs in slices of its own.
+    # A group runs JOBS QEMU processes at once.  In merge/next5 the groups of three used 2.6 to 2.8
+    # CPUs and kept 3 threads runnable at the 90th percentile, so a group takes three CPUs.  The
+    # groups hold about the same seconds of cases, and a module of more than one group's share runs
+    # in slices of its own.
     for id, group, slice, seconds in baremetal_groups(root, modules, 24, 3):
         add(item(id, 'baremetal-verified',
                  f'JOBS=3 tests/baremetal/verified.sh --out {WORK}/{id}' +
                  (f' --slice {slice}' if slice else '') + ''.join(f' --module {n}' for n in group),
-                 mem=6, cpus=4, tools=bm, inputs=tree, scripts=['tests/baremetal/verified.sh'], est=seconds))
-    add(item('a64-images', 'a64-images', 'ACCEL=tcg tests/baremetal/a64-images.sh', mem=20, cpus=2,
+                 mem=6, cpus=3, tools=bm, inputs=tree, scripts=['tests/baremetal/verified.sh'], est=seconds))
+    add(item('a64-images', 'a64-images', 'ACCEL=tcg tests/baremetal/a64-images.sh', mem=20, cpus=1,
              tools=['qemu', 'aarch64'], inputs=tree, scripts=['tests/baremetal/a64-images.sh']))
     add(item('a64-uart', 'a64-uart', 'ACCEL=tcg tests/baremetal/a64-uart.sh', mem=7,
              tools=['qemu', 'aarch64'], inputs=tree, scripts=['tests/baremetal/a64-uart.sh']))
 
     # The file theorems of the BMS step's images, tests/TestSupport/M7/BmsBoardFile.lean without the
     # board, and BmsQemuFile.lean with the run under QEMU's mps2-an500.
-    add(item('bms-board', 'bms-board', 'tests/baremetal/m7-board.sh check bms', mem=27, cpus=2, inputs=tree,
+    add(item('bms-board', 'bms-board', 'tests/baremetal/m7-board.sh check bms', mem=27, cpus=1, inputs=tree,
              timeout=4 * 3600, scripts=['tests/baremetal/m7-board.sh']))
-    add(item('bms-qemu', 'bms-qemu', 'tests/baremetal/m7-qemu.sh bms', mem=27, cpus=2, tools=['qemu-arm', 'uv'],
+    add(item('bms-qemu', 'bms-qemu', 'tests/baremetal/m7-qemu.sh bms', mem=27, cpus=1, tools=['qemu-arm', 'uv'],
              inputs=tree, timeout=4 * 3600, scripts=['tests/baremetal/m7-qemu.sh']))
 
     # The bignum library's three modules against Node's BigInt and native Lean, their C forms on the
     # cases that run.sh writes, and the calculator's bare-metal program and Image.
-    add(item('bignum/run', 'bignum', 'tests/bignum/run.sh', mem=12, cpus=2, tools=['node', 'wasm-tools'],
+    add(item('bignum/run', 'bignum', 'tests/bignum/run.sh', mem=12, cpus=1, tools=['node', 'wasm-tools'],
              inputs=tree, outputs=['build/bignum'], timeout=4 * 3600,
              targets=['Library.Numerics.Bignum.Call', 'Library.Numerics.Bignum.Second.Call',
                       'Library.Numerics.Bignum.Third.Call', 'TestSupport.Bignum.Cases']))
-    add(item('bignum/native', 'bignum-native', 'tests/bignum/native.sh', mem=10, cpus=2,
+    add(item('bignum/native', 'bignum-native', 'tests/bignum/native.sh', mem=10, cpus=1,
              tools=['ccomp', 'clightgen'], deps=['bignum/run'], inputs=tree, timeout=4 * 3600,
              targets=['Library.Numerics.Bignum.NativeRuntime', 'Library.Numerics.Bignum.Second.NativeRuntime',
                       'Library.Numerics.Bignum.Third.NativeRuntime']))
-    add(item('bignum-calc/bare', 'bignum-calc-bare', 'ACCEL=tcg tests/bignum-calc/bare.sh', mem=8, cpus=2,
+    add(item('bignum-calc/bare', 'bignum-calc-bare', 'ACCEL=tcg tests/bignum-calc/bare.sh', mem=8, cpus=1,
              tools=['ccomp', 'clightgen', 'qemu', 'node'], inputs=tree, timeout=4 * 3600,
              targets=['Demos.BignumCalc.Bare']))
     # The Image's kernel check peaks at 24.9 GiB under the script's MemoryHigh of 28G.
     add(item('bignum-calc/image', 'bignum-calc-image', 'ACCEL=tcg tests/bignum-calc/image.sh --check', mem=31,
-             cpus=2, tools=['qemu', 'node'], inputs=tree, timeout=4 * 3600, targets=['Demos.BignumCalc.BytesBare']))
+             cpus=1, tools=['qemu', 'node'], inputs=tree, timeout=4 * 3600, targets=['Demos.BignumCalc.BytesBare']))
 
-    # The Isla theorems, a module to an item.  An A64 elaboration keeps one thread busy, and those of
-    # Branch, Immediate, and Register two; the largest A64 process reaches about 8 GB.
+    # The Isla theorems, a module to an item, each elaborated at -j 1.  At -j 2, isla/Register kept 9
+    # threads runnable on average, 12 at the 90th percentile, and used 1.94 CPUs for 893 s; at -j 1 it
+    # kept one runnable and took 878 s.  The largest A64 item reached 7.3 GiB of RSS and 8.0 GiB
+    # with its page cache, so an A64 item takes 10 GiB, and its ISLA_MEMORY_HIGH of 8G keeps the
+    # scope of its elaboration within that.
     for f in sorted(os.listdir(os.path.join(root, 'tests/TestSupport/A64/Isla'))):
         if f.endswith('.lean'):
             m = f.removesuffix('.lean')
-            cpus = 2 if m in ('Branch', 'Immediate', 'Register') else 1
-            add(item(f'isla/{m}', 'isla', f'ISLA_CPUS={cpus} tests/isla/theorems.sh {m}', mem=9,
-                     cpus=cpus, timeout=4 * 3600, portable=True, peak=8.5,
+            add(item(f'isla/{m}', 'isla', f'ISLA_CPUS=1 tests/isla/theorems.sh {m}', mem=10,
+                     cpus=1, timeout=4 * 3600, portable=True, peak=8.5,
                      inputs=['tests/isla/theorems.sh', f'lean:tests/TestSupport/A64/Isla/{f}', 'tests/isla']))
     for f in sorted(os.listdir(os.path.join(root, 'tests/TestSupport/M7/Isla'))):
         if f.endswith('.lean'):
             m = f.removesuffix('.lean')
-            add(item(f'm7-isla/{m}', 'm7-isla', f'ISLA_CPUS=2 tests/isla/m7-theorems.sh {m}', mem=6,
-                     cpus=2, tools=['time'], timeout=4 * 3600, portable=True,
+            add(item(f'm7-isla/{m}', 'm7-isla', f'ISLA_CPUS=1 tests/isla/m7-theorems.sh {m}', mem=6,
+                     cpus=1, tools=['time'], timeout=4 * 3600, portable=True,
                      inputs=['tests/isla/m7-theorems.sh', f'lean:tests/TestSupport/M7/Isla/{f}', 'tests/isla']))
 
     # The VKB check reads the history of the entries with Git, which only the primary's tree has.
@@ -413,7 +417,7 @@ def items(root):
     add(item('clight-rocq', 'clight-rocq', 'tests/native/clight-rocq.sh build/native/clight/7 "$COMPCERT_TREE"',
              mem=6, cpus=4, env={'JOBS': '4'}, tools=['coqc', 'compcert-clight'], deps=['native-clight'],
              inputs=tree))
-    add(item('clightn', 'clightn', 'clightn/check.sh --mutations "$COMPCERT_TREE"', mem=19, cpus=2,
+    add(item('clightn', 'clightn', 'clightn/check.sh --mutations "$COMPCERT_TREE"', mem=19, cpus=1,
              tools=['coqc', 'uv', 'compcert', 'compcert-aarch64'], inputs=tree, timeout=3 * 3600))
 
     for mode, flag in [('verified', '--verified '), ('default', '')]:
@@ -448,7 +452,23 @@ def items(root):
              inputs=['docs'], primary=True, portable=True))
     add(item('layout/doc-links', 'layout', 'node tools/check-doc-links.mjs', mem=1, tools=['node', 'git'],
              inputs=['docs'], primary=True, portable=True))
+    # Items that kept more threads runnable than their one CPU in merge/next5, at the 90th percentile
+    # of 1-second samples: the processes of the driver, Lake, and Lean together.  They take those
+    # CPUs with their Lean commands still at one thread.
+    for it in out:
+        if it['id'] in MORE_CPUS:
+            it['cpus'] = MORE_CPUS[it['id']]
+            it['env'] = dict(it['env'], LEANRUN_THREADS='1')
     return out
+
+
+MORE_CPUS = {
+    'baremetal-ctl': 3, 'verified/module-cases-shapes': 2, 'verified/emit-13': 2, 'verified/file-20': 2,
+    'verified/file-21': 2, 'verified/file-25': 2, 'verified/accuracy-AtanAccuracy': 2,
+    'verified/accuracy-ErfAccuracy': 2, 'verified/accuracy-Exp2Accuracy': 2,
+    'verified/accuracy-ParseFloatAccuracy': 2, 'verified/accuracy-TanhAccuracy': 2,
+    'references/sgp4': 2, 'manifest-check': 2, 'a64-wasi-clocks': 2, 'a64-uart': 2,
+}
 
 
 def targets(root, chosen):
