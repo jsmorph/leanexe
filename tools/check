@@ -4,7 +4,10 @@
 tools/check runs on the primary machine of a hosts file, whose tree it builds with one `lake build`
 of every target that the chosen items need, with as many Lake jobs as the machine's budget holds at
 7 GiB a job and as tools/leanrun's threads allow, since each job runs as many threads as there are
-jobs.  It copies the built tree with rsync over `tailscale ssh` to each other machine at the
+jobs.  Before the build it configures the tree with `lake -R -K leanThreads=1`, so that each lean
+process that a `lake build` of the tree starts, in the build and in the items, runs `-j 1`.  The
+option stays with the tree's configuration until the next `lake -R`, and a `lake -R` without it
+removes it.  It copies the built tree with rsync over `tailscale ssh` to each other machine at the
 same path, and then runs the items, each where its tools are present, as many at once as each
 machine's budget allows.  A machine's budget is its memory and CPUs less a reserve, less the
 reserved work that the hosts file names, and less the limits of the other systemd scopes and
@@ -53,6 +56,15 @@ other work to end, and then do not run.
 
 --report writes items.md and STATUS.md again from the last run's results.json and logs.
 
+No large copy may run on a machine while its GPU items run.  On the GB10 of a DGX Spark, whose GPU
+shares the processor's memory, the creation of a CUDA context fails at times with "out of memory"
+while a large copy writes: a case of tests/ptx/run.sh, which creates a context for each case,
+failed in 7 of 300 runs during a 34 GB rsync copy, and in none of 700 runs alone, during a 34 GB
+read, and three at once.  NVIDIA's known issues for the DGX Spark note that cudaMemGetInfo can
+report less than the allocatable memory there
+(https://docs.nvidia.com/dgx/dgx-spark/known-issues.html).  The run's own copies to a machine end
+before its items start.
+
 Usage: tools/check --hosts FILE [--all | --affected [BASE]] [--only REGEX] [--list] [--no-build]
   [--wait SECONDS] | --report
 """
@@ -73,6 +85,8 @@ import threading
 import time
 
 GIB = 1 << 30
+# The -j of each lean process that lake build starts, which the build step configures.
+LEAN_THREADS = 1
 
 
 # The agent, which runs on each machine with `python3 - agent ...` and this file on standard input.
@@ -713,10 +727,17 @@ class Check:
         env = dict(os.environ, **h.env, LEANRUN_FAST='0', LEANRUN_LOCKDIR=os.path.join(self.dir, 'locks', 'build'),
                    LEANEXE_CHECK_RUN=self.run_id, LEANEXE_CHECK_ITEM='build')
         with open(log, 'w') as f:
-            code = subprocess.run(['tools/leanrun', '--timeout', '12h', '--threads', str(jobs), '--cpus', str(jobs * jobs),
-                                   '--memory-high', f'{high}G', 'lake', '--log-level', 'info', 'build', *targets],
+            code = subprocess.run(['tools/leanrun', '--timeout', '30m', 'lake', '-R', '-K',
+                                   f'leanThreads={LEAN_THREADS}', 'env', 'true'],
                                   cwd=self.root, env=env, stdout=f, stderr=subprocess.STDOUT).returncode
-        self.build_result = {'start': start, 'end': time.time(), 'code': code, 'jobs': jobs, 'targets': targets}
+            f.flush()
+            if code == 0:
+                code = subprocess.run(['tools/leanrun', '--timeout', '12h', '--threads', str(jobs), '--cpus',
+                                       str(jobs * jobs), '--memory-high', f'{high}G', 'lake', '--log-level', 'info',
+                                       'build', *targets],
+                                      cwd=self.root, env=env, stdout=f, stderr=subprocess.STDOUT).returncode
+        self.build_result = {'start': start, 'end': time.time(), 'code': code, 'jobs': jobs, 'targets': targets,
+                             'lean_threads': LEAN_THREADS}
         self.say(f'build exit {code} after {time.time() - start:.0f} s')
         return code == 0
 
@@ -1044,6 +1065,7 @@ class Check:
         rows = []
         failed_items = []
         unrun = []
+        threads = (getattr(self, 'build_result', None) or {}).get('lean_threads')
         if not self.args.no_build:
             b = self.build_result
             cell, bad, repo, deps = self.build_cell()
@@ -1103,6 +1125,8 @@ class Check:
                 f"| Paths that differed from the commit | {', '.join(f'`{p}`' for p in changed) or 'None'} |",
                 f'| Run | {utc(self.started)} to {utc(self.finished)} |',
                 f'| Lean toolchain | `{toolchain}` |',
+                *([f"| Threads of each `lean` that `lake build` starts | {threads}, from"
+                   f" `lake -R -K leanThreads={threads}` before the build |"] if threads else []),
                 f"| Platforms | {', '.join(platforms)} |",
                 f'| Items | {len(self.results)}, {reused} of them passed in an earlier run with the same inputs |', '',
                 '| Step | Status | Duration | Counts |', '|---|---|---|---|']
