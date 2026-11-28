@@ -50,6 +50,15 @@ other work to end, and then do not run.
 
 --report writes items.md and STATUS.md again from the last run's results.json and logs.
 
+No large copy may run on a machine while its GPU items run.  On the GB10 of a DGX Spark, whose GPU
+shares the processor's memory, the creation of a CUDA context fails at times with "out of memory"
+while a large copy writes: a case of tests/ptx/run.sh, which creates a context for each case,
+failed in 7 of 300 runs during a 34 GB rsync copy, and in none of 700 runs alone, during a 34 GB
+read, and three at once.  NVIDIA's known issues for the DGX Spark note that cudaMemGetInfo can
+report less than the allocatable memory there
+(https://docs.nvidia.com/dgx/dgx-spark/known-issues.html).  The run's own copies to a machine end
+before its items start.
+
 Usage: tools/check --hosts FILE [--all | --affected [BASE]] [--only REGEX] [--list] [--no-build]
   [--wait SECONDS] | --report
 """
