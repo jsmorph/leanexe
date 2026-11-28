@@ -117,7 +117,7 @@ def check_command(args):
     print(f"status: {ieee738.CHECK_STATUS[status]}")
     if status == 5:
         i, j = ieee738.LINES[line]
-        print(f"least overloaded line: {line}, between buses {i} and {j}")
+        print(f"first overloaded line: {line}, between buses {i} and {j}")
 
 
 def rate_cases(rng, n):

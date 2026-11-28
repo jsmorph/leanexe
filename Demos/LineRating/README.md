@@ -56,6 +56,8 @@ At a time when the conductor is at `T_max`, the heat balance and the premises bo
 | `secure_lines_safe` | [`NetworkSpec.lean`](NetworkSpec.lean) | A secure grid, ratings that pass each line's test, `κ` times each limit at most the rating, current at most `κ` times the flow, injections in the box, and `ModelUntil` for each line | Every line's conductor temperature is at most its `T_max`. |
 | `checkWith_iff`, `checkWith_overload`, `checkWith_sound` | [`NetworkCheck.lean`](NetworkCheck.lean) | A valid grid table | The check accepts exactly when the input is valid and every line is secure, an overload names the least insecure line, and an accepted box bounds every flow. |
 | `network_safe` | [`NetworkTheorems.lean`](NetworkTheorems.lean) | The test grid, an accepted box, ratings that `rate` accepted for each line, and the premises of `secure_lines_safe` | Every line of the test grid stays at or below the test line's `T_max`. |
+| `linerating_rate`, `linerating_short`, `linerating_check` | [`Module.lean`](Module.lean) | None | The module's bytes decode to the module, whose exports `rate`, `short`, and `check` are functions 21, 22, and 23, whose start store is ready, and whose functions return, without a trap and from every ready store, the programs' results, whose accepted results satisfy `rate_sound`, `short_sound`, and `check_sound`. |
+| `linerating_file`, `linerating_file_decode` | [`File.lean`](File.lean) | The file `build/verified/linerating.wasm` as written | The file holds `encode compiled.module` and decodes to `compiled.module`. |
 | `example_*` | [`Examples.lean`](Examples.lean), [`NetworkExamples.lean`](NetworkExamples.lean) | None | The decisions of the worked examples, by kernel evaluation. |
 
 `steady_safe` would hold of a program that returned 0 A for every input, and `rateWith_rating` excludes that program by stating that the rating is the largest current that passes.  `shortWith_duration` does the same for the duration, and `checkWith_iff` states the network check's acceptance condition exactly.
@@ -91,14 +93,32 @@ The test grid, in [the grid module](NetworkGrid.lean), has four buses, the slack
 
 The theorems concern the model.  The cooling table, the resistance bound, the solar heating bound, and the heat capacity bound are premises about the conductor and the standard's physics, and the sensors' intervals are premises about the weather over the window.  A wind sensor at one point of a span measures local wind, and the premise requires the bound to hold along the span that the rating covers.  The short-term rule gives no credit for cooling, and the steady-state rule credits only the table's cooling at `T_max`, so both understate what the standard's formulas allow.  The network check takes the PTDF table as the model of the network and the factor `κ` as the bound of a line's current by its DC flow, and states nothing about contingencies.
 
-The programs' compilation is written but has not been built.  [The compilation](Verified.lean) lists the definitions for `verified_compile` with [the representations](Flat.lean), and building it requires the verified compiler's proofs, which this demo's check did not build, so the reflector has not yet accepted the programs' forms.  No theorem of this demo states anything about a compiled module, and the examples state the Lean definitions' results.
+The module statements describe execution in Talos's semantics, and the agreement of Wasmtime with Talos, the decoder's reading of the bytes, Wasmtime's instantiation, and the host's placement of the input are assumptions of [the trusted base](../../docs/trusted-base.md).  The driver's comparison of the module with the Python mirror on every case is evidence for these assumptions without proving them.  The driver's conversion of sensor readings in degrees Celsius, m/s, and W/m² to words, and `limit_kw`'s conversion of ratings in amperes to limits in kW, lie outside the theorems.
+
+## The module
+
+[The compilation](Verified.lean) passes the programs and their callees to `verified_compile` with [the representations](Flat.lean), which represent a status by the index of its constructor and a result by the tuple of its fields.  The module holds the test line's table at address 4,096 and the test grid's table at 4,304, and the wrappers `rate`, `short`, and `check` pass them to `rateWith`, `shortWith`, and `checkWith`.  Each export returns a tuple of words and allocates nothing, so its call theorem has no premise on free memory.  [The module theorems](Module.lean) join the call theorems that `verified_compile` generates with the soundness theorems of the programs, and [the file theorems](File.lean) state that the file that `tools/Emit.lean` writes holds the module's encoding.
+
+[The driver](../../tests/linerating/linerating.py) runs the exports in the Wasmtime host.  Its commands `rate` and `short` take sensor bounds in degrees Celsius, m/s, and W/m² and round each in the direction that keeps the bound, and `check` takes injection intervals in MW and either limits in MW or ratings in amperes with a voltage.  Its command `cases` runs the worked examples, inputs at each edge of each test, and random inputs through the module and compares every result with [the Python mirror](../../tests/linerating/ieee738.py) of the programs.
 
 ## Building and testing
 
 ```sh
 LEANRUN_LOCAL=1 tools/leanrun --timeout 3h --threads 2 lake build Demos.LineRating.Theorems \
-  Demos.LineRating.Examples Demos.LineRating.NetworkTheorems Demos.LineRating.NetworkExamples
+  Demos.LineRating.Examples Demos.LineRating.NetworkTheorems Demos.LineRating.NetworkExamples \
+  Demos.LineRating.Module
 LEANRUN_LOCAL=1 tools/leanrun --timeout 20m lake env lean tests/linerating/Axioms.lean
+LEANRUN_LOCAL=1 tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+  Demos.LineRating.Verified Demos.LineRating.Verified.compiled.module build/verified/linerating.wasm
+LEANRUN_LOCAL=1 tools/leanrun --timeout 10m lake env lean Demos/LineRating/File.lean
+tools/download-wasmtime.sh && tools/build-wasmtime-host.sh
+uv run tests/linerating/linerating.py rate --conductor 60 --ambient 35 40 --wind 0.61 \
+  --irradiance 1000
+uv run tests/linerating/linerating.py short --conductor 60 --ambient 35 40 --wind 0.61 \
+  --irradiance 1000 --current 1300
+uv run tests/linerating/linerating.py check --bus 300 600 --bus -500 -200 --bus -300 0 \
+  --rating 1307 --rating 1307 --rating 778 --rating 778 --rating 778 --kv 230
+uv run tests/linerating/linerating.py cases --random 500
 uv run tests/linerating/ieee738.py example
 uv run tests/linerating/ieee738.py table
 uv run tests/linerating/ieee738.py rate 33315 30815 31315 61 1000
@@ -107,7 +127,7 @@ uv run tests/linerating/ieee738.py check 300000 600000 -500000 -200000 -300000 0
   279714 279714 279714 279714 279714
 ```
 
-The build checks every theorem and example with the kernel, and the second command prints the axioms.  The example modules import the body of `Nat.fold`, through which `LeanExe.loop` runs, with `import all Init.Data.Nat.Fold`, because core does not expose it to other modules and the kernel cannot otherwise evaluate a loop.  `LEANRUN_LOCAL=1` applies where systemd user scopes are unavailable and the user has authorized it, as [the repository instructions](../../AGENTS.md) state.  [The journal](journal.md) records the decisions and failures of the run.
+The build checks every theorem and example with the kernel and builds the verified compiler and the compilation, and the second command prints the axioms.  The next commands write the module, check its file theorems, and build the Wasmtime host.  The driver's `rate` prints the rating 778 A until t = 900 s, `short` allows 1,300 A for 286 s, and `check` accepts the third row of the network table.  `cases` compared 1,565 cases with the mirror, 546 for `rate`, 508 for `short`, and 511 for `check`, with no difference.  The example modules import the body of `Nat.fold`, through which `LeanExe.loop` runs, with `import all Init.Data.Nat.Fold`, because core does not expose it to other modules and the kernel cannot otherwise evaluate a loop.  `LEANRUN_LOCAL=1` applies where systemd user scopes are unavailable and the user has authorized it, as [the repository instructions](../../AGENTS.md) state.  [The journal](journal.md) records the decisions and failures of the run.
 
 ## References
 

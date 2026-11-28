@@ -2,9 +2,10 @@ import Demos.LineRating.Theorems
 import Demos.LineRating.Examples
 import Demos.LineRating.NetworkTheorems
 import Demos.LineRating.NetworkExamples
+import Demos.LineRating.Module
 
-/-! The axioms of the line rating authorizer's and the network check's theorems, which must be
-`propext`, `Classical.choice`, and `Quot.sound`. -/
+/-! The axioms of the line rating authorizer's and the network check's theorems and of their
+module's theorems, which must be `propext`, `Classical.choice`, and `Quot.sound`. -/
 
 #print axioms Demos.LineRating.Spec.steady_safe
 #print axioms Demos.LineRating.Spec.short_safe
@@ -49,3 +50,10 @@ import Demos.LineRating.NetworkExamples
 #print axioms Demos.LineRating.Network.Examples.example_second
 #print axioms Demos.LineRating.Network.Examples.example_order
 #print axioms Demos.LineRating.Network.Examples.example_length
+#print axioms Demos.LineRating.Module.linerating_exports
+#print axioms Demos.LineRating.Module.rate_call
+#print axioms Demos.LineRating.Module.short_call
+#print axioms Demos.LineRating.Module.check_call
+#print axioms Demos.LineRating.Module.linerating_rate
+#print axioms Demos.LineRating.Module.linerating_short
+#print axioms Demos.LineRating.Module.linerating_check
