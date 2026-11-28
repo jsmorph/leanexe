@@ -265,11 +265,15 @@ def items(root):
     vcmd = 'tests/verified/run.sh --no-cache'
     vtools = hosted
     vin = ['tests/verified', 'tests/gpt', 'tests/modules', 'tests/slew'] + tree
+    # An emission runs its Lean commands at -j 2, since the file items wait for it: emit-01 took
+    # 59.7 s at -j 2 and 88.7 s at -j 1 for the same CPU time, and kept 3 threads runnable at the 90th
+    # percentile.
     for i, group in enumerate(batches(emits, 16)):
         id = f'verified/emit-{i + 1:02d}'
         for name in group:
             emit_of[name] = id
-        add(item(id, 'verified', vcmd + ''.join(f' --part emit:{n}' for n in group), mem=8, cpus=1,
+        add(item(id, 'verified', vcmd + ''.join(f' --part emit:{n}' for n in group), mem=8, cpus=3,
+                 env={'LEANRUN_THREADS': '2'},
                  tools=vtools, inputs=vin, outputs=[f'build/verified/{n}.wasm' for n in group],
                  scripts=['tests/verified/run.sh'], targets=vtargets))
 
@@ -463,7 +467,7 @@ def items(root):
 
 
 MORE_CPUS = {
-    'baremetal-ctl': 3, 'verified/module-cases-shapes': 2, 'verified/emit-13': 2, 'verified/file-20': 2,
+    'baremetal-ctl': 3, 'verified/module-cases-shapes': 2, 'verified/file-20': 2,
     'verified/file-21': 2, 'verified/file-25': 2, 'verified/accuracy-AtanAccuracy': 2,
     'verified/accuracy-ErfAccuracy': 2, 'verified/accuracy-Exp2Accuracy': 2,
     'verified/accuracy-ParseFloatAccuracy': 2, 'verified/accuracy-TanhAccuracy': 2,
