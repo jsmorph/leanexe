@@ -180,7 +180,7 @@ def fail (m : Machine) (status detail : UInt64) : Machine :=
   if m.status == 0 then { m with status := status, detail := detail, mode := DONE } else m
 
 /-- A fresh slot holding `s`, whose reference becomes `val`, or the outcome *out of space*. -/
-def alloc (m : Machine) (kind a b c d : UInt64) : Machine :=
+def allocSlot (m : Machine) (kind a b c d : UInt64) : Machine :=
   if m.top < m.cap then
     let s : Slot := ⟨kind, a, b, c, d⟩
     { m with heap := m.heap.set! m.top.toNat s, val := mkRef m.top, top := m.top + 1 }
@@ -188,7 +188,7 @@ def alloc (m : Machine) (kind a b c d : UInt64) : Machine :=
 
 /-- A new frame of subkind `sub` with the fields `b`, `c`, and `d` above the frame chain `k`. -/
 def pushFrame (m : Machine) (sub b c d : UInt64) : Machine :=
-  let m := alloc m (mkKind K_FRAME sub 0) m.k b c d
+  let m := allocSlot m (mkKind K_FRAME sub 0) m.k b c d
   { m with k := m.val }
 
 /-- The machine with field `a` of the object `v` replaced. -/

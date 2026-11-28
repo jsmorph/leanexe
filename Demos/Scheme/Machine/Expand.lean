@@ -62,7 +62,7 @@ def F_COND : UInt64 := 2
 
 /-- A frame with a count. -/
 def pushFrameN (m : Machine) (sub n b c d : UInt64) : Machine :=
-  let m := alloc m (mkKind K_FRAME sub n) m.k b c d
+  let m := allocSlot m (mkKind K_FRAME sub n) m.k b c d
   { m with k := m.val }
 
 /-- The machine with the top frame removed. -/
@@ -79,7 +79,7 @@ def expanded (m : Machine) (v : UInt64) : Machine := { m with val := v, mode := 
 
 /-- The scope with the key `key` first. -/
 @[inline] def scopeWith (m : Machine) (scope key : UInt64) : Machine :=
-  alloc m (mkKind K_FRAME X_SCOPE 0) scope key 0 0
+  allocSlot m (mkKind K_FRAME X_SCOPE 0) scope key 0 0
 
 /-- The position of `key` in the scope, or the scope's length when it holds no such key. -/
 def lookupScope (heap : Array Slot) (scope key : UInt64) : UInt64 × Bool :=
@@ -601,7 +601,7 @@ def expandQQ (m : Machine) : Machine :=
     -- the list of the vector's elements
     let n := fa h t
     let st := LeanExe.loop n (m, NILV) fun j st =>
-      let m := alloc st.1 (mkKind K_PAIR 0 0) (vectorRef st.1.heap t (n - 1 - j)) st.2 0 0
+      let m := allocSlot st.1 (mkKind K_PAIR 0 0) (vectorRef st.1.heap t (n - 1 - j)) st.2 0 0
       let v := m.val
       (m, v)
     let m := pushFrame st.1 X_QQVEC 0 0 0
@@ -859,12 +859,16 @@ def allDefinitions (m : Machine) (l : UInt64) : Machine × Bool :=
         if kw == KW_DEFINE then (m, rest, stack, 0)
         else if kw == KW_BEGIN then
           let inner := fb m.heap e
-          let m := alloc m (mkKind K_PAIR 0 0) rest stack 0 0
+          let m := allocSlot m (mkKind K_PAIR 0 0) rest stack 0 0
           let v := m.val
           (m, inner, v, 0)
         else (m, cur, stack, 2)
       else if cur == NILV then
-        if stack == NILV then (m, cur, stack, 1) else (m, fa m.heap stack, fb m.heap stack, 0)
+        if stack == NILV then (m, cur, stack, 1)
+        else
+          let next := fa m.heap stack
+          let below := fb m.heap stack
+          (m, next, below, 0)
       else (m, cur, stack, 2)
   ({ st.1 with top := top }, st.2.2.2 == 1)
 
@@ -926,7 +930,7 @@ def topWalk (m : Machine) : Machine :=
   if isPair h cur then
     if isBegin then
       -- the pending rest of this list waits on the first cell's field c
-      let m := alloc m (mkKind K_PAIR 0 0) more pending 0 0
+      let m := allocSlot m (mkKind K_PAIR 0 0) more pending 0 0
       setB (setC m first m.val) fr rest
     else
       let m := setB m fr more

@@ -96,16 +96,16 @@ def renderOutcome (names : Array UInt64) (m : Machine) : Machine :=
     else if code == T_OFFSET then emitInt (emitEntry names m M_T_AT) detail.toInt64
     else m
 
-/-- The bytes of the run's outcome. -/
-def finish (names : Array UInt64) (m : Machine) : LeanExe.Bytes :=
+/-- The bytes of the run's outcome, at most `size`, the size of the output buffer. -/
+def finish (names : Array UInt64) (size : UInt64) (m : Machine) : LeanExe.Bytes :=
   let m := if m.status == 0 && m.mode == DONE then m else renderOutcome names m
-  LeanExe.Bytes.build (min m.outLen m.outCap) fun i => m.out[i.toNat]!
+  LeanExe.Bytes.build (min m.outLen size) fun i => m.out[i.toNat]!
 
 /-- The run of at most `fuel` steps on the program `src`. -/
 def runWith (names : Array UInt64) (mode cap outCap fuel : UInt64) (src : LeanExe.Bytes) :
     LeanExe.Bytes :=
   let m := LeanExe.repeatWhile fuel (initMachine cap outCap mode)
     (fun m => m.status == 0 && m.mode != DONE) fun m => step names src m
-  finish names m
+  finish names (min outCap MAXCAP) m
 
 end Demos.Scheme.Machine

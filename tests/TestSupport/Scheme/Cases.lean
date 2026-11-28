@@ -15,7 +15,8 @@ and writes the value.  Each result must equal the reference semantics's, from
 result must also equal the outcome that the corpus states by hand.  `resourceCases` give the
 outcomes that the reference semantics does not have: fuel exhausted, out of space, and output
 limit.  The cases print one line for each program and mode, whose expected result is the native
-result, for the module in the Wasmtime host. -/
+result, for the module in the Wasmtime host, with 2 blocks that stay allocated after the call: the
+host's buffer of the source and the result's buffer. -/
 
 namespace TestSupport.Scheme.Cases
 
@@ -87,7 +88,7 @@ def cases : IO UInt32 := do
       if some got != reference mode b then
         failures := failures + 1
         IO.eprintln s!"scheme: mode {mode} differs from the reference on {repr src}"
-      IO.println s!"scheme|run|bytes|i64:{mode} i64:{cap} i64:{outCap} i64:{fuel} bytes:{hex b}|{hex got}|1"
+      IO.println s!"scheme|run|bytes|i64:{mode} i64:{cap} i64:{outCap} i64:{fuel} bytes:{hex b}|{hex got}|2"
   for c in Corpus.all do
     if native 2 (bytes c.src) != c.expected then
       failures := failures + 1
@@ -98,7 +99,7 @@ def cases : IO UInt32 := do
     if got != expected then
       failures := failures + 1
       IO.eprintln s!"scheme: the resource case {repr src} gives {hex got}"
-    IO.println s!"scheme|run|bytes|i64:2 i64:{cap} i64:{outCap} i64:{fuel} bytes:{hex b}|{hex got}|1"
+    IO.println s!"scheme|run|bytes|i64:2 i64:{cap} i64:{outCap} i64:{fuel} bytes:{hex b}|{hex got}|2"
   return failures
 
 end TestSupport.Scheme.Cases

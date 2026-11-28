@@ -190,3 +190,4 @@ exampleTrees:Examples.Trees.Compiled:Examples/Trees/File.lean
 signed:Verified.Examples.Signed:Verified/Examples/SignedFile.lean
 floor:Examples.Floor.Compiled:Examples/Floor/File.lean
 convert:Examples.Convert.Compiled:Examples/Convert/File.lean
+scheme:Demos.Scheme.Verified:Demos/Scheme/File.lean

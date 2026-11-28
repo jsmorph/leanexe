@@ -191,3 +191,4 @@ Examples.Convert.Compiled:Examples.Convert.compiled.module:convert
 Demos.Screening.Verified:Demos.Screening.compiled.module:screening
 Demos.Events.Verified:Demos.Events.compiled.module:events
 Demos.Avoidance.Verified:Demos.Avoidance.compiled.module:avoidance
+Demos.Scheme.Verified:Demos.Scheme.Machine.compiled.module:scheme

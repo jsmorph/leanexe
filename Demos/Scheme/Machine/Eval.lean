@@ -74,7 +74,7 @@ def evalStep (m : Machine) : Machine :=
     let m := pushFrame m E_FN s.b m.env 0
     { m with x := s.a }
   else if sub == C_LAMBDA then
-    let m := alloc m (mkKind K_CLOSURE 0 0) c m.env 0 0
+    let m := allocSlot m (mkKind K_CLOSURE 0 0) c m.env 0 0
     returnVal m m.val
   else if sub == C_IF then
     let test := fa m.heap s.a
@@ -97,7 +97,7 @@ def reverseOnto (m : Machine) (l tail : UInt64) : Machine :=
     fun s =>
       let x := fa s.1.heap s.2.1
       let next := fb s.1.heap s.2.1
-      let m := alloc s.1 (mkKind K_PAIR 0 0 ||| MUTABLE) x s.2.2 0 0
+      let m := allocSlot s.1 (mkKind K_PAIR 0 0 ||| MUTABLE) x s.2.2 0 0
       let v := m.val
       (m, next, v)
   { st.1 with val := st.2.2 }
@@ -119,16 +119,16 @@ def applyClosure (m : Machine) (f : UInt64) : Machine :=
     let st := LeanExe.loop (if rest then surplus else 0) (m, m.args, NILV) fun _ s =>
       let x := fa s.1.heap s.2.1
       let next := fb s.1.heap s.2.1
-      let m := alloc s.1 (mkKind K_PAIR 0 0 ||| MUTABLE) x s.2.2 0 0
+      let m := allocSlot s.1 (mkKind K_PAIR 0 0 ||| MUTABLE) x s.2.2 0 0
       let v := m.val
       (m, next, v)
     let m := st.1
     let fixedArgs := if rest then st.2.1 else m.args
-    let m := if rest then alloc m (mkKind K_CELL 0 0) st.2.2 cenv 0 0 else { m with val := cenv }
+    let m := if rest then allocSlot m (mkKind K_CELL 0 0) st.2.2 cenv 0 0 else { m with val := cenv }
     let st := LeanExe.loop n (m, fixedArgs, m.val) fun _ s =>
       let x := fa s.1.heap s.2.1
       let next := fb s.1.heap s.2.1
-      let m := alloc s.1 (mkKind K_CELL 0 0) x s.2.2 0 0
+      let m := allocSlot s.1 (mkKind K_CELL 0 0) x s.2.2 0 0
       let v := m.val
       (m, next, v)
     enterBody st.1 body st.2.2
@@ -142,7 +142,7 @@ def carsAndCdrs (m : Machine) (lists : UInt64) : Machine :=
       let l := fa s.1.heap s.2.1
       let x := fa s.1.heap l
       let next := fb s.1.heap s.2.1
-      let m := alloc s.1 (mkKind K_PAIR 0 0 ||| MUTABLE) x s.2.2.1 0 0
+      let m := allocSlot s.1 (mkKind K_PAIR 0 0 ||| MUTABLE) x s.2.2.1 0 0
       let v := m.val
       (m, next, v, s.2.2.2 + 1)
   let m := { st.1 with args := st.2.2.1, nargs := st.2.2.2 }
@@ -152,7 +152,7 @@ def carsAndCdrs (m : Machine) (lists : UInt64) : Machine :=
     fun s =>
       let x := fb s.1.heap (fa s.1.heap s.2.1)
       let next := fb s.1.heap s.2.1
-      let m := alloc s.1 (mkKind K_PAIR 0 0 ||| MUTABLE) x s.2.2 0 0
+      let m := allocSlot s.1 (mkKind K_PAIR 0 0 ||| MUTABLE) x s.2.2 0 0
       let v := m.val
       (m, next, v)
   { st.1 with aux := st.2.2 }
@@ -261,7 +261,7 @@ def applySimple (m : Machine) (p : UInt64) : Machine :=
   else if p == P_EQ || p == P_EQV then returnVal m (boolV (x == y))
   else if p == P_ISPAIR then returnVal m (boolV (isPair h x))
   else if p == P_CONS then
-    let m := alloc m (mkKind K_PAIR 0 0 ||| MUTABLE) y x 0 0
+    let m := allocSlot m (mkKind K_PAIR 0 0 ||| MUTABLE) y x 0 0
     returnVal m m.val
   else if p == P_CAR then if isPair h x then returnVal m (fa h x) else runError m M_TYPE 0
   else if p == P_CDR then if isPair h x then returnVal m (fb h x) else runError m M_TYPE 0
@@ -329,8 +329,8 @@ def applyPrim (m : Machine) (p : UInt64) : Machine :=
     let f := fa h m.args
     if !isProcedure h f then runError m M_TYPE 0
     else
-      let m := alloc m (mkKind K_ESCAPE 0 0) m.k 0 0 0
-      let m := alloc m (mkKind K_PAIR 0 0) m.val NILV 0 0
+      let m := allocSlot m (mkKind K_ESCAPE 0 0) m.k 0 0 0
+      let m := allocSlot m (mkKind K_PAIR 0 0) m.val NILV 0 0
       { m with val := f, args := m.val, nargs := 1, mode := APPLY }
   else if p == P_MAP || p == P_FOREACH then
     let m := reverseOnto m m.args NILV
@@ -385,7 +385,7 @@ def returnStep (m : Machine) : Machine :=
         { m with x := first, env := s.c, mode := EVAL }
     else if sub == E_ARG then
       let n := countOf s.kind + 1
-      let m := alloc m (mkKind K_PAIR 0 0) v s.d 0 0
+      let m := allocSlot m (mkKind K_PAIR 0 0) v s.d 0 0
       let done := m.val
       if s.b == NONE then { m with val := fnv, k := below, args := done, nargs := n, mode := APPLY }
       else
@@ -411,7 +411,7 @@ def returnStep (m : Machine) : Machine :=
         let m := pushFrame m E_TOPC rest s.c 0
         { m with x := first, env := NONE, mode := EVAL }
     else if sub == E_MAP then
-      let m := alloc m (mkKind K_PAIR 0 0) v s.d 0 0
+      let m := allocSlot m (mkKind K_PAIR 0 0) v s.d 0 0
       mapNext m s.b s.c m.val true
     else if sub == E_FOREACH then mapNext m s.b s.c NILV false
     else fail m S_ERROR 0

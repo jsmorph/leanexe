@@ -23,7 +23,7 @@ def R_ABBREV : UInt64 := 3
 /-- The machine with `d` appended to the list of the frame `fr`, or to the program's data when
 `fr` is `NONE`.  `forms` holds the program's first pair and `aux` its last. -/
 def appendElem (m : Machine) (fr d : UInt64) : Machine :=
-  let m := alloc m (mkKind K_PAIR 0 0) d NILV 0 0
+  let m := allocSlot m (mkKind K_PAIR 0 0) d NILV 0 0
   let r := m.val
   if fr == NONE then
     let m := if m.forms == NONE then { m with forms := r } else setB m m.aux r
@@ -40,8 +40,8 @@ def deliver (m : Machine) (d : UInt64) : Machine :=
     (fun st => st.1.status == 0 && st.1.k != NONE && subAt st.1.heap st.1.k == R_ABBREV)
     fun st =>
       let fr := st.1.k
-      let m := alloc st.1 (mkKind K_PAIR 0 0) st.2 NILV 0 0
-      let m := alloc m (mkKind K_PAIR 0 0) (fb m.heap fr) m.val 0 0
+      let m := allocSlot st.1 (mkKind K_PAIR 0 0) st.2 NILV 0 0
+      let m := allocSlot m (mkKind K_PAIR 0 0) (fb m.heap fr) m.val 0 0
       let next := fa m.heap fr
       let v := m.val
       ({ m with k := next }, v)
@@ -85,11 +85,11 @@ def readString (src : LeanExe.Bytes) (m : Machine) (p : UInt64) : Machine :=
         if j == 0 then (b.1, acc.2.1, acc.2.2.1, b.2)
         else if j == 1 then (acc.1, b.1, acc.2.2.1, b.2)
         else (acc.1, acc.2.1, b.1, b.2)
-      let m := alloc st.1 (mkKind K_CHUNK CH_BYTES 0) NONE w.1 w.2.1 w.2.2.1
+      let m := allocSlot st.1 (mkKind K_CHUNK CH_BYTES 0) NONE w.1 w.2.1 w.2.2.1
       let r := m.val
       let m := if st.2.2.2 == NONE then m else setA m st.2.2.2 r
       (m, w.2.2.2, (if st.2.2.1 == NONE then r else st.2.2.1), r)
-    let m := alloc st.1 (mkKind K_STRING 0 0) n st.2.2.1 0 0
+    let m := allocSlot st.1 (mkKind K_STRING 0 0) n st.2.2.1 0 0
     deliver { m with pos := scan.1 + 1 } m.val
 
 /-- The token after `#` at `p`, which neither `(` nor `\` follows: a boolean or a prefixed

@@ -35,5 +35,6 @@ public import Demos.RandomChoice.Output
 public import Demos.RandomChoice.Native
 public import Demos.RandomChoice.NativeChoices
 public import Demos.RandomChoice.Unbiased
+public import Demos.Scheme.Call
 
 @[expose] public section

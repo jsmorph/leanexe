@@ -53,3 +53,4 @@ gibbs:verified-cases-orbit
 lambert:verified-cases-orbit
 frames:verified-cases-frames
 geolocation:verified-cases-geolocation
+scheme:verified-cases-scheme

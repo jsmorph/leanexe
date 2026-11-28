@@ -41,7 +41,7 @@ def C_CHAIN : UInt64 := 10
 @[inline] def codeKind (sub : UInt64) : UInt64 := mkKind K_CODE sub 0
 
 /-- A new code node; its reference becomes `val`. -/
-@[inline] def node (m : Machine) (sub a b c : UInt64) : Machine := alloc m (codeKind sub) a b c 0
+@[inline] def node (m : Machine) (sub a b c : UInt64) : Machine := allocSlot m (codeKind sub) a b c 0
 
 /-- A chain of the codes `x` and `y`. -/
 def chain2 (m : Machine) (x y : UInt64) : Machine :=

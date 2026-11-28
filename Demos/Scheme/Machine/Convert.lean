@@ -23,10 +23,10 @@ def V_TOP : UInt64 := 53
 /-- The list of the atoms `a`, `b`, and `c`, of which the first `n` count, with its last pair in
 `aux`; its reference becomes `val`. -/
 def prefixList (m : Machine) (n a b c : UInt64) : Machine :=
-  let m := alloc m (mkKind K_PAIR 0 0) (if n == 1 then a else if n == 2 then b else c) NILV 0 0
+  let m := allocSlot m (mkKind K_PAIR 0 0) (if n == 1 then a else if n == 2 then b else c) NILV 0 0
   let last := m.val
-  let m := if n ≥ 3 then alloc m (mkKind K_PAIR 0 0) b m.val 0 0 else m
-  let m := if n ≥ 2 then alloc m (mkKind K_PAIR 0 0) a m.val 0 0 else m
+  let m := if n ≥ 3 then allocSlot m (mkKind K_PAIR 0 0) b m.val 0 0 else m
+  let m := if n ≥ 2 then allocSlot m (mkKind K_PAIR 0 0) a m.val 0 0 else m
   { m with aux := last }
 
 /-- One step of `CONV`: the node `x`. -/
@@ -73,7 +73,7 @@ def convReturn (m : Machine) : Machine :=
   let next := fa m.heap rem
   let after := fb m.heap rem
   if subOf s.kind == V_SUB then
-    let m := alloc m (mkKind K_PAIR 0 0) m.val NILV 0 0
+    let m := allocSlot m (mkKind K_PAIR 0 0) m.val NILV 0 0
     let p := m.val
     let m := setC (setB m s.c p) fr p
     if rem == NONE then { m with k := s.a, val := s.d }

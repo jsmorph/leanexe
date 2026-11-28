@@ -112,13 +112,13 @@ def spellingString (names : Array UInt64) (src : LeanExe.Bytes) (m : Machine)
   -- the chunks from the last to the first, each linked to the next
   let st := LeanExe.loop chunks (m, NONE) fun i st =>
     let c := chunks - 1 - i
-    let m := alloc st.1 (mkKind K_CHUNK CH_BYTES 0) st.2
+    let m := allocSlot st.1 (mkKind K_CHUNK CH_BYTES 0) st.2
       (candidateWord names src entry p e (3 * c))
       (if 3 * c + 1 < words then candidateWord names src entry p e (3 * c + 1) else 0)
       (if 3 * c + 2 < words then candidateWord names src entry p e (3 * c + 2) else 0)
     let v := m.val
     (m, v)
-  alloc st.1 (mkKind K_STRING 0 0) len st.2 0 0
+  allocSlot st.1 (mkKind K_STRING 0 0) len st.2 0 0
 
 /-- Whether the spelling of the string `s` is the candidate of `len` bytes. -/
 def spellingMatches (names : Array UInt64) (src : LeanExe.Bytes) (heap : Array Slot)
@@ -158,7 +158,7 @@ def intern (names : Array UInt64) (src : LeanExe.Bytes) (m : Machine) (entry p e
   let kw := if 1 ≤ code && code ≤ 20 then code else 0
   let value := if 64 ≤ code && code < 1000 then mkPrim code else UNBOUND
   let m := spellingString names src m entry p e len
-  let m := alloc m (mkKind K_SYMBOL kw 0) m.val value m.syms 0
+  let m := allocSlot m (mkKind K_SYMBOL kw 0) m.val value m.syms 0
   { m with syms := m.val }
 
 /-- The symbol of a keyword, interned by its entry, whose index is the keyword's code less 1. -/
@@ -183,11 +183,11 @@ def listToVector (m : Machine) (lst flag : UInt64) : Machine :=
     let e0 := LeanExe.repeatWhile (3 * c) lst (fun _ => true) fun l => fb st.1.heap l
     let e1 := fb st.1.heap e0
     let e2 := fb st.1.heap e1
-    let m := alloc st.1 (mkKind K_CHUNK CH_VALUES 0) st.2 (fa st.1.heap e0)
+    let m := allocSlot st.1 (mkKind K_CHUNK CH_VALUES 0) st.2 (fa st.1.heap e0)
       (if 3 * c + 1 < n then fa st.1.heap e1 else 0) (if 3 * c + 2 < n then fa st.1.heap e2 else 0)
     let v := m.val
     (m, v)
-  alloc st.1 (mkKind K_VECTOR 0 0 ||| flag) n st.2 0 0
+  allocSlot st.1 (mkKind K_VECTOR 0 0 ||| flag) n st.2 0 0
 
 /-- Element `i` of a vector. -/
 def vectorRef (heap : Array Slot) (v i : UInt64) : UInt64 :=
