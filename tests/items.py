@@ -135,28 +135,31 @@ BM_MODULE = 5
 
 
 def baremetal_seconds(root):
-    """The seconds of each module's cases in tests/baremetal/verified.sh, summed over its jobs: the
-    driver's own figure from the last run's logs, or else the module's cases times the seconds a
-    case took in its group."""
-    out = {}
+    """The seconds of each module's cases in tests/baremetal/verified.sh, summed over its jobs, from
+    the newest log that names the module: the driver's own figure, or else the module's cases times
+    the seconds a case took in that log, times the log's slice count.  Logs of earlier groupings
+    stay in build/check, so a module's older figures are not added to its newest."""
+    newest = {}
     for d in ('passes', 'logs'):
         base = os.path.join(root, 'build/check', d, 'baremetal-verified')
         if not os.path.isdir(base):
             continue
-        for f in sorted(os.listdir(base)):
-            with open(os.path.join(base, f), errors='replace') as h:
+        for f in os.listdir(base):
+            path = os.path.join(base, f)
+            with open(path, errors='replace') as h:
                 text = h.read()
             rows = re.findall(r'^baremetal verified: ([^ ]+) passed ([0-9]+) failed ([0-9]+) not run [0-9]+ stack [0-9]+ '
                               r'module [0-9]+ bound [0-9]+(?: seconds ([0-9.]+))?$', text, re.M)
             phase = re.search(r'^baremetal verified: ([0-9]+) cases in ([0-9]+) s with ([0-9]+) jobs$', text, re.M)
             cases = sum(int(p) + int(q) for _, p, q, _ in rows)
             per = int(phase.group(2)) * int(phase.group(3)) / cases if phase and cases else 0
+            part = re.search(r' --slice [0-9]+/([0-9]+)', text.split('\n', 1)[0])
+            k = int(part.group(1)) if part else 1
+            when = os.path.getmtime(path)
             for name, p, q, sec in rows:
-                value = float(sec) if sec else (int(p) + int(q)) * per
-                out[name] = out.get(name, 0) + value
-        if out:
-            break
-    return out
+                if name not in newest or when > newest[name][0]:
+                    newest[name] = (when, (float(sec) if sec else (int(p) + int(q)) * per) * k)
+    return {m: v for m, (_, v) in newest.items()}
 
 
 def baremetal_groups(root, modules, n, jobs):
