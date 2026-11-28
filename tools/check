@@ -44,10 +44,13 @@ its scopes, and peak_max admits only items whose peak, the larger of the manifes
 the recorded peak, or else the item's memory, lies below it.  The run reads reserve, limit,
 reserved, item_max, and peak_max again every ten seconds.  An item that runs on any processor goes
 first to the machines with the fewest tools.  Of the others, an item goes to the machine of lowest
-rank, 0 unless set, that holds it, and among those to the one with the most memory left.  A
-reserved entry stands for other work whose scopes run in dir, so that only the entry counts for
-them.  env holds the variables of the machine's tools, such as PATH, CCOMP, CLIGHTGEN,
-CCOMP_STDLIB, COMPCERT_TREE, QEMU, and QEMU_USER.
+rank, 0 unless set, that holds it, and among those to the one with the most memory left.  Items
+start in the order of their chains, the longest first, where an item's chain is its recorded time
+and the longest chain of the items that depend on it.  When a ready machine admits none of the
+ready items, the pending items that its waiting items depend on start first.  A reserved entry
+stands for other work whose scopes run in dir, so that only the entry counts for them.  env holds
+the variables of the machine's tools, such as PATH, CCOMP, CLIGHTGEN, CCOMP_STDLIB, COMPCERT_TREE,
+QEMU, and QEMU_USER.
 
 Items that fit no machine's budget while no item runs wait --wait seconds, 120 unless given, for
 other work to end, and then do not run.
@@ -273,16 +276,15 @@ class Host:
             cpus = min(cpus, self.limit['cpus'])
         return mem, cpus
 
+    def admits(self, it):
+        """Whether the machine runs item it at some budget: its tools, the primary rule, and the
+        item limits."""
+        return bool(self.items) and not self.failed and (self.primary or not it['primary']) and \
+            set(it['tools']) <= self.tools and not (self.item_max and it['mem'] > self.item_max) and \
+            not (self.peak_max and it['peak_est'] >= self.peak_max)
+
     def fits(self, it):
-        if not self.items or not self.ready.is_set() or self.failed or self.reading is None:
-            return False
-        if it['primary'] and not self.primary:
-            return False
-        if not set(it['tools']) <= self.tools:
-            return False
-        if self.item_max and it['mem'] > self.item_max:
-            return False
-        if self.peak_max and it['peak_est'] >= self.peak_max:
+        if not self.ready.is_set() or self.reading is None or not self.admits(it):
             return False
         if any(x in r['exclusive'] for r in self.running.values() for x in it['exclusive']):
             return False
@@ -778,12 +780,17 @@ class Check:
                     max((length(x) for x in dependents.get(id, [])), default=0)
             return chain[id]
         pending.sort(key=lambda it: -length(it['id']))
+        rank = {it['id']: n for n, it in enumerate(pending)}
         idle = None
         with self.lock:
             while True:
                 if self.stopping:
                     break
                 progress = False
+                # A ready machine that admits no ready item waits for items that other machines
+                # must run first, so those go to the front of the order.
+                first = self.feeders(pending)
+                pending.sort(key=lambda it: (it['id'] not in first, rank[it['id']]))
                 for it in list(pending):
                     deps = [self.results.get(d, {}).get('status', 'passed') for d in it['deps']]
                     if any(s != 'passed' and s not in ('pending', 'running') for s in deps) or \
@@ -837,6 +844,24 @@ class Check:
                     pending = []
                 if not progress:
                     self.lock.wait(5)
+
+    def feeders(self, pending):
+        """The pending items, with their own pending dependencies, that the pending items of a
+        ready machine without a ready item it admits depend on."""
+        ids = {it['id'] for it in pending}
+        ready = [it for it in pending
+                 if all(self.results.get(d, {}).get('status', 'passed') == 'passed' for d in it['deps'])]
+        starved = [h for h in self.hosts if h.items and not h.failed and h.ready.is_set()
+                   and not any(h.admits(it) for it in ready)]
+        todo = [d for it in pending if it not in ready and any(h.admits(it) for h in starved)
+                for d in it['deps']]
+        out = set()
+        while todo:
+            d = todo.pop()
+            if d in ids and d not in out:
+                out.add(d)
+                todo.extend(self.items[d]['deps'])
+        return out
 
     def history(self):
         path = os.path.join(self.dir, 'history.json')
