@@ -165,11 +165,14 @@ def probe(run, spec):
         current = int(read(os.path.join(path, 'memory.current'), '0') or 0)
         ours = None
         reserved = False
+        foreign = False
         for pid in ps:
             r, i = marker(pid)
             if r == run:
                 ours = i
                 break
+            if r:
+                foreign = True
             try:
                 cwd = os.readlink(f'/proc/{pid}/cwd')
             except OSError:
@@ -179,7 +182,9 @@ def probe(run, spec):
         if ours is not None:
             out['items'][ours] = out['items'].get(ours, 0) + current
             continue
-        if reserved:
+        # An item of another run counts by its own scope, whose limits are its declaration; the
+        # scopes that tools/leanrun starts for its commands lie within that declaration.
+        if reserved or (foreign and not os.path.basename(path).startswith('leanexe-check-')):
             continue
         mmax = read(os.path.join(path, 'memory.max'), 'max')
         m = current if mmax in ('max', '') else int(mmax)
