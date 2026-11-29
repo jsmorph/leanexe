@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs a Lean or Lake command with the pinned toolchain under the machine-wide lock, in a systemd
-# user scope with the memory, swap, and CPU limits of AGENTS.md, and with a time limit.
+# user scope with the memory, swap, and CPU limits of AGENTS.md, and with a time limit.  Every scope
+# lies in the systemd group lean.slice, whose limits, set by the machine's owner, bound the total.
 # A lake command runs in the build mode that it names.  Lake keeps the configuration that it last
 # elaborated, with that elaboration's -K options, until -R elaborates it again, so the runner adds
 # -R when the configuration cached in the working directory has other options than the command's,
@@ -320,7 +321,7 @@ if [ "$local_mode" = "1" ]; then
     timeout "$run_timeout" "$@"
 fi
 
-exec systemd-run --user --scope --quiet --collect \
+exec systemd-run --user --scope --slice=lean.slice --quiet --collect \
   -p MemoryHigh="${memory_high_gib}G" \
   -p MemoryMax="${memory_max_gib}G" \
   -p MemorySwapMax=1G \

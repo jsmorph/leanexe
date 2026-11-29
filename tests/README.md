@@ -80,7 +80,7 @@ Python scripts carry PEP 723 metadata and run with `uv run`, which installs the 
 dependencies that a script names.  Each script's header states its checks, its options, and the
 tools that it needs.
 
-[The full check](../docs/verified-manual.md#the-full-check) runs, after the build, `tests/verified/AllAxioms.lean`, `tests/verified/run.sh` with `tests/drone/run.sh`,
+[The full check](../docs/verified-manual.md#the-full-check), [`tests/all.sh`](all.sh), runs, after the build, `tests/verified/AllAxioms.lean`, `tests/verified/run.sh` with `tests/drone/run.sh`,
 `tests/modules/chunks.py`, and the scripts of `tests/linerating/`, `tests/native/verified.sh` with and without `--aligned`, `aligned.sh`,
 `run.sh`, `bytes.sh`, `clight.sh`, and `clight-rocq.sh`, `tests/wasi/run.sh` and `sys-run.sh`, the
 drivers of the random-residue histogram, the random choice, and the manifest checker with the
