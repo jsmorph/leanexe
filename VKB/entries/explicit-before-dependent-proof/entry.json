@@ -4,25 +4,39 @@
     "Application type mismatch … expected to have type x ∈ [(tableAddr ?m 0, ?m[0])]",
     "∀ t ∈ ts, ∃ i, ∃ hi : i < tables.length, t = (tableAddr tables i, tables[i])",
     "maximum recursion depth in the unification of ?p.prog_defs with the definitions of a program literal",
-    "Invalid projection: Projection operates on types of the form C ... from a function argument elaborated before the argument that fixes an implicit host"
+    "Invalid projection: Projection operates on types of the form C ... from a function argument elaborated before the argument that fixes an implicit host",
+    "maximum recursion depth in the comparison of a record's field, such as (profileOf line).ambMax, with tab[k]!.toNat on a table literal of hundreds of words"
   ],
   "modules": [
     "Verified.Call",
     "Library.Hashing.Sha256.Bytes",
     "Library.Hashing.Crc.Bytes",
     "Library.Numerics.Float64.Bessel.BesselBytes",
-    "Verified.Examples.WasiReadAllMessage"
+    "Verified.Examples.WasiReadAllMessage",
+    "Demos.LineRating.Module"
   ],
   "declarations": [
     "Verified.ImplementsTables.call",
-    "Verified.tables_at"
+    "Verified.tables_at",
+    "Demos.LineRating.Words.profileOf",
+    "Demos.LineRating.Words.InputValid",
+    "Demos.LineRating.line",
+    "Demos.LineRating.Spec.coolCoeff_angle_zero",
+    "Demos.LineRating.Rate.inputValid_admits"
   ],
   "examples": [
     "Library.Hashing.Sha256.sha256_call",
     "Library.Hashing.Crc.crc32c_table",
     "Library.Numerics.Float64.Bessel.BesselBytes.y0_entry_call",
     "Verified.Examples.WasiReadAll.exec_message",
-    "Verified.Examples.WasiReadAll.linux_exec_succeeded"
+    "Verified.Examples.WasiReadAll.linux_exec_succeeded",
+    "Demos.LineRating.Theorems.line_low_wind",
+    "Demos.LineRating.Theorems.input_admits",
+    "Demos.LineRating.Theorems.line_valid",
+    "Demos.LineRating.Network.Theorems.network_safe",
+    "Demos.LineRating.Network.Wscc.network_wscc_safe",
+    "Demos.LineRating.Module.check_call",
+    "Demos.LineRating.Module.checkWscc_call"
   ],
   "unimported": {
     "LeanExe/Native/ClightN/Exec.lean": [
