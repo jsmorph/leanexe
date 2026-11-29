@@ -146,16 +146,16 @@ The main statements of the expander's and the evaluator's parts are definitions 
 
 The standard procedures enter `StepSpec` as hypotheses `PrimSim`, one for the numeric layer (part R5) and one for each family.  A family's hypothesis states that from a related call of one of its procedures the run reaches the configuration that the reference's `applyPrim` gives, so a family that adds procedures proves its own hypothesis and changes neither `StepSpec` nor the other families' proofs.  The families have no operations today, so `strings_sim`, `flonum_sim`, and `ports_sim` hold by the emptiness of their operation types.
 
-The cost of an expansion is 32 slots for each constructor of the datum, and a vector's elements count once more (`datumCost`), since the expansion of a quasiquoted vector first builds a fresh list of the elements and then expands that list; with 32 slots for each constructor alone, a vector of more than 28 elements would exceed its bound.  The first cases of both parts are proved.  `expand_const`, `expand_nil_vec`, and `expand_sym` cover the atoms, strings, the empty combination, vectors, keywords, and variables, which end in one step; `expEnd_node` and `expEnd_error` state the end of any expansion whose last step allocates one node or signals an error.  `eval_const` covers every constant, with `PrimRep.unique`, which rests on the kernel's check `prim_codes_agree` that two names of one procedure have one code in the table, and `eval_lam` covers the creation of a closure through `EvalOk.alloc`, the lemma that an allocation with one fresh location keeps the invariants of evaluation.
+The cost of an expansion is 32 slots for each constructor of the datum, and a vector's elements count once more (`datumCost`), since the expansion of a quasiquoted vector first builds a fresh list of the elements and then expands that list; with 32 slots for each constructor alone, a vector of more than 28 elements would exceed its bound.  The first cases of both parts are proved.  `expand_const`, `expand_nil_vec`, and `expand_sym` cover the atoms, strings, the empty combination, vectors, keywords, and variables, which end in one step; `expEnd_node` and `expEnd_error` state the end of any expansion whose last step allocates one node or signals an error.  `eval_const` covers every constant, with `PrimRep.unique`, which rests on the kernel's check `prim_codes_agree` that two names of one procedure have one code in the table, `eval_lam` covers the creation of a closure through `EvalOk.alloc`, the lemma that an allocation with one fresh location keeps the invariants of evaluation, and `eval_var` covers variables: a variable of a `lambda` through the cell that `cellAt` reaches at its lexical address (`EnvRep.cellAt`), and a top-level variable through its symbol's field `b`, with the errors for an unbound and an undefined variable (`ValRep.eq_undef`, `ValRep.ne_unbound`).
 
 | Module | Content | Lines | Time at one thread | Peak |
 |---|---|---|---|---|
 | `ExpandSpec.lean` | statements of R2 | 153 | 1.9 s | 2.2 GB |
 | `ExpandBase.lean` | the expander's one-step cases | 239 | 3.7 s | 2.2 GB |
 | `EvalSpec.lean` | statements of R3 and the families | 152 | 1.7 s | 2.2 GB |
-| `EvalBase.lean` | constants, closures, and allocation | 286 | 4.4 s | 2.8 GB |
+| `EvalBase.lean` | constants, closures, variables, and allocation | 426 | 5.2 s | 2.8 GB |
 
-The plan estimates 6,000 lines for the expander and 5,000 for the evaluator, so the 830 lines of statements and first cases are a small part of each.  The native case executable gives its 522 lines with exit status 0 after these changes, which touch no file that it reads.
+The plan estimates 6,000 lines for the expander and 5,000 for the evaluator, so the 970 lines of statements and first cases are a small part of each.  The native case executable gives its 522 lines with exit status 0 after these changes, which touch no file that it reads.
 
 ## Plan
 

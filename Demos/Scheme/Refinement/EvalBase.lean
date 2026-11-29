@@ -283,4 +283,144 @@ theorem eval_lam (names : Array UInt64) (src : LeanExe.Bytes) {T : TopRel} {φ :
       have : ¬ m.top.toNat < m.cap.toNat := h
       rw [hsc]; omega
 
+/-! ## Variables -/
+
+/-- `UNDEF` is the word of the undefined value alone. -/
+theorem ValRep.eq_undef {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : UInt64}
+    {v : Val} (hv : ValRep φ h t T w v) : w = UNDEF ↔ v = .undefined := by
+  have hc := hv.class
+  constructor
+  · intro e
+    cases hv with
+    | undefined => rfl
+    | bool b => cases b <;> exact absurd e (by decide)
+    | nil => exact absurd e (by decide)
+    | unspecified => exact absurd e (by decide)
+    | _ =>
+      exfalso
+      have h1 := hc.1
+      rw [e] at h1
+      exact absurd h1 (by simp only [valTag]; decide)
+  · rintro rfl; cases hv; rfl
+
+/-- `UNBOUND` is the word of no value. -/
+theorem ValRep.ne_unbound {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : UInt64}
+    {v : Val} (hv : ValRep φ h t T w v) : w ≠ UNBOUND := by
+  have hc := hv.class
+  intro e
+  cases hv with
+  | bool b => cases b <;> exact absurd e (by decide)
+  | nil => exact absurd e (by decide)
+  | unspecified => exact absurd e (by decide)
+  | undefined => exact absurd e (by decide)
+  | _ =>
+    have h1 := hc.1
+    rw [e] at h1
+    exact absurd h1 (by simp only [valTag]; decide)
+
+/-- A step that signals a run-time error without touching the arena. -/
+theorem stepEnd_error {T : TopRel} {φ : LocMap} {m : Machine} {c : Config} (he : EvalOk φ T m s)
+    (e : RunError) (detail : UInt64)
+    (hd : ∀ y, e = .unbound y → SymObj m.heap m.top.toNat detail y) :
+    StepEnd T φ m (runError m (errEntry e) detail) c (.fault (.error e)) := by
+  have hf : runError m (errEntry e) detail =
+      { m with status := S_ERROR + errEntry e, detail := detail, mode := DONE } :=
+    fail_eq he.live _ _
+  rw [hf]
+  exact ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    Or.inr ⟨⟨rfl, hd⟩, by show m.top.toNat ≤ _; omega⟩⟩
+
+theorem step_var (x : Var) (ρ : Env) (k : List Frame) (s : State) :
+    Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum (.eval (.var x) ρ k s) =
+      match Demos.Scheme.Semantics.varLoc ρ s x with
+      | some l => match s.read l with
+        | .undefined => .fault (.error .undefinedVariable)
+        | v => .ret v k s
+      | none => .fault (Demos.Scheme.Semantics.unboundError x) := rfl
+
+/-- The value at a location whose place holds the word `w`: the undefined value is an error, and
+any other value returns. -/
+theorem stepEnd_read {T : TopRel} {φ : LocMap} {m : Machine} {c : Config} {k : List Frame}
+    {s : State} (hk : KontRep φ m.heap m.top.toNat T m.k k) (he : EvalOk φ T m s) {w : UInt64}
+    {l : Loc} (hw : ValRep φ m.heap m.top.toNat T w (s.read l)) {c' : Config}
+    (h1 : s.read l = .undefined → c' = .fault (.error .undefinedVariable))
+    (h2 : s.read l ≠ .undefined → c' = .ret (s.read l) k s) :
+    StepEnd T φ m (if w == UNDEF then runError m M_UNDEFINED 0 else returnVal m w) c c' := by
+  by_cases hu : s.read l = .undefined
+  · have : (w == UNDEF) = true := by rw [beq_iff_eq]; exact hw.eq_undef.mpr hu
+    rw [this, if_pos rfl, h1 hu]
+    exact stepEnd_error he .undefinedVariable 0 (fun _ h => nomatch h)
+  · have : (w == UNDEF) = false := by
+      rw [beq_eq_false_iff_ne]; intro h; exact hu (hw.eq_undef.mp h)
+    rw [this, if_neg (by decide), h2 hu]
+    exact stepEnd_ret hk he hw
+
+/-- A variable returns the value of its location: a variable of a `lambda` through the cell at its
+lexical address, and a top-level variable through its symbol, unbound or undefined an error
+(§4.1.1). -/
+theorem eval_var (names : Array UInt64) (src : LeanExe.Bytes) {T : TopRel} {φ : LocMap}
+    {m : Machine} {x : Var} {ρ : Env} {k : List Frame} {s : State}
+    (hc : ConfigRep φ T m (.eval (.var x) ρ k s)) :
+    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+      StepEnd T φ m m' (.eval (.var x) ρ k s)
+        (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
+          (.eval (.var x) ρ k s)) := by
+  obtain ⟨hmode, ⟨lo, hi, hlohi, hhi, hcode⟩, henv, hlen, hk, he⟩ := hc
+  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+  rw [step_EVAL names src hmode, step_var]
+  cases hcode with
+  | @lref _ _ i _ n hat ha hsi =>
+    have hi24 : i < 2 ^ 61 := by have := hat.2.2.2.2.1; omega
+    have hslot : slotAt m.heap m.x = m.heap[i]! := by rw [hat.1]; exact slotAt_ref _ hi24
+    have hsub : subOf (m.heap[i]!).kind = C_LREF := by
+      rw [hat.2.2.2.2.2]; exact subOf_mkKind (by decide) (by decide) (by decide)
+    obtain ⟨j, l, hcell, hlk, hpl, _, hjt, hj24⟩ := henv.cellAt hlen hsi
+    have hfa : fa m.heap (cellAt m.heap m.env (m.heap[i]!).a) = (m.heap[j]!).a := by
+      rw [ha, hcell]; unfold fa; rw [slotAt_ref _ (by omega)]
+    have hstep : evalStep m = if (m.heap[j]!).a == UNDEF then runError m M_UNDEFINED 0
+        else returnVal m (m.heap[j]!).a := by
+      unfold evalStep; simp only [hslot, hsub, hfa]; simp [C_CONST, C_LREF]
+    rw [hstep]
+    have hvl : Demos.Scheme.Semantics.varLoc ρ s x = some l := by
+      unfold Demos.Scheme.Semantics.varLoc; rw [hlk]
+    rw [hvl]
+    exact stepEnd_read hk he (he.store l _ hpl).2 (fun hu => by simp only [hu])
+      (fun hu => by split <;> simp_all)
+  | @gref _ _ i y hat hsym hsi =>
+    have hi24 : i < 2 ^ 61 := by have := hat.2.2.2.2.1; omega
+    have hslot : slotAt m.heap m.x = m.heap[i]! := by rw [hat.1]; exact slotAt_ref _ hi24
+    have hsub : subOf (m.heap[i]!).kind = C_GREF := by
+      rw [hat.2.2.2.2.2]; exact subOf_mkKind (by decide) (by decide) (by decide)
+    obtain ⟨j, hj⟩ := hsym
+    have hjt' : SymAt m.heap m.top.toNat (m.heap[i]!).a j y :=
+      hj.keep (Keep.refl (fun _ => none) m.heap lo) (t' := m.top.toNat)
+        (by have := hat.2.2.1; have := hat.2.2.2.1; omega)
+    have hjt : SymAt m.heap m.top.toNat (ref j) j y := by rw [← hj.1.1]; exact hjt'
+    have hfb : fb m.heap (m.heap[i]!).a = (m.heap[j]!).b := by
+      rw [hj.1.1]; unfold fb; rw [slotAt_ref _ hj.1.lt]
+    have hlk : ρ.lookup (.id y) = none := by
+      have := scopeIndex_map_lookup (.id y) ρ
+      rw [hsi] at this
+      cases e : ρ.lookup (.id y) with
+      | none => rfl
+      | some _ => rw [e] at this; cases this
+    have hvl : Demos.Scheme.Semantics.varLoc ρ s (.id y) = s.global y := by
+      unfold Demos.Scheme.Semantics.varLoc; rw [hlk]
+    rw [hvl]
+    rcases he.globals j y hjt with ⟨hb, hn, _⟩ | ⟨l, hl, hpl⟩
+    · have hstep : evalStep m = runError m M_UNBOUND (m.heap[i]!).a := by
+        unfold evalStep; simp only [hslot, hsub, hfb, hb]; simp [C_CONST, C_LREF, C_GREF]
+      rw [hstep, hn]
+      exact stepEnd_error he (.unbound y) _ fun y' e => by
+        cases e; rw [hj.1.1]; exact ⟨j, hjt⟩
+    · have hw := (he.store l _ hpl).2
+      have hnu : ((m.heap[j]!).b == UNBOUND) = false := by
+        rw [beq_eq_false_iff_ne]; exact hw.ne_unbound
+      have hstep : evalStep m = if (m.heap[j]!).b == UNDEF then runError m M_UNDEFINED 0
+          else returnVal m (m.heap[j]!).b := by
+        unfold evalStep; simp only [hslot, hsub, hfb, hnu]; simp [C_CONST, C_LREF, C_GREF]
+      rw [hstep, hl]
+      exact stepEnd_read hk he hw (fun hu => by simp only [hu])
+        (fun hu => by split <;> simp_all)
+
 end Demos.Scheme.Refinement
