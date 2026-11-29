@@ -62,7 +62,7 @@ def step (names : Array UInt64) (src : LeanExe.Bytes) (m : Machine) : Machine :=
   let mode := m.mode
   if mode == EVAL then evalStep m
   else if mode == RETURN then returnStep m
-  else if mode == APPLY then applyStep m
+  else if mode == APPLY then applyStep names m
   else if mode == READ then readStep names src m
   else if mode == EXPAND then expandStep m
   else if mode == EXPANDED then expandReturn m

@@ -17,7 +17,9 @@ namespace Demos.Scheme.Machine.Strings
 @[inline] def arity (_p : UInt64) : UInt64 × UInt64 := (1, 1)
 
 /-- The application of the procedure `p` to the arguments in `m.args`, a list whose last argument
-is first, with `m.nargs` elements, a number that meets the procedure's arity. -/
-@[inline] def apply (m : Machine) (_p : UInt64) : Machine := fail m (S_ERROR + M_NOTPROC) 0
+is first, with `m.nargs` elements, a number that meets the procedure's arity, with the table of
+names for `string->symbol`. -/
+@[inline] def apply (_names : Array UInt64) (m : Machine) (_p : UInt64) : Machine :=
+  fail m (S_ERROR + M_NOTPROC) 0
 
 end Demos.Scheme.Machine.Strings
