@@ -209,11 +209,34 @@ An independent review of the three statements of part R1 that the second round c
 
 `EvalPrim.lean` proves `apply_nonproc`, the error of applying a value that is no procedure, and `apply_callcc`: `call-with-current-continuation` with one argument that is a procedure allocates an escape slot, whose identity is the reference's fresh location (`EvalOk.alloc` with the place `.obj`), and a pair of one argument, and applies the procedure; another number of arguments is an error of arity, and a value that is no procedure an error of type.  `primRep_callcc` checks the procedure's code in the names table by `decide +kernel`, as `prim_codes_agree` does, and `ValRep.isProcedure` equates the machine's test of a procedure with the reference's.  The lesson about `omega` and `Loc` is the VKB entry `omega-abbreviation-types`; its check, run on a directory that holds the entry alone, passes, since the check of all entries needs the full build.
 
-R3 still lacks `apply`, the start of `map` and `for-each` in `applyPrim` (which `mapNext_spec` serves after `reverseOnto` of the arguments), the procedures of `applySimple`, the error of arity of the other standard procedures, which needs a check of `primArity` against `Prim.arity` over the names table, and the assembly of `StepSpec` from the rules.
-
 | Module | Content | Lines | Time at one thread | Peak |
 |---|---|---|---|---|
 | `EvalPrim.lean` | a value that is no procedure, `call/cc` | 226 | 2.6 s | 2.2 GB |
+
+### R3: the standard procedures and `StepSpec`
+
+`stepSpec` in `EvalVector.lean` proves `StepSpec pc` for every share `pc` of the families, so part R3 is complete; it depends only on `propext`, `Classical.choice`, and `Quot.sound`.  `stepSpec_of` in `EvalStep.lean` assembles the statement from the rule theorems by cases on the configuration, with the families' hypotheses `PrimSim` and the numeric hypothesis `NumSim` passed through, and `apply_prim_all` sends each standard procedure to its theorem.  No main statement was added or changed in this round; `SimpleSim`, the simulation of one procedure of `applySimple` that `stepSpec_of` takes for `append` and `list->vector`, is an internal definition that `append_sim` and `vector_sim` discharge.
+
+The dispatch rests on one kernel check, `prim_table`: for every name of `primNames` outside the families, `codeOfName` gives the code `primCodeOf` of its procedure, that code lies below `P_STRINGS`, `primArity` of the code is the reference's arity as `arityBounds` writes it, the arity's numbers are below 16, a composition of `car` and `cdr` has at most four operations, and the codes of `apply`, `call/cc`, `map`, and `for-each` belong to those procedures alone.  `PrimRep.code` reads these facts off the table, `applyPrim_arity` gives the error of arity for any procedure outside the families, and `applyPrim_simple` reduces `applyPrim` to `applySimple` for the others.  The check skips the families' names, so a family that adds names keeps it true, and its procedures stay under its own `PrimSim`.
+
+`EvalProper.lean` relates the machine's proper lists to the reference's `elems?` and `pairs?`: `ValRep.properLength` states that `properLength` finds the chain of a proper list's pairs with its length and returns `false` on any other value, `Chain.length_le_store` bounds a chain by the store's length through the distinct locations of its cdrs, and `reverseOnto_spec` states `reverseOnto` along a chain.  The procedures that only read are in `EvalSimple.lean` and `EvalFind.lean`: the predicates, `eq?` and `eqv?` (through `ValRep.eqv` and the symmetry of `eqv`), `car`, `cdr`, `list?`, `length` (whose result is a fixnum because a chain has fewer than `2^24` pairs), `memq`, `memv`, `assq`, `assv` (through `find_chain`, the walk that stops at the first car that fails a test), `list-ref` (through `fixVal_fixWord` and the comparisons of `Int64`), and the 28 compositions of `car` and `cdr` (`cxrWalk_go`, by induction on the path).  `EvalCons.lean` proves `cons`, `set-car!`, `set-cdr!`, `list`, `reverse`, and the numeric procedures, whose errors cannot name an unbound variable (`applyNumeric_ne_unbound`).  `apply` copies its list with `reverseOnto` and calls the procedure, and `map` and `for-each` copy their arguments in order and reach `mapNext_spec` (`EvalApply.lean`).
+
+`append` copies each list but the last in two walks, the first into a list in reverse order that no location names and the second from that list onto the result so far, so the result's pairs come from the last element of the last copied list, the order of the reference's `listTail`; `copyOnto_spec` states one copy and `listTail_flatten` the reference's result as a fold over the lists in the machine's order.  `list->vector` allocates its chunks from the last to the first and then the header; `vector_sim` places the vector's identity on the header and the element locations on the chunks' payload fields (`vecFields`), and `chunkList_fresh` gives the header's chunk list.
+
+`omega` again failed on facts about locations, which have the type `Loc`: the map `vecFields` took its argument as a `Loc`, so its arithmetic used the instances of `Loc` and `omega` treated each difference as an atom.  Binding the argument as `Nat` fixed it, as the VKB entry `omega-abbreviation-types` describes, and so did restating a goal with `show` after an `intro` at type `Nat`; no new entry was needed.
+
+| Module | Content | Lines | Time at one thread | Peak |
+|---|---|---|---|---|
+| `EvalProper.lean` | proper lists, `properLength`, `reverseOnto_spec` | 337 | 2.1 s | 2.2 GB |
+| `EvalApply.lean` | `prim_table`, arities, `apply`, the start of `map` and `for-each` | 416 | 3.9 s | 2.5 GB |
+| `EvalSimple.lean` | `apply_simple`, predicates, `car`, `cdr`, `list?`, `length` | 309 | 4.1 s | 2.2 GB |
+| `EvalFind.lean` | `memq` to `assv`, `list-ref`, compositions of `car` and `cdr` | 584 | 6.5 s | 2.2 GB |
+| `EvalCons.lean` | `cons`, pair writes, `list`, `reverse`, numbers | 271 | 3.1 s | 2.2 GB |
+| `EvalStep.lean` | `SimpleSim`, `apply_prim_all`, `stepSpec_of` | 151 | 1.7 s | 2.2 GB |
+| `EvalAppend.lean` | `copyOnto_spec`, `append` | 334 | 2.5 s | 2.2 GB |
+| `EvalVector.lean` | `listToVector_spec`, `list->vector`, `stepSpec` | 503 | 4.9 s | 2.3 GB |
+
+Part R3 has 7,606 lines against the plan's estimate of 5,000.  The changes touch only the modules of `Demos/Scheme/Refinement/` and the root `Demos.lean`, which the case executable does not read.
 
 ## Plan
 
@@ -230,4 +253,4 @@ R3 still lacks `apply`, the start of `map` and `for-each` in `applyPrim` (which 
 - [x] Track R, part R1: the arena and the representation.
 - [x] Track R, parts R2 and R3: the statements, the expander's one-step cases, constants, and closures.
 - [ ] Track R, part R2: the expander's remaining forms (applications, `lambda`, `if`, `set!`, `begin`, `let`, `letrec`, `and`, `or`, `cond`, `case`, quasiquotation, and the top level).
-- [ ] Track R, part R3: the evaluator's remaining rules (variables, calls, `if`, `set!`, sequences, definitions, `apply`, `map`, `for-each`, `call/cc`, and escapes).
+- [x] Track R, part R3: the evaluator's rules, the standard procedures, and `StepSpec` (`stepSpec`).
