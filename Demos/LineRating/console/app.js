@@ -570,9 +570,10 @@ function renderMonitor() {
     const failedAt = rec.fail[p.id];
     const ramp = p.id === "box" && failedAt === undefined && rec.boxRamp !== undefined;
     const state = !accepted ? "" : failedAt !== undefined ? `fails since ${clock(failedAt, true)}`
-      : ramp ? "ramp between two accepted boxes: theorem pending" : "holds";
-    const cls = failedAt === undefined && accepted ? (ramp ? "pending" : "holds") : "";
-    return `<tr class="${failedAt !== undefined ? "fails" : ""}"><td>${p.name}<div class="small muted mono">${p.lean} · ${p.theorem}</div></td><td class="mono">${esc(sent)}</td><td class="mono">${esc(truth)}</td><td class="state ${cls}">${state}</td></tr>`;
+      : ramp ? "holds on the ramp between two accepted boxes" : "holds";
+    const cls = failedAt === undefined && accepted ? "holds" : "";
+    const lean = ramp ? "InRamp, hramp · network_wscc_ramp_safe" : `${p.lean} · ${p.theorem}`;
+    return `<tr class="${failedAt !== undefined ? "fails" : ""}"><td>${p.name}<div class="small muted mono">${lean}</div></td><td class="mono">${esc(sent)}</td><td class="mono">${esc(truth)}</td><td class="state ${cls}">${state}</td></tr>`;
   }).join("") + (rec.short ? (() => {
     const at = rec.short.fail.carries;
     return `<tr class="${at !== undefined ? "fails" : ""}"><td>${SHORT_CARRIES.name}<div class="small muted mono">${SHORT_CARRIES.lean} · ${SHORT_CARRIES.theorem}</div></td><td class="mono">≤ ${n0(rec.short.current)} A until ${clock(rec.short.until, true)}</td><td class="mono">≤ ${n0(rec.curMax)} A</td><td class="state ${at === undefined ? "holds" : ""}">${at === undefined ? "holds" : `fails since ${clock(at, true)}`}</td></tr>`;

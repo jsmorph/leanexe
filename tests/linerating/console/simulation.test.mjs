@@ -12,7 +12,7 @@ import { Calls } from "../../../Demos/LineRating/console/host.js";
 import { BRANCHES, BUSES, flows, GRID9, limitKw, LINES, PTDF, PTDF_PPM } from "../../../Demos/LineRating/console/network.js";
 import { steadyRating } from "../../../Demos/LineRating/console/physics.js";
 import { generator } from "../../../Demos/LineRating/console/random.js";
-import { coolingRatio, DAY, failures, loadsAt, PREMISES, shortFailures, Simulation, WINDOW, worstFlows } from "../../../Demos/LineRating/console/simulation.js";
+import { coolingRatio, DAY, failures, inRamp, loadsAt, PREMISES, shortFailures, Simulation, WINDOW, worstFlows } from "../../../Demos/LineRating/console/simulation.js";
 import { SCENARIOS, stationKnots } from "../../../Demos/LineRating/console/weather.js";
 import { celsius, ck, cms, directionWords, rateWords, SPREAD, stationBounds, wm2 } from "../../../Demos/LineRating/console/words.js";
 
@@ -343,4 +343,37 @@ test("a monitor bias of -10 C lets a short-term current run the conductor past T
   assert.ok(passed && passed.t <= until, `${passed?.t} ${until}`);
   assert.match(passed.theorem, /start.* of short_sound failed/);
   assert.deepEqual(shortFailures(rec, until), ["start"]);
+});
+
+test("the ramp test follows inRamp_iff: one mu for every bus", () => {
+  const b1 = { lo: [300, 100, -330], hi: [320, 120, -320] };
+  const b2 = { lo: [280, 120, -330], hi: [300, 140, -320] };
+  assert.ok(inRamp(b1, b2, [310, 110, -325]));
+  assert.ok(inRamp(b1, b2, [290, 130, -325]));
+  assert.ok(inRamp(b1, b2, [300, 120, -325]));
+  assert.ok(!inRamp(b1, b2, [318, 138, -325]));
+  assert.ok(!inRamp(b1, b2, [275, 120, -325]));
+  assert.ok(inRamp(b1, b1, [305, 105, -321]));
+  assert.ok(!inRamp(b1, b1, [305, 105, -319]));
+});
+
+test("a second ramp in one window fails the box premise", () => {
+  const base = run(0, [], h(3));
+  const { birch, cedar } = base.out;
+  const s = run(0, [
+    { t: h(3) + 30, type: "operator", set: { mode: "manual", birch, cedar }, text: "" },
+    { t: h(3, 2), type: "operator", set: { birch: birch - 20, cedar: cedar + 20 }, dispatch: true, text: "" },
+    { t: h(3, 6), type: "operator", set: { birch: birch - 40, cedar: cedar + 40 }, dispatch: true, text: "" }], h(3, 15));
+  const ramps = s.log.filter(e => e.call === "dispatch" && e.t >= h(3) && e.t < h(3, 15));
+  assert.deepEqual(ramps.map(e => e.result), ["ramp between two accepted boxes", "ramp between two accepted boxes"]);
+  const rec = s.records[4].find(r => r.window === h(3));
+  assert.ok(rec.boxRamp > h(3, 2) && rec.boxRamp <= h(3, 3), `${rec.boxRamp}`);
+  assert.deepEqual([rec.boxLeft.t, rec.boxLeft.reason], [h(3, 6), "a second ramp in the window"]);
+  const next = run(0, [
+    { t: h(3) + 30, type: "operator", set: { mode: "manual", birch, cedar }, text: "" },
+    { t: h(3, 2), type: "operator", set: { birch: birch - 20, cedar: cedar + 20 }, dispatch: true, text: "" }], h(3, 15));
+  const one = next.records[4].find(r => r.window === h(3));
+  assert.ok(one.boxRamp > h(3, 2) && one.boxRamp <= h(3, 3), `${one.boxRamp}`);
+  assert.equal(one.boxLeft, undefined);
+  assert.equal(one.fail.box, undefined);
 });

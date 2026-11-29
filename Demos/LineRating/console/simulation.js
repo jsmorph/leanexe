@@ -106,6 +106,26 @@ export function failures(words, rating, v) {
   };
 }
 
+/** Whether the injections `p` lie on the ramp from the box `b1` to the box `b2`, `InRamp` of
+Demos/LineRating/NetworkRamp.lean in the form of `inRamp_iff`: for one μ in [0, 1], each bus's
+injection lies between μ times the low ends of `b1` plus 1 − μ times those of `b2` and the same
+combination of the high ends.  Each bus bounds μ by two linear inequalities, and the test
+intersects their intervals with [0, 1]. */
+export function inRamp(b1, b2, p, tol = 1e-6) {
+  let lo = 0;
+  let hi = 1;
+  const atMost = (a, b) => {
+    if (a > 0) hi = Math.min(hi, b / a);
+    else if (a < 0) lo = Math.max(lo, b / a);
+    else if (b < 0) lo = Infinity;
+  };
+  p.forEach((x, k) => {
+    atMost(b1.lo[k] - b2.lo[k], x - b2.lo[k] + tol);
+    atMost(-(b1.hi[k] - b2.hi[k]), -(x - b2.hi[k]) + tol);
+  });
+  return lo <= hi + 1e-12;
+}
+
 /** The ratio of the cooling at T_max in the weather `w` to the least bound that the premise
 `ModelUntil.cooling` states at the wind speed and the attack angle `phi` in degrees against the
 profile's axis: the largest coefficient of the entries whose speed and angle are at most those,
@@ -231,7 +251,6 @@ export class Simulation {
       reading: LINES.map(() => 0),
       readings: STATIONS.map(() => ({ ambient: [], wind: [], from: [], irradiance: [] })),
       box: null,
-      rampCover: null,
       pending: null,
       short: null,
       provisional: LINES.map(() => null),
@@ -486,18 +505,41 @@ export class Simulation {
   will cover; otherwise the box premise fails during the ramp. */
   startRamp(sched, to, from) {
     const s = this.s;
+    const now = s.ramp ? s.ramp.to : s.out;
+    if (Math.abs(now.birch - sched.birch) < 1e-9 && Math.abs(now.cedar - sched.cedar) < 1e-9) {
+      s.pending = null;
+      return;
+    }
     const p = injections(s.out.birch, s.out.cedar, loadsAt(s.t, s.op.level));
     const inside = p.every((x, k) => x >= to.box.lo[k] - 1e-6 && x <= to.box.hi[k] + 1e-6);
     const covered = !inside && from && from.limits.every((x, i) => x === to.limits[i]);
     s.ramp = { from: { ...s.out }, to: { birch: sched.birch, cedar: sched.cedar }, t0: s.t };
-    s.rampCover = covered ? { from: from.box, to: to.box, t0: s.t } : null;
+    const w = Math.floor(s.t / WINDOW) * WINDOW;
+    for (const rs of s.records) {
+      const rec = rs[rs.length - 1];
+      if (rec && rec.window === w) rec.geom = Simulation.afterRamp(rec.geom, from, to, inside, covered, s.t);
+    }
     s.box = to;
     s.pending = null;
     this.log({ kind: "operator", call: "dispatch", inputs: `Ramp to Birch ${fmt(sched.birch)} MW, Cedar ${fmt(sched.cedar)} MW over 60 s`,
       result: inside ? "the ramp stays inside the new accepted box" : covered ? "ramp between two accepted boxes"
         : "the ramp leaves every accepted box",
-      theorem: inside ? "network_wscc_safe" : covered ? "theorem pending: NetworkRamp"
+      theorem: inside ? "network_wscc_safe" : covered ? "network_wscc_ramp_safe"
         : "network_wscc_safe · premise failed during the ramp" });
+  }
+
+  /** A window's geometry after a ramp from the accepted check `from` to `to`: the box of the
+  window's first accepted check, `b1`, and the box of one ramp from it, `b2`, under the same limits,
+  which `network_wscc_ramp_safe` covers, or the time and cause of the change that no one
+  application of the theorems covers.  `undefined` stands for a window whose monitor has not yet
+  run, whose first box is then the box in force. */
+  static afterRamp(g, from, to, inside, covered, t) {
+    if (g === undefined) return covered ? { b1: from, b2: to, t } : undefined;
+    if (g.none || g.broken) return g;
+    const sameLimits = g.b1.limits.every((x, i) => x === to.limits[i]);
+    if (!g.b2 && (covered || inside) && sameLimits && (inside || g.b1 === from)) return { ...g, b2: to, t };
+    return { ...g, broken: { t, reason: covered || inside ? "a second ramp in the window"
+      : "a ramp that leaves every accepted box" } };
   }
 
   logCheck(c, inputs) {
@@ -540,7 +582,6 @@ export class Simulation {
         this.startRamp(sched, c, s.box);
       } else if (s.faults.pastCheck) {
         s.ramp = { from: { ...s.out }, to: sched, t0: s.t };
-        s.rampCover = null;
         this.log({ kind: "operator", call: "operator", inputs: "Dispatch past the check",
           result: "the rejected schedule takes effect", theorem: "" });
       }
@@ -640,17 +681,8 @@ export class Simulation {
     const s = this.s;
     const plant = s.plant;
     const fresh = {};
-    const outside = s.box === null ? -1 :
-      plant.p.findIndex((x, k) => x < s.box.box.lo[k] - 1e-6 || x > s.box.box.hi[k] + 1e-6);
-    const inBox = s.box !== null && outside === -1;
-    const cover = s.ramp && s.rampCover;
-    const f = cover ? Math.min((s.t - cover.t0) / RAMP, 1) : 0;
-    const onRamp = !inBox && cover && plant.p.every((x, k) =>
-      x >= (1 - f) * cover.from.lo[k] + f * cover.to.lo[k] - 1e-6 &&
-      x <= (1 - f) * cover.from.hi[k] + f * cover.to.hi[k] + 1e-6);
-    const left = s.box === null ? { t: s.t, bus: null, reason: "no accepted check" }
-      : { t: s.t, bus: BUSES[outside], value: plant.p[outside], lo: s.box.box.lo[outside], hi: s.box.box.hi[outside],
-        reason: s.ramp ? "a ramp that leaves every accepted box" : "an injection outside the accepted box" };
+    const p = plant.p;
+    const outsideOf = box => p.findIndex((x, k) => x < box.lo[k] - 1e-6 || x > box.hi[k] + 1e-6);
     LINES.forEach((line, l) => {
       const rec = s.records[l][s.records[l].length - 1];
       if (!rec || rec.rating.rating === null) return;
@@ -664,16 +696,36 @@ export class Simulation {
       rec.coolMin = Math.min(rec.coolMin, ratio);
       rec.curMax = Math.max(rec.curMax, plant.currents[l]);
       rec.vpfMin = Math.min(rec.vpfMin, plant.vpf[l]);
-      if (onRamp) rec.boxRamp ??= s.t;
-      else if (!inBox) {
+      if (rec.geom === undefined) rec.geom = s.box ? { b1: s.box } : { none: true };
+      const g = rec.geom;
+      let inBox;
+      let reason;
+      if (g.none) {
+        inBox = false;
+        reason = "no accepted check";
+      } else if (g.broken) {
+        inBox = false;
+        reason = g.broken.reason;
+      } else if (g.b2) {
+        inBox = inRamp(g.b1.box, g.b2.box, p);
+        reason = s.ramp ? "a ramp that leaves every accepted box" : "an injection outside the accepted box";
+        if (inBox && outsideOf(g.b1.box) !== -1) rec.boxRamp ??= s.t;
+      } else {
+        inBox = outsideOf(g.b1.box) === -1;
+        reason = s.ramp ? "a ramp that leaves every accepted box" : "an injection outside the accepted box";
+      }
+      if (!inBox) {
         rec.boxOut++;
-        rec.boxLeft ??= left;
+        const box = g.b2 ?? g.b1;
+        const k = box ? outsideOf(box.box) : -1;
+        rec.boxLeft ??= k === -1 ? { t: s.t, bus: null, reason }
+          : { t: s.t, bus: BUSES[k], value: p[k], lo: box.box.lo[k], hi: box.box.hi[k], reason };
       }
       if (s.faults.open) rec.opens = s.faults.open;
       const fails = failures(rec.rating.words, rec.rating.rating, {
         start: s.t === rec.window ? s.temps[l] : null, ambient: w.ambient, wind: w.wind,
         irradiance: w.irradiance, current: plant.currents[l], vpf: plant.vpf[l], cooling: ratio,
-        direction: w.from, hlim: rec.hlim, inBox: inBox || onRamp, open: s.faults.open });
+        direction: w.from, hlim: rec.hlim, inBox, open: s.faults.open });
       for (const [id, failed] of Object.entries(fails)) {
         if (!failed || rec.fail[id] !== undefined) continue;
         rec.fail[id] = s.t;
@@ -704,7 +756,6 @@ export class Simulation {
         cedar: s.ramp.from.cedar + f * (s.ramp.to.cedar - s.ramp.from.cedar) };
       if (f >= 1) {
         s.ramp = null;
-        s.rampCover = null;
       }
     }
     this.observe();
