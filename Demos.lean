@@ -251,6 +251,7 @@ public import Demos.Scheme.Refinement.EvalPush
 public import Demos.Scheme.Refinement.EvalReturn
 public import Demos.Scheme.Refinement.EvalSimple
 public import Demos.Scheme.Refinement.EvalSpec
+public import Demos.Scheme.Refinement.EvalStep
 public import Demos.Scheme.Refinement.ExpandBase
 public import Demos.Scheme.Refinement.ExpandSpec
 public import Demos.Scheme.Refinement.Keep
