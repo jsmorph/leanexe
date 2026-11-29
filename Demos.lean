@@ -232,6 +232,12 @@ public import Demos.Scheme.Machine.State
 public import Demos.Scheme.Machine.Strings
 public import Demos.Scheme.Machine.Text
 public import Demos.Scheme.MachineResults
+public import Demos.Scheme.Refinement.Arena
+public import Demos.Scheme.Refinement.Keep
+public import Demos.Scheme.Refinement.Lookup
+public import Demos.Scheme.Refinement.Read
+public import Demos.Scheme.Refinement.Rep
+public import Demos.Scheme.Refinement.Store
 public import Demos.Scheme.Report
 public import Demos.Scheme.ReportCheck
 public import Demos.Scheme.Semantics.CorpusCheck

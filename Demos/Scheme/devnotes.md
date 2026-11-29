@@ -113,6 +113,33 @@ The first version reserved blocks of 80, 64, and 48 entries, names and texts tog
 
 Task S3 gave each track files of its own for its programs.  `Demos/Scheme/Corpus/Case.lean` now holds the type of a case, the programs of milestones 1 and 2 form `Corpus.core`, and `Corpus.all` is `core` followed by the lists of `Demos/Scheme/Corpus/Strings.lean`, `Float.lean`, and `Ports.lean`.  `Semantics/CorpusCheck.lean` checks each list in chunks of ten programs, one declaration each: the eleven chunks of `core`, and six chunks for each family, whose cover theorem holds by `rfl` while the family's list has at most sixty programs, so that a family adds chunks in its own section only beyond that.  The case executable runs the programs and the resource cases of `tests/TestSupport/Scheme/Cases/Strings.lean`, `Float.lean`, and `Ports.lean` after its own lists.  A test with one corpus program in the strings family and one program and one resource case in the ports family gave 529 lines, with the seven new lines after the lists they extend, and the corpus check passed.  With the families' lists empty, the 522 lines kept their bytes, and the corpus check took 44 s with a peak of 3.0 GiB.
 
+## Track R: the refinement proof
+
+The proof lives in `Demos/Scheme/Refinement/`, and each module imports only the machine's and the reference's modules, so none of it needs the compiled module.  This section records part R1 of the plan, the arena and the representation, with the decisions that the later parts depend on.
+
+### R1: the arena and the representation
+
+`Arena.lean` states the words of references and kinds as natural-number facts (`ref_toNat`, `mkKind_toNat`, `countOf_mkKind`, `subOf_mkKind`), the shape invariant `Inv` of the machine record, the effect of `allocSlot`, `pushFrame`, `pushFrameN`, `setA` to `setD`, and `setCount` as record updates, and the runs `Reach` with `runFrom_of_reach`, which equates a run that stops within the fuel with the loop of `runWith`.  The bit operations of the kind words reduce to `Nat` arithmetic through `Nat.shiftLeft_add_eq_or_of_lt`, after which `omega` closes them; `bv_decide` is excluded because its certificate uses `Lean.ofReduceBool`, and `bv_omega` does not handle `|||`.
+
+`Rep.lean` defines the relations.  A reference location corresponds to a `Place`: a field of a slot, a byte of a string's chunk, the identity of an object, or the identity of a standard procedure's code.  The map `φ` from locations to places is injective, and `ValRep` states only an object's slot, kind, and the places of its locations, while `StoreRep` states the places' contents, so cyclic structures need no fixed point.  A pair's locations are its fields `a` and `b`, a variable's location is field `a` of its cell, a top-level variable's location is field `b` of its symbol, a vector element's location is a payload field of its chunk, and a literal's location is field `a` of the constant node that holds it, which lets the evaluator's code refer to a literal by its node.  `CodeRep` relates code to expressions in a scope of variables, with every node in a range of slots and a parameter `K` for constants, so that the expander's code (`ExpConst`, a datum) and the evaluator's code (`RunConst`, an atom or a literal's place) share one relation.  A standard procedure corresponds to a code when the reference's `primNames` and the machine's `entries` give both the same name (`PrimRep`), so each family's procedures join the relation when the family adds its names, and the frames of the top level are a parameter `T` of `KontRep` that part R7 supplies.
+
+`Keep φ h t h'` is the evolution that every relation survives: below `t`, kinds stay, and a field changes only where it is a store field (`storeField`: the car and cdr of a mutable pair, a cell's value, a symbol's top-level value, the payload of a flagged chunk) and holds a location's content under `φ`.  The second condition protects the machine's own lists, such as the argument lists of `apply` and the lists of `map`, which are mutable pairs that no location names, and the first protects literals, which locations name but which are immutable.  `Grows φ φ' h t` lets the map add places only on fresh slots and on symbols' top-level values.  The expander writes code nodes and frames that it allocated itself, after it has built other objects above them, so `DataSame` and `CodeRep.frame` state its footprint: data, symbols, and scope entries below the bound stay as they were.
+
+The independent review of the statements found eight points, of which these changed the statements.  `ChunkList` checked only the kind byte, so a chunk with the mutability flag let `Keep` change a symbol's spelling; `ChunkList` now takes the exact kind word through `chunkOk`, unflagged for immutable objects.  `StoreRep.write` was false while a field place and a byte place could share a word; `MapOk` now separates them, and a byte place lies on a chunk below byte 24.  `Keep` does not admit the expander's later writes to its owner frames, so `DataSame` and the frame lemmas of data, symbols, and scopes were added, and the reader's writes, which concern part R4, remain without a lemma.  Lengths of strings and vectors are bounded by `2^32` instead of `2^24`, since a string of 16 MB fits the arena.  The review also checked every frame layout, the order of `bindArgs` against `applyClosure`, the counts of `E_ARG`, and the lexical addresses against `scopeWith`, and found them correct.
+
+Three findings constrain the other tracks and part R7.  Track B's mutation of vectors and strings must set the mutability flag on the chunks of a mutable object, since `listToVector` flags only the header today and `Keep` admits a write of a chunk's payload only when the chunk carries the flag; `chunkOk` already accepts flagged chunks under a mutable header, so the relation's clauses stay.  Track C's boxed flonums break `ValRep.eqv`, which states that word equality is the reference's `eqv`: two boxes of one value are `eqv`, so the machine's `eq?`, `eqv?`, `memv`, `assv`, and `case` must compare flonums by content, and the lemma will be restated with that comparison.  The reference's `prepare` allocates every literal before the first rule while the machine builds each constant node when it expands the datum, so part R7 maps a literal's location when the machine expands it, which `MapOk.set_fresh` admits since the node is fresh, and it needs a lemma that turns the expander's constants into the evaluator's after `allocExpr`.
+
+| Module | Content | Lines | Time at one thread | Peak |
+|---|---|---|---|---|
+| `Arena.lean` | words, kinds, `Inv`, helpers, runs | 337 | 2.2 s | 2.2 GB |
+| `Rep.lean` | places, maps, and the relations | 464 | 2.2 s | 2.2 GB |
+| `Keep.lean` | `Keep` and the stability of every relation | 624 | 2.9 s | 2.3 GB |
+| `Read.lean` | tags, kinds, spellings, and `eqv` | 567 | 3.7 s | 2.3 GB |
+| `Store.lean` | allocation, store writes, and definitions | 420 | 2.0 s | 2.2 GB |
+| `Lookup.lean` | the expander's footprint, `cellAt`, and `lookupScope` | 257 | 2.2 s | 2.2 GB |
+
+The times and peaks are those of `lake env lean` on each file alone through `tools/leanrun` at one thread on spark2, after its imports were built; most of the peak is the imported environment.  Part R1 has 2,669 lines against the plan's estimate of 3,000, and every theorem depends only on `propext`, `Classical.choice`, and `Quot.sound`.
+
 ## Plan
 
 - [x] Stage 1: design report.
@@ -125,3 +152,6 @@ Task S3 gave each track files of its own for its programs.  `Demos/Scheme/Corpus
 - [x] Task S2 of the further plan: merge of leanexe main `159bfeda` as `scheme/base`.
 - [x] Task S1: the kinds, the end-of-file object, the codes, and the entries of the tracks, and the families' modules.
 - [x] Task S3: the tracks' corpus programs and case lists in files of their own.
+- [x] Track R, part R1: the arena and the representation.
+- [ ] Track R, part R2: the expander.
+- [ ] Track R, part R3: the evaluator and `call/cc`.
