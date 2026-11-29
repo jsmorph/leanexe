@@ -942,3 +942,6 @@ accuracy 10m Library/Numerics/Arithmetic/Uscale/UscaleCheck.lean
 # The decimal parsers and printers against references computed with Lean's integers, in native Lean.
 accuracy 10m tests/TestSupport/Numerics/ParseFloatAccuracy.lean data/strconv/parse-cases.txt
 accuracy 10m tests/TestSupport/Numerics/PrintFloatAccuracy.lean data/strconv/print-cases.txt
+# The forms of parse64 and print64Ecma in a scratch against parse64 and print64Ecma, in native
+# Lean.
+accuracy 10m tests/TestSupport/Numerics/ScratchAccuracy.lean data/strconv/parse-cases.txt data/strconv/print-cases.txt

@@ -41,6 +41,7 @@ public import Library.Numerics.Bounds.Program
 public import Library.Numerics.Interval.Program
 public import Library.Numerics.Decimal.ParseFloat.Program
 public import Library.Numerics.Decimal.PrintFloat.Program
+public import Library.Numerics.Decimal.Scratch.Program
 public import Library.Numerics.Decimal.Int64Text.Program
 public import Library.Numerics.Filters.Cic.Program
 public import Library.Numerics.Float64.Asin.Program

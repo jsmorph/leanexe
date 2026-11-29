@@ -1,0 +1,31 @@
+{
+  "id": "scratch-regions",
+  "goals": [
+    "a function whose generated bound must be 0 although the function it replaces builds arrays",
+    "p.f.bound x = 0 for a function that takes a scratch array owned and returns it",
+    "an array function rewritten to write into a region of a caller's array, with its result equal to the original's",
+    "a loop over an array with set! paired step by step with a loop of push"
+  ],
+  "modules": [
+    "Library.Numerics.Decimal.Scratch.Master"
+  ],
+  "declarations": [
+    "Library.Numerics.Decimal.Scratch.ScratchArith.Holds",
+    "Library.Numerics.Decimal.Scratch.ScratchArith.Frame",
+    "Library.Numerics.Decimal.Scratch.ScratchArith.loop_rel",
+    "Library.Numerics.Decimal.Scratch.ScratchArith.holds_frame",
+    "Library.Numerics.Decimal.Scratch.ScratchArith.loop_set_spec",
+    "Library.Numerics.Decimal.Scratch.ScratchArith.mulSmallTo_spec",
+    "Library.Numerics.Decimal.Scratch.ScratchArith.shlTo_spec",
+    "Library.Numerics.Decimal.Scratch.ScratchPrint.writes_trans",
+    "Library.Numerics.Decimal.Scratch.ScratchPrint.writes_at",
+    "Library.Numerics.Decimal.Scratch.ScratchPrint.extract_of_holds",
+    "Library.Numerics.Decimal.Scratch.searchW"
+  ],
+  "examples": [
+    "Library.Numerics.Decimal.Scratch.ScratchParse.parse64With_eq",
+    "Library.Numerics.Decimal.Scratch.ScratchPrint.print64EcmaWith_eq",
+    "Library.Numerics.Decimal.Scratch.parse64With_bound",
+    "Library.Numerics.Decimal.Scratch.print64EcmaWith_master"
+  ]
+}
