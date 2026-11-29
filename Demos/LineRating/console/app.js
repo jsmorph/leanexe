@@ -8,7 +8,7 @@ import { chart, esc, hourTicks, niceTicks } from "./chart.js";
 import { compare, inputs } from "./fuzz.js";
 import { Calls, ModuleHost } from "./host.js";
 import { COLOURS, mapSvg, oneLineSvg } from "./map.js";
-import { BRANCHES, BUSES, DESIGN_KW_PER_MVA, GENERATORS, GRID9, LINES, TRANSFORMER_KW_PER_MVA } from "./network.js";
+import { BRANCHES, BUSES, GENERATORS, GRID9, LINES } from "./network.js";
 import { attack, CHECK_STATUS, checkWith, GRID4, LINE, RATE_STATUS, rateWith, shortWith } from "./reference.js";
 import { clock, DAY, KAPPA, KAPPA_VPF, NO_FAULTS, PREMISES, PROFILE_AZIMUTH, shortFailures, SHORT_CARRIES, Simulation, STATIC_RATING, STEP, WINDOW, WSCC_MARGIN_KW } from "./simulation.js";
 import { SCENARIOS, STATIONS, stationKnots, valueAt } from "./weather.js";
@@ -181,10 +181,13 @@ function renderMap() {
     temp: s.temps[l], hot: s.temps[l] > 100, open: s.faults.open === line.id,
   }));
   const loads = Object.fromEntries(["elm", "fairview", "hollis"].map((id, i) => [id, plant.loads[i]]));
+  const mva = id => BRANCHES.find(b => b.name === id).mva;
+  const transformers = { T1: `T1 ${mw(plant.alder)}/${mva("T1")} MVA`, T2: `T2 ${mw(s.out.birch)}/${mva("T2")} MVA`,
+    T3: `T3 ${mw(s.out.cedar)}/${mva("T3")} MVA` };
   const sites = {
-    alder: [["Alder GS", " · buses 1, 4 · slack"], `${mw(plant.alder)} MW · T1 ${mw(plant.alder)}/250 MVA`],
-    birch: [["Birch GS", " · buses 2, 7"], `${mw(s.out.birch)} MW`, `T2 ${mw(s.out.birch)}/450 MVA`],
-    cedar: [["Cedar GS", " · 3, 9"], `${mw(s.out.cedar)} MW`, `T3 ${mw(s.out.cedar)}/325 MVA`],
+    alder: [["Alder GS", " · buses 1, 4 · slack"], `${mw(plant.alder)} MW · ${transformers.T1}`],
+    birch: [["Birch GS", " · buses 2, 7"], `${mw(s.out.birch)} MW`, transformers.T2],
+    cedar: [["Cedar GS", " · 3, 9"], `${mw(s.out.cedar)} MW`, transformers.T3],
     elm: [["Elm Grove", " · bus 5"], `load ${mw(loads.elm)} MW`],
     fairview: [["Fairview", " · bus 6"], `load ${mw(loads.fairview)} MW`],
     hollis: [["Hollis", " · bus 8"], `load ${mw(loads.hollis)} MW`],
@@ -193,8 +196,6 @@ function renderMap() {
     from: readingOf(i, "from") }));
   const description = "Map of the WSCC 9-bus network. " + LINES.map((line, l) =>
     `Line ${line.id}: ${n0(lines[l].current)} A of ${lines[l].rating ? `${n0(lines[l].rating)} A` : "no rating"}${lines[l].hot ? ", above T_max" : ""}.`).join(" ");
-  const transformers = { T1: `T1 ${mw(plant.alder)}/250 MVA`, T2: `T2 ${mw(s.out.birch)}/450 MVA`,
-    T3: `T3 ${mw(s.out.cedar)}/325 MVA` };
   const model = { lines, selected: app.selected, sites, stations, transformers, description, ...app.toggles };
   $("map").innerHTML = app.oneLine ? oneLineSvg(model) : mapSvg(model);
   $("view-map").setAttribute("aria-pressed", String(!app.oneLine));
@@ -458,7 +459,7 @@ function renderOperator() {
   $("operator-note").textContent = manual
     ? "Manual mode: moving a slider proposes the schedule, which the check of the box around it must accept before it takes effect, unless the fault Dispatch past the check is on."
     : "Economic dispatch tries Birch, the cheapest unit, from 450 MW downward in steps of 10 MW, holds Alder at 200 MW, gives Cedar the rest, and takes the first schedule whose box the check accepts.";
-  $("operator-note").textContent += `  The check limits each transformer to ${TRANSFORMER_KW_PER_MVA / 1000} MW per MVA of its rating less 68 kW, a provisional rule: the design's ${DESIGN_KW_PER_MVA / 1000} MW per MVA leaves T1 no room for Alder's 200 MW and the box.  Every limit sent is 68 kW below the branch's limit, so that checkWscc_sound_dc, which bounds each flow by its limit plus a rounding margin of at most 67.1 kW, keeps the flow within the branch's limit.`;
+  $("operator-note").textContent += "  A transformer's limit is its MVA rating times 0.95.  Every limit sent is 68 kW below the branch's limit, so that checkWscc_sound_dc, which bounds each flow by its limit plus a rounding margin of at most 67.1 kW, keeps the flow within the branch's limit.";
 }
 
 // Faults
@@ -692,9 +693,9 @@ const PRESETS = {
     ["Lines 0–1, 1–2 at 469,906 kW", "1,300000,600000,-500000,-200000,-300000,0,469906,469906,279714,279714,279714"],
     ["Line 0–1 at 469,906 kW", "1,300000,600000,-500000,-200000,-300000,0,469906,279714,279714,279714,279714"],
     ["Bus 1 low above high", "1,600000,300000,-500000,-200000,-300000,0,469906,469906,469906,469906,469906"]],
-  checkWscc: [["Loads 90 %, Birch 300, Cedar 280, lines at 1,000 A", `${WSCC_BOX},215650,215650,215650,215650,215650,215650,249932,449932,324932`],
-    ["The same, lines at 833 A", `${WSCC_BOX},179625,179625,179625,179625,179625,179625,249932,449932,324932`],
-    ["The same at 1,000 A, line 7–8 without a rating", `${WSCC_BOX},215650,215650,215650,215650,0,215650,249932,449932,324932`]],
+  checkWscc: [["Loads 90 %, Birch 300, Cedar 280, lines at 1,000 A", `${WSCC_BOX},215650,215650,215650,215650,215650,215650,261182,451182,332432`],
+    ["The same, lines at 833 A", `${WSCC_BOX},179625,179625,179625,179625,179625,179625,261182,451182,332432`],
+    ["The same at 1,000 A, line 7–8 without a rating", `${WSCC_BOX},215650,215650,215650,215650,0,215650,261182,451182,332432`]],
 };
 
 /** The word of a field's text: a decimal from 0 to 2^64 − 1, or from −2^63 for `check`. */

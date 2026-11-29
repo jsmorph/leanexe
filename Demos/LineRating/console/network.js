@@ -41,9 +41,9 @@ export const BRANCHES = [
   { id: "8-9", from: 8, to: 9, x: "0.1008", name: "Hollis–Cedar", azimuth: 105,
     stations: ["hollis", "cedar"], path: [[420, 90], [520, 104], [610, 136], [690, 160]],
     monitor: [566, 121] },
-  { id: "1-4", from: 1, to: 4, x: "0.0576", name: "T1", mva: 250 },
-  { id: "2-7", from: 2, to: 7, x: "0.0625", name: "T2", mva: 450 },
-  { id: "3-9", from: 3, to: 9, x: "0.0586", name: "T3", mva: 325 },
+  { id: "1-4", from: 1, to: 4, x: "0.0576", name: "T1", mva: 275 },
+  { id: "2-7", from: 2, to: 7, x: "0.0625", name: "T2", mva: 475 },
+  { id: "3-9", from: 3, to: 9, x: "0.0586", name: "T3", mva: 350 },
 ];
 
 export const LINES = BRANCHES.filter(b => !b.mva);
@@ -145,15 +145,10 @@ export function limitKw(rating, kv) {
   return Math.floor(rating * Math.sqrt(3) * 0.95 * kv * 1000 * 0.95 / 1000);
 }
 
-/** The limits in kW of a transformer per MVA of its rating: the design's rule, 950, and the
-page's provisional rule, 1,000, which the page uses until the user decides.  Under the design's
-rule, T1's limit is 237.5 MW, below the worst case of T1 over the check's box when Alder, the slack,
-is scheduled at its minimum of 200 MW, and T2's is 427.5 MW, below Birch's maximum of 450 MW. */
-export const DESIGN_KW_PER_MVA = 950;
-export const TRANSFORMER_KW_PER_MVA = 1000;
-
-/** The limit in kW of a transformer of `mva` MVA at `perMva` kW per MVA. */
-export const transformerKw = (mva, perMva = TRANSFORMER_KW_PER_MVA) => mva * perMva;
+/** The limit in kW of a transformer of `mva` MVA: its rating times 0.95.  Each transformer is
+sized at its generator's maximum divided by 0.95, so that T1 at 275 MVA, T2 at 475 MVA, and T3 at
+350 MVA carry Alder's 250 MW, Birch's 450 MW, and Cedar's 325 MW. */
+export const transformerKw = mva => mva * 950;
 
 /** The current in A of a flow of `mw` MW at `KV` kV with the voltage-and-power-factor product
 `vpf`. */
