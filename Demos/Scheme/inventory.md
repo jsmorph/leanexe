@@ -2,7 +2,7 @@
 
 This inventory lists every form and procedure that the [Revised⁴ Report](https://standards.scheme.org/official/r4rs.pdf) marks essential, at the arities that the report marks essential, with the clause that defines it and its status in this interpreter.  §1.3.1 makes a feature essential only when its entry says so, so a non-essential arity of an essential procedure, such as `(- z1 z2 z3)` or `(apply proc arg1 … args)`, appears under its own row as outside the profile.  [The profile](profile.md) states the implementation choices that the report leaves open, each with its clause, and [the journal](devnotes.md) records the stages of the work.
 
-A status of *implemented and tested* marks a feature of milestones 1 and 2 that the reference semantics of `Demos/Scheme/Semantics/` and the executable machine of `Demos/Scheme/Machine/`, compiled by the verified compiler, implement, and that the programs of its Cases column test: the reference semantics by the theorem below, and the machine in native Lean and in the compiled module by the case executable `verified-cases-scheme`.  The Reference column names the definitions of the namespace `Demos.Scheme.Semantics` that implement the feature, the Machine column those of the namespace `Demos.Scheme.Machine` of the executable machine, and the Cases column the programs of the corpus `Demos.Scheme.Corpus.all` that test it.  The theorem `corpus_outcomes` of `Demos/Scheme/Semantics/CorpusCheck.lean` states that the reference semantics gives every program of the corpus its expected outcome, which the corpus states by hand.  A status of *milestone 4* assigns the feature to the complete language of the design's fourth milestone.  The report's syntax keywords `=>`, `delay`, `do`, `let*`, and `else` in a position other than a final clause belong to non-essential forms, and the reserved-keyword rule of §2.1 still applies to them.
+A status of *implemented and tested* marks a feature of milestones 1 and 2, or a data procedure of milestone 4, that the reference semantics of `Demos/Scheme/Semantics/` and the executable machine of `Demos/Scheme/Machine/`, compiled by the verified compiler, implement, and that the programs of its Cases column test: the reference semantics by the theorem below, and the machine in native Lean and in the compiled module by the case executable `verified-cases-scheme`.  The Reference column names the definitions of the namespace `Demos.Scheme.Semantics` that implement the feature, the Machine column those of the namespace `Demos.Scheme.Machine` of the executable machine, and the Cases column the programs of the corpus `Demos.Scheme.Corpus.all` that test it.  The theorem `corpus_outcomes` of `Demos/Scheme/Semantics/CorpusCheck.lean` states that the reference semantics gives every program of the corpus its expected outcome, which the corpus states by hand.  For the data procedures of milestone 4, the case executable has run in native Lean, and the cases on the compiled module wait for the next integration round's compile.  A status of *milestone 4* assigns the feature to the complete language of the design's fourth milestone.  The report's syntax keywords `=>`, `delay`, `do`, `let*`, and `else` in a position other than a final clause belong to non-essential forms, and the reserved-keyword rule of §2.1 still applies to them.
 
 ## Syntax
 
@@ -58,13 +58,13 @@ The forms below are not essential, and the profile omits them.
 |---|---|---|---|---|---|---|
 | `not`, `boolean?` | 1 | §6.1 | Implemented and tested | `applySimple` | `applySimple` | `not`, `predicates` |
 | `eqv?`, `eq?` | 2 | §6.2 | Implemented and tested | `eqv` | `applySimple` | `callcc-names`, `empty-vectors` |
-| `equal?` | 2 | §6.2 | Milestone 4 | | | |
+| `equal?` | 2 | §6.2 | Implemented and tested | `Strings.apply`, `Strings.equalNext`, `Strings.equalChildren` | `Strings.startEqual`, `Strings.equalNext`, `Strings.equalChildren` | `r4rstest-6.2-equal`, `equal-structures`, `equal-cycle-same`, `equal-cycle-differ` |
 | `pair?`, `car`, `cdr`, `null?`, `list?`, `length`, `reverse` | 1 | §6.3 | Implemented and tested | `applySimple` | `applySimple`, `properLength` | `cycle-list`, `length-reverse`, `predicates` |
 | `cons`, `set-car!`, `set-cdr!`, `list-ref`, `memq`, `memv`, `assq`, `assv` | 2 | §6.3 | Implemented and tested | `applySimple`, `memFind`, `assFind` | `applySimple`, `memFind`, `assFind` | `alias-mutation`, `list-ref`, `list-ref-range`, `member-assoc` |
 | `caar` through `cddddr`, the 28 compositions of two to four `car`s and `cdr`s | 1 | §6.3 | Implemented and tested | `cxrNames`, `cxrWalk` | `cxrWalk` | `cxr` |
 | `list`, `append` | 0 or more | §6.3 | Implemented and tested | `State.list`, `applySimple` | `applySimple`, `appendLists` | `append` |
-| `member`, `assoc` | 2 | §6.3 | Milestone 4 | | | |
-| `symbol?`, `symbol->string`, `string->symbol` | 1 | §6.4 | Milestone 4 | | | |
+| `member`, `assoc` | 2 | §6.3 | Implemented and tested | `Strings.apply`, `Strings.memberNext` | `Strings.startEqual`, `Strings.memberNext` | `r4rstest-6.3-members`, `member-assoc`, `member-identity`, `member-improper`, `assoc-non-pair` |
+| `symbol?`, `symbol->string`, `string->symbol` | 1 | §6.4 | Implemented and tested | `Strings.simple` | `Strings.applySymbols`, `Strings.stringToSymbol`, `Strings.stringEntry` | `r4rstest-6.4`, `symbol-names`, `symbol-string-immutable`, `symbol-string-fresh` |
 | `number?`, `complex?`, `real?`, `rational?`, `integer?`, `exact?`, `inexact?` | 1 | §6.5.5 | Implemented and tested | `applyNumeric`, `Numeric.eval` | `Numeric.compute` | `predicates`, `numeric-types`, `numeric-types-numbers` |
 | `=`, `<`, `>`, `<=`, `>=` | 2 or more | §6.5.5 | Implemented and tested | `Numeric.chain` | `Numeric.chainHolds` | `comparisons` |
 | `zero?`, `positive?`, `negative?`, `odd?`, `even?`, `abs` | 1 | §6.5.5 | Implemented and tested | `Numeric.eval` | `Numeric.compute` | `parity`, `subtraction`, `abs-overflow` |
@@ -74,21 +74,21 @@ The forms below are not essential, and the profile omits them.
 | `quotient`, `remainder`, `modulo` | 2 | §6.5.5 | Implemented and tested | `Numeric.eval` | `Numeric.compute` | `division-signs`, `quotient-overflow` |
 | `gcd`, `lcm` | 0 or more | §6.5.5 | Implemented and tested | `Numeric.eval` | `Numeric.compute`, `Numeric.gcdWord` | `gcd-lcm` |
 | `floor`, `ceiling`, `truncate`, `round` | 1 | §6.5.5 | Implemented and tested | `Numeric.eval` | `Numeric.compute` | `rounding` |
-| `number->string`, `string->number` | 1 or 2 | §6.5.6 | Milestone 4 | | | |
-| `char?`, `char-alphabetic?`, `char-numeric?`, `char-whitespace?`, `char-upper-case?`, `char-lower-case?`, `char->integer`, `integer->char`, `char-upcase`, `char-downcase` | 1 | §6.6 | Milestone 4 | | | |
-| `char=?`, `char<?`, `char>?`, `char<=?`, `char>=?`, `char-ci=?`, `char-ci<?`, `char-ci>?`, `char-ci<=?`, `char-ci>=?` | 2 | §6.6 | Milestone 4 | | | |
-| `string?`, `string-length`, `string->list`, `list->string` | 1 | §6.7 | Milestone 4 | | | |
-| `make-string` | 1 or 2 | §6.7 | Milestone 4 | | | |
-| `string` | 0 or more | §6.7 | Milestone 4 | | | |
-| `string-ref` | 2 | §6.7 | Milestone 4 | | | |
-| `string-set!`, `substring` | 3 | §6.7 | Milestone 4 | | | |
-| `string=?`, `string<?`, `string>?`, `string<=?`, `string>=?`, `string-ci=?`, `string-ci<?`, `string-ci>?`, `string-ci<=?`, `string-ci>=?` | 2 | §6.7 | Milestone 4 | | | |
-| `string-append` | 0 or more | §6.7 | Milestone 4 | | | |
+| `number->string`, `string->number` | 1 or 2 | §6.5.6 | Implemented and tested for exact integers | `Strings.numberText`, `Strings.isNumeral`, `Strings.stringToNumber` | `Strings.numberToString`, `Strings.numeralStep`, `Strings.stringToNumber` | `r4rstest-6.5.6`, `number-string-radixes`, `string-number-radixes`, `string-number-invalid`, `string-number-decimal`, `string-number-range` |
+| `char?`, `char-alphabetic?`, `char-numeric?`, `char-whitespace?`, `char-upper-case?`, `char-lower-case?`, `char->integer`, `integer->char`, `char-upcase`, `char-downcase` | 1 | §6.6 | Implemented and tested | `Strings.simple` | `Strings.applyChars` | `r4rstest-6.6-classes`, `char-conversions`, `integer-char-range` |
+| `char=?`, `char<?`, `char>?`, `char<=?`, `char>=?`, `char-ci=?`, `char-ci<?`, `char-ci>?`, `char-ci<=?`, `char-ci>=?` | 2 | §6.6 | Implemented and tested | `Strings.simple`, `Strings.Order.holds` | `Strings.applyChars`, `Strings.holds` | `r4rstest-6.6-compare`, `r4rstest-6.6-ci`, `char-case-folding` |
+| `string?`, `string-length`, `string->list`, `list->string` | 1 | §6.7 | Implemented and tested | `Strings.simple`, `Strings.newString` | `Strings.applyStringReads`, `Strings.applyStringBuilds`, `Strings.stringToList`, `Strings.fillFromList` | `r4rstest-6.7-basics`, `r4rstest-6.7-lists`, `string-list-fresh`, `list-string-type` |
+| `make-string` | 1 or 2 | §6.7 | Implemented and tested | `Strings.simple` | `Strings.applyStringBuilds`, `Strings.newString` | `r4rstest-6.7-basics`, `make-string-fill`, `make-string-negative` |
+| `string` | 0 or more | §6.7 | Implemented and tested | `Strings.simple` | `Strings.applyStringBuilds`, `Strings.reverseList` | `r4rstest-6.7-basics` |
+| `string-ref` | 2 | §6.7 | Implemented and tested | `Strings.simple` | `Strings.applyStringReads` | `r4rstest-6.7-basics`, `string-ref-index`, `string-chunks` |
+| `string-set!`, `substring` | 3 | §6.7 | Implemented and tested | `Strings.simple` | `Strings.applyStringReads`, `Strings.setChunkByte`, `Strings.applyStringBuilds`, `Strings.copyBytes` | `r4rstest-6.7-basics`, `string-literal-immutable`, `string-set-index-first`, `substring-range`, `substring-fresh` |
+| `string=?`, `string<?`, `string>?`, `string<=?`, `string>=?`, `string-ci=?`, `string-ci<?`, `string-ci>?`, `string-ci<=?`, `string-ci>=?` | 2 | §6.7 | Implemented and tested | `Strings.simple`, `Strings.compareBytes` | `Strings.applyStringReads`, `Strings.compareStrings` | `r4rstest-6.7-compare`, `r4rstest-6.7-ci`, `char-case-folding` |
+| `string-append` | 0 or more | §6.7 | Implemented and tested | `Strings.simple` | `Strings.applyStringBuilds`, `Strings.copyBytes` | `r4rstest-6.7-basics`, `string-append-fresh`, `string-chunks` |
 | `vector?`, `list->vector` | 1 | §6.8 | Implemented and tested | `applySimple` | `applySimple`, `listToVector` | `predicates`, `list-to-vector`, `quasiquote-vector` |
-| `make-vector`, `vector-length`, `vector->list` | 1 | §6.8 | Milestone 4 | | | |
-| `vector` | 0 or more | §6.8 | Milestone 4 | | | |
-| `vector-ref` | 2 | §6.8 | Milestone 4 | | | |
-| `vector-set!` | 3 | §6.8 | Milestone 4 | | | |
+| `make-vector`, `vector-length`, `vector->list` | 1 | §6.8 | Implemented and tested | `Strings.simple` | `Strings.applyVectors`, `Strings.newVector`, `Strings.vectorToList` | `r4rstest-6.8`, `make-vector-unspecified`, `make-vector-fill`, `vector-list-fresh` |
+| `vector` | 0 or more | §6.8 | Implemented and tested | `Strings.simple` | `Strings.applyVectors`, `Strings.vectorOfArgs` | `r4rstest-6.8`, `vector-chunks` |
+| `vector-ref` | 2 | §6.8 | Implemented and tested | `Strings.simple` | `Strings.applyVectors`, `vectorRef` | `r4rstest-6.8`, `vector-ref-index` |
+| `vector-set!` | 3 | §6.8 | Implemented and tested | `Strings.simple` | `Strings.applyVectors`, `Strings.vectorSet` | `r4rstest-6.8`, `vector-literal-immutable`, `vector-set-index-first`, `vector-chunks` |
 | `procedure?` | 1 | §6.9 | Implemented and tested | `applySimple` | `applySimple` | `predicates` |
 | `apply` | 2 | §6.9 | Implemented and tested | `applyPrim` | `applyPrim` | `apply-rest-fresh`, `callcc-through-apply` |
 | `map`, `for-each` | 2 or more | §6.9 | Implemented and tested | `mapNext`, `forEachNext` | `applyPrim`, `mapNext`, `carsAndCdrs` | `map-reentry`, `map-order`, `map-lists`, `map-unequal`, `for-each` |

@@ -29,16 +29,69 @@ operations has no names, so no program reaches it. -/
 
 namespace Strings
 
-/-- The procedures of strings, characters, and symbols, and the other milestone-4 data
-procedures. -/
-inductive Op where
+/-- The relation of a comparison of characters or strings: `=`, `<`, `>`, `<=`, or `>=`. -/
+inductive Order where
+  | eq | lt | gt | le | ge
   deriving DecidableEq, Repr
 
-/-- The essential arity of each procedure of the family. -/
-def Op.arity : Op → Numeric.Arity := fun op => nomatch op
+/-- The procedures of strings, characters, and symbols, and the other milestone-4 data
+procedures.  `charCompare ci r` and `stringCompare ci r` compare by the relation `r`, ignoring the
+case of letters when `ci` holds.  `equalNext`, `memberNext`, and `assocNext` have no names: they
+continue `equal?`, `member`, and `assoc` one comparison at a time. -/
+inductive Op where
+  | equal | member | assoc
+  | isSymbol | symbolToString | stringToSymbol
+  | numberToString | stringToNumber
+  | isChar | isAlphabetic | isNumeric | isWhitespace | isUpperCase | isLowerCase
+  | charToInteger | integerToChar | charUpcase | charDowncase
+  | charCompare (ci : Bool) (r : Order)
+  | isString | stringLength | stringToList | listToString | makeString | string
+  | stringRef | stringSet | substring
+  | stringCompare (ci : Bool) (r : Order)
+  | stringAppend
+  | makeVector | vectorLength | vectorToList | vector | vectorRef | vectorSet
+  | equalNext | memberNext | assocNext
+  deriving DecidableEq, Repr
+
+/-- The essential arity of each procedure of the family (§6.2 to §6.8). -/
+def Op.arity : Op → Numeric.Arity
+  | .equal | .member | .assoc | .charCompare .. | .stringRef | .stringCompare .. | .vectorRef =>
+    .exact 2
+  | .numberToString | .stringToNumber | .makeString => .between 1 2
+  | .string | .stringAppend | .vector => .atLeast 0
+  | .stringSet | .substring | .vectorSet | .memberNext | .assocNext => .exact 3
+  | _ => .exact 1
+
+/-- The suffixes of the names of the comparisons, in the order of `Order`'s constructors. -/
+def orderNames : List (String × Order) :=
+  [("=?", .eq), ("<?", .lt), (">?", .gt), ("<=?", .le), (">=?", .ge)]
+
+/-- The names of the comparisons of one kind: the prefix and the suffix of each relation. -/
+def compareNames (pre : String) (mk : Order → Op) : List (String × Op) :=
+  orderNames.map fun (n, r) => (pre ++ n, mk r)
 
 /-- The top-level names of the family's procedures. -/
-def names : List (Sym × Op) := []
+def names : List (Sym × Op) :=
+  let first : List (String × Op) :=
+    [("equal?", .equal), ("member", .member), ("assoc", .assoc), ("symbol?", .isSymbol),
+      ("symbol->string", .symbolToString), ("string->symbol", .stringToSymbol),
+      ("number->string", .numberToString), ("string->number", .stringToNumber),
+      ("char?", .isChar), ("char-alphabetic?", .isAlphabetic), ("char-numeric?", .isNumeric),
+      ("char-whitespace?", .isWhitespace), ("char-upper-case?", .isUpperCase),
+      ("char-lower-case?", .isLowerCase), ("char->integer", .charToInteger),
+      ("integer->char", .integerToChar), ("char-upcase", .charUpcase),
+      ("char-downcase", .charDowncase)]
+  let strings : List (String × Op) :=
+    [("string?", .isString), ("string-length", .stringLength), ("string->list", .stringToList),
+      ("list->string", .listToString), ("make-string", .makeString), ("string", .string),
+      ("string-ref", .stringRef), ("string-set!", .stringSet), ("substring", .substring)]
+  let vectors : List (String × Op) :=
+    [("string-append", .stringAppend), ("make-vector", .makeVector),
+      ("vector-length", .vectorLength), ("vector->list", .vectorToList), ("vector", .vector),
+      ("vector-ref", .vectorRef), ("vector-set!", .vectorSet)]
+  (first ++ compareNames "char" (.charCompare false) ++ compareNames "char-ci" (.charCompare true) ++
+    strings ++ compareNames "string" (.stringCompare false) ++
+    compareNames "string-ci" (.stringCompare true) ++ vectors).map fun (n, op) => (bytes n, op)
 
 end Strings
 

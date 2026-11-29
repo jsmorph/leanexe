@@ -129,6 +129,51 @@ def P_FLONUM : UInt64 := 384
 def P_PORTS : UInt64 := 512
 def P_FAMILIES_END : UInt64 := 576
 
+/-! The codes of the strings family, from `P_STRINGS`.  A comparison of characters has the code
+`S_CHARCMP + 5 ci + r` and one of strings `S_STRINGCMP + 5 ci + r`, where `ci` is 1 when it
+ignores case and `r` is 0 to 4 for `=`, `<`, `>`, `<=`, and `>=`.  `S_EQUALNEXT`,
+`S_MEMBERNEXT`, and `S_ASSOCNEXT` have no names: they continue `equal?`, `member`, and `assoc`. -/
+
+def S_EQUAL : UInt64 := 288
+def S_MEMBER : UInt64 := 289
+def S_ASSOC : UInt64 := 290
+def S_ISSYMBOL : UInt64 := 291
+def S_SYMBOLTOSTRING : UInt64 := 292
+def S_STRINGTOSYMBOL : UInt64 := 293
+def S_NUMBERTOSTRING : UInt64 := 294
+def S_STRINGTONUMBER : UInt64 := 295
+def S_ISCHAR : UInt64 := 296
+def S_ISALPHABETIC : UInt64 := 297
+def S_ISNUMERIC : UInt64 := 298
+def S_ISWHITESPACE : UInt64 := 299
+def S_ISUPPERCASE : UInt64 := 300
+def S_ISLOWERCASE : UInt64 := 301
+def S_CHARTOINTEGER : UInt64 := 302
+def S_INTEGERTOCHAR : UInt64 := 303
+def S_CHARUPCASE : UInt64 := 304
+def S_CHARDOWNCASE : UInt64 := 305
+def S_CHARCMP : UInt64 := 306
+def S_ISSTRING : UInt64 := 316
+def S_STRINGLENGTH : UInt64 := 317
+def S_STRINGTOLIST : UInt64 := 318
+def S_LISTTOSTRING : UInt64 := 319
+def S_MAKESTRING : UInt64 := 320
+def S_STRING : UInt64 := 321
+def S_STRINGREF : UInt64 := 322
+def S_STRINGSET : UInt64 := 323
+def S_SUBSTRING : UInt64 := 324
+def S_STRINGCMP : UInt64 := 325
+def S_STRINGAPPEND : UInt64 := 335
+def S_MAKEVECTOR : UInt64 := 336
+def S_VECTORLENGTH : UInt64 := 337
+def S_VECTORTOLIST : UInt64 := 338
+def S_VECTOR : UInt64 := 339
+def S_VECTORREF : UInt64 := 340
+def S_VECTORSET : UInt64 := 341
+def S_EQUALNEXT : UInt64 := 380
+def S_MEMBERNEXT : UInt64 := 381
+def S_ASSOCNEXT : UInt64 := 382
+
 /-- The names of the standard procedures and their codes. -/
 def primList : List (String × UInt64) :=
   [("not", P_NOT), ("boolean?", P_ISBOOLEAN), ("eq?", P_EQ), ("eqv?", P_EQV),
@@ -233,8 +278,29 @@ def flonumTexts : List (String × UInt64) := []
 /-- The texts of the ports family, at most 12. -/
 def portsTexts : List (String × UInt64) := []
 
+/-- The names of the comparisons of one kind, from the code `base`, in the order of the codes. -/
+def compareList (pre : String) (base : UInt64) : List (String × UInt64) :=
+  (["=?", "<?", ">?", "<=?", ">=?"].zip (List.range 5)).map fun (n, r) =>
+    (pre ++ n, base + r.toUInt64)
+
 /-- The names of the strings family's procedures. -/
-def stringsNames : List (String × UInt64) := []
+def stringsNames : List (String × UInt64) :=
+  [("equal?", S_EQUAL), ("member", S_MEMBER), ("assoc", S_ASSOC), ("symbol?", S_ISSYMBOL),
+    ("symbol->string", S_SYMBOLTOSTRING), ("string->symbol", S_STRINGTOSYMBOL),
+    ("number->string", S_NUMBERTOSTRING), ("string->number", S_STRINGTONUMBER),
+    ("char?", S_ISCHAR), ("char-alphabetic?", S_ISALPHABETIC), ("char-numeric?", S_ISNUMERIC),
+    ("char-whitespace?", S_ISWHITESPACE), ("char-upper-case?", S_ISUPPERCASE),
+    ("char-lower-case?", S_ISLOWERCASE), ("char->integer", S_CHARTOINTEGER),
+    ("integer->char", S_INTEGERTOCHAR), ("char-upcase", S_CHARUPCASE),
+    ("char-downcase", S_CHARDOWNCASE)] ++
+  compareList "char" S_CHARCMP ++ compareList "char-ci" (S_CHARCMP + 5) ++
+  [("string?", S_ISSTRING), ("string-length", S_STRINGLENGTH), ("string->list", S_STRINGTOLIST),
+    ("list->string", S_LISTTOSTRING), ("make-string", S_MAKESTRING), ("string", S_STRING),
+    ("string-ref", S_STRINGREF), ("string-set!", S_STRINGSET), ("substring", S_SUBSTRING)] ++
+  compareList "string" S_STRINGCMP ++ compareList "string-ci" (S_STRINGCMP + 5) ++
+  [("string-append", S_STRINGAPPEND), ("make-vector", S_MAKEVECTOR),
+    ("vector-length", S_VECTORLENGTH), ("vector->list", S_VECTORTOLIST), ("vector", S_VECTOR),
+    ("vector-ref", S_VECTORREF), ("vector-set!", S_VECTORSET)]
 
 /-- The names of the floating-point family's procedures. -/
 def flonumNames : List (String × UInt64) := []

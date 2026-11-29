@@ -40,6 +40,10 @@ verified_compile compiled := [fail, allocSlot, pushFrame, setA, setB, setC, setD
   topWalk, prefixList, convStep, convReturn, m1Next, returnVal, enterBody, evalStep, reverseOnto,
   applyClosure, carsAndCdrs, mapNext,
   -- the listed functions of Demos/Scheme/Machine/Strings.lean
+  Strings.newString, Strings.setChunkByte, Strings.copyBytes, Strings.compareStrings,
+  Strings.reverseList, Strings.equalChildren, Strings.memberNext, Strings.applySymbols,
+  Strings.applyChars, Strings.applyStringReads, Strings.applyStringBuilds, Strings.applyVectors,
+  Strings.stringsApply,
   -- the listed functions of Demos/Scheme/Machine/Float.lean
   -- the listed functions of Demos/Scheme/Machine/Ports.lean
   primArity, properLength, memFind, assFind, allPairs, cxrWalk,

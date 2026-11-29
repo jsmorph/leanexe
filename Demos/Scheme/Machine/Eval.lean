@@ -318,8 +318,9 @@ def applySimple (m : Machine) (p : UInt64) : Machine :=
   else runError m M_NOTPROC 0
 
 /-- A call of the standard procedure `p` (§6.9 for `apply`, `map`, `for-each`, and
-`call-with-current-continuation`).  A family's module applies the procedures of its codes. -/
-def applyPrim (m : Machine) (p : UInt64) : Machine :=
+`call-with-current-continuation`).  A family's module applies the procedures of its codes, and
+the strings family reads the table of names for `string->symbol`. -/
+def applyPrim (names : Array UInt64) (m : Machine) (p : UInt64) : Machine :=
   let h := m.heap
   let ar := primArity p
   if m.nargs < ar.1 || m.nargs > ar.2 then runError m M_ARITY 0
@@ -344,16 +345,16 @@ def applyPrim (m : Machine) (p : UInt64) : Machine :=
     let lists := fb m.heap m.val
     if !isProcedure m.heap f then runError m M_TYPE 0
     else mapNext m f lists NILV (p == P_MAP)
-  else if P_STRINGS ≤ p && p < P_FLONUM then Strings.apply m p
+  else if P_STRINGS ≤ p && p < P_FLONUM then Strings.apply names m p
   else if P_FLONUM ≤ p && p < P_PORTS then Flonum.apply m p
   else if P_PORTS ≤ p && p < P_FAMILIES_END then Ports.apply m p
   else applySimple m p
 
 /-- One step of `APPLY`: the procedure `val` on the arguments. -/
-def applyStep (m : Machine) : Machine :=
+def applyStep (names : Array UInt64) (m : Machine) : Machine :=
   let h := m.heap
   let f := m.val
-  if isPrim f then applyPrim m (primCode f)
+  if isPrim f then applyPrim names m (primCode f)
   else if isKind h f K_CLOSURE then applyClosure m f
   else if isKind h f K_ESCAPE then
     if m.nargs == 1 then
