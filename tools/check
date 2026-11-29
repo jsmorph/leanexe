@@ -50,7 +50,9 @@ start in the order of their chains, the longest first, where an item's chain is 
 and the longest chain of the items that depend on it.  Items that a machine cannot run while it can
 run some of their dependents, such as the emissions whose file items the x86-64 machines run, start
 first, so that those machines have the dependents early.  Until a machine's copy ends, the order
-takes its tools from build/check/results.json of the last run.  A reserved entry stands for other
+takes its tools from build/check/tools.json, which each probe of a machine's tools updates, so that
+a run that names fewer machines leaves the others' tools there, or, for a machine that the file
+does not name, from build/check/results.json of the last run.  A reserved entry stands for other
 work whose scopes run in dir, so that only the entry counts for them.  env holds the variables of
 the machine's tools, such as PATH, CCOMP, CLIGHTGEN, CCOMP_STDLIB, COMPCERT_TREE, QEMU, and
 QEMU_USER.
@@ -508,6 +510,36 @@ class Check:
 
     # Machines.
 
+    def save_tools(self, h):
+        """Records the tools of machine h in build/check/tools.json, which keeps the last probed
+        tools of every machine that a run has named."""
+        with self.lock:
+            path = os.path.join(self.dir, 'tools.json')
+            try:
+                with open(path) as f:
+                    known = json.load(f)
+            except FileNotFoundError:
+                known = {}
+            known[h.name] = sorted(h.tools)
+            with open(path + '.tmp', 'w') as f:
+                json.dump(known, f, indent=1, sort_keys=True)
+            os.replace(path + '.tmp', path)
+
+    def load_last_tools(self):
+        """Gives each machine the tools of its last probe in an earlier run: those that
+        build/check/tools.json records, or, for a machine that the file does not name, those of the
+        last run's results.json."""
+        def read(name):
+            try:
+                with open(os.path.join(self.dir, name)) as f:
+                    return json.load(f)
+            except FileNotFoundError:
+                return {}
+        known = read('tools.json')
+        last = read('results.json').get('hosts', {})
+        for h in self.hosts:
+            h.last_tools = set(known[h.name] if h.name in known else last.get(h.name, {}).get('tools', []))
+
     def probe_all(self, tools=()):
         """Reads every machine, and the tools of the machines named in tools."""
         def one(h):
@@ -524,6 +556,7 @@ class Check:
                 return
             if h.name in tools:
                 h.tools = set(r['tools'])
+                self.save_tools(h)
             with self.lock:
                 h.reading = r
                 h.peak['mem'] = max(h.peak['mem'], r['mem_total'] - r['mem_available'])
@@ -987,13 +1020,7 @@ class Check:
             self.passes = {}
         # A pass recorded before passes kept their platform has the key alone.
         self.passes = {i: v if isinstance(v, dict) else {'key': v, 'platform': None} for i, v in self.passes.items()}
-        try:
-            with open(os.path.join(self.dir, 'results.json')) as f:
-                last = json.load(f).get('hosts', {})
-        except FileNotFoundError:
-            last = {}
-        for h in self.hosts:
-            h.last_tools = set(last.get(h.name, {}).get('tools', []))
+        self.load_last_tools()
         signal.signal(signal.SIGTERM, self.abort)
         signal.signal(signal.SIGINT, self.abort)
         self.started = time.time()
