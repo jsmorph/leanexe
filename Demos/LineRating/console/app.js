@@ -99,6 +99,7 @@ function provenance() {
   } else {
     text = "Short-term durations are return values of the verified WebAssembly module.  The module has no export assess, so each window's ratings, limits, and network check are results of this page's JavaScript reference model of assessWith, marked as such.  The grid, weather and sensors are simulated in this page.";
   }
+  text += "  The dispatcher's 2 % planning margin runs in this page and can only reject candidates that assess accepted.";
   $("provenance").textContent = text;
   const info = app.host?.info;
   $("module-info").textContent = info ? `${info.name} · ${n0(info.size)} B · sha256 ${info.sha256.slice(0, 4)}…${info.sha256.slice(-4)}` : "";
