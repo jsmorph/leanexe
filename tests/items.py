@@ -331,6 +331,9 @@ def items(root):
         ' --bus -244.8 -235.2 --bus 0 0 --bus -280.5 -269.5 --bus 0 0 --rating 833 --rating 833'
         ' --rating 833 --rating 833 --rating 833 --rating 833 --kv 138 --limit 237.5 --limit 427.5'
         ' --limit 308.75',
+        'linerating.py assess --conductor 20 --ambient 0 5 --wind 3 --irradiance 300 --bus 360 380'
+        ' --bus 265 285 --bus 0 0 --bus -336.6 -323.4 --bus -244.8 -235.2 --bus 0 0'
+        ' --bus -280.5 -269.5 --bus 0 0',
         'ieee738.py example', 'ieee738.py table', 'ieee738.py network', 'ieee738.py test',
         'ieee738.py rate 3 0 33315 30815 31315 61 1000 0 3600 4',
         'ieee738.py short 3 0 33315 30815 31315 61 1000 0 3600 4 1300',

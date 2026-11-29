@@ -113,6 +113,8 @@ public import Demos.Gpt32.Compose
 public import Demos.Gpt32.Driver
 public import Demos.Gpt32.Exec
 public import Demos.Gpt32.HostProgram
+public import Demos.LineRating.AssessExamples
+public import Demos.LineRating.AssessTheorems
 public import Demos.LineRating.Examples
 public import Demos.LineRating.NetworkExamples
 public import Demos.LineRating.NetworkRamp
