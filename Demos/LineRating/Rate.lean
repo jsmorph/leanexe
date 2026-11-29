@@ -2,6 +2,7 @@ module
 
 public import Demos.LineRating.Words
 public import Demos.LineRating.Window
+public import LeanExe.Dialect.Lemmas
 
 @[expose] public section
 
@@ -14,14 +15,12 @@ most the rating, and `rateWith_sound` that every trajectory that meets the model
 carries at most the rating stays at or below `T_max`.  `shortWith_iff`, `shortWith_duration`, and
 `shortWith_sound` state the same of the short-term duration: it passes the short-term test, every
 duration up to the window that passes is at most it, and a trajectory that carries at most the
-proposed current stays at or below `T_max` until the snapshot's time plus the duration.
-
-`loop_inv` restates `LeanExe.Dialect.loop_induction`, whose module imports all of
-`Mathlib.Tactic`, so that these proofs need only the part of Mathlib that `Spec` imports. -/
+proposed current stays at or below `T_max` until the snapshot's time plus the duration. -/
 
 namespace Demos.LineRating.Rate
 
 open Spec Words Set
+open LeanExe.Dialect (loop_induction)
 
 /-! ### Words -/
 
@@ -47,23 +46,6 @@ theorem toNat_min (a b : UInt64) : (min a b).toNat = min a.toNat b.toNat := by
   split <;> rename_i h <;> rw [UInt64.le_iff_toNat_le] at h <;> omega
 
 theorem word_eq (xs : Array UInt64) (i : UInt64) : word xs i = xs[i.toNat]! := rfl
-
-/-- A property of the state after `k` steps of `LeanExe.loop` that each step preserves holds at
-the end. -/
-theorem loop_inv {α : Type} {n : UInt64} {init : α} {f : UInt64 → α → α}
-    (P : ℕ → α → Prop) (h0 : P 0 init)
-    (hs : ∀ k s, k < n.toNat → P k s → P (k + 1) (f (UInt64.ofNat k) s)) :
-    P n.toNat (LeanExe.loop n init f) := by
-  unfold LeanExe.loop
-  suffices h : ∀ m, m ≤ n.toNat →
-      P m (Nat.fold m (fun i _ s => f (UInt64.ofNat i) s) init) from h _ (Nat.le_refl _)
-  intro m
-  induction m with
-  | zero => intro _; simpa using h0
-  | succ m ih =>
-    intro hm
-    rw [Nat.fold_succ]
-    exact hs m _ (by omega) (ih (by omega))
 
 /-! ### The checks -/
 
@@ -106,7 +88,7 @@ theorem coolCoeff_eq (hs : LineValid tab) (v : UInt64) :
     (coolCoeff tab v).toNat = Spec.coolCoeff (profileOf tab) v.toNat ∧
       (coolCoeff tab v).toNat ≤ 2 ^ 30 := by
   have hn : (word tab 8).toNat ≤ 8 := hs.entries
-  have key := loop_inv (n := word tab 8) (init := (0 : UInt64))
+  have key := loop_induction (n := word tab 8) (init := (0 : UInt64))
     (f := fun j h => if word tab (9 + 2 * j) ≤ v then max h (word tab (10 + 2 * j)) else h)
     (P := fun k (h : UInt64) => h.toNat = Nat.fold k (fun j _ h =>
       if (profileOf tab).speed j ≤ v.toNat then max h ((profileOf tab).coeff j) else h) 0 ∧
@@ -262,7 +244,7 @@ theorem bisect_spec (f : UInt64 → Bool) (P : ℕ → Prop)
         ¬ P ((LeanExe.loop 14 ((0 : UInt64), currentBound) fun _ s =>
           if f ((s.1 + s.2) / 2) then ((s.1 + s.2) / 2, s.2)
           else (s.1, (s.1 + s.2) / 2)).1.toNat + 1)) := by
-  have h := loop_inv (n := 14) (P := SearchInv P) (init := ((0 : UInt64), currentBound))
+  have h := loop_induction (n := 14) (P := SearchInv P) (init := ((0 : UInt64), currentBound))
     (f := fun _ s => if f ((s.1 + s.2) / 2) then ((s.1 + s.2) / 2, s.2)
       else (s.1, (s.1 + s.2) / 2))
     ⟨by decide, by decide, by simpa using h0, Or.inl (by decide), by decide⟩

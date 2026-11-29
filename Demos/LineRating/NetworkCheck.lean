@@ -2,6 +2,7 @@ module
 
 public import Demos.LineRating.NetworkProgram
 public import Demos.LineRating.NetworkSpec
+public import LeanExe.Dialect.Lemmas
 
 @[expose] public section
 
@@ -15,6 +16,7 @@ its limit for every injection in the box. -/
 namespace Demos.LineRating.Network.Words
 
 open _root_.Demos.LineRating.Network.Spec Finset
+open LeanExe.Dialect (loop_induction loop_and_iff)
 
 /-- The integer of an `Int64` word. -/
 def signed (w : UInt64) : ℤ := w.toInt64.toInt
@@ -96,38 +98,6 @@ theorem index_toNat {a n : ℕ} (hn : n < 16) (ha : a < 16) :
     rw [toNat_mul (by rw [c2, ofNat_toNat (by omega)]; omega), c2, ofNat_toNat (by omega)]
   rw [toNat_add (by rw [e, ofNat_toNat (by omega)]; omega), e, ofNat_toNat (by omega)]
 
-theorem loop_inv {α : Type} {n : UInt64} {init : α} {f : UInt64 → α → α}
-    (P : ℕ → α → Prop) (h0 : P 0 init)
-    (hs : ∀ k s, k < n.toNat → P k s → P (k + 1) (f (UInt64.ofNat k) s)) :
-    P n.toNat (LeanExe.loop n init f) := by
-  unfold LeanExe.loop
-  suffices h : ∀ m, m ≤ n.toNat →
-      P m (Nat.fold m (fun i _ s => f (UInt64.ofNat i) s) init) from h _ (Nat.le_refl _)
-  intro m
-  induction m with
-  | zero => intro _; simpa using h0
-  | succ m ih =>
-    intro hm
-    rw [Nat.fold_succ]
-    exact hs m _ (by omega) (ih (by omega))
-
-/-- A loop from `true` whose step conjoins its state with a test returns `true` exactly when the
-test holds at every index. -/
-theorem loop_all {n : UInt64} (P : UInt64 → Bool) :
-    LeanExe.loop n true (fun i ok => ok && P i) = true ↔
-      ∀ k < n.toNat, P (UInt64.ofNat k) = true := by
-  refine loop_inv (P := fun j s => (s = true ↔ ∀ k < j, P (UInt64.ofNat k) = true))
-    (by simp) ?_
-  intro j s _ ih
-  rw [Bool.and_eq_true, ih]
-  constructor
-  · rintro ⟨h, hj⟩ k hk
-    rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hk | hk
-    · exact h k hk
-    · exact hk ▸ hj
-  · intro h
-    exact ⟨fun k hk => h k (by omega), h j (by omega)⟩
-
 /-! ### The tests -/
 
 variable {grid xs : Array UInt64}
@@ -182,7 +152,7 @@ theorem boxOk_iff (hg : GridValid grid) : boxOk grid xs = true ↔
     ∀ k < grid[2]!.toNat, -2 ^ 24 ≤ signed xs[1 + 2 * k]! ∧ signed xs[2 + 2 * k]! ≤ 2 ^ 24 := by
   have hb := hg.buses
   unfold boxOk
-  rw [loop_all]
+  rw [loop_and_iff]
   refine forall_congr' fun k => imp_congr_right fun hk => ?_
   have hk16 : k < 16 := by have : (word grid 2).toNat ≤ 16 := hb; omega
   rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq, Int64.le_iff_toInt_le,
@@ -194,7 +164,7 @@ theorem limitsOk_iff (hg : GridValid grid) : limitsOk grid xs = true ↔
     ∀ l < grid[1]!.toNat, xs[1 + 2 * grid[2]!.toNat + l]!.toNat ≤ 2 ^ 24 := by
   have hl := hg.lines
   unfold limitsOk
-  rw [loop_all]
+  rw [loop_and_iff]
   refine forall_congr' fun l => imp_congr_right fun hl' => ?_
   have hl16 : l < 16 := by have : (word grid 1).toNat ≤ 16 := hl; omega
   rw [decide_eq_true_eq, UInt64.le_iff_toNat_le, limit_eq hg hl16]
@@ -204,7 +174,7 @@ theorem orderOk_iff (hg : GridValid grid) : orderOk grid xs = true ↔
     ∀ k < grid[2]!.toNat, signed xs[1 + 2 * k]! ≤ signed xs[2 + 2 * k]! := by
   have hb := hg.buses
   unfold orderOk
-  rw [loop_all]
+  rw [loop_and_iff]
   refine forall_congr' fun k => imp_congr_right fun hk => ?_
   have hk16 : k < 16 := by have : (word grid 2).toNat ≤ 16 := hb; omega
   rw [decide_eq_true_eq, Int64.le_iff_toInt_le, low_eq hk16, high_eq hk16]
@@ -231,7 +201,7 @@ theorem flowRange_eq (hg : GridValid grid) (hv : BoxValid grid xs) {l : ℕ} (hl
   have key : FlowInv (gridOf grid) (boxOf grid xs) l (word grid 2).toNat
       (flowRange grid xs (UInt64.ofNat l)) := by
     unfold flowRange
-    refine loop_inv (P := FlowInv (gridOf grid) (boxOf grid xs) l)
+    refine loop_induction (P := FlowInv (gridOf grid) (boxOf grid xs) l)
       ⟨by simp, by simp, by simp, by simp, by simp, by simp⟩ ?_
     intro j s hj ⟨h1, h2, h3, h4, h5, h6⟩
     have hj16 : j < 16 := by have : (word grid 2).toNat ≤ 16 := hb; omega
@@ -359,7 +329,7 @@ theorem firstOverload_spec (hg : GridValid grid) :
         simp [hne]
       rw [ite_eq_right hc]
       exact Or.inr ⟨by omega, hbad, hall⟩
-  exact loop_inv (P := FirstInv grid xs) (n := word grid 1) (init := word grid 1)
+  exact loop_induction (P := FirstInv grid xs) (n := word grid 1) (init := word grid 1)
     (Or.inl ⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩) hstep
 
 /-! ### The decision -/
