@@ -343,6 +343,13 @@ def items(root):
              f'figure.py {WORK}/linerating/rating.svg && cmp {WORK}/linerating/rating.svg '
              'Demos/LineRating/rating.svg', mem=1, cpus=2, tools=['uv', 'wasmtime-host', 'aarch64'],
              deps=[emit_of['linerating']], inputs=['tests/linerating'] + tree))
+    # The console's tests under Node: the reference model against the Python mirror, the emitted
+    # module against the reference model, the simulation, and the map.  Measured on the workstation
+    # in fix/linerating-console: 11 s, a peak of 279 MiB, 1.5 CPUs on average, and 2 runnable
+    # threads at the 90th percentile.
+    add(item('linerating/console', 'linerating', 'node --test tests/linerating/console/*.test.mjs',
+             mem=1, cpus=2, tools=['node', 'uv', 'aarch64'], deps=[emit_of['linerating']],
+             inputs=['tests/linerating', 'Demos/LineRating/console'] + tree))
 
     for key, flags in [('native-verified', ''), ('native-verified-aligned', ' --aligned')]:
         add(item(key, key, 'tests/native/verified.sh' + flags, mem=8, tools=native,
