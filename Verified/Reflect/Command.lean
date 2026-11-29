@@ -383,6 +383,7 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
   let mut callees := state.callees
   let mut wraps := state.wraps
   let mut tableNames := state.tableNames
+  let start ← IO.monoMsNow
   trace[Verified.reflect] "reflect {name}, {(← getRemainingHeartbeats) / 1000} heartbeats remaining"
   let sigsExpr := listExpr (Lean.mkConst ``Sig) (sigs.map sigExpr)
   let fbase := base ++ Name.mkSimple name.getString!
@@ -454,7 +455,8 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
   let some bound := r.bound? | throwError "verified_compile: the bound of {name}"
   callees := { name := name, sig := sig, denoteEq := r.meaningEq, bound } :: callees
   out := out.push r
-  trace[Verified.reflect] "reflected {name}, {(← getRemainingHeartbeats) / 1000} heartbeats remaining"
+  trace[Verified.reflect] "reflected {name} in {(← IO.monoMsNow) - start} ms, \
+    {(← getRemainingHeartbeats) / 1000} heartbeats remaining"
   closeReflection { sigs, prog, funs, meaning, out, callees, wraps, tableNames }
 
 structure MaterializedProgram where
@@ -619,6 +621,7 @@ meta def elabVerifiedCompile : CommandElab
       return name
     let names? : Option Lean.Expr := exported?.map fun exported =>
       toExpr (exported.toList.map (·.getString!))
+    let start ← IO.monoMsNow
     let base := (← getCurrNamespace) ++ target.getId
     liftTermElabM <| checkBeforeReflection names (exported?.getD names)
     requireRecursiveTypes "verified_compile" names
@@ -684,7 +687,8 @@ meta def elabVerifiedCompile : CommandElab
     let mut natives : Array (Name × Nat × NativeKind) := #[]
     for k in [0:n] do
       let r := reflected[k]!
-      trace[Verified.reflect] "prove {r.name}"
+      trace[Verified.reflect] "prove {r.name}, {(← IO.monoMsNow) - start} ms after the \
+        command's start"
       let simple := Name.mkSimple r.name.getString!
       let implName := base ++ simple ++ `implements
       let fvar ← fvarStx (n - 1 - k)
