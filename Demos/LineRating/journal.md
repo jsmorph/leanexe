@@ -44,6 +44,11 @@ The runs below took place on spark2, an AArch64 host with 20 cores and 121 GiB o
 | Inverse reproduction, without the module header | 1.60 s | 2.41 GiB | |
 | Cast reproduction, with the module header | 1.16 s | 0.99 GiB | |
 | Cast reproduction, without the module header | 1.29 s | 1.77 GiB | |
+| Literal reproduction, with the module header | 1.17 s | 0.90 GiB | |
+| Literal reproduction, without the module header | 1.21 s | 0.90 GiB | |
+| `rfl` at literal lengths of 30 to 300 words, without the module header | 1.28 s | 0.89 GiB | |
+
+The literal reproduction of [the entry on explicit arguments before dependent proofs](../../VKB/entries/explicit-before-dependent-proof/README.md) ran in the same way with `--memory-high 10G`, and its theorems gave the results of their comments with and without the module header: `field_rfl`, `field_hyp`, and `field_unfold` stopped with "maximum recursion depth has been reached", and `field_kernel`, `recOf_a`, `field_lemma`, `field_rw`, and `field_raised` passed.  A file of the same record with literals of 30, 60, 100, 150, 200, and 300 words and one `rfl` for each passed at 30, 60, and 100 words and failed at the rest.  The `rfl` at 150 words under `set_option maxRecDepth 4000` and `set_option diagnostics true` with a threshold of 50 passed and reported `List.rec` and `List.casesOn` unfolded 153 times and `HAdd.hAdd` and `Add.add` 150 times.
 
 ## Proposal for the VKB
 
