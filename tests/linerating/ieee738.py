@@ -15,10 +15,12 @@ rules of the demo's programs applied a second time with exact integers.
 
 `example` reproduces the steady-state rating of the standard's worked example, a Drake ACSR
 conductor at 100 C in 40 C air with a perpendicular wind of 0.61 m/s.  `table` computes the test
-line's cooling coefficients: for each wind speed of the table, the least ratio of convective and
-radiative cooling to the temperature difference, at a conductor temperature of `T_MAX`, over
-ambient temperatures from `AMB_MIN` to `AMB_MAX` in steps of 0.01 K, for wind parallel to the
-conductor, scaled by `MARGIN` and rounded down to nW/(m cK).  It prints the profile table of
+line's cooling coefficients: for each wind speed and attack angle of the table, the least ratio of
+convective and radiative cooling to the temperature difference, at a conductor temperature of
+`T_MAX`, over ambient temperatures from `AMB_MIN` to `AMB_MAX` in steps of 0.01 K, with the
+standard's angle factor at that attack angle, scaled by `MARGIN` and rounded down to nW/(m cK).
+The table gives no credit for the attack angle below `CREDIT_SPEED`: its entries at lower speeds
+have the angle 0 only.  It prints the profile table of
 `Demos/LineRating/Line.lean`, and `network` prints the grid table of
 `Demos/LineRating/NetworkGrid.lean`.  `limit` converts a rating in amperes to a limit in kW at
 0.95 per unit voltage and a power factor of 0.95.
@@ -28,10 +30,14 @@ with every word given, and print the result words that the programs of
 `Demos/LineRating/Program.lean` and `Demos/LineRating/NetworkProgram.lean` return under the test
 tables: the status index and two words, or the status index and a line.  `rate_words`,
 `short_words`, and `check_words` compute them, and `tests/linerating/linerating.py cases`
-compares them with the module's results.
+compares them with the module's results.  `attack` computes the program's least attack angle of
+a direction interval, and `attack_scan` the least attack angle over the interval's directions in
+steps of 0.1 degree, against which `linerating.py cases` tests `attack`.
 
-The forced-convection terms increase with the wind speed at a fixed temperature difference, so an
-entry computed at speed v bounds the cooling at every speed at least v.  The grid over ambient
+The forced-convection terms increase with the wind speed at a fixed temperature difference, and
+the angle factor `K = 1.194 - cos(phi) + 0.194 cos(2 phi) + 0.368 sin(2 phi)` increases on 0 to
+90 degrees, so an entry computed at speed v and attack angle phi bounds the cooling at every speed
+at least v and every attack angle at least phi.  The grid over ambient
 temperatures and the margin make the table's minimum a computed one: no theorem states that the
 table bounds the standard's cooling, and the Lean theorems take that bound as a premise.
 """
@@ -51,7 +57,10 @@ R75 = 8.688e-5       # ohm/m at 75 C
 MCP = 1300.0         # J/(m K), below the standard's 1310 for Drake
 WINDOW = 900         # s
 MARGIN = 0.98
-SPEEDS = [0, 30, 61, 100, 150, 200, 300, 500]   # cm/s
+SPEEDS = [0, 30, 50, 61, 100, 150, 200, 300, 500]   # cm/s
+ANGLES = [0, 150, 300, 450, 600, 750, 900]   # attack angles, tenths of a degree
+CREDIT_SPEED = 50    # cm/s, the least speed of an entry with an attack angle above 0
+AZIMUTH = 770        # azimuth of the critical span, tenths of a degree: line 7-8 of the console
 
 
 def air(t_film):
@@ -84,6 +93,12 @@ def resistance(t):
     return R25 + (R75 - R25) * (t - 25) / 50
 
 
+def angle_factor(phi):
+    """The standard's angle factor K at the attack angle phi, tenths of a degree."""
+    p = math.radians(phi / 10)
+    return 1.194 - math.cos(p) + 0.194 * math.cos(2 * p) + 0.368 * math.sin(2 * p)
+
+
 def example():
     qc = convection(100, 40, 0.61, 1.0)
     qr = radiation(100, 40)
@@ -93,15 +108,16 @@ def example():
     print(f"rating {i:.0f} A")
 
 
-def coefficient(v_cm):
-    """Least cooling coefficient, nW/(m cK), at speed v over the ambient range, parallel wind."""
-    k_parallel = 1.194 - 1 + 0.194
+def coefficient(v_cm, phi):
+    """Least cooling coefficient, nW/(m cK), at speed v and attack angle phi over the ambient
+    range."""
+    k = angle_factor(phi)
     v = v_cm / 100
     lowest = math.inf
     steps = round((AMB_MAX - AMB_MIN) * 100)
     for n in range(steps + 1):
         ta = AMB_MIN + n / 100
-        h = (convection(T_MAX, ta, v, k_parallel) + radiation(T_MAX, ta)) / (T_MAX - ta)
+        h = (convection(T_MAX, ta, v, k) + radiation(T_MAX, ta)) / (T_MAX - ta)
         lowest = min(lowest, h)
     return math.floor(lowest * MARGIN * 1e9 / 100)
 
@@ -112,18 +128,20 @@ def ck(c):
 
 @functools.cache
 def profile():
-    words = [1, ck(T_MAX), math.ceil(resistance(T_MAX) * 1e9), round(ABSORPTIVITY * D * 1e6),
-             ck(AMB_MIN), ck(AMB_MAX), WINDOW, round(MCP * 1e9 / 100), len(SPEEDS)]
-    for v in SPEEDS:
-        words += [v, coefficient(v)]
+    entries = [(v, phi) for v in SPEEDS for phi in (ANGLES if v >= CREDIT_SPEED else [0])]
+    words = [2, ck(T_MAX), math.ceil(resistance(T_MAX) * 1e9), round(ABSORPTIVITY * D * 1e6),
+             ck(AMB_MIN), ck(AMB_MAX), WINDOW, round(MCP * 1e9 / 100), len(entries), AZIMUTH]
+    for v, phi in entries:
+        words += [v, phi, coefficient(v, phi)]
     return words
 
 
 def table():
     words = profile()
     print("#[" + ", ".join(str(w) for w in words) + "]")
-    for v, h in zip(words[9::2], words[10::2]):
-        print(f"  {v / 100:.2f} m/s  {h} nW/(m cK)  {h * 100 / 1e9:.4f} W/(m K)")
+    for v, phi, h in zip(words[10::3], words[11::3], words[12::3]):
+        print(f"  {v / 100:.2f} m/s  {phi / 10:4.1f} deg  {h} nW/(m cK)  "
+              f"{h * 100 / 1e9:.4f} W/(m K)")
 
 
 WORD = 2**64
@@ -132,27 +150,41 @@ RATE_STATUS = ["accepted", "length", "version", "range", "order", "ambient", "ho
 CHECK_STATUS = ["accepted", "length", "version", "range", "order", "overload"]
 
 
-def cool(words, wind):
-    """The cooling coefficient at the wind speed bound `wind`."""
+def cool(words, wind, angle):
+    """The cooling coefficient at the wind speed bound `wind` and the attack angle `angle`."""
     h = 0
     for j in range(words[8]):
-        if words[9 + 2 * j] <= wind:
-            h = max(h, words[10 + 2 * j])
+        if words[10 + 3 * j] <= wind and words[11 + 3 * j] <= angle:
+            h = max(h, words[12 + 3 * j])
     return h
 
 
+def attack(azimuth, start, width):
+    """The least attack angle of the interval from `start` of width `width` against the axis of
+    `azimuth`, all in tenths of a degree, as `attack` computes it."""
+    d = (azimuth + 3600 - start) % WORD % 1800
+    return 0 if d <= width else min(1800 - d, d - width)
+
+
+def attack_scan(azimuth, start, width):
+    """The least attack angle over the directions of the interval in steps of 0.1 degree, which
+    attain the least angle, since the interval's ends and the axis lie on that grid."""
+    return min(min((t - azimuth) % 1800, (azimuth - t) % 1800)
+               for t in range(start, start + width + 1))
+
+
 def range_ok(xs):
-    """The range check of the first seven input words, `rangeOk`."""
+    """The range check of the first nine input words, `rangeOk`."""
     return (xs[1] < 2**40 and xs[2] <= 2**16 and xs[3] <= 2**16 and xs[4] <= 2**16
-            and xs[5] <= 2**16 and xs[6] <= 2**11)
+            and xs[5] <= 2**16 and xs[6] <= 2**11 and xs[7] < 3600 and xs[8] <= 3600)
 
 
 def rate_words(xs, line=None):
     """The result words of `rateWith line xs`: status, rating, and expiry."""
     line = line or profile()
-    if len(xs) != 7:
+    if len(xs) != 9:
         return (1, 0, 0)
-    if xs[0] != 1:
+    if xs[0] != 2:
         return (2, 0, 0)
     if not range_ok(xs):
         return (3, 0, 0)
@@ -163,7 +195,7 @@ def rate_words(xs, line=None):
     if not xs[2] <= line[1]:
         return (6, 0, 0)
     solar = 1000 * line[3] * xs[6] % WORD
-    out = cool(line, xs[5]) * ((line[1] - xs[4]) % WORD) % WORD
+    out = cool(line, xs[5], attack(line[9], xs[7], xs[8])) * ((line[1] - xs[4]) % WORD) % WORD
     passes = lambda i: (i * i * line[2] + solar) % WORD < out
     if not passes(0):
         return (7, 0, 0)
@@ -179,11 +211,11 @@ def rate_words(xs, line=None):
 def short_words(xs, line=None):
     """The result words of `shortWith line xs`: status, duration, and end."""
     line = line or profile()
-    if len(xs) != 8:
+    if len(xs) != 10:
         return (1, 0, 0)
-    if xs[0] != 1:
+    if xs[0] != 2:
         return (2, 0, 0)
-    if not (range_ok(xs) and xs[7] < 16384):
+    if not (range_ok(xs) and xs[9] < 16384):
         return (3, 0, 0)
     if not xs[3] <= xs[4]:
         return (4, 0, 0)
@@ -191,7 +223,7 @@ def short_words(xs, line=None):
         return (5, 0, 0)
     if not xs[2] <= line[1]:
         return (6, 0, 0)
-    heat = (xs[7] * xs[7] * line[2] + 1000 * line[3] * xs[6]) % WORD
+    heat = (xs[9] * xs[9] * line[2] + 1000 * line[3] * xs[6]) % WORD
     budget = line[7] * ((line[1] - max(xs[2], xs[4])) % WORD) % WORD
     if budget == 0:
         d = 0

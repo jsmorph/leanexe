@@ -5,9 +5,9 @@
 """The command-line demo of the line rating module.
 
     uv run tests/linerating/linerating.py rate --conductor C --ambient LOW HIGH --wind V \\
-        --irradiance G [--time T]
+        --irradiance G [--direction START WIDTH] [--time T]
     uv run tests/linerating/linerating.py short --conductor C --ambient LOW HIGH --wind V \\
-        --irradiance G --current A [--time T]
+        --irradiance G [--direction START WIDTH] --current A [--time T]
     uv run tests/linerating/linerating.py check --bus LOW HIGH ... --limit MW ...
     uv run tests/linerating/linerating.py check --bus LOW HIGH ... --rating A ... --kv KV
     uv run tests/linerating/linerating.py cases [--random N] [--seed S]
@@ -15,14 +15,20 @@
 Each command runs an export of the WebAssembly module that `verified_compile` wrote for
 `Demos/LineRating/Verified.lean`, `build/verified/linerating.wasm` unless `--module` names another,
 in the Wasmtime host `build/tools/leanexe-wasmtime-host` unless `--host` names another.  `rate`
-and `short` take the sensor bounds in degrees Celsius, m/s, and W/m², and convert each to the
-program's units in the direction that keeps the bound: the conductor's and the ambient upper bound
-up, the ambient lower bound and the wind bound down, and the irradiance bound up.  `check` takes
+and `short` take the sensor bounds in degrees Celsius, m/s, W/m², and degrees, and convert each to
+the program's units in the direction that keeps the bound: the conductor's and the ambient upper
+bound up, the ambient lower bound and the wind bound down, the irradiance bound up, and the wind
+direction interval outward, its start down and its end up to tenths of a degree.  The direction
+interval runs clockwise from START over WIDTH degrees, and its default, from 0 over 360, admits
+every direction.  `check` takes
 injection intervals in MW, one `--bus` for each bus of the test grid besides the slack bus, and a
 limit in MW for each line, or a rating in A for each line with a voltage in kV, which
 `ieee738.limit_kw` converts.  `cases` runs the worked examples, inputs at the edges of each check,
 and random inputs through the module, and compares every result with `ieee738.rate_words`,
-`short_words`, and `check_words`.
+`short_words`, and `check_words`.  It also compares the mirror's least attack angle,
+`ieee738.attack`, with the least attack angle over the interval's directions, `ieee738.attack_scan`,
+for azimuths at 0, near 180 degrees, and between, since the module holds the test line's azimuth
+alone.
 """
 import argparse
 import math
@@ -66,10 +72,18 @@ def ck(celsius, up):
     return math.ceil(value) if up else math.floor(value)
 
 
+def direction(start, width):
+    """The words of a direction interval in degrees: its start rounded down and its end rounded up
+    to tenths of a degree, and a width of at most 3,600."""
+    low = math.floor(Fraction(start) * 10)
+    high = math.ceil((Fraction(start) + Fraction(width)) * 10)
+    return [low % 3600, min(high - low, 3600)]
+
+
 def snapshot(args):
-    return [1, args.time, ck(args.conductor, True), ck(args.ambient[0], False),
+    return [2, args.time, ck(args.conductor, True), ck(args.ambient[0], False),
             ck(args.ambient[1], True), math.floor(Fraction(args.wind) * 100),
-            math.ceil(Fraction(args.irradiance))]
+            math.ceil(Fraction(args.irradiance))] + direction(*args.direction)
 
 
 def rate_command(args):
@@ -120,45 +134,87 @@ def check_command(args):
         print(f"first overloaded line: {line}, between buses {i} and {j}")
 
 
+def intervals(azimuth):
+    """Direction intervals at the edges of the least attack angle against `azimuth`: intervals
+    that wrap through 0, of widths 0, near 1,800, and 3,600, and with ends on the axis, one tenth
+    of a degree from it, or at the reverse of the azimuth."""
+    out = [(0, 3600), (0, 0), (3599, 0), (3599, 2), (3500, 400), (3000, 1000), (3599, 3600),
+           (0, 1799), (0, 1800), (0, 1801), (1800, 1799), (3599, 1799), (3599, 1800)]
+    for axis in (azimuth, azimuth + 1800):
+        for start in (axis - 100, axis - 1, axis, axis + 1):
+            for width in (0, 98, 99, 100, 101, 1798, 1799, 1800):
+                out.append((start % 3600, width))
+    return out
+
+
 def rate_cases(rng, n):
     line = ieee738.profile()
-    base = [1, 0, 33315, 30815, 31315, 61, 1000]
-    cases = [base, [1, 1800000000, 33315, 30815, 31315, 61, 1000],
-             [1, 0, 29315, 27315, 27815, 300, 300], [1, 0, 29315, 27315, 27815, 0, 0],
-             [1, 0, 37415, 30815, 31315, 61, 1000], [1, 0, 33315, 30815, 32815, 61, 1000],
-             base[:6], base + [0], [2] + base[1:], [1, 0, 37315, 32315, 32315, 0, 2048],
-             [1, 0, 37315, 23315, 23315, 65536, 0]]
-    bounds = [None, 2**40, 2**16 + 1, 2**16 + 1, 2**16 + 1, 2**16 + 1, 2**11 + 1]
-    for i in range(1, 7):
+    base = [2, 0, 33315, 30815, 31315, 61, 1000, 0, 3600]
+    cases = [base, [2, 1800000000, 33315, 30815, 31315, 61, 1000, 0, 3600],
+             [2, 0, 29315, 27315, 27815, 300, 300, 0, 3600],
+             [2, 0, 29315, 27315, 27815, 0, 0, 0, 3600],
+             [2, 0, 37415, 30815, 31315, 61, 1000, 0, 3600],
+             [2, 0, 33315, 30815, 32815, 61, 1000, 0, 3600],
+             base[:8], base + [0], [1] + base[1:], [3] + base[1:],
+             [2, 0, 37315, 32315, 32315, 0, 2048, 0, 3600],
+             [2, 0, 37315, 23315, 23315, 65536, 0, 0, 3600],
+             [2, 60300, 34315, 30875, 31055, 60, 709, 3110, 500],
+             [2, 60300, 34315, 30875, 31055, 60, 709, 2210, 500]]
+    bounds = [None, 2**40, 2**16 + 1, 2**16 + 1, 2**16 + 1, 2**16 + 1, 2**11 + 1, 3600, 3601]
+    for i in range(1, 9):
         c = list(base)
         c[i] = bounds[i]
         cases.append(c)
         c = list(base)
         c[i] = bounds[i] - 1
         cases.append(c)
-    cases += [[1, 0, 33315, 31315, 30815, 61, 1000], [1, 0, 33315, line[4] - 1, 31315, 61, 1000],
-              [1, 0, 33315, line[4], 31315, 61, 1000], [1, 0, 33315, 30815, line[5], 61, 1000],
-              [1, 0, 33315, 30815, line[5] + 1, 61, 1000], [1, 0, line[1], 30815, 31315, 61, 1000],
-              [1, 0, line[1] + 1, 30815, 31315, 61, 1000]]
-    for v in [0, 29, 30, 60, 61, 99, 100, 149, 150, 199, 200, 299, 300, 499, 500, 65536]:
-        cases.append([1, 0, 33315, 30815, 31315, v, 1000])
+    cases += [[2, 0, 33315, 31315, 30815, 61, 1000, 0, 3600],
+              [2, 0, 33315, line[4] - 1, 31315, 61, 1000, 0, 3600],
+              [2, 0, 33315, line[4], 31315, 61, 1000, 0, 3600],
+              [2, 0, 33315, 30815, line[5], 61, 1000, 0, 3600],
+              [2, 0, 33315, 30815, line[5] + 1, 61, 1000, 0, 3600],
+              [2, 0, line[1], 30815, 31315, 61, 1000, 0, 3600],
+              [2, 0, line[1] + 1, 30815, 31315, 61, 1000, 0, 3600]]
+    for v in [0, 29, 30, 49, 50, 60, 61, 99, 100, 149, 150, 199, 200, 299, 300, 499, 500, 65536]:
+        for start, width in [(0, 3600), (line[9] + 900, 0), (line[9] + 400, 100)]:
+            cases.append([2, 0, 33315, 30815, 31315, v, 1000, start, width])
+    for start, width in intervals(line[9]):
+        cases.append([2, 0, 33315, 30815, 31315, 300, 1000, start, width])
     for _ in range(n):
         a, b = sorted(rng.randint(22000, 34000) for _ in range(2))
-        cases.append([1, rng.randrange(2**40), rng.randint(22000, 38000), a, b,
-                      rng.randint(0, 700), rng.randint(0, 2048)])
+        width = rng.choice([rng.randint(0, 3600), rng.randint(0, 300), rng.randint(1700, 1900)])
+        cases.append([2, rng.randrange(2**40), rng.randint(22000, 38000), a, b,
+                      rng.randint(0, 700), rng.randint(0, 2048), rng.randrange(3600), width])
     return cases
 
 
 def short_cases(rng, n):
-    base = [1, 0, 33315, 30815, 31315, 61, 1000, 1300]
-    cases = [base, [1, 0, 36315, 30815, 31315, 61, 1000, 1300],
-             [1, 0, 37315, 30815, 31315, 61, 1000, 1300], [1, 0, 29315, 27315, 27815, 300, 0, 0],
-             [1, 0, 33315, 30815, 31315, 61, 1000, 16384],
-             [1, 0, 33315, 30815, 31315, 61, 1000, 16383], base[:7], base + [0]]
+    base = [2, 0, 33315, 30815, 31315, 61, 1000, 0, 3600, 1300]
+    cases = [base, [2, 0, 36315, 30815, 31315, 61, 1000, 0, 3600, 1300],
+             [2, 0, 37315, 30815, 31315, 61, 1000, 0, 3600, 1300],
+             [2, 0, 29315, 27315, 27815, 300, 0, 0, 3600, 0],
+             [2, 0, 33315, 30815, 31315, 61, 1000, 0, 3600, 16384],
+             [2, 0, 33315, 30815, 31315, 61, 1000, 0, 3600, 16383],
+             [2, 0, 33315, 30815, 31315, 61, 1000, 3600, 0, 1300],
+             [2, 0, 33315, 30815, 31315, 61, 1000, 3599, 3601, 1300],
+             [2, 0, 33315, 30815, 31315, 61, 1000, 3110, 500, 1300], base[:9], base + [0],
+             [1] + base[1:]]
     for _ in range(n):
         a, b = sorted(rng.randint(22000, 34000) for _ in range(2))
-        cases.append([1, rng.randrange(2**40), rng.randint(22000, 38000), a, b,
-                      rng.randint(0, 700), rng.randint(0, 2048), rng.randint(0, 16383)])
+        cases.append([2, rng.randrange(2**40), rng.randint(22000, 38000), a, b,
+                      rng.randint(0, 700), rng.randint(0, 2048), rng.randrange(3600),
+                      rng.randint(0, 3600), rng.randint(0, 16383)])
+    return cases
+
+
+def attack_cases(rng, n):
+    """Azimuths and intervals for the comparison of `ieee738.attack` with `attack_scan`."""
+    cases = []
+    for azimuth in [0, 1, 770, 899, 900, 1798, 1799]:
+        cases += [(azimuth, start, width) for start, width in intervals(azimuth)]
+    for _ in range(n):
+        cases.append((rng.randrange(1800), rng.randrange(3600),
+                      rng.choice([rng.randint(0, 3600), rng.randint(0, 300)])))
     return cases
 
 
@@ -185,6 +241,14 @@ def check_cases(rng, n):
 def cases_command(args):
     rng = random.Random(args.seed)
     failures = 0
+    attacks = attack_cases(rng, args.random)
+    for azimuth, start, width in attacks:
+        got = ieee738.attack(azimuth, start, width)
+        want = ieee738.attack_scan(azimuth, start, width)
+        if got != want:
+            failures += 1
+            print(f"attack {azimuth} {start} {width}: attack {got}, scan {want}")
+    print(f"attack: {len(attacks)} cases")
     for name, cases, call, mirror in [
             ("rate", rate_cases(rng, args.random), rate_call, ieee738.rate_words),
             ("short", short_cases(rng, args.random), short_call, ieee738.short_words),
@@ -199,7 +263,7 @@ def cases_command(args):
         names = ieee738.CHECK_STATUS if name == "check" else ieee738.RATE_STATUS
         summary = ", ".join(f"{names[k]} {v}" for k, v in sorted(counts.items()))
         print(f"{name}: {len(cases)} cases, {summary}")
-    print(f"{failures} differences from the mirror")
+    print(f"{failures} differences")
     sys.exit(1 if failures else 0)
 
 
@@ -215,6 +279,8 @@ def main():
                        help="ambient temperature interval, C")
         p.add_argument("--wind", required=True, help="wind speed lower bound, m/s")
         p.add_argument("--irradiance", required=True, help="irradiance upper bound, W/m2")
+        p.add_argument("--direction", nargs=2, default=["0", "360"], metavar=("START", "WIDTH"),
+                       help="wind direction interval, clockwise from START over WIDTH, degrees")
         p.add_argument("--time", type=int, default=0, help="snapshot time, s")
         if name == "short":
             p.add_argument("--current", type=int, required=True, help="proposed current, A")

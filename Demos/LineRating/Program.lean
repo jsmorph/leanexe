@@ -12,37 +12,44 @@ the sensor intervals of the snapshot `xs`, under the profile table `line`.  The 
 largest current below `2 ^ 14` A at which the heat balance of the conductor at its maximum
 temperature `T_max` loses heat for every weather that the intervals admit: Joule heating at the
 resistance bound, plus solar heating at the irradiance bound, stays below the cooling at the wind
-speed bound and the ambient bound.  `shortWith line xs` computes, for a proposed current above the
-rating, the time for which the conductor stays at or below `T_max` when it starts from the
-snapshot's temperature bound, with no credit for cooling.  Temperatures are in centikelvin (cK),
-resistance in nΩ/m, heat in nW/m, heat capacity in nJ/(m·cK), cooling coefficients in
-nW/(m·cK), wind speed in cm/s, irradiance in W/m², the product of absorptivity and diameter in
-μm, currents in A, and times in s.
+speed bound, the least attack angle of the wind direction interval, and the ambient bound.
+`shortWith line xs` computes, for a proposed current above the rating, the time for which the
+conductor stays at or below `T_max` when it starts from the snapshot's temperature bound, with no
+credit for cooling.  Temperatures are in centikelvin (cK), resistance in nΩ/m, heat in nW/m, heat
+capacity in nJ/(m·cK), cooling coefficients in nW/(m·cK), wind speed in cm/s, irradiance in
+W/m², the product of absorptivity and diameter in μm, wind directions and azimuths in tenths of a
+degree clockwise from north, attack angles in tenths of a degree, currents in A, and times in s.
 
 | Profile word | Field |
 |---|---|
-| 0 | Layout version, 1 |
+| 0 | Layout version, 2 |
 | 1 | Maximum conductor temperature `T_max` |
 | 2 | Resistance bound `R_max` for conductor temperatures up to `T_max` |
 | 3 | Absorptivity times diameter `αD` |
 | 4, 5 | Ambient range of the cooling table |
 | 6 | Window length |
 | 7 | Heat capacity bound `C_min` |
-| 8 | Number of table entries, at most 8 |
-| 9 + 2j, 10 + 2j | Entry `j`: wind speed and cooling coefficient |
+| 8 | Number of table entries, at most 64 |
+| 9 | Azimuth of the critical span, below 1,800 |
+| 10 + 3j, 11 + 3j, 12 + 3j | Entry `j`: wind speed, least attack angle, and cooling coefficient |
 
 | Input word | Field |
 |---|---|
-| 0 | Layout version, 1 |
+| 0 | Layout version, 2 |
 | 1 | Snapshot time `t_m` |
 | 2 | Conductor temperature bound at `t_m` |
 | 3, 4 | Ambient temperature interval |
 | 5 | Wind speed lower bound |
 | 6 | Irradiance upper bound |
-| 7 | Proposed short-term current, read only by `shortWith` |
+| 7, 8 | Wind direction interval: its start, below 3,600, and its width clockwise, at most 3,600 |
+| 9 | Proposed short-term current, read only by `shortWith` |
 
-The cooling coefficient at a wind speed bound `v` is the largest coefficient of the entries whose
-speed is at most `v`, or 0 when no entry qualifies. -/
+The least attack angle of the direction interval is the least angle between a direction in the
+interval and the axis of the critical span, folded into 0° to 90°: 0 when the interval contains
+the azimuth or its reverse, and otherwise the smaller fold of the interval's two ends.  The
+cooling coefficient at a wind speed bound `v` and an attack angle `φ` is the largest coefficient
+of the entries whose speed is at most `v` and whose angle is at most `φ`, or 0 when no entry
+qualifies. -/
 
 namespace Demos.LineRating
 
@@ -85,26 +92,42 @@ def irrBound : UInt64 := 2048
 /-- Exclusive bound of currents, `2 ^ 14` A. -/
 def currentBound : UInt64 := 16384
 
+/-- Exclusive bound of directions and bound of widths, 3,600 tenths of a degree. -/
+def dirBound : UInt64 := 3600
+
 @[inline] def word (xs : Array UInt64) (i : UInt64) : UInt64 := xs[i.toNat]!
 
-/-- Every word of the first seven input words lies in its range. -/
+/-- Every word of the first nine input words lies in its range. -/
 def rangeOk (xs : Array UInt64) : Bool :=
   word xs 1 < timeBound && word xs 2 ≤ tempBound && word xs 3 ≤ tempBound &&
-    word xs 4 ≤ tempBound && word xs 5 ≤ tempBound && word xs 6 ≤ irrBound
+    word xs 4 ≤ tempBound && word xs 5 ≤ tempBound && word xs 6 ≤ irrBound &&
+    word xs 7 < dirBound && word xs 8 ≤ dirBound
 
 /-- The ambient interval lies within the cooling table's ambient range. -/
 def ambientOk (line xs : Array UInt64) : Bool :=
   word line 4 ≤ word xs 3 && word xs 4 ≤ word line 5
 
-/-- The cooling coefficient at the wind speed bound `v`: the largest coefficient of the entries
-whose speed is at most `v`, or 0. -/
-def coolCoeff (line : Array UInt64) (v : UInt64) : UInt64 :=
-  LeanExe.loop (word line 8) 0 fun j h =>
-    if word line (9 + 2 * j) ≤ v then max h (word line (10 + 2 * j)) else h
+/-- The least attack angle of the direction interval against the critical span's axis.  `d` is
+the clockwise offset from the interval's start to the next direction of the axis, modulo 1,800:
+the interval contains a direction of the axis when `d` is at most its width, and otherwise the
+least angle is the smaller of the distances from the start back to the previous direction of the
+axis and from the end to the next. -/
+def attack (line xs : Array UInt64) : UInt64 :=
+  let d := (word line 9 + 3600 - word xs 7) % 1800
+  if d ≤ word xs 8 then 0 else min (1800 - d) (d - word xs 8)
 
-/-- Cooling at `T_max`, nW/m, at the snapshot's wind speed and ambient bounds. -/
+/-- The cooling coefficient at the wind speed bound `v` and the attack angle `φ`: the largest
+coefficient of the entries whose speed is at most `v` and whose angle is at most `φ`, or 0. -/
+def coolCoeff (line : Array UInt64) (v φ : UInt64) : UInt64 :=
+  LeanExe.loop (word line 8) 0 fun j h =>
+    if word line (10 + 3 * j) ≤ v && word line (11 + 3 * j) ≤ φ then
+      max h (word line (12 + 3 * j))
+    else h
+
+/-- Cooling at `T_max`, nW/m, at the snapshot's wind speed bound, the least attack angle of its
+direction interval, and its ambient bound. -/
 def heatOut (line xs : Array UInt64) : UInt64 :=
-  coolCoeff line (word xs 5) * (word line 1 - word xs 4)
+  coolCoeff line (word xs 5) (attack line xs) * (word line 1 - word xs 4)
 
 /-- Solar heating, nW/m, at the irradiance bound. -/
 def solarIn (line xs : Array UInt64) : UInt64 := 1000 * word line 3 * word xs 6
@@ -125,8 +148,8 @@ def reject (s : Status) : Decision := { status := s, rating := 0, expiry := 0 }
 
 /-- The steady-state rating for the snapshot `xs` under the profile table `line`. -/
 def rateWith (line xs : Array UInt64) : Decision :=
-  if xs.size.toUInt64 != 7 then reject .length
-  else if word xs 0 != 1 then reject .version
+  if xs.size.toUInt64 != 9 then reject .length
+  else if word xs 0 != 2 then reject .version
   else if !rangeOk xs then reject .range
   else if !(word xs 3 ≤ word xs 4) then reject .order
   else if !ambientOk line xs then reject .ambient
@@ -151,16 +174,16 @@ def duration (line xs : Array UInt64) (i : UInt64) : UInt64 :=
   else if heat == 0 then word line 6
   else min (word line 6) ((budget - 1) / heat)
 
-/-- The short-term duration of the proposed current in word 7 of the snapshot `xs`. -/
+/-- The short-term duration of the proposed current in word 9 of the snapshot `xs`. -/
 def shortWith (line xs : Array UInt64) : Short :=
-  if xs.size.toUInt64 != 8 then rejectShort .length
-  else if word xs 0 != 1 then rejectShort .version
-  else if !(rangeOk xs && word xs 7 < currentBound) then rejectShort .range
+  if xs.size.toUInt64 != 10 then rejectShort .length
+  else if word xs 0 != 2 then rejectShort .version
+  else if !(rangeOk xs && word xs 9 < currentBound) then rejectShort .range
   else if !(word xs 3 ≤ word xs 4) then rejectShort .order
   else if !ambientOk line xs then rejectShort .ambient
   else if !(word xs 2 ≤ word line 1) then rejectShort .hot
   else
-    let d := duration line xs (word xs 7)
+    let d := duration line xs (word xs 9)
     { status := .accepted, duration := d, ends := word xs 1 + d }
 
 end Demos.LineRating

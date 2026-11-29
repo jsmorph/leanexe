@@ -4,7 +4,15 @@ public import Demos.LineRating.Spec
 
 @[expose] public section
 
-/-! The safety theorems of the two tests.  `steady_safe` states that a current that passes the
+/-! The least attack angle, the cooling table's lookup, and the safety theorems of the two tests.
+
+`leastAttack_le` states that every direction of a direction interval has an attack angle at least
+the interval's `leastAttack`, and `leastAttack_greatest` that every angle that each direction of
+the interval reaches is at most it, when the interval's start is below the azimuth plus 3,600.
+`coolCoeff_mono` states that the coefficient of the lookup does not decrease when the wind speed
+bound or the attack angle bound increases.
+
+`steady_safe` states that a current that passes the
 steady-state test keeps the conductor temperature at or below `T_max` at every time up to `t`,
 for every trajectory that meets `ModelUntil` until `t` and carries at most that current.  At a
 time at which the temperature equals `T_max`, the heat balance and the premises bound the heating
@@ -20,12 +28,103 @@ namespace Demos.LineRating.Spec
 
 open Set Trajectory
 
-/-- A fold that keeps the larger of its state and `c j` when `s j ≤ v` returns 0 or `c j` for an
-index `j` below the count with `s j ≤ v`. -/
-theorem fold_max_cases (s c : ℕ → ℕ) (v n : ℕ) :
-    Nat.fold n (fun j _ h => if s j ≤ v then max h (c j) else h) 0 = 0 ∨
-      ∃ j < n, s j ≤ v ∧
-        Nat.fold n (fun j _ h => if s j ≤ v then max h (c j) else h) 0 = c j := by
+/-! ### The least attack angle -/
+
+/-- Every direction of the interval from `s` of width `w` has an attack angle against the axis of
+azimuth `a` of at least `leastAttack a s w`. -/
+theorem leastAttack_le {a s w : ℕ} {θ : ℝ} (h : InArc s w θ) :
+    AttackAtLeast a (leastAttack a s w) θ := by
+  intro k
+  obtain ⟨m, hm1, hm2⟩ := h
+  have hdlt : (a + 3600 - s) % 1800 < 1800 := Nat.mod_lt _ (by norm_num)
+  have hdiv := Nat.mod_add_div (a + 3600 - s) 1800
+  unfold leastAttack
+  dsimp only
+  generalize (a + 3600 - s) % 1800 = d at hdlt hdiv ⊢
+  generalize (a + 3600 - s) / 1800 = n at hdiv
+  split_ifs with hd
+  · simp
+  have hwd : w < d := Nat.lt_of_not_le hd
+  have ha : a + 3600 = s + d + 1800 * n := by omega
+  have haR : (a : ℝ) + 3600 = s + d + 1800 * n := by exact_mod_cast ha
+  have hwdR : (w : ℝ) < d := by exact_mod_cast hwd
+  have hdR : (d : ℝ) < 1800 := by exact_mod_cast hdlt
+  have hmin : ((min (1800 - d) (d - w) : ℕ) : ℝ) = min (1800 - (d : ℝ)) ((d : ℝ) - w) := by
+    rw [Nat.cast_min, Nat.cast_sub hdlt.le, Nat.cast_sub hwd.le, Nat.cast_ofNat]
+  rw [hmin]
+  have hexp : θ - a - 1800 * k =
+      (θ + 3600 * m - s) - d - 1800 * (((n : ℤ) - 2 + k + 2 * m : ℤ) : ℝ) := by
+    push_cast
+    linarith
+  rw [hexp]
+  generalize (n : ℤ) - 2 + k + 2 * m = j
+  rcases le_or_gt 0 j with hj | hj
+  · have hjR : (0 : ℝ) ≤ j := by exact_mod_cast hj
+    have hneg : (θ + 3600 * m - s) - d - 1800 * (j : ℝ) < 0 := by linarith
+    rw [abs_of_neg hneg]
+    exact le_trans (min_le_right _ _) (by linarith)
+  · have hjR : (j : ℝ) ≤ -1 := by exact_mod_cast (show j ≤ -1 by omega)
+    have hpos : 0 < (θ + 3600 * m - s) - d - 1800 * (j : ℝ) := by linarith
+    rw [abs_of_pos hpos]
+    exact le_trans (min_le_left _ _) (by linarith)
+
+/-- An angle that every direction of the interval from `s` of width `w` reaches against the axis
+of azimuth `a` is at most `leastAttack a s w`, when `s` is at most `a + 3600`. -/
+theorem leastAttack_greatest {a s w φ : ℕ} (hs : s ≤ a + 3600)
+    (h : ∀ θ : ℝ, InArc s w θ → AttackAtLeast a φ θ) : φ ≤ leastAttack a s w := by
+  have hdlt : (a + 3600 - s) % 1800 < 1800 := Nat.mod_lt _ (by norm_num)
+  have hdiv := Nat.mod_add_div (a + 3600 - s) 1800
+  unfold leastAttack
+  dsimp only
+  generalize (a + 3600 - s) % 1800 = d at hdlt hdiv ⊢
+  generalize (a + 3600 - s) / 1800 = n at hdiv
+  have ha : a + 3600 = s + d + 1800 * n := by omega
+  have haR : (a : ℝ) + 3600 = s + d + 1800 * n := by exact_mod_cast ha
+  split_ifs with hd
+  · have hdR : (d : ℝ) ≤ w := by exact_mod_cast hd
+    have h0 : (φ : ℝ) ≤ |(s : ℝ) + d - a - 1800 * ((2 - (n : ℤ) : ℤ) : ℝ)| :=
+      h (s + d) ⟨0, by simp, by simpa using hdR⟩ (2 - (n : ℤ))
+    have he : (s : ℝ) + d - a - 1800 * ((2 - (n : ℤ) : ℤ) : ℝ) = 0 := by
+      push_cast
+      linarith
+    rw [he, abs_zero] at h0
+    exact_mod_cast h0
+  have hwd : w < d := Nat.lt_of_not_le hd
+  have hwdR : (w : ℝ) < d := by exact_mod_cast hwd
+  have hdR : (d : ℝ) < 1800 := by exact_mod_cast hdlt
+  have h1 : (φ : ℝ) ≤ |(s : ℝ) - a - 1800 * ((1 - (n : ℤ) : ℤ) : ℝ)| :=
+    h s ⟨0, by simp, by simp⟩ (1 - (n : ℤ))
+  have h2 : (φ : ℝ) ≤ |(s : ℝ) + w - a - 1800 * ((2 - (n : ℤ) : ℤ) : ℝ)| :=
+    h (s + w) ⟨0, by simp, by simp⟩ (2 - (n : ℤ))
+  have e1 : (s : ℝ) - a - 1800 * ((1 - (n : ℤ) : ℤ) : ℝ) = 1800 - d := by
+    push_cast
+    linarith
+  have e2 : (s : ℝ) + w - a - 1800 * ((2 - (n : ℤ) : ℤ) : ℝ) = -(d - w) := by
+    push_cast
+    linarith
+  have p1 : (0 : ℝ) < 1800 - d := by linarith
+  have p2 : (0 : ℝ) < d - w := by linarith
+  rw [e1, abs_of_pos p1] at h1
+  rw [e2, abs_neg, abs_of_pos p2] at h2
+  have k1 : φ ≤ 1800 - d := by
+    have : (φ : ℝ) ≤ ((1800 - d : ℕ) : ℝ) := by
+      rw [Nat.cast_sub hdlt.le, Nat.cast_ofNat]
+      exact h1
+    exact_mod_cast this
+  have k2 : φ ≤ d - w := by
+    have : (φ : ℝ) ≤ ((d - w : ℕ) : ℝ) := by
+      rw [Nat.cast_sub hwd.le]
+      exact h2
+    exact_mod_cast this
+  exact le_min k1 k2
+
+/-! ### The cooling table -/
+
+/-- A fold that keeps the larger of its state and `c j` when `P j` returns 0 or `c j` for an index
+`j` below the count with `P j`. -/
+theorem fold_max_cases (P : ℕ → Prop) [DecidablePred P] (c : ℕ → ℕ) (n : ℕ) :
+    Nat.fold n (fun j _ h => if P j then max h (c j) else h) 0 = 0 ∨
+      ∃ j < n, P j ∧ Nat.fold n (fun j _ h => if P j then max h (c j) else h) 0 = c j := by
   induction n with
   | zero => exact Or.inl (Nat.fold_zero _ _)
   | succ n ih =>
@@ -41,20 +140,58 @@ theorem fold_max_cases (s c : ℕ → ℕ) (v n : ℕ) :
       · exact Or.inl h0
       · exact Or.inr ⟨j, by omega, hjs, hjc⟩
 
-/-- The cooling coefficient is 0 or the coefficient of an entry whose speed is at most `v`. -/
-theorem coolCoeff_cases (p : Profile) (v : ℕ) :
-    coolCoeff p v = 0 ∨ ∃ j < p.entries, p.speed j ≤ v ∧ coolCoeff p v = p.coeff j :=
-  fold_max_cases p.speed p.coeff v p.entries
+/-- The cooling coefficient is 0 or the coefficient of an entry whose speed is at most `v` and
+whose angle is at most `φ`. -/
+theorem coolCoeff_cases (p : Profile) (v φ : ℕ) :
+    coolCoeff p v φ = 0 ∨
+      ∃ j < p.entries, p.speed j ≤ v ∧ p.angle j ≤ φ ∧ coolCoeff p v φ = p.coeff j := by
+  rcases fold_max_cases (fun j => p.speed j ≤ v ∧ p.angle j ≤ φ) p.coeff p.entries with
+    h | ⟨j, hj, hjs, hjc⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨j, hj, hjs.1, hjs.2, hjc⟩
 
-/-- A current that passes the steady-state test has an entry of the table that the wind bound
-selects, an ambient bound below `T_max`, and the test in reals with that entry's coefficient. -/
+/-- The cooling coefficient does not decrease when the wind speed bound or the attack angle bound
+increases. -/
+theorem coolCoeff_mono (p : Profile) {v v' φ φ' : ℕ} (hv : v ≤ v') (hφ : φ ≤ φ') :
+    coolCoeff p v φ ≤ coolCoeff p v' φ' := by
+  unfold coolCoeff
+  generalize p.entries = n
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    simp only [Nat.fold_succ]
+    split_ifs with h1 h2 h2
+    · exact max_le_max ih le_rfl
+    · exact absurd ⟨h1.1.trans hv, h1.2.trans hφ⟩ h2
+    · exact ih.trans (le_max_left _ _)
+    · exact ih
+
+/-- When every entry whose speed is at most `v` has the angle 0, the cooling coefficient at `v`
+does not depend on the attack angle bound. -/
+theorem coolCoeff_angle_zero {p : Profile} {v : ℕ}
+    (h : ∀ j < p.entries, p.speed j ≤ v → p.angle j = 0) (φ : ℕ) :
+    coolCoeff p v φ = coolCoeff p v 0 := by
+  unfold coolCoeff
+  congr 1
+  funext j hj s
+  by_cases hs : p.speed j ≤ v
+  · simp [hs, h j hj hs]
+  · simp [hs]
+
+/-! ### The safety theorems -/
+
+/-- A current that passes the steady-state test has an entry of the table that the wind bound and
+the least attack angle select, an ambient bound below `T_max`, and the test in reals with that
+entry's coefficient. -/
 theorem passes_entry {p : Profile} {q : Snapshot} {i : ℕ} (h : Passes p q i) :
-    ∃ j < p.entries, p.speed j ≤ q.windLow ∧ q.ambHigh < p.tMax ∧
+    ∃ j < p.entries, p.speed j ≤ q.windLow ∧
+      p.angle j ≤ leastAttack p.azimuth q.dirStart q.dirWidth ∧ q.ambHigh < p.tMax ∧
       (i : ℝ) ^ 2 * p.resMax + 1000 * p.absorb * q.irrHigh <
         p.coeff j * ((p.tMax : ℝ) - q.ambHigh) := by
-  have hpos : 0 < coolCoeff p q.windLow * (p.tMax - q.ambHigh) :=
+  have hpos : 0 < coolCoeff p q.windLow (leastAttack p.azimuth q.dirStart q.dirWidth) *
+      (p.tMax - q.ambHigh) :=
     lt_of_le_of_lt (Nat.zero_le _) h
-  have hc : coolCoeff p q.windLow ≠ 0 := by
+  have hc : coolCoeff p q.windLow (leastAttack p.azimuth q.dirStart q.dirWidth) ≠ 0 := by
     intro h0
     rw [h0, Nat.zero_mul] at hpos
     exact lt_irrefl 0 hpos
@@ -62,8 +199,9 @@ theorem passes_entry {p : Profile} {q : Snapshot} {i : ℕ} (h : Passes p q i) :
     by_contra hle
     rw [Nat.sub_eq_zero_of_le (Nat.le_of_not_lt hle), Nat.mul_zero] at hpos
     exact lt_irrefl 0 hpos
-  obtain ⟨j, hj, hjs, hjc⟩ := (coolCoeff_cases p q.windLow).resolve_left hc
-  refine ⟨j, hj, hjs, hd, ?_⟩
+  obtain ⟨j, hj, hjs, hja, hjc⟩ :=
+    (coolCoeff_cases p q.windLow (leastAttack p.azimuth q.dirStart q.dirWidth)).resolve_left hc
+  refine ⟨j, hj, hjs, hja, hd, ?_⟩
   have h' := h
   unfold Passes heatOut solarHigh at h'
   rw [hjc] at h'
@@ -94,7 +232,7 @@ theorem steady_safe {p : Profile} {q : Snapshot} {x : Trajectory} {t : ℝ} {i :
     (hamb : p.ambMin ≤ q.ambLow ∧ q.ambHigh ≤ p.ambMax)
     (hx : x.ModelUntil p q t) (hI : x.Carries q i t) :
     ∀ u ∈ Icc (q.time : ℝ) t, x.temp u ≤ p.tMax := by
-  obtain ⟨j, hj, hjs, hd, hR⟩ := passes_entry hpass
+  obtain ⟨j, hj, hjs, hja, hd, hR⟩ := passes_entry hpass
   have hdR : (q.ambHigh : ℝ) < p.tMax := by exact_mod_cast hd
   have hstart : x.temp q.time ≤ p.tMax := hx.temp_start.trans (by exact_mod_cast hhot)
   refine image_le_of_deriv_right_lt_deriv_boundary hx.continuous hx.deriv
@@ -106,8 +244,11 @@ theorem steady_safe {p : Profile} {q : Snapshot} {x : Trajectory} {t : ℝ} {i :
   obtain ⟨ha0, ha1⟩ := hx.ambient u huI
   have hlow : (p.ambMin : ℝ) ≤ x.ambient u := le_trans (by exact_mod_cast hamb.1) ha0
   have hhigh : x.ambient u ≤ p.ambMax := le_trans ha1 (by exact_mod_cast hamb.2)
+  have hatt : AttackAtLeast p.azimuth (p.angle j) (x.direction u) := by
+    intro k
+    exact le_trans (by exact_mod_cast hja) (leastAttack_le (hx.direction u huI) k)
   have hcool := hx.cooling j hj u huI
-    (le_trans (by exact_mod_cast hjs) (hx.wind u huI)) hlow hhigh
+    (le_trans (by exact_mod_cast hjs) (hx.wind u huI)) hatt hlow hhigh
   have hcool' : (p.coeff j : ℝ) * (p.tMax - q.ambHigh) ≤ x.cooling u p.tMax :=
     le_trans (mul_le_mul_of_nonneg_left (by linarith) (Nat.cast_nonneg _)) hcool
   have hheat := heating_le hx huI (hI u huI) (T := p.tMax) ⟨by linarith, le_rfl⟩
@@ -191,14 +332,16 @@ theorem short_safe {p : Profile} {q : Snapshot} {x : Trajectory} {t : ℝ} {i d 
   have : s * (u - q.time) ≤ s * d := mul_le_mul_of_nonneg_left (by linarith [hu.2]) hs0
   linarith
 
-/-- A conductor held at temperature `c` in still air at the ambient bound, with no sun and no
-current, whose cooling at temperature `T` is `2 ^ 30 (T - c)` nW/m. -/
+/-- A conductor held at temperature `c` in still air at the ambient bound, with the wind at the
+start of the direction interval, no sun, and no current, whose cooling at temperature `T` is
+`2 ^ 30 (T - c)` nW/m. -/
 def still (p : Profile) (q : Snapshot) (c : ℝ) : Trajectory where
   temp _ := c
   rate _ := 0
   current _ := 0
   ambient _ := q.ambHigh
   wind _ := q.windLow
+  direction _ := q.dirStart
   irradiance _ := 0
   solar _ := 0
   resistance _ := p.resMax
@@ -219,8 +362,9 @@ theorem admitted_exists {p : Profile} {q : Snapshot} (ho : q.ambLow ≤ q.ambHig
     fun u _ => hasDerivWithinAt_const _ _ _, fun u _ => by simp [still],
     by simp only [still]; positivity, fun T _ => ⟨Nat.cast_nonneg _, le_rfl⟩,
     fun u _ => ⟨show (q.ambLow : ℝ) ≤ q.ambHigh by exact_mod_cast ho, le_rfl⟩, fun u _ => le_rfl,
-    fun u _ => Nat.cast_nonneg _, fun u _ => by simp [still], ?_⟩, ?_, ?_⟩, ?_⟩
-  · intro j hj u _ _ _ _
+    fun u _ => ⟨0, by simp [still], by simp [still]⟩, fun u _ => Nat.cast_nonneg _,
+    fun u _ => by simp [still], ?_⟩, ?_, ?_⟩, ?_⟩
+  · intro j hj u _ _ _ _ _
     have h1 : (p.coeff j : ℝ) ≤ 2 ^ 30 := by exact_mod_cast hc j hj
     have h0 : (0 : ℝ) ≤ p.coeff j := Nat.cast_nonneg _
     show (p.coeff j : ℝ) * (p.tMax - q.ambHigh) ≤ 2 ^ 30 * (p.tMax - c)

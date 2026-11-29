@@ -6,7 +6,8 @@ public import Demos.LineRating.Rate
 @[expose] public section
 
 /-! The line rating authorizer under the test line's profile table.  `line_valid` proves that the
-table satisfies the profile's validity condition.  `rate_sound` states that an accepted rating
+table satisfies the profile's validity condition, and `line_low_wind` that the table gives no
+credit for the attack angle at wind speed bounds below 0.5 m/s.  `rate_sound` states that an accepted rating
 keeps the conductor at or below `T_max` for every trajectory that meets the model's premises and
 carries at most the rating, `rate_rating` that the rating passes the steady-state test and is the
 largest current below `2 ^ 14` A that does, and `rate_admits` that the premises can hold.
@@ -19,10 +20,19 @@ open Spec Words Rate Set
 theorem line_valid : LineValid line := by
   constructor <;> decide +kernel
 
+/-- At a wind speed bound below 50 cm/s, the test line's cooling coefficient at every attack angle
+bound is the coefficient at an attack angle of 0. -/
+theorem line_low_wind {v : ℕ} (hv : v < 50) (φ : ℕ) :
+    Spec.coolCoeff (profileOf line) v φ = Spec.coolCoeff (profileOf line) v 0 := by
+  have htab : ∀ j < (profileOf line).entries, (profileOf line).speed j < 50 →
+      (profileOf line).angle j = 0 := by
+    decide +kernel
+  exact coolCoeff_angle_zero (fun j hj hs => htab j hj (by omega)) φ
+
 /-- The authorizer returns a rating exactly when the input is valid, the conductor's bound is at
 most `T_max`, and current 0 passes the steady-state test. -/
 theorem rate_iff {xs : Array UInt64} : (rate xs).status = .accepted ↔
-    xs.size.toUInt64 = 7 ∧ InputValid line xs ∧
+    xs.size.toUInt64 = 9 ∧ InputValid line xs ∧
       (snapshotOf xs).tempHigh ≤ (profileOf line).tMax ∧
       Passes (profileOf line) (snapshotOf xs) 0 :=
   rateWith_iff line_valid
@@ -47,8 +57,7 @@ theorem rate_sound {xs : Array UInt64} (h : (rate xs).status = .accepted) {x : T
 theorem input_admits {xs : Array UInt64} (hv : InputValid line xs) (t : ℝ) :
     ∃ x : Trajectory, x.ShortUntil (profileOf line) (snapshotOf xs) t ∧
       ∀ i, x.Carries (snapshotOf xs) i t :=
-  admitted_exists hv.ambOrder (lt_of_le_of_lt hv.ambRange.2 line_valid.ambBelow)
-    (fun j hj => line_valid.coeff j (lt_of_lt_of_le hj line_valid.entries)) t
+  inputValid_admits line_valid hv t
 
 /-- For an accepted rating and every time `t`, some trajectory meets the model's premises until
 `t` and carries at most the rating, so `rate_sound` is not vacuous. -/
@@ -59,10 +68,10 @@ theorem rate_admits {xs : Array UInt64} (h : (rate xs).status = .accepted) (t : 
   obtain ⟨x, hx, hc⟩ := input_admits hv t
   exact ⟨x, hx.toModelUntil, hc _⟩
 
-/-- The short-term rule returns a duration exactly when the input of eight words is valid, the
+/-- The short-term rule returns a duration exactly when the input of ten words is valid, the
 proposed current lies below `2 ^ 14` A, and the conductor's bound is at most `T_max`. -/
 theorem short_iff {xs : Array UInt64} : (short xs).status = .accepted ↔
-    xs.size.toUInt64 = 8 ∧ InputValid line xs ∧ currentOf xs < 2 ^ 14 ∧
+    xs.size.toUInt64 = 10 ∧ InputValid line xs ∧ currentOf xs < 2 ^ 14 ∧
       (snapshotOf xs).tempHigh ≤ (profileOf line).tMax :=
   shortWith_iff
 
