@@ -183,6 +183,15 @@ An independent review of the three statements of part R1 that the second round c
 
 `EvalList.lean` holds the lemmas of the lists that the machine builds.  `EvalOk.grow` states the invariants after allocations that add locations on fresh slots, and `EvalOk.consAt` the reference's `cons` against one fresh mutable pair, whose car and cdr are the places of the two fresh locations.  `Chain` is a chain of pairs to `()`; its slots are distinct (`Chain.nodup`), so it has fewer than `2^24` pairs (`Chain.length_lt`), which is the fact that the reviewer named for `apply` and that the walks need, since their fuel is `2^24`.  `walk_spec` states the loop that `reverseOnto` and `carsAndCdrs` share: a walk along a chain of `n` pairs allocates `n` fresh pairs in order (`FreshPairs`), or runs out of space exactly when fewer than `n` slots are free, with the arena below the index unchanged.  `reverseOnto_eq` reduces `reverseOnto` to that walk through `repeatWhile_proj`.
 
+`EvalMap.lean` reads the fresh pairs of a walk in two ways: `ArgList.ofFresh` as a list of the machine's own work, and `EvalOk.ofFresh` as the reference's `State.list` with two fresh locations for each pair, which the reference allocates from the last element, the order in which `reverseOnto` builds the pairs.  `carsAndCdrs_spec` states the arguments of the next call of `map` and `for-each`, the cars of the lists last first and a fresh list of their cdrs, in `3 n` slots; `scan_chain` states the machine's tests that every list is a pair or that every list is `()`; and `mapNext_spec` states the next call, the result list, and the error of lists of different lengths from any machine that extends the step's start, so that the returns of `map` and `for-each` and, later, the start of both in `applyPrim` share it.  `EvalIter.lean` proves `ret_map` and `ret_forEach` from it.
+
+| Module | Content | Lines | Time at one thread | Peak |
+|---|---|---|---|---|
+| `EvalArg.lean` | `Ext`, the operand rule | 350 | 2.7 s | 2.2 GB |
+| `EvalList.lean` | `EvalOk.grow`, `cons`, chains, walks | 511 | 3.4 s | 2.2 GB |
+| `EvalMap.lean` | fresh lists, `carsAndCdrs`, `mapNext` | 732 | 5.2 s | 2.3 GB |
+| `EvalIter.lean` | the returns of `map` and `for-each` | 135 | 2.1 s | 2.2 GB |
+
 ## Plan
 
 - [x] Stage 1: design report.

@@ -237,7 +237,9 @@ public import Demos.Scheme.Refinement.EvalArg
 public import Demos.Scheme.Refinement.EvalAssign
 public import Demos.Scheme.Refinement.EvalBase
 public import Demos.Scheme.Refinement.EvalCall
+public import Demos.Scheme.Refinement.EvalIter
 public import Demos.Scheme.Refinement.EvalList
+public import Demos.Scheme.Refinement.EvalMap
 public import Demos.Scheme.Refinement.EvalPush
 public import Demos.Scheme.Refinement.EvalReturn
 public import Demos.Scheme.Refinement.EvalSpec
