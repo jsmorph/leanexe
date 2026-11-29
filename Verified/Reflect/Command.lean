@@ -516,6 +516,46 @@ meta def materializeProgram (base : Name) (state : ProgramReflection)
   let empty := listExpr (mkApp (mkConst ``List [.zero]) (mkConst ``UInt8)) []
   return { base, pureHasLiterals := !(← isDefEq literals empty) }
 
+/-- The names under which `Verified.compileWith` exports the runtime's functions, globals, and
+memory, which no exported definition may take. -/
+meta def runtimeExports : List String := ["alloc", "release", "allocCount", "freeCount", "memory"]
+
+/-- The tables of the wrappers among `names`: the constants of type `Array UInt64` to which a
+listed definition's value applies another listed definition before its own parameters, as
+`wrapperShape?` recognizes a wrapper. -/
+meta def wrapperTables (names : Array Name) : MetaM (List Name) := do
+  let words := mkApp (mkConst ``Array [.zero]) (mkConst ``UInt64)
+  let mut tables := []
+  for name in names do
+    let info ← getConstInfoDefn name
+    let found ← lambdaTelescope (← instantiateMVars info.value) fun params body => do
+      let .const fn _ := body.getAppFn | return []
+      unless names.contains fn do return []
+      let args := body.getAppArgs
+      unless params.size < args.size do return []
+      let k := args.size - params.size
+      unless args.extract k args.size == params do return []
+      let mut found := []
+      for t in args.extract 0 k do
+        let .const c _ := t | return []
+        unless ← isDefEq (← inferType t) words do return []
+        found := found ++ [c]
+      return found
+    tables := tables ++ found.filter (!tables.contains ·)
+  return tables
+
+/-- Rejects, before the reflection, an exported definition named like an export of the runtime and
+a table that the interpreter cannot evaluate, such as a table of another module that the program's
+module imports without `public meta import`.  The command would otherwise report both only after
+the theorems of every definition, when it evaluates the module or a tool validates it. -/
+meta def checkBeforeReflection (names exported : Array Name) : MetaM Unit := do
+  for name in exported do
+    if runtimeExports.contains name.getString! then
+      throwError "verified_compile: {name.getString!} is a reserved module export"
+  for t in ← wrapperTables names do
+    try discard <| evalTable t catch e =>
+      throwError "verified_compile: cannot evaluate the table {t}: {e.toMessageData}"
+
 /-- The kind of a function's theorem, from which `verified_compile` states its native one. -/
 inductive NativeKind where
   | plain
@@ -580,6 +620,7 @@ meta def elabVerifiedCompile : CommandElab
     let names? : Option Lean.Expr := exported?.map fun exported =>
       toExpr (exported.toList.map (·.getString!))
     let base := (← getCurrNamespace) ++ target.getId
+    liftTermElabM <| checkBeforeReflection names (exported?.getD names)
     requireRecursiveTypes "verified_compile" names
     let mut state : ProgramReflection := {}
     for name in names do

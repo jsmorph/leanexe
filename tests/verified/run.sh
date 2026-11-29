@@ -324,6 +324,7 @@ if [ -z "$reference" ]; then
   fi
   if runs arraytrees; then targets+=($(imports tests/verified/ArrayTreesOrder.lean)); fi
   if runs buffertrees; then targets+=($(imports tests/verified/BufferTreesOrder.lean)); fi
+  if [ -z "$case_module" ]; then targets+=($(imports tests/verified/ReflectionChecks.lean)); fi
   # The parts that run neither the host nor native Lean, the emissions, file theorems, audits, and
   # accuracy checks, need no executable, so that they run on a machine of another processor.
   if [ "$case_module" != "gpt" ] && [ "$case_module" != "euler" ] &&
@@ -764,6 +765,10 @@ if [ -z "$case_module" ] || [ "$case_module" = "arraytrees" ]; then
 fi
 if [ -z "$case_module" ] || [ "$case_module" = "buffertrees" ]; then
   check_axioms tests/verified/BufferTreesOrder.lean elaborates
+fi
+# The checks of `verified_compile` before its reflection, which fail in seconds.
+if [ -z "$case_module" ]; then
+  check_axioms tests/verified/ReflectionChecks.lean elaborates
 fi
 if [ "$list" -eq 1 ]; then
   # A part for the cases of each module of the registry, and cases-complete, which requires that the
