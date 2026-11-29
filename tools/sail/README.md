@@ -29,8 +29,6 @@ rationals ([`emu/`](emu/)).  Nothing in the A64 model or its proofs depends on t
 [`install.sh`](install.sh) creates the opam root and the switch and installs Sail, in 3.5 min
 with 6 jobs and 1.1 GB.  Sail's installation guide names the Debian packages
 `build-essential`, `libgmp-dev`, `z3`, and `pkg-config`.  Sail calls Z3 to check constraints.
-[`run.sh`](run.sh) runs a command in a new session under a user scope with a memory cap, a CPU
-quota, and a timeout, with GNU `time -v` reporting elapsed time and peak memory.
 
 ## Sources
 

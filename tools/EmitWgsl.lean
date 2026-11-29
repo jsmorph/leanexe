@@ -20,4 +20,4 @@ unsafe def emit (moduleName constName : Name) (path : System.FilePath) : IO Unit
 
 unsafe def main : List String → IO Unit
   | [moduleText, constText, path] => emit moduleText.toName constText.toName path
-  | _ => throw <| IO.userError "usage: Emit.lean <module> <constant> <output.wgsl>"
+  | _ => throw <| IO.userError "usage: EmitWgsl.lean <module> <constant> <output.wgsl>"
