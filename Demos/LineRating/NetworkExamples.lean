@@ -23,8 +23,9 @@ are 370 MW and 275 MW within 10 MW, the loads at buses 5, 6, and 8 withdraw 330 
 236.9 MW on 1–4, 380 MW on 2–7, and 285 MW on 3–9.  The limits 281,875 kW, 179,625 kW, and
 167,760 kW of the lines are the ratings 1,307 A, 833 A, and 778 A at 138 kV, converted by
 `ieee738.py limit` and reduced by 68 kW, as `tests/linerating/linerating.py check` does, to bound
-the rounding error of the table's PTDFs.  The limits of the transformers are their ratings of
-250 MVA, 450 MVA, and 325 MVA times 0.95. -/
+the rounding error of the table's PTDFs.  The limits of the transformers are the former ratings of
+250 MVA, 450 MVA, and 325 MVA times 0.95, which these examples keep as inputs; the assessment's rule
+in `AssessRule.lean` holds the limits of the approved 275 MVA, 475 MVA, and 350 MVA. -/
 
 namespace Demos.LineRating.Network.Examples
 
