@@ -44,6 +44,15 @@ The runs below took place on spark2, an AArch64 host with 20 cores and 121 GiB o
 | Inverse reproduction, without the module header | 1.60 s | 2.41 GiB | |
 | Cast reproduction, with the module header | 1.16 s | 0.99 GiB | |
 | Cast reproduction, without the module header | 1.29 s | 1.77 GiB | |
+
+The reproductions that [the entry on tactics whose failures mislead](../../VKB/entries/tactic-combinator-pitfalls/README.md) gained from the combined assessment ran in the same configuration, without the profiler.  The reproduction of `rfl` and `show` includes two theorems that stop at the limit of 200,000 heartbeats, about 8 s each.
+
+| File | Elapsed | Peak resident set |
+|---|---|---|
+| `rfl` and `show` reproduction, without the module header | 17.2 s | 3.37 GiB |
+| `rfl` and `show` reproduction, with the module header | 17.1 s | 1.90 GiB |
+| `split_ifs` reproduction, without the module header | 1.83 s | 3.37 GiB |
+| `split_ifs` reproduction, with the module header | 1.53 s | 1.90 GiB |
 | Literal reproduction, with the module header | 1.17 s | 0.90 GiB | |
 | Literal reproduction, without the module header | 1.21 s | 0.90 GiB | |
 | `rfl` at literal lengths of 30 to 300 words, without the module header | 1.28 s | 0.89 GiB | |
