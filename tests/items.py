@@ -59,6 +59,7 @@ STEPS = [
     ('verified', '`tests/verified/run.sh`'),
     ('drone', '`tests/drone/run.sh`'),
     ('chunks', '`tests/modules/chunks.py`'),
+    ('linerating', '`tests/linerating/linerating.py` and `ieee738.py`'),
     ('native-verified', '`tests/native/verified.sh`'),
     ('native-verified-aligned', '`tests/native/verified.sh --aligned`'),
     ('native-aligned', '`tests/native/aligned.sh`'),
@@ -314,6 +315,34 @@ def items(root):
              deps=[emit_of['drone']], inputs=['tests/drone'] + tree))
     add(item('chunks', 'chunks', 'uv run tests/modules/chunks.py', mem=2, tools=['uv', 'aarch64'],
              deps=[emit_of['insert']], inputs=['tests/modules'] + tree))
+    # The line rating module's cases against the Python mirror, and the other commands of the
+    # demo's README.  Each item takes the larger of its CPU use and its runnable threads at the
+    # 90th percentile, measured in fix/linerating-demo.
+    lr = 'uv run tests/linerating/'
+    add(item('linerating/cases', 'linerating', lr + 'linerating.py cases --random 500', mem=1,
+             tools=['uv', 'wasmtime-host', 'aarch64'], deps=[emit_of['linerating']],
+             inputs=['tests/linerating'] + tree))
+    add(item('linerating/commands', 'linerating', ' && '.join(lr + c for c in [
+        'linerating.py rate --conductor 60 --ambient 35 40 --wind 0.61 --irradiance 1000',
+        'linerating.py short --conductor 60 --ambient 35 40 --wind 0.61 --irradiance 1000 --current 1300',
+        'linerating.py check --bus 300 600 --bus -500 -200 --bus -300 0 --rating 1307 --rating 1307'
+        ' --rating 778 --rating 778 --rating 778 --kv 230',
+        'linerating.py check --grid wscc --bus 360 380 --bus 265 285 --bus 0 0 --bus -336.6 -323.4'
+        ' --bus -244.8 -235.2 --bus 0 0 --bus -280.5 -269.5 --bus 0 0 --rating 833 --rating 833'
+        ' --rating 833 --rating 833 --rating 833 --rating 833 --kv 138 --limit 237.5 --limit 427.5'
+        ' --limit 308.75',
+        'ieee738.py example', 'ieee738.py table', 'ieee738.py network', 'ieee738.py test',
+        'ieee738.py rate 2 0 33315 30815 31315 61 1000 0 3600',
+        'ieee738.py short 2 0 33315 30815 31315 61 1000 0 3600 1300',
+        'ieee738.py check 1 300000 600000 -500000 -200000 -300000 0 279714 279714 279714 279714'
+        ' 279714']),
+             mem=1, tools=['uv', 'wasmtime-host', 'aarch64'],
+             deps=[emit_of['linerating']], inputs=['tests/linerating'] + tree))
+    # The figure of the demo's README, drawn again from the module and compared with the file.
+    add(item('linerating/figure', 'linerating', f'mkdir -p {WORK}/linerating && ' + lr +
+             f'figure.py {WORK}/linerating/rating.svg && cmp {WORK}/linerating/rating.svg '
+             'Demos/LineRating/rating.svg', mem=1, cpus=2, tools=['uv', 'wasmtime-host', 'aarch64'],
+             deps=[emit_of['linerating']], inputs=['tests/linerating'] + tree))
 
     for key, flags in [('native-verified', ''), ('native-verified-aligned', ' --aligned')]:
         add(item(key, key, 'tests/native/verified.sh' + flags, mem=8, tools=native,
@@ -472,6 +501,8 @@ MORE_CPUS = {
     'verified/accuracy-ErfAccuracy': 2, 'verified/accuracy-Exp2Accuracy': 2,
     'verified/accuracy-ParseFloatAccuracy': 2, 'verified/accuracy-TanhAccuracy': 2,
     'references/sgp4': 2, 'manifest-check': 2, 'a64-wasi-clocks': 2, 'a64-uart': 2,
+    # Measured with the line rating audit in fix/linerating-demo.
+    'verified/audit-05': 2,
 }
 
 
@@ -592,6 +623,15 @@ def count_verified(runs, root, passed):
     if passed:
         parts.append(f"{matches(r'^run: emit ', ls)} modules written and validated")
     return '; '.join(parts)
+
+
+def count_linerating(runs, root, passed):
+    ls = lines(runs)
+    total = sum(int(m.group(1)) for line in ls if (m := re.match(r'^(?:rate|short|check|checkWscc): ([0-9]+) cases, ', line)))
+    differences = last(r'^([0-9]+) differences from the mirror$', '\n'.join(ls))
+    if not total or differences is None:
+        return ''
+    return pf(total - int(differences), differences, 'cases')
 
 
 def count_native_verified(runs, root, passed):
@@ -787,6 +827,7 @@ COUNTS = {
         last(r'^drone corpus in WebAssembly: ([0-9]+) cases, ([0-9]+) failed$', '\n'.join(lines(runs)))),
     'chunks': lambda runs, root, passed: (lambda a: pf(*a, 'cases') if a else '')(
         last(r'^chunks: ([0-9]+) cases, ([0-9]+) failed$', '\n'.join(lines(runs)))),
+    'linerating': count_linerating,
     'native-verified': count_native_verified,
     'native-verified-aligned': count_native_verified,
     'native-aligned': count_native_aligned,

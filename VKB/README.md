@@ -11,6 +11,7 @@ An entry names existing declarations instead of restating them.  When several pr
 | Entry | Use |
 |---|---|
 | [Closed computations](entries/closed-computations/README.md) | Proves constants, table entries, exports, and other closed facts by kernel evaluation. |
+| [Kernel evaluation of a loop in a module](entries/module-hidden-definitions/README.md) | Gives a module the body of `Nat.fold` with `import all Init.Data.Nat.Fold`, so that `decide +kernel` evaluates a program that runs `LeanExe.loop`. |
 | [Large folds and compiled terms](entries/large-term-unfolding/README.md) | Controls reductions that cause recursion-depth errors, timeouts, or excessive memory use. |
 | [Measuring Lean checks](entries/measuring-lean-checks/README.md) | Measures the time and peak memory of a check and locates the declaration that costs them. |
 | [Diagnosing slow checks](entries/slow-check-diagnosis/README.md) | Finds the cause of a slow or failing check in order of measurement and links each cause to its remedy. |

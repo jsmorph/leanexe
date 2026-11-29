@@ -8,16 +8,20 @@ public meta import Demos.LineRating.NetworkGrid
 @[expose] public section
 
 /-! The line rating authorizer and the network check, compiled by the verified compiler with the
-test line's profile table and the test grid's table.  `rate` and `short` pass the table `line` to
-`rateWith` and `shortWith`, and `check` passes the table `grid` to `checkWith`. -/
+test line's profile table and the tables of the test grid and the WSCC 9-bus grid.  `rate` and
+`short` pass the table `line` to `rateWith` and `shortWith`, and `check` and `checkWscc` pass the
+tables `grid` and `wscc` to `checkWith`.  The compilation raises `maxRecDepth`: at the default
+limit it stopped with "maximum recursion depth has been reached" once the test line's table grew
+from 25 words to 163, and the table now has 556. -/
 
 namespace Demos.LineRating.Verified
 
 open _root_.Demos.LineRating
 open _root_.Demos.LineRating.Network
 
-verified_compile compiled := [rangeOk, ambientOk, coolCoeff, heatOut, solarIn, passes, search,
-  reject, rateWith, rejectShort, duration, shortWith, rate, short, boxOk, limitsOk, orderOk,
-  flowRange, lineOk, firstOverload, checkWith, check]
+set_option maxRecDepth 100000 in
+verified_compile compiled := [rangeOk, ambientOk, attack, coolCoeff, heatOut, solarIn, passes,
+  search, reject, rateWith, rejectShort, duration, shortWith, rate, short, boxOk, limitsOk,
+  orderOk, flowRange, lineOk, firstOverload, checkWith, check, checkWscc]
 
 end Demos.LineRating.Verified

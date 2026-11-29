@@ -51,10 +51,11 @@ theorem word_eq (xs : Array UInt64) (i : UInt64) : word xs i = xs[i.toNat]! := r
 
 theorem rangeOk_iff (xs : Array UInt64) : rangeOk xs = true ↔
     xs[1]!.toNat < 2 ^ 40 ∧ xs[2]!.toNat ≤ 2 ^ 16 ∧ xs[3]!.toNat ≤ 2 ^ 16 ∧
-      xs[4]!.toNat ≤ 2 ^ 16 ∧ xs[5]!.toNat ≤ 2 ^ 16 ∧ xs[6]!.toNat ≤ 2 ^ 11 := by
+      xs[4]!.toNat ≤ 2 ^ 16 ∧ xs[5]!.toNat ≤ 2 ^ 16 ∧ xs[6]!.toNat ≤ 2 ^ 11 ∧
+      xs[7]!.toNat < 3600 ∧ xs[8]!.toNat ≤ 3600 := by
   simp only [rangeOk, word_eq, Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le,
-    UInt64.lt_iff_toNat_lt, timeBound, tempBound, irrBound, UInt64.toNat_ofNat, Nat.reduceMod,
-    Nat.reducePow]
+    UInt64.lt_iff_toNat_lt, timeBound, tempBound, irrBound, dirBound, UInt64.toNat_ofNat,
+    Nat.reduceMod, Nat.reducePow]
   constructor <;> intro h <;> omega
 
 theorem ambientOk_iff (tab xs : Array UInt64) : ambientOk tab xs = true ↔
@@ -62,13 +63,14 @@ theorem ambientOk_iff (tab xs : Array UInt64) : ambientOk tab xs = true ↔
   simp only [ambientOk, word_eq, Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le,
     UInt64.toNat_ofNat, Nat.reduceMod, Nat.reducePow]
 
-theorem inputValid_of {tab xs : Array UInt64} (h0 : xs[0]! = 1) (hr : rangeOk xs = true)
+theorem inputValid_of {tab xs : Array UInt64} (h0 : xs[0]! = 2) (hr : rangeOk xs = true)
     (ho : xs[3]!.toNat ≤ xs[4]!.toNat) (ha : ambientOk tab xs = true) : InputValid tab xs := by
-  obtain ⟨r1, r2, r3, r4, r5, r6⟩ := (rangeOk_iff xs).mp hr
-  exact ⟨h0, r1, r2, r3, r4, r5, r6, ho, (ambientOk_iff tab xs).mp ha⟩
+  obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8⟩ := (rangeOk_iff xs).mp hr
+  exact ⟨h0, r1, r2, r3, r4, r5, r6, r7, r8, ho, (ambientOk_iff tab xs).mp ha⟩
 
 theorem rangeOk_of {tab xs : Array UInt64} (hv : InputValid tab xs) : rangeOk xs = true :=
-  (rangeOk_iff xs).mpr ⟨hv.time, hv.tempHigh, hv.ambLow, hv.ambHigh, hv.wind, hv.irr⟩
+  (rangeOk_iff xs).mpr
+    ⟨hv.time, hv.tempHigh, hv.ambLow, hv.ambHigh, hv.wind, hv.irr, hv.dirStart, hv.dirWidth⟩
 
 theorem ambientOk_of {tab xs : Array UInt64} (hv : InputValid tab xs) :
     ambientOk tab xs = true :=
@@ -78,59 +80,100 @@ theorem ambientOk_of {tab xs : Array UInt64} (hv : InputValid tab xs) :
 
 variable {tab xs : Array UInt64}
 
-theorem index_toNat {a n : ℕ} (hn : n < 8) (ha : a < 16) :
-    ((UInt64.ofNat a) + 2 * UInt64.ofNat n).toNat = a + 2 * n := by
+theorem index_toNat {a n : ℕ} (hn : n < 256) (ha : a < 16) :
+    ((UInt64.ofNat a) + 3 * UInt64.ofNat n).toNat = a + 3 * n := by
   simp only [UInt64.toNat_add, UInt64.toNat_mul, UInt64.toNat_ofNat', UInt64.reduceToNat,
     Nat.reducePow]
   omega
 
-theorem coolCoeff_eq (hs : LineValid tab) (v : UInt64) :
-    (coolCoeff tab v).toNat = Spec.coolCoeff (profileOf tab) v.toNat ∧
-      (coolCoeff tab v).toNat ≤ 2 ^ 30 := by
-  have hn : (word tab 8).toNat ≤ 8 := hs.entries
+theorem coolCoeff_eq (hs : LineValid tab) (v φ : UInt64) :
+    (coolCoeff tab v φ).toNat = Spec.coolCoeff (profileOf tab) v.toNat φ.toNat ∧
+      (coolCoeff tab v φ).toNat ≤ 2 ^ 30 := by
+  have hn : (word tab 8).toNat ≤ 256 := hs.entries
   have key := loop_induction (n := word tab 8) (init := (0 : UInt64))
-    (f := fun j h => if word tab (9 + 2 * j) ≤ v then max h (word tab (10 + 2 * j)) else h)
+    (f := fun j h => if (word tab (10 + 3 * j) ≤ v && word tab (11 + 3 * j) ≤ φ) = true then
+      max h (word tab (12 + 3 * j)) else h)
     (P := fun k (h : UInt64) => h.toNat = Nat.fold k (fun j _ h =>
-      if (profileOf tab).speed j ≤ v.toNat then max h ((profileOf tab).coeff j) else h) 0 ∧
+      if (profileOf tab).speed j ≤ v.toNat ∧ (profileOf tab).angle j ≤ φ.toNat then
+        max h ((profileOf tab).coeff j) else h) 0 ∧
       h.toNat ≤ 2 ^ 30) ⟨by simp, by simp⟩ ?_
   · exact key
   intro k s hk ⟨hsk, hsb⟩
-  have hk8 : k < 8 := by omega
-  have i9 : (9 + 2 * UInt64.ofNat k).toNat = 9 + 2 * k := index_toNat (a := 9) hk8 (by omega)
-  have i10 : (10 + 2 * UInt64.ofNat k).toNat = 10 + 2 * k :=
-    index_toNat (a := 10) hk8 (by omega)
-  have hc := hs.coeff k hk8
+  have hk256 : k < 256 := by omega
+  have i10 : (10 + 3 * UInt64.ofNat k).toNat = 10 + 3 * k :=
+    index_toNat (a := 10) hk256 (by omega)
+  have i11 : (11 + 3 * UInt64.ofNat k).toNat = 11 + 3 * k :=
+    index_toNat (a := 11) hk256 (by omega)
+  have i12 : (12 + 3 * UInt64.ofNat k).toNat = 12 + 3 * k :=
+    index_toNat (a := 12) hk256 (by omega)
+  have hc := hs.coeff k hk
   simp only [Nat.fold_succ]
   rw [← hsk]
-  simp only [word_eq, i9, i10, profileOf, UInt64.le_iff_toNat_le]
-  by_cases hcond : tab[9 + 2 * k]!.toNat ≤ v.toNat
-  · simp only [hcond, ↓reduceIte]
+  simp only [word_eq, i10, i11, i12, profileOf, Bool.and_eq_true, decide_eq_true_eq,
+    UInt64.le_iff_toNat_le]
+  by_cases hcond : tab[10 + 3 * k]!.toNat ≤ v.toNat ∧ tab[11 + 3 * k]!.toNat ≤ φ.toNat
+  · simp only [hcond, and_self, ↓reduceIte]
     rw [toNat_max]
     exact ⟨rfl, by omega⟩
   · simp only [hcond, ↓reduceIte, true_and]
     exact hsb
 
+theorem attack_eq (hs : LineValid tab) (hv : InputValid tab xs) :
+    (attack tab xs).toNat = leastAttack (profileOf tab).azimuth (snapshotOf xs).dirStart
+      (snapshotOf xs).dirWidth := by
+  have ha := hs.azimuth
+  have hst := hv.dirStart
+  have w9 : (word tab 9).toNat = tab[9]!.toNat := rfl
+  have w7 : (word xs 7).toNat = xs[7]!.toNat := rfl
+  have w8 : (word xs 8).toNat = xs[8]!.toNat := rfl
+  have c36 : (3600 : UInt64).toNat = 3600 := rfl
+  have c18 : (1800 : UInt64).toNat = 1800 := rfl
+  have hsum : (word tab 9 + 3600).toNat = tab[9]!.toNat + 3600 := by
+    rw [toNat_add (by rw [w9, c36]; omega), w9, c36]
+  have hsub : (word tab 9 + 3600 - word xs 7).toNat = tab[9]!.toNat + 3600 - xs[7]!.toNat := by
+    rw [toNat_sub (by rw [hsum, w7]; omega), hsum, w7]
+  have hd : ((word tab 9 + 3600 - word xs 7) % 1800).toNat =
+      (tab[9]!.toNat + 3600 - xs[7]!.toNat) % 1800 := by
+    rw [UInt64.toNat_mod, hsub, c18]
+  have hdlt : (tab[9]!.toNat + 3600 - xs[7]!.toNat) % 1800 < 1800 := Nat.mod_lt _ (by norm_num)
+  unfold attack leastAttack
+  dsimp only [profileOf, snapshotOf]
+  generalize (word tab 9 + 3600 - word xs 7) % 1800 = D at hd
+  generalize (tab[9]!.toNat + 3600 - xs[7]!.toNat) % 1800 = d at hd hdlt
+  by_cases hdw : d ≤ xs[8]!.toNat
+  · have hDw : D ≤ word xs 8 := UInt64.le_iff_toNat_le.mpr (by rw [hd, w8]; exact hdw)
+    simp [hDw, hdw]
+  · have hDw : ¬ D ≤ word xs 8 := fun h =>
+      hdw (by rw [← hd, ← w8]; exact UInt64.le_iff_toNat_le.mp h)
+    have e1 : ((1800 : UInt64) - D).toNat = 1800 - d := by
+      rw [toNat_sub (by rw [hd, c18]; omega), hd, c18]
+    have e2 : (D - word xs 8).toNat = d - xs[8]!.toNat := by
+      rw [toNat_sub (by rw [hd, w8]; omega), hd, w8]
+    simp only [hDw, hdw, ↓reduceIte]
+    rw [toNat_min, e1, e2]
+
 theorem heatOut_eq (hs : LineValid tab) (hv : InputValid tab xs) :
     (heatOut tab xs).toNat = Spec.heatOut (profileOf tab) (snapshotOf xs) ∧
       (heatOut tab xs).toNat ≤ 2 ^ 46 := by
-  obtain ⟨hc, hcb⟩ := coolCoeff_eq hs (word xs 5)
+  obtain ⟨hc, hcb⟩ := coolCoeff_eq hs (word xs 5) (attack tab xs)
   have h1 := hs.tMax
   have h45 := hs.ambBelow
-  have ha := hv.ambRange.2
+  have ha : xs[4]!.toNat ≤ tab[5]!.toNat := hv.ambRange.2
   have w1 : (word tab 1).toNat = tab[1]!.toNat := rfl
   have w4 : (word xs 4).toNat = xs[4]!.toNat := rfl
   have hsub : (word tab 1 - word xs 4).toNat = tab[1]!.toNat - xs[4]!.toNat := by
     rw [toNat_sub (by rw [w1, w4]; omega), w1, w4]
   have hsb : tab[1]!.toNat - xs[4]!.toNat ≤ 2 ^ 16 := by omega
-  have hm : (coolCoeff tab (word xs 5)).toNat * (word tab 1 - word xs 4).toNat ≤ 2 ^ 46 := by
+  have hm : (coolCoeff tab (word xs 5) (attack tab xs)).toNat * (word tab 1 - word xs 4).toNat ≤
+      2 ^ 46 := by
     rw [hsub]
     calc _ ≤ 2 ^ 30 * 2 ^ 16 := Nat.mul_le_mul hcb hsb
       _ = 2 ^ 46 := by norm_num
   have e : (heatOut tab xs).toNat =
-      (coolCoeff tab (word xs 5)).toNat * (word tab 1 - word xs 4).toNat :=
+      (coolCoeff tab (word xs 5) (attack tab xs)).toNat * (word tab 1 - word xs 4).toNat :=
     toNat_mul (lt_of_le_of_lt hm (by norm_num))
   refine ⟨?_, e ▸ hm⟩
-  rw [e, hc, hsub]
+  rw [e, hc, attack_eq hs hv, hsub]
   rfl
 
 theorem solarIn_eq (hs : LineValid tab) (hv : InputValid tab xs) :
@@ -282,10 +325,10 @@ theorem size_eq {xs : Array UInt64} {n : UInt64} (h : ¬ (xs.size.toUInt64 != n)
 /-- The checks before the steady-state test pass on a valid input of the right length whose
 conductor bound is at most `T_max`. -/
 theorem checks_pass (hv : InputValid tab xs) :
-    word xs 0 = 1 ∧ rangeOk xs = true ∧ word xs 3 ≤ word xs 4 ∧ ambientOk tab xs = true :=
+    word xs 0 = 2 ∧ rangeOk xs = true ∧ word xs 3 ≤ word xs 4 ∧ ambientOk tab xs = true :=
   ⟨hv.version, rangeOk_of hv, UInt64.le_iff_toNat_le.mpr hv.ambOrder, ambientOk_of hv⟩
 
-theorem rateWith_eq (h1 : xs.size.toUInt64 = 7) (hv : InputValid tab xs)
+theorem rateWith_eq (h1 : xs.size.toUInt64 = 9) (hv : InputValid tab xs)
     (hhot : xs[2]!.toNat ≤ tab[1]!.toNat)
     (hp : passes tab (solarIn tab xs) (heatOut tab xs) 0 = true) :
     rateWith tab xs =
@@ -298,7 +341,7 @@ theorem rateWith_eq (h1 : xs.size.toUInt64 = 7) (hv : InputValid tab xs)
 /-- The authorizer returns a rating exactly when the input is valid, the conductor's bound is at
 most `T_max`, and current 0 passes the steady-state test. -/
 theorem rateWith_iff (hs : LineValid tab) : (rateWith tab xs).status = .accepted ↔
-    xs.size.toUInt64 = 7 ∧ InputValid tab xs ∧
+    xs.size.toUInt64 = 9 ∧ InputValid tab xs ∧
       (snapshotOf xs).tempHigh ≤ (profileOf tab).tMax ∧
       Passes (profileOf tab) (snapshotOf xs) 0 := by
   constructor
@@ -353,6 +396,15 @@ theorem rateWith_sound (hs : LineValid tab) (h : (rateWith tab xs).status = .acc
   obtain ⟨hpass, _, _, _⟩ := rateWith_rating hs h
   exact steady_safe hpass hhot hv.ambRange hx hI
 
+/-- For a valid table and a valid input, some trajectory meets the short-term premises until every
+time `t` and carries no current. -/
+theorem inputValid_admits (hs : LineValid tab) (hv : InputValid tab xs) (t : ℝ) :
+    ∃ x : Trajectory, x.ShortUntil (profileOf tab) (snapshotOf xs) t ∧
+      ∀ i, x.Carries (snapshotOf xs) i t :=
+  admitted_exists hv.ambOrder
+    (lt_of_le_of_lt hv.ambRange.2 (show (profileOf tab).ambMax < (profileOf tab).tMax from
+      hs.ambBelow)) hs.coeff t
+
 /-! ### The short-term duration -/
 
 theorem heat_eq (hs : LineValid tab) (hv : InputValid tab xs) {i : UInt64}
@@ -372,7 +424,7 @@ theorem budget_eq (hs : LineValid tab) (hv : InputValid tab xs)
   have h7 := hs.capMin
   have h1 := hs.tMax
   have h45 := hs.ambBelow
-  have ha := hv.ambRange.2
+  have ha : xs[4]!.toNat ≤ tab[5]!.toNat := hv.ambRange.2
   have w1 : (word tab 1).toNat = tab[1]!.toNat := rfl
   have w2 : (word xs 2).toNat = xs[2]!.toNat := rfl
   have w4 : (word xs 4).toNat = xs[4]!.toNat := rfl
@@ -439,19 +491,19 @@ theorem duration_spec (hs : LineValid tab) (hv : InputValid tab xs)
           (Nat.le_div_iff_mul_le (Nat.pos_of_ne_zero hH0)).mpr (by rw [Nat.mul_comm]; omega)
         exact Nat.le_min.mpr ⟨he, this⟩
 
-theorem shortWith_eq (h1 : xs.size.toUInt64 = 8) (hv : InputValid tab xs)
-    (hc : word xs 7 < currentBound) (hhot : xs[2]!.toNat ≤ tab[1]!.toNat) :
+theorem shortWith_eq (h1 : xs.size.toUInt64 = 10) (hv : InputValid tab xs)
+    (hc : word xs 9 < currentBound) (hhot : xs[2]!.toNat ≤ tab[1]!.toNat) :
     shortWith tab xs =
-      ⟨.accepted, duration tab xs (word xs 7), word xs 1 + duration tab xs (word xs 7)⟩ := by
+      ⟨.accepted, duration tab xs (word xs 9), word xs 1 + duration tab xs (word xs 9)⟩ := by
   obtain ⟨h0, hr, ho, ha⟩ := checks_pass hv
   have ht : word xs 2 ≤ word tab 1 := UInt64.le_iff_toNat_le.mpr hhot
   unfold shortWith
   simp [h1, h0, hr, ho, ha, ht, hc]
 
-/-- The short-term rule returns a duration exactly when the input of eight words is valid, the
+/-- The short-term rule returns a duration exactly when the input of ten words is valid, the
 proposed current lies below `2 ^ 14` A, and the conductor's bound is at most `T_max`. -/
 theorem shortWith_iff : (shortWith tab xs).status = .accepted ↔
-    xs.size.toUInt64 = 8 ∧ InputValid tab xs ∧ currentOf xs < 2 ^ 14 ∧
+    xs.size.toUInt64 = 10 ∧ InputValid tab xs ∧ currentOf xs < 2 ^ 14 ∧
       (snapshotOf xs).tempHigh ≤ (profileOf tab).tMax := by
   have hcb : ∀ w : UInt64, w < currentBound ↔ w.toNat < 2 ^ 14 := fun w => UInt64.lt_iff_toNat_lt
   constructor
@@ -459,7 +511,7 @@ theorem shortWith_iff : (shortWith tab xs).status = .accepted ↔
     unfold shortWith at h
     dsimp only at h
     split_ifs at h with h1 h2 h3 h4 h5 h6 <;> simp only [rejectShort, reduceCtorEq] at h
-    have hr : rangeOk xs = true ∧ word xs 7 < currentBound := by simpa using h3
+    have hr : rangeOk xs = true ∧ word xs 9 < currentBound := by simpa using h3
     have hv : InputValid tab xs := inputValid_of (by simpa [word_eq] using h2) hr.1
       (by simpa [word_eq, UInt64.le_iff_toNat_le] using h4) (by simpa using h5)
     refine ⟨size_eq h1, hv, (hcb _).mp hr.2, ?_⟩
@@ -479,19 +531,19 @@ theorem shortWith_duration (hs : LineValid tab) (h : (shortWith tab xs).status =
       (shortWith tab xs).ends.toNat =
         (snapshotOf xs).time + (shortWith tab xs).duration.toNat := by
   obtain ⟨h1, hv, hc, hhot⟩ := shortWith_iff.mp h
-  have hc' : word xs 7 < currentBound := UInt64.lt_iff_toNat_lt.mpr hc
+  have hc' : word xs 9 < currentBound := UInt64.lt_iff_toNat_lt.mpr hc
   rw [shortWith_eq h1 hv hc' hhot]
-  have hi : (word xs 7).toNat ≤ 2 ^ 14 := by
-    have : (word xs 7).toNat = currentOf xs := rfl
+  have hi : (word xs 9).toNat ≤ 2 ^ 14 := by
+    have : (word xs 9).toNat = currentOf xs := rfl
     omega
   obtain ⟨hok, hle, hmax⟩ := duration_spec hs hv hhot hi
   refine ⟨hok, hle, hmax, ?_⟩
   have ht := hv.time
   have hw := hs.window
   have w1 : (word xs 1).toNat = xs[1]!.toNat := rfl
-  have hd : (duration tab xs (word xs 7)).toNat ≤ tab[6]!.toNat := hle
-  show (word xs 1 + duration tab xs (word xs 7)).toNat =
-    xs[1]!.toNat + (duration tab xs (word xs 7)).toNat
+  have hd : (duration tab xs (word xs 9)).toNat ≤ tab[6]!.toNat := hle
+  show (word xs 1 + duration tab xs (word xs 9)).toNat =
+    xs[1]!.toNat + (duration tab xs (word xs 9)).toNat
   rw [toNat_add (by rw [w1]; omega), w1]
 
 /-- Every trajectory that meets the short-term premises until `t`, no later than the end of an

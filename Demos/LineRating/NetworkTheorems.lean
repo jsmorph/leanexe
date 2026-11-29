@@ -50,7 +50,8 @@ theorem check_sound {xs : Array UInt64} (h : (check xs).status = .accepted) {p :
 `t`, when the check accepted the box `xs`, each line `l` has a rating that `rate` accepted for its
 snapshot `ys l`, its limit times `κ` is at most that rating, its current is at most `κ` times its
 DC flow in magnitude, the injections lie in the box, and its trajectory meets the model's
-premises. -/
+premises.  Every line takes the test line's profile, so the premises state each line's cooling
+against the test line's azimuth of 77°. -/
 theorem network_safe {xs : Array UInt64} (h : (check xs).status = .accepted)
     {ys : ℕ → Array UInt64} (hr : ∀ l < 5, (rate (ys l)).status = .accepted)
     {κ : ℝ} (hκ : 0 ≤ κ)

@@ -17,14 +17,23 @@ convective and radiative cooling.  A trajectory gives these quantities as functi
 seconds, with the cooling a function of time and conductor temperature, so that the premises can
 state what the cooling would be at a temperature that the conductor does not reach.  The units
 are those of the program: temperatures in cK, resistance in nΩ/m, heat in nW/m, heat capacity in
-nJ/(m·cK), wind speed in cm/s, irradiance in W/m², and absorptivity times diameter in μm.
+nJ/(m·cK), wind speed in cm/s, irradiance in W/m², absorptivity times diameter in μm, and wind
+directions, azimuths, and attack angles in tenths of a degree.
+
+A wind direction and the azimuth of the conductor's critical span are bearings clockwise from
+north.  The attack angle of a wind direction is its angle to the conductor's axis, folded into 0°
+to 90°: `AttackAtLeast a φ θ` states that the direction `θ` lies at least `φ` from every direction
+`a + 180° k` of the axis.  A snapshot's direction interval runs clockwise from its start over its
+width, and `InArc` states that a direction lies in it modulo 360°.  `leastAttack` computes the
+least attack angle over an interval, and `coolCoeff` looks up the largest coefficient of the
+entries whose wind speed and attack angle are at most the bounds.
 
 `ModelUntil` states the premises from the snapshot's time to a time `t`: the snapshot's bounds of
-temperature, ambient, wind, and irradiance; the heat balance with a right derivative of the
-temperature; the bounds of resistance; solar heating at most the absorbed irradiance; and the
-cooling table as lower bounds of the cooling at `T_max`.  `ShortUntil` adds the premises of the
-short-term rule: cooling at least 0 at every temperature at or above ambient, and a heat capacity
-at least the profile's bound. -/
+temperature, ambient, wind speed, wind direction, and irradiance; the heat balance with a right
+derivative of the temperature; the bounds of resistance; solar heating at most the absorbed
+irradiance; and the cooling table as lower bounds of the cooling at `T_max`.  `ShortUntil` adds
+the premises of the short-term rule: cooling at least 0 at every temperature at or above ambient,
+and a heat capacity at least the profile's bound. -/
 
 namespace Demos.LineRating.Spec
 
@@ -45,8 +54,12 @@ structure Profile where
   capMin : ℕ
   /-- Number of entries of the cooling table. -/
   entries : ℕ
+  /-- Azimuth of the critical span's axis, tenths of a degree. -/
+  azimuth : ℕ
   /-- Wind speed of entry `j`, cm/s. -/
   speed : ℕ → ℕ
+  /-- Least attack angle of entry `j`, tenths of a degree. -/
+  angle : ℕ → ℕ
   /-- Cooling coefficient of entry `j`, nW/(m·cK). -/
   coeff : ℕ → ℕ
 
@@ -63,17 +76,44 @@ structure Snapshot where
   windLow : ℕ
   /-- Irradiance upper bound, W/m². -/
   irrHigh : ℕ
+  /-- Start of the wind direction interval, tenths of a degree. -/
+  dirStart : ℕ
+  /-- Width of the wind direction interval, clockwise from its start, tenths of a degree. -/
+  dirWidth : ℕ
 
-/-- The cooling coefficient at wind speed bound `v`: the largest coefficient of the entries whose
-speed is at most `v`, or 0 when none is. -/
-def coolCoeff (p : Profile) (v : ℕ) : ℕ :=
-  Nat.fold p.entries (fun j _ h => if p.speed j ≤ v then max h (p.coeff j) else h) 0
+/-- The direction `θ` lies in the interval that runs clockwise from `s` over the width `w`,
+modulo 3,600 tenths of a degree. -/
+def InArc (s w : ℕ) (θ : ℝ) : Prop :=
+  ∃ k : ℤ, (s : ℝ) ≤ θ + 3600 * k ∧ θ + 3600 * k ≤ s + w
+
+/-- The direction `θ` lies at least `φ` from every direction `a + 1800 k` of an axis of azimuth
+`a`: its attack angle against the axis is at least `φ`. -/
+def AttackAtLeast (a φ : ℕ) (θ : ℝ) : Prop :=
+  ∀ k : ℤ, (φ : ℝ) ≤ |θ - a - 1800 * k|
+
+/-- The least attack angle against an axis of azimuth `a` over the interval from `s` of width `w`.
+With `d` the clockwise offset from `s` to the next direction of the axis, for a start at most
+`a + 3600`, it is 0 when `d` is at most `w`, so that the interval contains a direction of the
+axis, and otherwise the smaller of the distance `1800 - d` from `s` back to the previous direction
+of the axis and the distance `d - w` from the interval's end to the next. -/
+def leastAttack (a s w : ℕ) : ℕ :=
+  let d := (a + 3600 - s) % 1800
+  if d ≤ w then 0 else min (1800 - d) (d - w)
+
+/-- The cooling coefficient at wind speed bound `v` and attack angle bound `φ`: the largest
+coefficient of the entries whose speed is at most `v` and whose angle is at most `φ`, or 0 when
+none is. -/
+def coolCoeff (p : Profile) (v φ : ℕ) : ℕ :=
+  Nat.fold p.entries
+    (fun j _ h => if p.speed j ≤ v ∧ p.angle j ≤ φ then max h (p.coeff j) else h) 0
 
 /-- Solar heating at the irradiance bound, nW/m. -/
 def solarHigh (p : Profile) (q : Snapshot) : ℕ := 1000 * p.absorb * q.irrHigh
 
-/-- Cooling at `T_max` at the wind speed bound and the ambient bound, nW/m. -/
-def heatOut (p : Profile) (q : Snapshot) : ℕ := coolCoeff p q.windLow * (p.tMax - q.ambHigh)
+/-- Cooling at `T_max` at the wind speed bound, the least attack angle of the direction interval,
+and the ambient bound, nW/m. -/
+def heatOut (p : Profile) (q : Snapshot) : ℕ :=
+  coolCoeff p q.windLow (leastAttack p.azimuth q.dirStart q.dirWidth) * (p.tMax - q.ambHigh)
 
 /-- The steady-state test at current `i`: Joule heating at the resistance bound plus solar heating
 stays below the cooling at `T_max`. -/
@@ -101,6 +141,10 @@ structure Trajectory where
   ambient : ℝ → ℝ
   /-- Wind speed, cm/s. -/
   wind : ℝ → ℝ
+  /-- Wind direction, the bearing from which the wind blows, as a vane reports it, in tenths of a
+  degree clockwise from north.  The attack angle does not depend on the convention, but the
+  direction premise compares the direction with the snapshot's interval in it. -/
+  direction : ℝ → ℝ
   /-- Irradiance, W/m². -/
   irradiance : ℝ → ℝ
   /-- Solar heating, nW/m. -/
@@ -135,13 +179,17 @@ structure ModelUntil (x : Trajectory) (p : Profile) (q : Snapshot) (t : ℝ) : P
     (q.ambLow : ℝ) ≤ x.ambient u ∧ x.ambient u ≤ q.ambHigh
   /-- The wind speed is at least the snapshot's bound. -/
   wind : ∀ u ∈ Set.Icc (q.time : ℝ) t, (q.windLow : ℝ) ≤ x.wind u
+  /-- The wind direction lies in the snapshot's interval. -/
+  direction : ∀ u ∈ Set.Icc (q.time : ℝ) t, InArc q.dirStart q.dirWidth (x.direction u)
   /-- The irradiance is at most the snapshot's bound. -/
   irradiance : ∀ u ∈ Set.Icc (q.time : ℝ) t, x.irradiance u ≤ q.irrHigh
   /-- Solar heating is at most the absorbed irradiance: 1,000 nW/m per μm of `αD` per W/m². -/
   solar : ∀ u ∈ Set.Icc (q.time : ℝ) t, x.solar u ≤ 1000 * p.absorb * x.irradiance u
-  /-- At wind speeds at least an entry's speed and ambient temperatures in the table's range,
-  the cooling at `T_max` is at least the entry's coefficient times the difference from ambient. -/
+  /-- At wind speeds at least an entry's speed, attack angles at least its angle, and ambient
+  temperatures in the table's range, the cooling at `T_max` is at least the entry's coefficient
+  times the difference from ambient. -/
   cooling : ∀ j < p.entries, ∀ u ∈ Set.Icc (q.time : ℝ) t, (p.speed j : ℝ) ≤ x.wind u →
+    AttackAtLeast p.azimuth (p.angle j) (x.direction u) →
     (p.ambMin : ℝ) ≤ x.ambient u → x.ambient u ≤ p.ambMax →
     (p.coeff j : ℝ) * (p.tMax - x.ambient u) ≤ x.cooling u p.tMax
 
