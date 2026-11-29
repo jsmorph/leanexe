@@ -13,6 +13,7 @@ rules of the demo's programs applied a second time with exact integers.
     uv run tests/linerating/ieee738.py short WORD ...
     uv run tests/linerating/ieee738.py check WORD ...
     uv run tests/linerating/ieee738.py check-wscc WORD ...
+    uv run tests/linerating/ieee738.py assess WORD ...
     uv run tests/linerating/ieee738.py test
 
 `example` reproduces the steady-state rating of the standard's worked example, a Drake ACSR
@@ -38,9 +39,13 @@ tables, and `check-wscc` under the WSCC table: the status index and two words, o
 and a line.  `rate_words`, `short_words`, and `check_words` compute them, and
 `tests/linerating/linerating.py cases` compares them with the module's results.  `test` compares
 the WSCC table with the table of `Demos/LineRating/console.md` and the DC flows of the console's
-dispatch with the flows that the console states.  `attack` computes the program's least attack
-angle of a direction interval, and `attack_scan` the least attack angle over the interval's
-directions in steps of 0.1 degree, against which `linerating.py cases` tests `attack`.
+dispatch with the flows that the console states.  `assess` takes the input words of
+`assessWith` and prints its result words under the test lines' table, the WSCC table, and the
+rule `WSCC_RULE`: the status index and a line, each line's rating status, rating, expiry, and
+limit, and the check's status and line, which `assess_words` computes.  `attack` computes the
+program's least attack angle of a direction interval, and `attack_scan` the least attack angle
+over the interval's directions in steps of 0.1 degree, against which `linerating.py cases` tests
+`attack`.
 
 The forced-convection terms increase with the wind speed at a fixed temperature difference, and
 the angle factor `K = 1.194 - cos(phi) + 0.194 cos(2 phi) + 0.368 sin(2 phi)` increases on 0 to
@@ -411,6 +416,50 @@ def check_wscc(args):
     print(*check_words([int(a) for a in args], wscc_table()))
 
 
+WSCC_RULE = [1, 215718267, 68, 261182, 451182, 332432]
+ASSESS_STATUS = ["accepted", "length", "version", "rating", "index", "saturated", "check"]
+
+
+def rated_power(rule, r):
+    """The power in kW of a rating of `r` A at the rule's factor in mW per A, rounded down."""
+    return r * rule[1] % WORD // 10**6
+
+
+def convert_limit(rule, r):
+    """The limit in kW of a rating: its power less the rule's margin, or 0 below the margin."""
+    p = rated_power(rule, r)
+    return 0 if p < rule[2] else p - rule[2]
+
+
+def assess_words(xs, line=None, grid=None, rule=None):
+    """The result words of `assessWith line grid rule xs`: the status, a line, each line's rating
+    status, rating, expiry, and limit, and the network check's status and line."""
+    line, grid, rule = line or profile(), grid or wscc_table(), rule or WSCC_RULE
+    if len(xs) != 77:
+        return (1, 0) + (1, 0, 0, 0) * 6 + (1, 0)
+    if xs[0] != 1:
+        return (2, 0) + (2, 0, 0, 0) * 6 + (2, 0)
+    results = []
+    for l in range(6):
+        status, rating, expiry = rate_words(xs[1 + 10 * l:11 + 10 * l], line)
+        limit = convert_limit(rule, rating) if xs[10 + 10 * l] == l else 0
+        results.append((status, rating, expiry, limit))
+    check = check_words([1] + xs[61:77] + [r[3] for r in results] + rule[3:6], grid)
+    for l, (status, rating, _, _) in enumerate(results):
+        if status != 0:
+            return (3, l) + sum(results, ()) + check
+        if xs[10 + 10 * l] != l:
+            return (4, l) + sum(results, ()) + check
+        if rated_power(rule, rating) < rule[2]:
+            return (5, l) + sum(results, ()) + check
+    head = (0, 0) if check[0] == 0 else (6, check[1])
+    return head + sum(results, ()) + check
+
+
+def assess(args):
+    print(*assess_words([int(a) for a in args]))
+
+
 CONSOLE_PTDFS = [
     [-638660, -384841, 0, -875147, -135135, -638660, -532902, -384841],
     [-361340, -615159, 0, -124853, -864865, -361340, -467098, -615159],
@@ -469,6 +518,8 @@ def main():
             check(sys.argv[2:])
         case "check-wscc":
             check_wscc(sys.argv[2:])
+        case "assess":
+            assess(sys.argv[2:])
         case "test":
             test()
         case _:

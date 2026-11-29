@@ -44,6 +44,15 @@ The runs below took place on spark2, an AArch64 host with 20 cores and 121 GiB o
 | Inverse reproduction, without the module header | 1.60 s | 2.41 GiB | |
 | Cast reproduction, with the module header | 1.16 s | 0.99 GiB | |
 | Cast reproduction, without the module header | 1.29 s | 1.77 GiB | |
+
+The reproductions that [the entry on tactics whose failures mislead](../../VKB/entries/tactic-combinator-pitfalls/README.md) gained from the combined assessment ran in the same configuration, without the profiler.  The reproduction of `rfl` and `show` includes two theorems that stop at the limit of 200,000 heartbeats, about 8 s each.
+
+| File | Elapsed | Peak resident set |
+|---|---|---|
+| `rfl` and `show` reproduction, without the module header | 17.2 s | 3.37 GiB |
+| `rfl` and `show` reproduction, with the module header | 17.1 s | 1.90 GiB |
+| `split_ifs` reproduction, without the module header | 1.83 s | 3.37 GiB |
+| `split_ifs` reproduction, with the module header | 1.53 s | 1.90 GiB |
 | Literal reproduction, with the module header | 1.17 s | 0.90 GiB | |
 | Literal reproduction, without the module header | 1.21 s | 0.90 GiB | |
 | `rfl` at literal lengths of 30 to 300 words, without the module header | 1.28 s | 0.89 GiB | |
@@ -136,7 +145,7 @@ The console's dispatcher ramps the generators for 60 s from one schedule to anot
 
 The first statements bounded the flow by the larger of the two limits plus the larger of the two margins.  The independent review found every statement true and proposed four changes, which the statements adopt: (a) the bound is the larger, over the two boxes, of the limit plus the margin, which is never weaker and equals the requested bound at equal limits; (b) the network theorem takes the premise on the limits of `network_wscc_safe` once for each box, so that it reduces to `network_wscc_safe` for one box; (c) `inRamp_right` joins `inRamp_left`, so that one premise covers a window with the time before the ramp, the ramp, and the time after it; and (d) the hypotheses that a box holds injections take the form of `BoxValid`'s order condition.  The review noted that the theorems cover one ramp between two boxes, and that a second redispatch in the same window leaves the combinations of two boxes, a case that the same argument covers for convex combinations of any finite set of accepted boxes.  A second review of the revised statements found them correct and corrected three docstrings.  The work started from the direction branch and moved onto the azimuth branch when that branch selected each line's profile by a line index, so `network_wscc_ramp_safe` takes the premise `hidx` and states each line's premises and its `T_max` under `lineProfile l`, as `network_wscc_safe` does there.  A third review compared the two statements term for term, confirmed that the ramp theorem reduces to `network_wscc_safe` for one box, and corrected the docstring.
 
-Birch's maximum of 450 MW in the console's design cannot pass the check: the transformer 2–7 carries Birch's whole output, its limit is 427,500 kW, and the box of 10 MW about a schedule above 417.5 MW exceeds it.
+Birch's maximum of 450 MW in the console's design could not pass the check under the transformer limits of that time: the transformer 2–7 carries Birch's whole output, and its limit of 427,500 kW, 450 MVA times 0.95, rejected every box of 10 MW about a schedule above 417.5 MW.  The user then approved larger transformers, which the section on the combined assessment records.
 
 | Step | Time | Peak |
 |---|---|---|
@@ -145,3 +154,34 @@ Birch's maximum of 450 MW in the console's design cannot pass the check: the tra
 | `Demos.LineRating.NetworkRampExamples`, three kernel examples | 0.6 s | |
 | Build of the ramp modules and the `Demos` root on the azimuth branch, 6 threads | 33 s | 3.4 GiB |
 | `tests/verified/run.sh --no-cache --cases linerating`, 6 threads | 52 s | 6.2 GiB |
+
+## Combined assessment
+
+The coordinator decided to add the export `assess`, which the console's design describes, so that one call rates the six lines, converts the ratings to limits inside the proofs, and checks the box.  The conversion's voltage, power factor, and margin are a rule table stored with the WSCC grid's table, `wsccRule`, and not input words: the console runs at 138 kV, 0.95 per unit, and a power factor of 0.95, a fixed rule makes `kappa` a constant whose relation to the factor is one inequality, `215,718,267² ≤ 3 · 124,545,000²`, and input bounds would need a lower bound of `√3 V pf` in integer arithmetic.  The factor 215,718,267 mW per A reproduces `limit_kw` at 138 kV on the console's ratings, so the assessment's limits are those that the driver sent before, 281,875 kW for 1,307 A and 179,625 kW for 833 A.  The assessment builds the six lines' inputs and the check's input with `LeanExe.build`, so its call theorem has a premise on free memory, and it reuses `rateWith` and `checkWith` unchanged.
+
+The compiler numbers the listed definitions before the wrappers, so the assessment's nine functions moved the exports `rate`, `short`, `check`, and `checkWscc` from functions 22 to 25 to 31 to 34, and `assess` is function 35.  The coordinator chose this renumbering over a second compiled module.  Nine statements changed in their indices only: `linerating_exports`, `rate_call`, `short_call`, `check_call`, `checkWscc_call`, `linerating_rate`, `linerating_short`, `linerating_check`, and `linerating_checkWscc`.
+
+An independent review of the first statements found `assess_iff` false, since it stated `xs.size = 77` while the program tests `xs.size.toUInt64`, which an array of `2⁶⁴ + 77` words also meets.  It also proposed:
+- theorems for every status;
+- the expiry in each line's result;
+- a limit of 0 for a line whose input names another line;
+- a zero-flow theorem for every line with limit 0;
+- the equation of the returned limits with the check input's limits.
+
+The statements adopt all of them.  A second review found no defect and proposed `fault_limit` and corrections to four docstrings, which the statements adopt.  Under this rule a power below the margin means a rating of 0 A, since 1 A has a power of 215 kW, and a search over every coefficient of the test lines' table and every irradiance and ambient bound in the input's ranges found no snapshot whose rating is 0 A, so the status `saturated` does not occur under the test lines' table.
+
+Two proof steps cost a build each.  A `show` or `rfl` that compared a projection of `rateWith` or of the built check input with its unfolded form made the elaborator evaluate the program and reach its heartbeat limit.  `simp only` with the definitions on both sides, which leaves the terms equal in form, avoided the evaluation.  `split_ifs` split only one side of an equation whose two sides tested the same proposition under different `Decidable` instances, and `by_cases` on the proposition followed by `simp` closed both.
+
+| Step | Time | Peak |
+|---|---|---|
+| `Demos.LineRating.Verified` with the assessment, 10 threads | 61 s | 3.2 GiB |
+| `Demos.LineRating.AssessTheorems` | 3.9 s | |
+| `Demos.LineRating.AssessExamples`, three kernel examples | 9.3 s | 2.2 GiB |
+| Build of the `Demos` root and the module theorems | 13 s | 3.4 GiB |
+| `tests/verified/run.sh --no-cache --cases linerating`, 10 threads | 14 s | 6.2 GiB |
+| `linerating.py cases --random 500` | 79 s | 20 MB |
+
+`cases` compared 3,459 cases with the mirror, 523 of them for `assess`, with no difference, and the module file is 16,855 bytes.
+
+The user approved transformers of 275 MVA, 475 MVA, and 350 MVA, whose limits the console sends as their ratings times 0.95 less 68 kW: 261,182 kW, 451,182 kW, and 332,432 kW.  `wsccRule` holds these limits, so that `assess` and the console agree, and with the limit of 451,182 kW on the transformer 2–7 a box of 10 MW about a schedule of Birch up to 441.182 MW can pass.  `checkInput_box` states the new limits, the only statement that changed.  The examples of `checkWscc`, the ramp examples, and the driver's `check --grid wscc` keep the old transformer limits as their inputs.
+
