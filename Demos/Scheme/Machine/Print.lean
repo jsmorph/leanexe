@@ -7,11 +7,11 @@ public import Demos.Scheme.Machine.Text
 /-! The printer of the executable interpreter: the written form of a value (§6.10.3) in the output
 buffer, one atom or one step through a list or a vector at each step of the machine, with the
 pending work in frames.  The forms are those of the reference semantics's `writeVal`, with
-`#<procedure>`, `#<unspecified>`, and `#<eof>` for the objects without a standard representation,
-and with the flag `F_DISPLAY` those of `Console.displayVal`, in which a string's characters and a
-character appear as themselves (§6.10.3).  The
-printer writes nothing past the output buffer's capacity and reports the outcome *output limit*
-instead, so a circular structure ends the run there. -/
+`#<procedure>`, `#<unspecified>`, `#<eof>`, and `#<port>` for the objects without a standard
+representation, and with the flag `F_DISPLAY` those of `Console.displayVal`, in which a string's
+characters and a character appear as themselves (§6.10.3).  The printer writes nothing past the
+output buffer's capacity and reports the outcome *output limit* instead, so a circular structure
+ends the run there. -/
 
 namespace Demos.Scheme.Machine
 
@@ -63,6 +63,7 @@ def emitAtom (names : Array UInt64) (m : Machine) (v : UInt64) : Machine :=
   else if v == UNSPEC then emitEntry names m M_T_UNSPEC
   else if v == UNDEF then emitEntry names m M_T_UNDEF
   else if v == EOFV then emitEntry names m M_T_EOF
+  else if v == CINV || v == COUTV then emitEntry names m M_T_PORT
   else if isChar v then
     if display then emit m (charCode v)
     else if charCode v == 32 then emitEntry names m M_T_SPACE
@@ -74,6 +75,7 @@ def emitAtom (names : Array UInt64) (m : Machine) (v : UInt64) : Machine :=
     if kind == K_SYMBOL then emitString m (fa m.heap v) false
     else if kind == K_STRING then
       if display then emitString m v false else emit (emitString (emit m 34) v true) 34
+    else if kind == K_PORT then emitEntry names m M_T_PORT
     else emitEntry names m M_T_PROC
 
 /-- One step of the printer on the value `x`: an atom, or the start of a list or a vector. -/

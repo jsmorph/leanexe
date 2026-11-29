@@ -16,9 +16,11 @@ abbreviation frame its symbol.  A list frame and an abbreviation frame hold in t
 location of their first token, which the first pair of the datum receives, and a cell of the
 program's data holds the location of its datum.
 
-The procedure `read` and an interactive session's next form read one datum from the console input
-above a frame `R_BASE`, whose field `b` is 1 for the session's form, under the flag `F_CONSOLE`.
-Before its end, the console input may end inside a token, so a step that finds no whole token
+The procedure `read`, an interactive session's next form, and `load` read the bytes of the input
+port `inPort`, which the input buffer holds, above a frame `R_BASE`, whose field `b` is 0 for
+`read`, 1 for the session's form, and 2 for `load`, under the flag `F_PORTREAD`.  `read` and the
+session's form read one datum; `load` reads every datum to the end of the file into the program's
+data.  Before its end, a port's input may end inside a token, so a step that finds no whole token
 after the offset requests more input and runs again after the reply (`tokenReady`); at its end,
 the reader reads as it reads a program.  The datum of `read` has fresh mutable storage, under the
 flag `MUTABLE` (§6.10.2).  Each step records the line and the column of its token in `tloc` and in
@@ -69,44 +71,41 @@ def tokenReady (src : LeanExe.Bytes) (p : UInt64) : Bool :=
       else tokenEnd src p < n
     else tokenEnd src p < n
 
-/-- The request for more console input, after whose reply the phase `next` runs again, or the
-outcome *out of space* when the input buffer holds `MAXIN` bytes. -/
+/-- Whether `v` is an input port or an output port: a console port or a file port. -/
+@[inline] def isInPort (heap : Array Slot) (v : UInt64) : Bool :=
+  v == CINV || (isKind heap v K_PORT && subAt heap v == PORT_IN)
+
+@[inline] def isOutPort (heap : Array Slot) (v : UInt64) : Bool :=
+  v == COUTV || (isKind heap v K_PORT && subAt heap v == PORT_OUT)
+
+/-- The identity of the port `v`. -/
+@[inline] def portId (heap : Array Slot) (v : UInt64) : UInt64 :=
+  if v == CINV then PORT_CIN else if v == COUTV then PORT_COUT else fa heap v
+
+/-- Whether the port `v` is closed. -/
+@[inline] def portClosed (m : Machine) (v : UInt64) : Bool :=
+  if v == CINV then m.flags &&& F_CIN_CLOSED != 0
+  else if v == COUTV then m.flags &&& F_COUT_CLOSED != 0
+  else fb m.heap v &&& P_CLOSED != 0
+
+/-- Whether the input of the input port `v` has ended. -/
+@[inline] def portEof (m : Machine) (v : UInt64) : Bool :=
+  if v == CINV then m.flags &&& F_CIN_EOF != 0 else fb m.heap v &&& P_EOF != 0
+
+/-- The request for more bytes of the input port `inPort`, after whose reply the phase `next` runs
+again, or the outcome *out of space* when the input buffer holds `MAXIN` bytes. -/
 def inputRequest (src : LeanExe.Bytes) (m : Machine) (next : UInt64) : Machine :=
-  let keep := if m.flags &&& F_CIN_ACTIVE != 0 then src.size - m.pos else 0
+  let keep := src.size - m.pos
+  let id := portId m.heap m.inPort
   if keep ≥ MAXIN then fail m S_SPACE 0
   else
     { m with
       req := R_READ
-      reqPort := PORT_CIN
+      reqPort := id
       reqStart := 0
       reqLen := min READ_MAX (MAXIN - keep)
       reqMode := next
       mode := WAIT }
-
-/-- The flags without those of a read from the console. -/
-@[inline] def consoleFlags (flags : UInt64) : UInt64 := flags - (flags &&& (F_CONSOLE ||| MUTABLE))
-
-/-- The datum `d` read above the frame `R_BASE` `fr`: the value of `read`, or an interactive
-session's next form, which runs as a program of one datum. -/
-def baseDeliver (m : Machine) (fr d : UInt64) : Machine :=
-  let next := fa m.heap fr
-  let repl := fb m.heap fr == 1
-  let dl := datumLoc m.heap m.tloc d
-  let m := { m with k := next, flags := consoleFlags m.flags }
-  if repl then
-    let m := allocSlot m (mkKind K_PAIR 0 dl) d NILV 0 0
-    { m with forms := m.val, mode := TOP }
-  else { m with val := d, mode := RETURN }
-
-/-- The end of the console input at the frame `R_BASE` `fr` after the atmosphere before `p`: the
-end-of-file object as the value of `read`, or the end of an interactive session, whose outcome is
-the status byte 0 alone. -/
-def baseEnd (m : Machine) (fr p : UInt64) : Machine :=
-  let next := fa m.heap fr
-  let repl := fb m.heap fr == 1
-  let m := { m with k := next, flags := consoleFlags m.flags, pos := p }
-  if repl then { m with out := m.out.set! (0 : UInt64).toNat 0, outLen := 1, mode := DONE }
-  else { m with val := EOFV, mode := RETURN }
 
 /-- The machine with `d` appended to the list of the frame `fr`, or to the program's data when
 `fr` is `NONE`.  `forms` holds the program's first pair and `aux` its last.  The first pair of a
@@ -123,6 +122,35 @@ def appendElem (m : Machine) (fr d : UInt64) : Machine :=
   else
     let m := if fb m.heap fr == NONE then setB m fr r else setB m (fc m.heap fr) r
     setC m fr r
+
+/-- The flags without those of a read from a port. -/
+@[inline] def portFlags (flags : UInt64) : UInt64 := flags - (flags &&& (F_PORTREAD ||| MUTABLE))
+
+/-- The datum `d` read above the frame `R_BASE` `fr`: the value of `read`, an interactive session's
+next form, which runs as a program of one datum, or a datum of the file that `load` reads, which
+joins the program's data. -/
+def baseDeliver (m : Machine) (fr d : UInt64) : Machine :=
+  let next := fa m.heap fr
+  let kind := fb m.heap fr
+  let dl := datumLoc m.heap m.tloc d
+  if kind == 2 then appendElem m NONE d
+  else
+    let m := { m with k := next, flags := portFlags m.flags }
+    if kind == 1 then
+      let m := allocSlot m (mkKind K_PAIR 0 dl) d NILV 0 0
+      { m with forms := m.val, mode := TOP }
+    else { m with val := d, mode := RETURN }
+
+/-- The end of the port's input at the frame `R_BASE` `fr` after the atmosphere before `p`: the
+end-of-file object as the value of `read`, the end of an interactive session, whose outcome is the
+status byte 0 alone, or the end of the file that `load` reads. -/
+def baseEnd (m : Machine) (fr p : UInt64) : Machine :=
+  let next := fa m.heap fr
+  let kind := fb m.heap fr
+  let m := { m with k := next, flags := portFlags m.flags, pos := p }
+  if kind == 1 then { m with out := m.out.set! (0 : UInt64).toNat 0, outLen := 1, mode := DONE }
+  else if kind == 2 then { m with mode := LOADEND }
+  else { m with val := EOFV, mode := RETURN }
 
 /-- The machine after the datum `d` is complete: each abbreviation frame on top becomes the list
 of its symbol and the datum, and the result joins the list frame, the vector frame, or the
@@ -266,8 +294,7 @@ def readClose (m : Machine) (p : UInt64) : Machine :=
 are complete, a read from the console reaches the end of the file, or a datum is incomplete. -/
 def readStep (names : Array UInt64) (src : LeanExe.Bytes) (m : Machine) : Machine :=
   let p := skipAtmosphere src m.pos
-  if m.flags &&& F_CONSOLE != 0 && m.flags &&& F_CIN_EOF == 0 &&
-      (m.flags &&& F_CIN_ACTIVE == 0 || !tokenReady src p) then
+  if m.flags &&& F_PORTREAD != 0 && !portEof m m.inPort && !tokenReady src p then
     inputRequest src m READ
   else
     let lc := advanceLoc src m.lcol m.lpos p

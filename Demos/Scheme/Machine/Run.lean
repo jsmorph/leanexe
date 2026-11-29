@@ -35,18 +35,54 @@ interactive session, reading its first form from the console input that the inpu
 def initMachine (host cap outCap runMode : UInt64) : Machine :=
   let cap := min cap MAXCAP
   let outCap := outSize outCap
-  let flags := if host == H_RUN then F_CIN_EOF else if host == H_REPL then F_CIN_ACTIVE else 0
+  let flags := if host == H_RUN then F_CIN_EOF else 0
   let m : Machine := ⟨LeanExe.build cap fun _ => ⟨0, 0, 0, 0, 0⟩,
     LeanExe.build outCap fun _ => 0, 1, cap, 0, outCap, if host == H_REPL then RTOP else READ, 0, 0,
     0, 0, NONE, 0, NILV, 0, NONE, NONE, NONE, NONE, runMode, host, 0, 0, 0, 0, 0, 0, 0, LC_START, 0,
-    0, 0, flags⟩
+    0, 0, flags, if host == H_REPL then CINV else 0, 3, NONE⟩
   if host == H_RUN then { (emit m 0) with outMark := 1 } else m
 
 /-- The start of an interactive session's next form, read from the console input above a frame
-`R_BASE`. -/
+`R_BASE`, after `SWITCH` when a file's bytes fill the input buffer; the end of the session when the
+console's input port is closed. -/
 def replTop (m : Machine) : Machine :=
-  let m := pushFrame { m with forms := NONE } R_BASE 1 0 0
-  { m with flags := m.flags ||| F_CONSOLE, mode := READ }
+  if m.flags &&& F_CIN_CLOSED != 0 then
+    { m with out := m.out.set! (0 : UInt64).toNat 0, outLen := 1, mode := DONE }
+  else
+    let m := pushFrame { m with forms := NONE } R_BASE 1 0 0
+    let m := { m with flags := m.flags ||| F_PORTREAD }
+    if m.inPort == CINV then { m with mode := READ }
+    else { m with x := CINV, reqMode := READ, mode := SWITCH }
+
+/-- The call of the procedure of `call-with-input-file` or `call-with-output-file`, the last
+argument, on its new port in `val`, above the frames of a call of `O_CLOSERET` whose first
+argument is the port, so that the port is closed when the procedure returns. -/
+def cwfCall (m : Machine) : Machine :=
+  let port := m.val
+  let proc := fa m.heap m.args
+  let m := pushFrameN m E_FNV m.loc (mkPrim O_CLOSERET) 0 0
+  let m := allocSlot m (mkKind K_PAIR 0 0) port NILV 0 0
+  let done := m.val
+  let m := pushFrameN m E_ARG 1 NONE NONE done
+  let m := allocSlot m (mkKind K_PAIR 0 0) port NILV 0 0
+  { m with val := proc, args := m.val, nargs := 1, mode := APPLY }
+
+/-- The start of `load`'s reading of the file that its new port in `val` holds: the file's data
+join the program's data above a frame `R_BASE`, after `SWITCH` puts its bytes in the input
+buffer. -/
+def loadStart (m : Machine) : Machine :=
+  let port := m.val
+  let m := pushFrame { m with forms := NONE } R_BASE 2 0 0
+  { m with flags := m.flags ||| F_PORTREAD, x := port, reqMode := READ, mode := SWITCH }
+
+/-- The end of `load`'s reading: the file's port closed, then its forms run in the top-level
+environment above the caller's continuation, through a frame `E_TOP` (§6.10.4); the value of
+`load` is that of its last form. -/
+def loadEnd (m : Machine) : Machine :=
+  let forms := if m.forms == NONE then NILV else m.forms
+  let port := m.inPort
+  let m := pushFrame { m with forms := NONE, val := UNSPEC } E_TOP forms 0 0
+  Ports.closePort m port RETURN
 
 /-- The next top-level datum: in mode 0, the datum to write. -/
 def topStep (m : Machine) : Machine :=
@@ -100,21 +136,24 @@ def step (names : Array UInt64) (src : LeanExe.Bytes) (m : Machine) : Machine :=
   else if mode == RCHAR then Ports.readCharStep src m
   else if mode == WRITEOUT then Ports.writeOut m
   else if mode == RTOP then replTop m
-  else if mode == WAIT || mode == FORMDONE then m
+  else if mode == CWFCALL then cwfCall m
+  else if mode == LOADSTART then loadStart m
+  else if mode == LOADEND then loadEnd m
+  else if mode == WAIT || mode == FORMDONE || mode == SWITCH then m
   else { m with mode := DONE }
 
 /-- The output buffer with the bytes of an outcome other than a value: its status byte, and for a
 read error, a syntax error, an error, a restriction, or a host's failure, its text and irritant.
 For `run`, the status byte replaces the first byte of the buffer, and the text follows the
-output, from `outMark`, except that the outcome *output limit* drops the output.  A read error of the console input names its offset in that input.  An
-outcome whose bytes do not fit the buffer gives the outcome *output limit*, the status byte 7
-alone. -/
+output, from `outMark`, except that the outcome *output limit* drops the output.  A read error of
+a port's input names its offset in that input.  An outcome whose bytes do not fit the buffer gives
+the outcome *output limit*, the status byte 7 alone. -/
 def renderOutcome (names : Array UInt64) (m : Machine) : Machine :=
   let cls := if m.status == 0 then 6 else m.status / 256
   let entry := m.status % 256
   let detail := m.detail
   let spelling := fa m.heap detail
-  let base := if m.flags &&& F_CONSOLE != 0 then m.inBase else 0
+  let base := if m.flags &&& F_PORTREAD != 0 then m.inBase else 0
   let m := if m.outMark == 0 || cls == 7 then emit { m with outLen := 0, status := 0 } cls
     else { m with out := m.out.set! (0 : UInt64).toNat cls, outLen := m.outMark, status := 0 }
   let m :=

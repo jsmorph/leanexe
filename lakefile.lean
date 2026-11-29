@@ -275,6 +275,11 @@ lean_exe «verified-cases-scheme» where
   srcDir := "tests"
   root := `TestSupport.Scheme.CasesMain
 
+-- The native runner of the Scheme interpreter's sessions (Demos/Scheme/Runner.lean); not a
+-- default target.
+lean_exe «scheme-run» where
+  root := `Demos.Scheme.Runner
+
 lean_exe «verified-cases-rcv» where
   srcDir := "tests"
   root := `TestSupport.Rcv.CasesMain

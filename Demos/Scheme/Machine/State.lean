@@ -12,8 +12,8 @@ slots of the arena, and the machine record, with the helpers that read and alloc
 A value is a 64-bit word whose low three bits are its tag.  A fixnum `n` is the word of `8 n`, so
 the profile's 61-bit range is the range of the remaining bits.  A reference to slot `i` is
 `8 i + 1`.  The constants `#f`, `#t`, `()`, the unspecified value, the private markers of an
-undefined or unbound location, and the end-of-file object, which the input procedures return at
-the end of the input, have tag 2, a character has tag 3 and its ASCII code above the tag, a standard
+undefined or unbound location, the end-of-file object, which the input procedures return at the
+end of the input, and the console's input and output ports have tag 2, a character has tag 3 and its ASCII code above the tag, a standard
 procedure has tag 4 and its code, and a temporary of a rewrite rule, which only the expander's
 scopes hold, has tag 5.
 
@@ -37,7 +37,7 @@ references are these.
 | code | by subkind, as `Demos.Scheme.Machine.Code` lists | by subkind |
 | frame | next frame, then three fields by subkind | a and by subkind |
 | flonum | reserved for track C: the 64 bits of a binary64 value in a | |
-| port | reserved for task D4's file ports; the console's ports need no object | |
+| port | a file port: its identity, its state (closed, end of file), and the string of its unread bytes while another port's bytes fill the input buffer, or `NONE`; the subkind is the direction | c |
 | engine | unused: a session is the machine record with its input buffer | |
 
 Slot 0 is no object, and the reference to it ends chains.  The machine allocates slots from `top`
@@ -71,7 +71,11 @@ an outcome's text in `out`, after the status byte and the output that `run` keep
 the offset in the console input of the input buffer's first byte, `lcol` the line and the column
 of the reader's offset `lpos`, in the high and the low half, `tloc` the location of the token that
 the reader reads, `loc` the location of the form under expansion or evaluation, and `flags` the
-bits `F_DISPLAY`, `F_CONSOLE`, `F_CIN_EOF`, `F_CIN_ACTIVE`, and `MUTABLE`. -/
+bits `F_DISPLAY`, `F_PORTREAD`, `F_CIN_EOF`, `F_CIN_CLOSED`, `F_COUT_CLOSED`, and `MUTABLE`.
+`inPort` is the input port whose bytes the input buffer holds, `CINV` or a file port, or 0 while it
+holds a batch session's program; `nextPort` is the identity of the next file port, never reused;
+and `cinSaved` is the string of the console input's unread bytes while a file port's bytes fill
+the buffer, or `NONE`. -/
 structure Machine where
   heap : Array Slot
   out : Array UInt64
@@ -106,6 +110,9 @@ structure Machine where
   tloc : UInt64
   loc : UInt64
   flags : UInt64
+  inPort : UInt64
+  nextPort : UInt64
+  cinSaved : UInt64
   deriving Inhabited
 
 /-! ## Tags and constants -/
@@ -135,6 +142,10 @@ def UNDEF : UInt64 := 34
 def UNBOUND : UInt64 := 42
 def EOFV : UInt64 := 50
 
+/-- The console's input port and output port. -/
+def CINV : UInt64 := 58
+def COUTV : UInt64 := 66
+
 @[inline] def boolV (b : Bool) : UInt64 := if b then TRUE else FALSE
 
 /-! ## Kinds -/
@@ -158,23 +169,35 @@ def K_ENGINE : UInt64 := 14
 mutable. -/
 def MUTABLE : UInt64 := 256
 
-/-- The flags of the machine: the printer displays rather than writes (§6.10.3); the reader reads
-the console input; the console input has ended; the input buffer holds the console input. -/
+/-- The flags of the machine: the printer displays rather than writes (§6.10.3); the reader reads a
+port's bytes rather than a batch session's program; the console input has ended; the console
+input port is closed; the console output port is closed. -/
 def F_DISPLAY : UInt64 := 1
-def F_CONSOLE : UInt64 := 2
+def F_PORTREAD : UInt64 := 2
 def F_CIN_EOF : UInt64 := 4
-def F_CIN_ACTIVE : UInt64 := 8
+def F_CIN_CLOSED : UInt64 := 16
+def F_COUT_CLOSED : UInt64 := 32
 
 /-- The kinds of sessions. -/
 def H_RUN : UInt64 := 0
 def H_BATCH : UInt64 := 1
 def H_REPL : UInt64 := 2
 
-/-- The operations of requests, and the identities of the console's ports. -/
+/-- The operations of requests, and the identities of the console's ports; a file port's identity
+is 3 or more. -/
 def R_WRITE : UInt64 := 1
 def R_READ : UInt64 := 2
+def R_OPEN_IN : UInt64 := 3
+def R_OPEN_OUT : UInt64 := 4
+def R_CLOSE : UInt64 := 5
 def PORT_CIN : UInt64 := 1
 def PORT_COUT : UInt64 := 2
+
+/-- The directions of a file port, its subkind, and the bits of its state, field `b`. -/
+def PORT_IN : UInt64 := 1
+def PORT_OUT : UInt64 := 2
+def P_CLOSED : UInt64 := 1
+def P_EOF : UInt64 := 2
 
 /-- A source location: the line in bits 12 to 31 and the column in bits 0 to 11, each counted from
 1 and capped at the largest value of its bits. -/
@@ -215,7 +238,10 @@ writes the value, `PRINTK` continues with the printer's frames, `LINE` writes a 
 between the data or the forms of the modes 0 and 1, and `DONE` ends the run.  A session also has
 `WAIT`, which waits for the reply to a request, `FORMDONE`, which an interactive session reaches
 after each form, `RTOP`, which reads its next form, `WRITEOUT`, which ends a call of an output
-procedure, and `RCHAR`, which reads a character. -/
+procedure, `RCHAR`, which reads a character, `SWITCH`, which puts another input port's bytes in
+the input buffer, `CWFCALL`, which calls the procedure of `call-with-input-file` or
+`call-with-output-file` on its new port, `LOADSTART`, which starts to read the file that `load`
+opened, and `LOADEND`, which closes it and runs its forms. -/
 def READ : UInt64 := 0
 def TOP : UInt64 := 1
 def EXPAND : UInt64 := 2
@@ -232,6 +258,10 @@ def FORMDONE : UInt64 := 33
 def RTOP : UInt64 := 34
 def WRITEOUT : UInt64 := 35
 def RCHAR : UInt64 := 36
+def SWITCH : UInt64 := 37
+def CWFCALL : UInt64 := 38
+def LOADEND : UInt64 := 39
+def LOADSTART : UInt64 := 40
 
 /-- The classes of an outcome, which are the status bytes of the profile, times 256, plus the
 kind within the class. -/

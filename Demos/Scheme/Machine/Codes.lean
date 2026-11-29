@@ -139,6 +139,22 @@ def O_READ : UInt64 := 516
 def O_READCHAR : UInt64 := 517
 def O_PEEKCHAR : UInt64 := 518
 def O_ISEOF : UInt64 := 519
+def O_CURIN : UInt64 := 520
+def O_CUROUT : UInt64 := 521
+def O_ISINPORT : UInt64 := 522
+def O_ISOUTPORT : UInt64 := 523
+def O_OPENIN : UInt64 := 524
+def O_OPENOUT : UInt64 := 525
+def O_CLOSEIN : UInt64 := 526
+def O_CLOSEOUT : UInt64 := 527
+def O_CALLIN : UInt64 := 528
+def O_CALLOUT : UInt64 := 529
+def O_LOAD : UInt64 := 530
+
+/-- The code of the procedure that closes the port of `call-with-input-file` or
+`call-with-output-file` when its callback returns, and returns the callback's value.  No name of
+the table holds it, so only the frames that these procedures push reach it. -/
+def O_CLOSERET : UInt64 := 531
 
 /-- The names of the standard procedures and their codes. -/
 def primList : List (String × UInt64) :=
@@ -241,10 +257,12 @@ def stringsTexts : List (String × UInt64) := []
 /-- The texts of the floating-point family, at most 8. -/
 def flonumTexts : List (String × UInt64) := []
 
-/-- The texts of the ports family, at most 12: the written form of the end-of-file object and the
-failures of a host's write and read. -/
+/-- The texts of the ports family, at most 12: the written forms of the end-of-file object and of
+a port, the failures of a host's write and read, and the errors of a file that cannot be opened
+and of a closed port. -/
 def portsTexts : List (String × UInt64) :=
-  [("#<eof>", T_NONE), ("output failure", T_NONE), ("input failure", T_NONE)]
+  [("#<eof>", T_NONE), ("output failure", T_NONE), ("input failure", T_NONE),
+    ("#<port>", T_NONE), ("cannot open file", T_NONE), ("closed port", T_NONE)]
 
 /-- The names of the strings family's procedures. -/
 def stringsNames : List (String × UInt64) := []
@@ -256,7 +274,12 @@ def flonumNames : List (String × UInt64) := []
 def portsNames : List (String × UInt64) :=
   [("write", O_WRITE), ("display", O_DISPLAY), ("write-char", O_WRITECHAR),
     ("newline", O_NEWLINE), ("read", O_READ), ("read-char", O_READCHAR),
-    ("peek-char", O_PEEKCHAR), ("eof-object?", O_ISEOF)]
+    ("peek-char", O_PEEKCHAR), ("eof-object?", O_ISEOF), ("current-input-port", O_CURIN),
+    ("current-output-port", O_CUROUT), ("input-port?", O_ISINPORT),
+    ("output-port?", O_ISOUTPORT), ("open-input-file", O_OPENIN),
+    ("open-output-file", O_OPENOUT), ("close-input-port", O_CLOSEIN),
+    ("close-output-port", O_CLOSEOUT), ("call-with-input-file", O_CALLIN),
+    ("call-with-output-file", O_CALLOUT), ("load", O_LOAD)]
 
 /-- The entry indices of the first entries of the families' blocks of texts, and of the first name
 of a family's procedure. -/
@@ -269,6 +292,9 @@ def FAMILY_NAMES : UInt64 := 170
 def M_T_EOF : UInt64 := 158
 def M_WRITEFAIL : UInt64 := 159
 def M_READFAIL : UInt64 := 160
+def M_T_PORT : UInt64 := 161
+def M_OPENFAIL : UInt64 := 162
+def M_CLOSED : UInt64 := 163
 
 /-- A block of `size` entries: the texts `own`, then free entries. -/
 def textBlock (size : Nat) (own : List (String × UInt64)) : List (UInt64 × String) :=

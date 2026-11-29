@@ -35,7 +35,7 @@ verified_compile compiled := [fail, allocSlot, pushFrame, pushFrameN, setA, setB
   tokenEnd, firstBadByte, skipAtmosphere, allSubsequent, allNumeral, stringByte, stringWord,
   sourceWord, spellingString, spellingMatches, tableEntry, intern, listToVector, vectorRef,
   readNumeral, allNumbers, chainHolds, gcdWord, sum, product, divide, compute, Numeric.apply,
-  advanceLoc, stringEnds, tokenReady, inputRequest, baseDeliver, baseEnd, appendElem, deliver,
+  advanceLoc, stringEnds, tokenReady, inputRequest, appendElem, baseDeliver, baseEnd, deliver,
   readString, readHash, readChar, readAtom, readClose, readStep, emit, emitEntry, emitInt,
   emitString, emitAtom, printStep, printFrame, chain2, callPrim2, callPrim1, beginCore, twoTempLet,
   orCore, andCore, popFrame, expanded, setCount, lookupScope, varCode, listLength,
@@ -49,10 +49,12 @@ verified_compile compiled := [fail, allocSlot, pushFrame, pushFrameN, setA, setB
   -- the listed functions of Demos/Scheme/Machine/Strings.lean
   -- the listed functions of Demos/Scheme/Machine/Float.lean
   -- the listed functions of Demos/Scheme/Machine/Ports.lean
-  Ports.writeOut, Ports.readCharStep, Ports.portCall,
-  primArity, properLength, memFind, assFind, allPairs, cxrWalk,
-  appendLists, applySimple, applyPrim, applyStep, returnStep, topRun, startEval, initMachine,
-  replTop, topStep, topExpandNext, topCode, step, renderOutcome, finish, runWith, run, init, lineEnd,
-  settle, runForWith, runFor, appendInput, inputJoined, verdict, resume, nextForm]
+  Ports.writeOut, Ports.readCharStep, Ports.closePort, Ports.openFile, Ports.startInput,
+  Ports.portCall, primArity, properLength, memFind, assFind, allPairs, cxrWalk, appendLists,
+  applySimple, applyPrim, applyStep, returnStep, topRun, startEval, initMachine, replTop, cwfCall,
+  loadStart, loadEnd, topStep, topExpandNext, topCode, step, renderOutcome, finish, runWith, run,
+  init, lineEnd, settle, saveInput, loadBytes, saveActive, portBytes,
+  switchedState, switchInput, sessionStep, runForWith, runFor,
+  appendInput, inputJoined, inputEnded, verdict, resume, nextForm]
 
 end Demos.Scheme.Machine

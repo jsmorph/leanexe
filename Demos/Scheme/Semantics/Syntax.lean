@@ -58,11 +58,16 @@ end Flonum
 
 namespace Ports
 
-/-- The procedures of ports, input, and output (§6.10.2, §6.10.3): output to the current output
-port, input from the current input port, and the test for the end-of-file object. -/
+/-- The procedures of ports, input, and output (§6.10): the console's ports and the procedures of
+file ports, output to a port, input from a port, the test for the end-of-file object, and `load`.
+`closeReturn`, which no name denotes, closes the port of `call-with-input-file` or
+`call-with-output-file` when the procedure returns. -/
 inductive Op where
   | write | display | writeChar | newline
   | read | readChar | peekChar | isEofObject
+  | currentInputPort | currentOutputPort | isInputPort | isOutputPort
+  | openInputFile | openOutputFile | closeInputPort | closeOutputPort
+  | callWithInputFile | callWithOutputFile | load | closeReturn
   deriving DecidableEq, Repr
 
 /-- The essential arity of each procedure of the family: an optional port after the essential
@@ -70,13 +75,22 @@ arguments. -/
 def Op.arity : Op → Numeric.Arity
   | .write | .display | .writeChar => .between 1 2
   | .newline | .read | .readChar | .peekChar => .between 0 1
-  | .isEofObject => .exact 1
+  | .currentInputPort | .currentOutputPort => .exact 0
+  | .callWithInputFile | .callWithOutputFile | .closeReturn => .exact 2
+  | .isEofObject | .isInputPort | .isOutputPort | .openInputFile | .openOutputFile
+  | .closeInputPort | .closeOutputPort | .load => .exact 1
 
 /-- The top-level names of the family's procedures. -/
 def names : List (Sym × Op) :=
   [("write", .write), ("display", .display), ("write-char", .writeChar), ("newline", .newline),
     ("read", .read), ("read-char", .readChar), ("peek-char", .peekChar),
-    ("eof-object?", .isEofObject)].map fun (n, op) => (bytes n, op)
+    ("eof-object?", .isEofObject), ("current-input-port", .currentInputPort),
+    ("current-output-port", .currentOutputPort), ("input-port?", .isInputPort),
+    ("output-port?", .isOutputPort), ("open-input-file", .openInputFile),
+    ("open-output-file", .openOutputFile), ("close-input-port", .closeInputPort),
+    ("close-output-port", .closeOutputPort), ("call-with-input-file", .callWithInputFile),
+    ("call-with-output-file", .callWithOutputFile), ("load", .load)].map fun (n, op) =>
+    (bytes n, op)
 
 end Ports
 

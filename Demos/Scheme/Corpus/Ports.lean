@@ -50,6 +50,22 @@ def all : List Case :=
     ⟨"newline-value", "(newline)", 0, "\n#<unspecified>"⟩,
     ⟨"write-char-value", "(write-char #\\a)", 0, "a#<unspecified>"⟩,
     ⟨"port-arguments", "(list (newline 1))", 3, "wrong type of argument"⟩,
-    ⟨"eof-eqv", "(eqv? (read-char) (read))", 0, "#t"⟩]
+    ⟨"eof-eqv", "(eqv? (read-char) (read))", 0, "#t"⟩,
+    ⟨"port-predicates", "(list (input-port? (current-input-port)) (output-port? (current-output-port))
+  (input-port? (current-output-port)) (output-port? 'x) (eq? (current-input-port) (current-input-port)))",
+      0, "(#t #t #f #f #t)"⟩,
+    ⟨"write-port", "(write (current-input-port))", 0, "#<port>#<unspecified>"⟩,
+    ⟨"explicit-console-ports", "(display \"a\" (current-output-port)) (newline (current-output-port))
+(write-char #\\b (current-output-port)) (read-char (current-input-port))", 0, "a\nb#<eof>"⟩,
+    ⟨"open-without-files", "(open-input-file \"f\")", 3, "cannot open file"⟩,
+    ⟨"open-output-without-files", "(display 1) (open-output-file \"f\")", 3, "1cannot open file"⟩,
+    ⟨"call-with-file-without-files", "(call-with-input-file \"f\" read)", 3, "cannot open file"⟩,
+    ⟨"call-with-file-type", "(call-with-output-file 5 car)", 3, "wrong type of argument"⟩,
+    ⟨"load-without-files", "(load \"f\")", 3, "cannot open file"⟩,
+    ⟨"closed-console-output", "(close-output-port (current-output-port)) (display 1)", 3, "closed port"⟩,
+    ⟨"closed-console-input", "(close-input-port (current-input-port)) (close-input-port (current-input-port))
+(read-char)", 3, "closed port"⟩,
+    ⟨"close-port-direction", "(close-input-port (current-output-port))", 3, "wrong type of argument"⟩,
+    ⟨"current-port-arity", "(current-input-port 1)", 3, "wrong number of arguments"⟩]
 
 end Demos.Scheme.Corpus.Ports

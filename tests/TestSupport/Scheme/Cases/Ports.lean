@@ -69,11 +69,12 @@ def resourceCases : List (String × UInt64 × UInt64 × UInt64 × List UInt8) :=
 def cap : UInt64 := 65536
 def outCap : UInt64 := 65536
 
-/-- The host of the checks: the console input, the most bytes of a read reply and of a written
-chunk, the number of output bytes after which the host fails a write, and whether it fails every
-read. -/
+/-- The host of the checks: the console input, the files, the most bytes of a read reply and of a
+written chunk, the number of console output bytes after which the host fails a write, and whether
+it fails every read. -/
 structure Host where
   input : List UInt8
+  files : List (List UInt8 × List UInt8) := []
   readChunk : Nat := 65536
   writeChunk : Nat := 65536
   failAfter : Option Nat := none
@@ -89,9 +90,10 @@ structure Form where
   col : Nat
   deriving BEq, Repr
 
-/-- The state of a drive: the session, the input not yet sent, the output of the current form,
-the forms that ended, the verdicts that a stale reply had to receive and did not, and whether the
-session ended. -/
+/-- The state of a drive: the session, the console input not yet sent, the console output of the
+current form, the forms that ended, the verdicts that a stale reply had to receive and did not,
+whether the session ended, the files, and the open files: the port's identity, the file's name,
+whether it is open for input, and the offset of the next byte to read. -/
 structure Drive where
   s : Session
   input : List UInt8
@@ -99,6 +101,8 @@ structure Drive where
   forms : Array Form
   badVerdicts : Nat
   done : Bool
+  files : List (List UInt8 × List UInt8)
+  handles : List (UInt64 × List UInt8 × Bool × Nat)
 
 /-- Bytes `a` to `b - 1` of the output buffer. -/
 def outSlice (m : Machine) (a b : Nat) : List UInt8 :=
@@ -125,12 +129,49 @@ def sendStale (d : Drive) : Drive :=
     { d with s := s, badVerdicts := d.badVerdicts + (if s.reply == v && same then 0 else 1) })
     d
 
+/-- The drive after the host serves a request on a file port: an open, a close, a read, or a
+write, which the host takes whole. -/
+def serveFile (h : Host) (d : Drive) : Drive :=
+  let s := d.s
+  let m := s.m
+  let ok (d : Drive) : Drive := { d with s := resume s.sid s.reqId RP_OK 0 LeanExe.Bytes.empty s }
+  if m.req == R_OPEN_IN || m.req == R_OPEN_OUT then
+    let path := outSlice m m.reqStart.toNat (m.reqStart.toNat + m.reqLen.toNat)
+    if m.req == R_OPEN_IN then
+      if d.files.any (·.1 == path) then ok { d with handles := (m.reqPort, path, true, 0) :: d.handles }
+      else { d with s := resume s.sid s.reqId RP_FAIL 0 LeanExe.Bytes.empty s }
+    else
+      let files := if d.files.any (·.1 == path) then d.files.map fun (n, c) => if n == path then (n, []) else (n, c)
+        else d.files ++ [(path, [])]
+      ok { d with files := files, handles := (m.reqPort, path, false, 0) :: d.handles }
+  else if m.req == R_CLOSE then ok { d with handles := d.handles.filter (·.1 != m.reqPort) }
+  else
+    match d.handles.find? (·.1 == m.reqPort) with
+    | none => { d with s := resume s.sid s.reqId RP_FAIL 0 LeanExe.Bytes.empty s }
+    | some (_, path, _, off) =>
+      if m.req == R_WRITE then
+        let n := min h.writeChunk m.reqLen.toNat
+        let chunk := outSlice m m.reqStart.toNat (m.reqStart.toNat + n)
+        { d with
+          s := resume s.sid s.reqId RP_OK n.toUInt64 LeanExe.Bytes.empty s
+          files := d.files.map fun (f, c) => if f == path then (f, c ++ chunk) else (f, c) }
+      else
+        let content := ((d.files.lookup path).getD []).drop off
+        if content.isEmpty then { d with s := resume s.sid s.reqId RP_EOF 0 LeanExe.Bytes.empty s }
+        else
+          let chunk := content.take (min h.readChunk m.reqLen.toNat)
+          { d with
+            s := resume s.sid s.reqId RP_OK chunk.length.toUInt64 (bytesOf chunk) s
+            handles := d.handles.map fun hd => if hd.1 == m.reqPort then (hd.1, hd.2.1, hd.2.2.1, off + chunk.length) else hd }
+
 /-- The drive after the host serves the request on top. -/
 def serve (h : Host) (d : Drive) : Drive :=
   let d := if h.stale then sendStale d else d
   let s := d.s
   let m := s.m
-  if m.req == R_WRITE then
+  if m.reqPort > PORT_COUT || m.req == R_OPEN_IN || m.req == R_OPEN_OUT || m.req == R_CLOSE then
+    serveFile h d
+  else if m.req == R_WRITE then
     let n := min h.writeChunk m.reqLen.toNat
     let written := d.output.size
     match h.failAfter with
@@ -182,21 +223,32 @@ def drive (h : Host) (fuel : UInt64) : Nat → Drive → Drive
       else drive h fuel n d
 
 /-- The forms of a session of kind `host` on `src` with the host `h`, each `runFor` with the
-budget `fuel`, and the number of wrong verdicts on stale replies; `none` when the session has not
-ended after 10,000,000 returns. -/
-def session (kind : UInt64) (h : Host) (fuel : UInt64) (src : String) : Option (Array Form × Nat) :=
+budget `fuel`, the number of wrong verdicts on stale replies, and the files at the end; `none`
+when the session has not ended after 10,000,000 returns. -/
+def sessionFiles (kind : UInt64) (h : Host) (fuel : UInt64) (src : String) :
+    Option (Array Form × Nat × List (List UInt8 × List UInt8)) :=
   let s := init kind 7 cap outCap (bytesOf (bytes src))
-  let d := drive h fuel 10000000 ⟨s, h.input, #[], #[], 0, false⟩
-  if d.done then some (d.forms, d.badVerdicts) else none
+  let d := drive h fuel 10000000 ⟨s, h.input, #[], #[], 0, false, h.files, []⟩
+  if d.done then some (d.forms, d.badVerdicts, d.files) else none
 
-/-- A batch session's observation: the status byte, the output, and the text. -/
-def batch (h : Host) (fuel : UInt64) (src : String) : Option (List UInt8 × Nat) :=
-  match session H_BATCH h fuel src with
-  | some (forms, bad) =>
+/-- The forms of a session and the number of wrong verdicts. -/
+def session (kind : UInt64) (h : Host) (fuel : UInt64) (src : String) : Option (Array Form × Nat) :=
+  (sessionFiles kind h fuel src).map fun (f, b, _) => (f, b)
+
+/-- A batch session's observation: the status byte, the console output, and the text, with the
+files at the end. -/
+def batchFiles (h : Host) (fuel : UInt64) (src : String) :
+    Option (List UInt8 × Nat × List (List UInt8 × List UInt8)) :=
+  match sessionFiles H_BATCH h fuel src with
+  | some (forms, bad, files) =>
     match forms.toList with
-    | [f] => some ((f.outcome.headD 255) :: f.output ++ f.outcome.drop 1, bad)
+    | [f] => some ((f.outcome.headD 255) :: f.output ++ f.outcome.drop 1, bad, files)
     | _ => none
   | none => none
+
+/-- A batch session's observation without the files. -/
+def batch (h : Host) (fuel : UInt64) (src : String) : Option (List UInt8 × Nat) :=
+  (batchFiles h fuel src).map fun (o, b, _) => (o, b)
 
 /-- Programs of batch sessions with their console input. -/
 def batchCases : List (String × String) :=
@@ -384,6 +436,135 @@ def checkFailures : IO Nat := do
     IO.eprintln "scheme engine: a repeated reply is accepted"
   return failures
 
+/-- The files of the cases of file ports, by name and contents. -/
+def fs (l : List (String × String)) : List (List UInt8 × List UInt8) := l.map fun (n, c) => (bytes n, bytes c)
+
+/-- Batch programs with files and console input, and their outcomes and files at the end written
+by hand, among them the design's escape from a file callback, its files and nonlocal exit, and its
+loading: the status byte, the console output, and the text. -/
+def fileCases : List (String × String × List (String × String) × UInt8 × String × List (String × String)) :=
+  [("(let ((p (call/cc
+           (lambda (out)
+             (call-with-input-file \"letter\" (lambda (in) (out in)))))))
+  (let ((c (read-char p)))
+    (close-input-port p)
+    c))", "", [("letter", "A")], 0, "#\\A", [("letter", "A")]),
+    ("(define a (open-input-file \"a\"))
+(define b (open-input-file \"b\"))
+(define c1 (read-char a))
+(close-input-port a)
+(list c1 (read-char b) (peek-char b) (peek-char b) (read-char b) (read-char b) (input-port? a)
+  (eof-object? (peek-char b)))", "", [("a", "xy"), ("b", "pq")], 0,
+      "(#\\x #\\p #\\q #\\q #\\q #<eof> #t #t)", [("a", "xy"), ("b", "pq")]),
+    ("(define a (open-input-file \"a\")) (close-input-port a) (read-char a)", "", [("a", "xy")], 3,
+      "closed port", [("a", "xy")]),
+    ("(define p #f)
+(call-with-output-file \"out\" (lambda (port) (set! p port) (write 'hi port) (display \" there\" port)))
+(write-char #\\x p)", "", [], 3, "closed port", [("out", "hi there")]),
+    ("(call-with-output-file \"o\" (lambda (p) (write '(1 \"a\") p) (newline p) 'done))", "", [], 0,
+      "done", [("o", "(1 \"a\")\n")]),
+    ("(open-input-file \"missing\")", "", [], 3, "cannot open file", []),
+    ("(call-with-input-file \"missing\" read)", "", [], 3, "cannot open file", []),
+    ("(call-with-input-file \"a\" 5)", "", [("a", "x")], 3, "wrong type of argument", [("a", "x")]),
+    ("(load \"defs.scm\") (sq 7)", "", [("defs.scm", "(define sq (lambda (x) (* x x)))")], 0, "49",
+      [("defs.scm", "(define sq (lambda (x) (* x x)))")]),
+    ("(begin (read-char) (load \"defs.scm\") (list (read-char) (sq 3)))", "ab",
+      [("defs.scm", "(define sq (lambda (x) (* x x)))")], 0, "(#\\b 9)",
+      [("defs.scm", "(define sq (lambda (x) (* x x)))")]),
+    ("(define n 0) (load \"k.scm\") (set! n (+ n 1)) (if (< n 2) (k #f) 'end)", "",
+      [("k.scm", "(define k #f)\n(display \"x\")\n(call/cc (lambda (c) (set! k c)))\n(display \"y\")")], 0,
+      "xyyend", [("k.scm", "(define k #f)\n(display \"x\")\n(call/cc (lambda (c) (set! k c)))\n(display \"y\")")]),
+    ("(load \"bad.scm\")", "", [("bad.scm", "(1 2")], 1, "incomplete datum at 4", [("bad.scm", "(1 2")]),
+    ("(load \"missing.scm\")", "", [], 3, "cannot open file", []),
+    ("(load \"s.scm\") z", "", [("s.scm", "(define z 1)\n(if)")], 2, "bad form: if",
+      [("s.scm", "(define z 1)\n(if)")]),
+    ("(load 5)", "", [], 3, "wrong type of argument", []),
+    ("(write 1 (open-input-file \"a\"))", "", [("a", "")], 3, "wrong type of argument", [("a", "")]),
+    ("(let ((p (open-output-file \"o\"))) (close-output-port p) (close-output-port p) 'ok)", "", [],
+      0, "ok", [("o", "")]),
+    ("(list (input-port? (current-input-port)) (output-port? (current-input-port)) (input-port? 5)
+  (eq? (current-output-port) (current-output-port)) (current-output-port))", "", [], 0,
+      "(#t #f #f #t #<port>)", []),
+    ("(display \"z\" (current-output-port)) (write-char #\\y (current-output-port))", "", [], 0,
+      "zy#<unspecified>", []),
+    ("(let ((p (open-input-file \"d\"))) (list (read p) (read p) (read p)))", "", [("d", "(1 2) foo")],
+      0, "((1 2) foo #<eof>)", [("d", "(1 2) foo")]),
+    ("(call-with-output-file \"t\" (lambda (p) (write \"s\" p))) (call-with-input-file \"t\" read)", "",
+      [], 0, "\"s\"", [("t", "\"s\"")]),
+    ("(define r #f) (define n 0)
+(call-with-input-file \"letter\" (lambda (p) (call/cc (lambda (c) (set! r c))) (set! n (+ n 1)) (read-char p)))
+(if (< n 2) (r #f) n)", "", [("letter", "A")], 3, "closed port", [("letter", "A")]),
+    ("(define o (open-output-file \"o\"))
+(define i (open-input-file \"i\"))
+(write (read i) o) (display (read-char i)) (write (read i) o) (close-output-port o) (read i)", "",
+      [("i", "(a) b\n(c)")], 0, " (c)", [("i", "(a) b\n(c)"), ("o", "(a)b")]),
+    ("(define i (open-input-file \"i\")) (close-input-port (current-input-port)) (read-char)", "x",
+      [("i", "")], 3, "closed port", [("i", "")]),
+    ("(define i (open-input-file \"i\")) (list (read-char) (read-char i) (read-char) (read-char i) (read i))",
+      "ab", [("i", "xy")], 0, "(#\\a #\\x #\\b #\\y #<eof>)", [("i", "xy")]),
+    ("(define a (open-input-file \"a\")) (close-input-port a) (define b (open-input-file \"b\"))
+(list (eq? a b) (read-char b))", "", [("a", "x"), ("b", "y")], 0, "(#f #\\y)", [("a", "x"), ("b", "y")]),
+    ("(define o (open-output-file \"o\")) (write 'x o) (call-with-input-file \"o\" read)", "", [], 0, "x",
+      [("o", "x")]),
+    ("(call-with-output-file \"o\" (lambda (p) (write-char #\\n p)))", "", [("o", "old")], 0,
+      "#<unspecified>", [("o", "n")]),
+    ("(call-with-output-file \"o\" 5)", "", [], 3, "wrong type of argument", []),
+    ("(load \"bad.scm\")", "", [("bad.scm", "(display \"x\") (1 2")], 1, "incomplete datum at 18",
+      [("bad.scm", "(display \"x\") (1 2")]),
+    ("(load \"s.scm\")", "", [("s.scm", "(display \"z\")\n(if)")], 2, "zbad form: if",
+      [("s.scm", "(display \"z\")\n(if)")]),
+    ("(define x 'top) ((lambda (x) (load \"x.scm\")) 'local)", "", [("x.scm", "x")], 0, "top",
+      [("x.scm", "x")]),
+    ("(define i (open-input-file \"i\")) (read-char i) (load \"d.scm\") (list (read-char i) q)", "",
+      [("i", "xy"), ("d.scm", "(define q 1)")], 0, "(#\\y 1)", [("i", "xy"), ("d.scm", "(define q 1)")]),
+    ("(call-with-input-file \"a\" (lambda (p) (close-input-port p) 'x))", "", [("a", "x")], 0, "x",
+      [("a", "x")]),
+    ("(define a (open-input-file \"a\")) (close-input-port a) (peek-char a)", "", [("a", "x")], 3,
+      "closed port", [("a", "x")]),
+    ("(define a (open-input-file \"a\")) (close-input-port a) (read a)", "", [("a", "x")], 3,
+      "closed port", [("a", "x")]),
+    ("(define o (open-output-file \"o\")) (close-output-port o) (newline o)", "", [], 3, "closed port",
+      [("o", "")]),
+    ("(define o (open-output-file \"o\")) (close-output-port o) (display 1 o)", "", [], 3, "closed port",
+      [("o", "")]),
+    ("(define a (open-input-file \"f\")) (define b (open-input-file \"f\")) (define c (read-char a))
+(close-input-port a) (list c (read-char b))", "", [("f", "xy")], 0, "(#\\x #\\x)", [("f", "xy")]),
+    ("(define f (open-input-file \"f\")) (define n 0) (load \"k2.scm\") (set! n (+ n 1))
+(if (< n 2) (k (read-char f)) (read-char f))", "",
+      [("f", "ab"), ("k2.scm", "(define k #f)\n(display (call/cc (lambda (c) (set! k c) \"x\")))")], 0,
+      "xa#\\b", [("f", "ab"), ("k2.scm", "(define k #f)\n(display (call/cc (lambda (c) (set! k c) \"x\")))")]),
+    ("(call-with-output-file \"o\" (lambda (p) (display \"abcdef\" p) (write \"g\" p)))", "", [], 0,
+      "#<unspecified>", [("o", "abcdef\"g\"")])]
+
+/-- A check of a batch session with files against `Console.outcomeFiles` and against its outcome
+and files written by hand, under each budget, size of chunks, and stale replies. -/
+def checkFiles (src input : String) (files : List (String × String)) (status : UInt8) (text : String)
+    (after : List (String × String)) : IO Nat := do
+  let inp := bytes input
+  let expected := status :: bytes text
+  let ref := Console.outcomeFiles Numeric.fixnum 100000000 inp (some (fs files)) (bytes src)
+  let mut failures := 0
+  if ref != (some expected, some (fs after)) then
+    failures := failures + 1
+    IO.eprintln s!"scheme engine: the reference gives {repr src} the outcome {repr ref.1} and the files {repr ref.2}"
+  let hosts : List (String × Host × UInt64) :=
+    ([1, 2, 3, 5, 8, 13, 10000000].map fun f =>
+      (s!"budget {f}", ({ input := inp, files := fs files } : Host), (f : UInt64))) ++
+    ([1, 2, 7].map fun r =>
+      (s!"reads of {r}", ({ input := inp, files := fs files, readChunk := r } : Host), 10000000)) ++
+    [("writes of 1", { input := inp, files := fs files, writeChunk := 1 }, 10000000)] ++
+    [("stale replies", { input := inp, files := fs files, stale := true, readChunk := 2, writeChunk := 2 }, 5)]
+  for (name, h, fuel) in hosts do
+    match batchFiles h fuel src with
+    | some (got, bad, gotFiles) =>
+      if got != expected || bad != 0 || gotFiles != fs after then
+        failures := failures + 1
+        IO.eprintln s!"scheme engine: {repr src} with {name} gives {repr got} and the files {repr gotFiles} with {bad} wrong verdicts"
+    | none =>
+      failures := failures + 1
+      IO.eprintln s!"scheme engine: {repr src} with {name} does not end"
+  return failures
+
 /-- All checks of the engine, with a line on the standard error that counts them; the number of
 failures. -/
 def engineChecks : IO UInt32 := do
@@ -399,9 +580,26 @@ def engineChecks : IO UInt32 := do
       failures := failures + 1
       IO.eprintln s!"scheme engine: the reference gives {repr src} on {repr input} another outcome than {repr expected}"
     failures := failures + (← checkBatch src input)
+  for (src, input, files, status, text, after) in fileCases do
+    failures := failures + (← checkFiles src input files status text after)
+  -- an interactive session that loads a file, then reads the console after the loaded forms
+  let replFiles := fs [("defs.scm", "(define sq (lambda (x) (* x x)))\n(display \"loaded\")")]
+  for (name, h, fuel) in [("budget 10000000", ({ input := bytes "(load \"defs.scm\")\n(sq 5) (read-char)x", files := replFiles } : Host), (10000000 : UInt64)),
+      ("reads of 1", { input := bytes "(load \"defs.scm\")\n(sq 5) (read-char)x", files := replFiles, readChunk := 1 }, 10000000),
+      ("budget 2", { input := bytes "(load \"defs.scm\")\n(sq 5) (read-char)x", files := replFiles }, 2)] do
+    let expected : List Form := [⟨bytes "loaded", 0 :: bytes "#<unspecified>", 0, 0⟩, ⟨[], 0 :: bytes "25", 0, 0⟩,
+      ⟨[], 0 :: bytes "#\\x", 0, 0⟩, ⟨[], [0], 0, 0⟩]
+    match sessionFiles H_REPL h fuel "" with
+    | some (forms, _, _) =>
+      if forms.size != expected.length || !(forms.toList.zip expected).all (fun (f, e) => f.meets e) then
+        failures := failures + 1
+        IO.eprintln s!"scheme engine: the session that loads defs.scm with {name} gives {repr forms}"
+    | none =>
+      failures := failures + 1
+      IO.eprintln s!"scheme engine: the session that loads defs.scm with {name} does not end"
   failures := failures + (← checkLocations)
   failures := failures + (← checkFailures)
-  IO.eprintln s!"scheme engine: {batchCases.length + handCases.length} batch programs under 24 hosts each, {replCases.length} interactive sessions under 6 hosts each, {locationCases.length} locations, 3 failing hosts; {failures} failures"
+  IO.eprintln s!"scheme engine: {batchCases.length + handCases.length} batch programs under 24 hosts each, {replCases.length} interactive sessions under 6 hosts each, {locationCases.length} locations, {fileCases.length} programs with files under 12 hosts each, 3 failing hosts; {failures} failures"
   return failures.toUInt32
 
 end TestSupport.Scheme.Cases.Ports

@@ -47,8 +47,8 @@ end
 mutual
 
 /-- The written form of a value (§6.10.3), through at most `fuel` pairs on any path, with
-`#<procedure>`, `#<unspecified>`, and `#<eof>` for the objects without a standard representation
-(§3.3). -/
+`#<procedure>`, `#<unspecified>`, `#<eof>`, and `#<port>` for the objects without a standard
+representation (§3.3). -/
 def writeVal (s : State) : Nat → Val → Option (List UInt8)
   | 0, _ => none
   | fuel + 1, v =>
@@ -61,6 +61,7 @@ def writeVal (s : State) : Nat → Val → Option (List UInt8)
     | .unspecified => some (bytes "#<unspecified>")
     | .undefined => some (bytes "#<undefined>")
     | .eof => some (bytes "#<eof>")
+    | .port .. => some (bytes "#<port>")
     | .proc .. => some (bytes "#<procedure>")
     | .str _ ls _ => some (writeStr (ls.map fun l => match s.read l with | .char c => c | _ => 0))
     | .pair a d _ =>
@@ -128,6 +129,8 @@ def RunError.text : RunError → List UInt8
   | .immutable => bytes "immutable object"
   | .divideByZero => bytes "division by zero"
   | .index => bytes "index out of range"
+  | .openFailed => bytes "cannot open file"
+  | .closedPort => bytes "closed port"
 
 def Numeric.Restriction.text : Restriction → List UInt8
   | .range => bytes "number out of range"

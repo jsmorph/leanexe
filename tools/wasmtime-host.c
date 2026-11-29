@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #include <wasm.h>
 #include <wasmtime.h>
@@ -1778,6 +1779,318 @@ static void command_script(Runtime *runtime, int argc, char **argv, bool session
   }
 }
 
+/* The sessions of the Scheme interpreter of Demos/Scheme/Machine/Engine.lean.  A session is the
+   flattening of `Session`, 42 words: the machine record's two array addresses and 34 words, the
+   input buffer's root and length, and the words sid, reqId, yield, and reply.  The exports init,
+   runFor, resume, and nextForm take and return it; the host serves the requests with the
+   process's standard streams and the files that the program opens. */
+
+enum {
+  SCHEME_WORDS = 42,
+  SCHEME_OUT = 1,
+  SCHEME_OUTLEN = 4,
+  SCHEME_HOST = 20,
+  SCHEME_REQ = 21,
+  SCHEME_REQPORT = 22,
+  SCHEME_REQSTART = 23,
+  SCHEME_REQLEN = 24,
+  SCHEME_LOC = 31,
+  SCHEME_SID = 38,
+  SCHEME_REQID = 39,
+  SCHEME_YIELD = 40,
+  SCHEME_REPLY = 41
+};
+
+typedef struct {
+  uint64_t id;
+  FILE *file;
+} SchemeFile;
+
+typedef struct {
+  Runtime *runtime;
+  wasmtime_func_t run_for;
+  wasmtime_func_t resume;
+  wasmtime_func_t next_form;
+  wasmtime_func_t release;
+  wasmtime_val_t session[SCHEME_WORDS];
+  SchemeFile files[256];
+  size_t file_count;
+  bool prompt;
+} SchemeHost;
+
+static uint64_t scheme_word(SchemeHost *host, size_t index) {
+  return (uint64_t)host->session[index].of.i64;
+}
+
+/* Byte `i` of the session's output buffer, an array of words. */
+static uint8_t scheme_out_byte(SchemeHost *host, uint64_t i) {
+  return (uint8_t)read_u64_at(host->runtime, scheme_word(host, SCHEME_OUT) + 8 + 8 * i);
+}
+
+static uint8_t *scheme_out_bytes(SchemeHost *host, uint64_t start, uint64_t len) {
+  uint8_t *bytes = malloc(len == 0 ? 1 : (size_t)len);
+  if (bytes == NULL) {
+    die("out of memory");
+  }
+  for (uint64_t i = 0; i < len; i++) {
+    bytes[i] = scheme_out_byte(host, start + i);
+  }
+  return bytes;
+}
+
+/* Calls an export whose last parameters and whose results are the session's words. */
+static void scheme_call(SchemeHost *host, wasmtime_func_t *func, const wasmtime_val_t *prefix,
+                        size_t prefix_len) {
+  wasmtime_val_t args[SCHEME_WORDS + 8];
+  wasmtime_val_t results[SCHEME_WORDS];
+  if (prefix_len > 0) {
+    memcpy(args, prefix, prefix_len * sizeof(wasmtime_val_t));
+  }
+  memcpy(args + prefix_len, host->session, sizeof(host->session));
+  memset(results, 0, sizeof(results));
+  call_func(host->runtime, func, args, prefix_len + SCHEME_WORDS, results, SCHEME_WORDS, 1);
+  for (size_t i = 0; i < SCHEME_WORDS; i++) {
+    if (results[i].kind != WASMTIME_I64) {
+      die("a session word is no i64");
+    }
+  }
+  memcpy(host->session, results, sizeof(results));
+}
+
+static wasmtime_val_t scheme_i64(uint64_t value) {
+  wasmtime_val_t v;
+  memset(&v, 0, sizeof(v));
+  v.kind = WASMTIME_I64;
+  v.of.i64 = (int64_t)value;
+  return v;
+}
+
+/* Sends the reply `tag`, `count`, and `data` to the pending request; a rejected reply is a
+   fault of the host. */
+static void scheme_reply(SchemeHost *host, uint64_t tag, uint64_t count, const uint8_t *data,
+                         size_t len) {
+  uint64_t ptr = len == 0 ? 0 : alloc_bytes(host->runtime, data, len);
+  wasmtime_val_t prefix[6] = {scheme_i64(scheme_word(host, SCHEME_SID)),
+                              scheme_i64(scheme_word(host, SCHEME_REQID)), scheme_i64(tag),
+                              scheme_i64(count), scheme_i64(ptr), scheme_i64((uint64_t)len)};
+  scheme_call(host, &host->resume, prefix, 6);
+  if (len != 0) {
+    call_void_i64_func(host->runtime, &host->release, ptr);
+  }
+  uint64_t verdict = scheme_word(host, SCHEME_REPLY);
+  if (verdict != 0) {
+    fprintf(stderr, "scheme: the session rejected a reply with verdict %" PRIu64 "\n", verdict);
+    finish_host(1);
+  }
+}
+
+static FILE *scheme_file(SchemeHost *host, uint64_t id) {
+  for (size_t i = 0; i < host->file_count; i++) {
+    if (host->files[i].id == id) {
+      return host->files[i].file;
+    }
+  }
+  return NULL;
+}
+
+static void scheme_forget_file(SchemeHost *host, uint64_t id) {
+  for (size_t i = 0; i < host->file_count; i++) {
+    if (host->files[i].id == id) {
+      host->files[i] = host->files[--host->file_count];
+      return;
+    }
+  }
+}
+
+enum { SCHEME_WRITE = 1, SCHEME_READ = 2, SCHEME_OPEN_IN = 3, SCHEME_OPEN_OUT = 4, SCHEME_CLOSE = 5 };
+enum { SCHEME_OK = 0, SCHEME_EOF = 1, SCHEME_FAIL = 2 };
+
+/* Serves the pending request: writes, reads, opens, and closes on the console's ports 1 and 2,
+   the standard input and output, and on the files that the session opened. */
+static void scheme_serve(SchemeHost *host) {
+  uint64_t req = scheme_word(host, SCHEME_REQ);
+  uint64_t port = scheme_word(host, SCHEME_REQPORT);
+  uint64_t start = scheme_word(host, SCHEME_REQSTART);
+  uint64_t len = scheme_word(host, SCHEME_REQLEN);
+  if (req == SCHEME_WRITE) {
+    uint8_t *bytes = scheme_out_bytes(host, start, len);
+    FILE *file = port == 2 ? stdout : scheme_file(host, port);
+    size_t written = file == NULL ? 0 : fwrite(bytes, 1, (size_t)len, file);
+    free(bytes);
+    if (file == NULL || written < len || fflush(file) != 0) {
+      scheme_reply(host, SCHEME_FAIL, written, NULL, 0);
+    } else {
+      scheme_reply(host, SCHEME_OK, written, NULL, 0);
+    }
+  } else if (req == SCHEME_READ) {
+    uint8_t *buffer = malloc(len == 0 ? 1 : (size_t)len);
+    if (buffer == NULL) {
+      die("out of memory");
+    }
+    ssize_t got = 0;
+    bool failed = false;
+    if (port == 1) {
+      if (host->prompt) {
+        fputs("> ", stdout);
+        fflush(stdout);
+        host->prompt = false;
+      }
+      got = read(STDIN_FILENO, buffer, (size_t)len);
+      failed = got < 0;
+    } else {
+      FILE *file = scheme_file(host, port);
+      if (file == NULL) {
+        failed = true;
+      } else {
+        got = (ssize_t)fread(buffer, 1, (size_t)len, file);
+        failed = got == 0 && ferror(file) != 0;
+      }
+    }
+    if (failed) {
+      scheme_reply(host, SCHEME_FAIL, 0, NULL, 0);
+    } else if (got == 0) {
+      scheme_reply(host, SCHEME_EOF, 0, NULL, 0);
+    } else {
+      scheme_reply(host, SCHEME_OK, (uint64_t)got, buffer, (size_t)got);
+    }
+    free(buffer);
+  } else if (req == SCHEME_OPEN_IN || req == SCHEME_OPEN_OUT) {
+    uint8_t *name = scheme_out_bytes(host, start, len);
+    char *path = malloc((size_t)len + 1);
+    if (path == NULL) {
+      die("out of memory");
+    }
+    memcpy(path, name, (size_t)len);
+    path[len] = 0;
+    free(name);
+    FILE *file = host->file_count < 256 ? fopen(path, req == SCHEME_OPEN_IN ? "rb" : "wb") : NULL;
+    free(path);
+    if (file == NULL) {
+      scheme_reply(host, SCHEME_FAIL, 0, NULL, 0);
+    } else {
+      host->files[host->file_count].id = port;
+      host->files[host->file_count].file = file;
+      host->file_count++;
+      scheme_reply(host, SCHEME_OK, 0, NULL, 0);
+    }
+  } else if (req == SCHEME_CLOSE) {
+    FILE *file = scheme_file(host, port);
+    scheme_forget_file(host, port);
+    if (file != NULL && fclose(file) != 0) {
+      scheme_reply(host, SCHEME_FAIL, 0, NULL, 0);
+    } else {
+      scheme_reply(host, SCHEME_OK, 0, NULL, 0);
+    }
+  } else {
+    die("unknown request of the session");
+  }
+}
+
+static const char *scheme_class(uint8_t status) {
+  switch (status) {
+  case 1: return "read error";
+  case 2: return "syntax error";
+  case 3: return "error";
+  case 4: return "restriction";
+  case 5: return "out of space";
+  case 6: return "fuel exhausted";
+  case 7: return "output limit";
+  case 8: return "host failure";
+  default: return "outcome";
+  }
+}
+
+/* Writes the outcome in the output buffer: the value's text, or the fault's class, text, and
+   location. */
+static void scheme_print_outcome(SchemeHost *host, FILE *out) {
+  uint64_t len = scheme_word(host, SCHEME_OUTLEN);
+  uint8_t *bytes = scheme_out_bytes(host, 0, len);
+  uint8_t status = len == 0 ? 255 : bytes[0];
+  if (status == 0) {
+    fwrite(bytes + 1, 1, (size_t)(len - 1), out);
+  } else {
+    uint64_t loc = scheme_word(host, SCHEME_LOC);
+    fprintf(out, "%s", scheme_class(status));
+    if (len > 1) {
+      fputs(": ", out);
+      fwrite(bytes + 1, 1, (size_t)(len - 1), out);
+    }
+    if ((loc >> 12) != 0) {
+      fprintf(out, " at line %" PRIu64 ", column %" PRIu64, loc >> 12, loc & 4095);
+    }
+  }
+  fputc('\n', out);
+  fflush(out);
+  free(bytes);
+}
+
+/* `scheme <module.wasm> batch FILE [CAP OUTCAP FUEL]` runs the program of FILE; `scheme
+   <module.wasm> repl [CAP OUTCAP FUEL]` runs an interactive session on the standard input.  The
+   exit status is the last outcome's status byte. */
+static void command_scheme(Runtime *runtime, int argc, char **argv) {
+  bool repl = argc >= 1 && strcmp(argv[0], "repl") == 0;
+  bool batch = argc >= 2 && strcmp(argv[0], "batch") == 0;
+  int first = repl ? 1 : 2;
+  if ((!repl && !batch) || (argc != first && argc != first + 3)) {
+    die("usage: scheme <module.wasm> batch FILE [CAP OUTCAP FUEL] | repl [CAP OUTCAP FUEL]");
+  }
+  uint64_t cap = argc == first + 3 ? parse_u64(argv[first]) : 1048576;
+  uint64_t out_cap = argc == first + 3 ? parse_u64(argv[first + 1]) : 1048576;
+  uint64_t fuel = argc == first + 3 ? parse_u64(argv[first + 2]) : 1000000;
+  SchemeHost *host = calloc(1, sizeof(SchemeHost));
+  if (host == NULL) {
+    die("out of memory");
+  }
+  host->runtime = runtime;
+  host->run_for = get_func(runtime, "runFor");
+  host->resume = get_func(runtime, "resume");
+  host->next_form = get_func(runtime, "nextForm");
+  host->release = required_runtime_func(runtime, "release");
+  wasmtime_func_t init = get_func(runtime, "init");
+  size_t src_len = 0;
+  uint8_t *src = repl ? NULL : read_file(argv[1], &src_len);
+  uint64_t src_ptr = src_len == 0 ? 0 : alloc_bytes(runtime, src, src_len);
+  free(src);
+  uint64_t kind = repl ? 2 : 1;
+  wasmtime_val_t args[6] = {scheme_i64(kind), scheme_i64(1), scheme_i64(cap), scheme_i64(out_cap),
+                            scheme_i64(src_ptr), scheme_i64((uint64_t)src_len)};
+  wasmtime_val_t results[SCHEME_WORDS];
+  memset(results, 0, sizeof(results));
+  call_func(runtime, &init, args, 6, results, SCHEME_WORDS, 1);
+  memcpy(host->session, results, sizeof(results));
+  if (scheme_word(host, SCHEME_HOST) != kind || scheme_word(host, SCHEME_SID) != 1) {
+    die("the session's words do not have the layout of Session");
+  }
+  host->prompt = repl;
+  for (;;) {
+    wasmtime_val_t budget = scheme_i64(fuel);
+    scheme_call(host, &host->run_for, &budget, 1);
+    uint64_t yield = scheme_word(host, SCHEME_YIELD);
+    if (yield == 1) {
+      scheme_serve(host);
+    } else if (yield == 2) {
+      scheme_print_outcome(host, stdout);
+      host->prompt = true;
+      scheme_call(host, &host->next_form, NULL, 0);
+    } else if (yield == 3) {
+      uint64_t len = scheme_word(host, SCHEME_OUTLEN);
+      uint8_t status = len == 0 ? 255 : scheme_out_byte(host, 0);
+      if (repl) {
+        fputc('\n', stdout);
+        fflush(stdout);
+      } else if (status != 0) {
+        fputs("scheme: ", stderr);
+        scheme_print_outcome(host, stderr);
+      }
+      for (size_t i = 0; i < host->file_count; i++) {
+        fclose(host->files[i].file);
+      }
+      free(host);
+      finish_host(status);
+    }
+  }
+}
+
 static _Noreturn void usage(void) {
   fprintf(stderr,
           "usage: wasmtime-host [--wasi] [--stdin-file PATH] [--stdout-file PATH] "
@@ -1792,7 +2105,9 @@ static _Noreturn void usage(void) {
           "       wasmtime-host bench <module.wasm> SECONDS MAX <function> <result> [arguments]\n"
           "       wasmtime-host [options] script|session <module.wasm> < commands\n"
           "       wasmtime-host release-reuse|free-alias|temp-byte-call|temp-array-call|"
-          "noarg-temp-reuse|allocator-grows <module.wasm> [arguments]\n");
+          "noarg-temp-reuse|allocator-grows <module.wasm> [arguments]\n"
+          "       wasmtime-host scheme <module.wasm> batch FILE [CAP OUTCAP FUEL] | "
+          "repl [CAP OUTCAP FUEL]\n");
   finish_host(1);
 }
 
@@ -1967,6 +2282,9 @@ int main(int argc, char **argv) {
   } else if (strcmp(argv[1], "allocator-grows") == 0) {
     init_runtime(&runtime, argv[2]);
     command_allocator_grows(&runtime, argc - 3, argv + 3);
+  } else if (strcmp(argv[1], "scheme") == 0) {
+    init_runtime(&runtime, argv[2]);
+    command_scheme(&runtime, argc - 3, argv + 3);
   } else if (strcmp(argv[1], "script") == 0 || strcmp(argv[1], "session") == 0) {
     init_runtime(&runtime, argv[2]);
     command_script(&runtime, argc - 3, argv + 3, strcmp(argv[1], "session") == 0);
