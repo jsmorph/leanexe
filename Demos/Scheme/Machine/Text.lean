@@ -172,8 +172,8 @@ def intern (names : Array UInt64) (src : LeanExe.Bytes) (m : Machine) (entry p e
 
 /-! ## Vectors -/
 
-/-- A vector of the elements of the proper list `lst`, with the mutability flag `flag`.  Its
-reference becomes `val`. -/
+/-- A vector of the elements of the proper list `lst`, with the mutability flag `flag` on its slot
+and on each of its chunks.  Its reference becomes `val`. -/
 def listToVector (m : Machine) (lst flag : UInt64) : Machine :=
   let n := LeanExe.repeatWhile m.cap (lst, (0 : UInt64)) (fun s => isPair m.heap s.1)
     (fun s => (fb m.heap s.1, s.2 + 1)) |>.2
@@ -183,7 +183,7 @@ def listToVector (m : Machine) (lst flag : UInt64) : Machine :=
     let e0 := LeanExe.repeatWhile (3 * c) lst (fun _ => true) fun l => fb st.1.heap l
     let e1 := fb st.1.heap e0
     let e2 := fb st.1.heap e1
-    let m := allocSlot st.1 (mkKind K_CHUNK CH_VALUES 0) st.2 (fa st.1.heap e0)
+    let m := allocSlot st.1 (mkKind K_CHUNK CH_VALUES 0 ||| flag) st.2 (fa st.1.heap e0)
       (if 3 * c + 1 < n then fa st.1.heap e1 else 0) (if 3 * c + 2 < n then fa st.1.heap e2 else 0)
     let v := m.val
     (m, v)
