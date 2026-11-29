@@ -101,6 +101,8 @@ The module statements describe execution in Talos's semantics, and the agreement
 
 [The driver](../../tests/linerating/linerating.py) runs the exports in the Wasmtime host.  Its commands `rate` and `short` take sensor bounds in degrees Celsius, m/s, and W/m² and round each in the direction that keeps the bound, and `check` takes injection intervals in MW and either limits in MW or ratings in amperes with a voltage.  Its command `cases` runs the worked examples, inputs at each edge of each test, and random inputs through the module and compares every result with [the Python mirror](../../tests/linerating/ieee738.py) of the programs.
 
+[The design of the line rating console](console.md) specifies a browser page that runs this module in a simulated WSCC 9-bus grid.  It describes the changes to the programs that the page needs, among them wind direction intervals and the 9-bus grid table, and the page's simulation, interface, and experiments, which break the theorems' premises one at a time.  The page has not been built.
+
 ## Building and testing
 
 ```sh
