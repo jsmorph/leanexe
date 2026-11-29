@@ -172,7 +172,8 @@ at a slot from `lo` below `hi`.  `K i w k` states that the word `w` of the const
 Symbols lie below `lo`. -/
 inductive CodeRep (h : Array Slot) (lo hi : Nat) (K : Nat → UInt64 → Const → Prop) :
     List Var → UInt64 → Expr → Prop
-  | const {σ w i k} : CodeAt h lo hi w i C_CONST → K i (h[i]!).a k → CodeRep h lo hi K σ w (.const k)
+  | const {σ w i k} : CodeAt h lo hi w i C_CONST → K i (h[i]!).a k →
+      CodeRep h lo hi K σ w (.const k)
   | lref {σ w i x n} : CodeAt h lo hi w i C_LREF → (h[i]!).a = UInt64.ofNat n →
       scopeIndex σ x = some n → CodeRep h lo hi K σ w (.var x)
   | gref {σ w i s} : CodeAt h lo hi w i C_GREF → SymObj h lo (h[i]!).a s →
@@ -350,7 +351,8 @@ inductive ValRep (φ : LocMap) (h : Array Slot) (t : Nat) (T : TopRel) : UInt64 
   | vec {w i cs tag ls m} : VecShape h t m w i ls.length cs → φ tag = some (.obj i) →
       (∀ j < ls.length, φ ls[j]! = some (.field cs[j / 3]! ⟨j % 3 + 1, by omega⟩)) →
       ValRep φ h t T w (.vec tag ls m)
-  | str {w i cs tag ls m} : StrShape h t m w i ls.length cs → φ tag = some (.obj i) → (∀ j < ls.length, φ ls[j]! = some (.byte cs[j / 24]! (j % 24))) →
+  | str {w i cs tag ls m} : StrShape h t m w i ls.length cs → φ tag = some (.obj i) →
+      (∀ j < ls.length, φ ls[j]! = some (.byte cs[j / 24]! (j % 24))) →
       ValRep φ h t T w (.str tag ls m)
   | prim {tag p c} : PrimRep p c → φ tag = some (.prim c) →
       ValRep φ h t T (mkPrim c) (.proc tag (.prim p))

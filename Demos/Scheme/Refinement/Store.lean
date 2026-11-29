@@ -48,7 +48,8 @@ theorem StoreRep.grow {φ φ' : LocMap} {h h' : Array Slot} {t t' : Nat} {T : To
     (hT : T.Stable) (hs : StoreRep φ h t T s) (hag : ∀ i < t, h'[i]! = h[i]!)
     (hg : Grows φ φ' h t) (ht : t ≤ t') (hφ : MapOk φ t)
     (hpre : s.store <+: s'.store)
-    (hnew : ∀ l p, φ' l = some p → φ l = none → l < s'.store.length ∧ PlaceVal φ' h' t' T p (s'.read l)) :
+    (hnew : ∀ l p, φ' l = some p → φ l = none →
+      l < s'.store.length ∧ PlaceVal φ' h' t' T p (s'.read l)) :
     StoreRep φ' h' t' T s' := by
   intro l p hl
   cases e : φ l with

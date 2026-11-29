@@ -37,8 +37,8 @@ theorem expEnd_error {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {err 
   have e : syntaxError m entry detail =
       { m with status := S_SYNTAX + entry, detail := detail, mode := DONE } := fail_eq hs.live _ _
   rw [e]
-  exact ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl, rfl, fun _ _ => rfl, le_rfl, hs.noSyms,
-    Or.inr (Or.inr ⟨err, rfl, hne, he⟩)⟩
+  exact ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl, rfl, le_rfl, hs.noSyms,
+    Or.inr (Or.inr ⟨err, rfl, hne, fun _ _ => rfl, he⟩)⟩
 
 /-- An expansion whose one step allocates the node of the code and returns it. -/
 theorem expEnd_node {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {e : Expr}
@@ -60,7 +60,7 @@ theorem expEnd_node {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {e : E
       unfold node; rw [allocSlot_ok h]
     rw [hn]
     refine ⟨⟨hinv.size, hinv.cap_le, hinv.top_pos, hinv.top_le, hinv.out_size, hinv.len_le,
-      hinv.outCap_le⟩, ?_, hbelow, by show _ ≤ (node m sub a b c).top.toNat; rw [htop]; omega,
+      hinv.outCap_le⟩, ?_, by show _ ≤ (node m sub a b c).top.toNat; rw [htop]; omega,
       ?_, ?_⟩
     · show { node m sub a b c with mode := EXPANDED } = _
       rw [hnode]
@@ -72,7 +72,7 @@ theorem expEnd_node {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {e : E
       · subst e; rw [hslot]; show kindByte (codeKind sub) ≠ _
         rw [kindByte_codeKind sub hsub]; decide
       · rw [hbelow i (by omega)]; exact hs.noSyms i hi (by omega)
-    · refine Or.inr (Or.inl ⟨e, rfl, ?_, rfl, ?_, ?_, ?_⟩)
+    · refine Or.inr (Or.inl ⟨e, rfl, ?_, rfl, ?_, ?_, hbelow, ?_⟩)
       · show (node m sub a b c).status = 0
         rw [hnode]; exact hs.live
       · show (node m sub a b c).k = m.k
@@ -88,8 +88,7 @@ theorem expEnd_node {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {e : E
         { m with status := S_SPACE, detail := 0, mode := EXPANDED, val := m.val } := by
       rw [hn]; rfl
     rw [hn']
-    refine ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl, rfl, fun _ _ => rfl, le_rfl, hs.noSyms,
-      Or.inl ⟨rfl, ?_⟩⟩
+    refine ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl, rfl, le_rfl, hs.noSyms, Or.inl ⟨rfl, ?_⟩⟩
     have : ¬ m.top.toNat < m.cap.toNat := h
     show m.cap.toNat < m.top.toNat + cost
     omega

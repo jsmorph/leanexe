@@ -455,6 +455,10 @@ theorem eqv_obj {i i' : Nat} {tag tag' : Loc} (hinj : φ.Inj) (ho : w = ref i) (
 
 end Same
 
+/-- The classes of two values differ. -/
+macro "class_ne" : tactic =>
+  `(tactic| simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])
+
 set_option linter.unusedSimpArgs false in
 /-- `eq?` and `eqv?`: two words are equal exactly when the values they represent are `eqv`
 (§6.2, the reference's `eqv`). -/
@@ -470,52 +474,52 @@ theorem ValRep.eqv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} (hφ : 
     | nil => cases b <;> rfl
     | unspecified => cases b <;> rfl
     | undefined => cases b <;> rfl
-    | _ => exact (ValRep.ne_of_class (.bool b) hv2 (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])).trans rfl
+    | _ => exact (ValRep.ne_of_class (.bool b) hv2 (by class_ne)).trans rfl
   | int h1 h2 =>
     cases hv' with
     | int h1' h2' => exact beq_iff_of (fixWord_inj h1 h2 h1' h2')
-    | _ => exact (ValRep.ne_of_class (.int h1 h2) hv2 (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])).trans rfl
+    | _ => exact (ValRep.ne_of_class (.int h1 h2) hv2 (by class_ne)).trans rfl
   | char hc =>
     cases hv' with
     | char _ => exact beq_iff_of charWord_inj
-    | _ => exact (ValRep.ne_of_class (.char hc) hv2 (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])).trans rfl
+    | _ => exact (ValRep.ne_of_class (.char hc) hv2 (by class_ne)).trans rfl
   | sym hs =>
     cases hv' with
     | sym hs' => exact beq_iff_of (hs.eq_iff hu hs')
-    | _ => exact (ValRep.ne_of_class (.sym hs) hv2 (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])).trans rfl
+    | _ => exact (ValRep.ne_of_class (.sym hs) hv2 (by class_ne)).trans rfl
   | nil =>
     cases hv' with
     | nil => rfl
     | bool b => cases b <;> rfl
     | unspecified => rfl
     | undefined => rfl
-    | _ => exact (ValRep.ne_of_class .nil hv2 (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])).trans rfl
+    | _ => exact (ValRep.ne_of_class .nil hv2 (by class_ne)).trans rfl
   | unspecified =>
     cases hv' with
     | unspecified => rfl
     | bool b => cases b <;> rfl
     | nil => rfl
     | undefined => rfl
-    | _ => exact (ValRep.ne_of_class .unspecified hv2 (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])).trans rfl
+    | _ => exact (ValRep.ne_of_class .unspecified hv2 (by class_ne)).trans rfl
   | undefined =>
     cases hv' with
     | undefined => rfl
     | bool b => cases b <;> rfl
     | nil => rfl
     | unspecified => rfl
-    | _ => exact (ValRep.ne_of_class .undefined hv2 (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])).trans rfl
+    | _ => exact (ValRep.ne_of_class .undefined hv2 (by class_ne)).trans rfl
   | pair ho hk ha hd =>
     cases hv' with
     | pair ho' hk' ha' hd' => exact eqv_pair (T := T) hinj (.pair ho hk ha hd) hv2
-    | _ => exact (ValRep.ne_of_class (.pair ho hk ha hd) hv2 (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])).trans rfl
+    | _ => exact (ValRep.ne_of_class (.pair ho hk ha hd) hv2 (by class_ne)).trans rfl
   | vec hs htag hls =>
     cases hv' with
     | vec hs' htag' _ => exact eqv_obj hinj hs.1.1 hs'.1.1 hs.1.lt hs'.1.lt htag htag'
-    | _ => exact (ValRep.ne_of_class (.vec hs htag hls) hv2 (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])).trans rfl
+    | _ => exact (ValRep.ne_of_class (.vec hs htag hls) hv2 (by class_ne)).trans rfl
   | str hs htag hls =>
     cases hv' with
     | str hs' htag' _ => exact eqv_obj hinj hs.1.1 hs'.1.1 hs.1.lt hs'.1.lt htag htag'
-    | _ => exact (ValRep.ne_of_class (.str hs htag hls) hv2 (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])).trans rfl
+    | _ => exact (ValRep.ne_of_class (.str hs htag hls) hv2 (by class_ne)).trans rfl
   | prim hp htag =>
     cases hv' with
     | prim hp' htag' =>
@@ -523,45 +527,45 @@ theorem ValRep.eqv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} (hφ : 
       rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, mkPrim_inj hp.lt hp'.lt, hinj.iff htag htag']
       exact ⟨fun e => by rw [e], fun e => by cases e; rfl⟩
     | closure ho' _ htag' _ _ =>
-      rw [ValRep.ne_of_class (.prim hp htag) hv2 (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])]
+      rw [ValRep.ne_of_class (.prim hp htag) hv2 (by class_ne)]
       simp only [Demos.Scheme.Semantics.eqv]
       symm; rw [beq_eq_false_iff_ne]; intro e; subst e; rw [htag] at htag'; cases htag'
     | escape ho' _ htag' _ =>
-      rw [ValRep.ne_of_class (.prim hp htag) hv2 (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])]
+      rw [ValRep.ne_of_class (.prim hp htag) hv2 (by class_ne)]
       simp only [Demos.Scheme.Semantics.eqv]
       symm; rw [beq_eq_false_iff_ne]; intro e; subst e; rw [htag] at htag'; cases htag'
-    | _ => exact (ValRep.ne_of_class (.prim hp htag) hv2 (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])).trans rfl
+    | _ => exact (ValRep.ne_of_class (.prim hp htag) hv2 (by class_ne)).trans rfl
   | closure ho hk htag hc he =>
     cases hv' with
     | closure ho' _ htag' _ _ =>
       simp only [Demos.Scheme.Semantics.eqv]
       exact eqv_obj hinj ho.1 ho'.1 ho.lt ho'.lt htag htag'
     | prim hp' htag' =>
-      rw [ValRep.ne_of_class (.closure ho hk htag hc he) hv2 (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])]
+      rw [ValRep.ne_of_class (.closure ho hk htag hc he) hv2 (by class_ne)]
       simp only [Demos.Scheme.Semantics.eqv]
       symm; rw [beq_eq_false_iff_ne]; intro e; subst e; rw [htag] at htag'; cases htag'
     | escape ho' hk' htag' _ =>
-      rw [ValRep.ne_of_class (.closure ho hk htag hc he) hv2 (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])]
+      rw [ValRep.ne_of_class (.closure ho hk htag hc he) hv2 (by class_ne)]
       simp only [Demos.Scheme.Semantics.eqv]
       symm; rw [beq_eq_false_iff_ne]; intro e; subst e; rw [htag] at htag'
       cases htag'; rw [hk] at hk'; exact absurd hk' (by decide)
     | _ => exact (ValRep.ne_of_class (.closure ho hk htag hc he) hv2
-        (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])).trans rfl
+        (by class_ne)).trans rfl
   | escape ho hk htag hkr =>
     cases hv' with
     | escape ho' _ htag' _ =>
       simp only [Demos.Scheme.Semantics.eqv]
       exact eqv_obj hinj ho.1 ho'.1 ho.lt ho'.lt htag htag'
     | prim hp' htag' =>
-      rw [ValRep.ne_of_class (.escape ho hk htag hkr) hv2 (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])]
+      rw [ValRep.ne_of_class (.escape ho hk htag hkr) hv2 (by class_ne)]
       simp only [Demos.Scheme.Semantics.eqv]
       symm; rw [beq_eq_false_iff_ne]; intro e; subst e; rw [htag] at htag'; cases htag'
     | closure ho' hk' htag' _ _ =>
-      rw [ValRep.ne_of_class (.escape ho hk htag hkr) hv2 (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])]
+      rw [ValRep.ne_of_class (.escape ho hk htag hkr) hv2 (by class_ne)]
       simp only [Demos.Scheme.Semantics.eqv]
       symm; rw [beq_eq_false_iff_ne]; intro e; subst e; rw [htag] at htag'
       cases htag'; rw [hk] at hk'; exact absurd hk' (by decide)
     | _ => exact (ValRep.ne_of_class (.escape ho hk htag hkr) hv2
-        (by simp [valTag, valKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR, K_CLOSURE, K_ESCAPE])).trans rfl
+        (by class_ne)).trans rfl
 
 end Demos.Scheme.Refinement

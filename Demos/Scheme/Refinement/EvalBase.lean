@@ -61,11 +61,12 @@ theorem EvalOk.of_regs {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (he 
     he.symsWf⟩
 
 /-- A step that returns a value without touching the arena. -/
-theorem stepEnd_ret {T : TopRel} {φ : LocMap} {m : Machine} {c : Config} {w : UInt64} {v : Val}
+theorem stepEnd_ret {pc : Prim → List Val → State → Nat}
+    {T : TopRel} {φ : LocMap} {m : Machine} {c : Config} {w : UInt64} {v : Val}
     {k : List Frame} {s : State} (hk : KontRep φ m.heap m.top.toNat T m.k k)
     (he : EvalOk φ T m s) (hv : ValRep φ m.heap m.top.toNat T w v) :
-    StepEnd T φ m (returnVal m w) c (.ret v k s) :=
-  ⟨φ, Grows.refl φ m.heap m.top.toNat, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    StepEnd pc T φ m (returnVal m w) c (.ret v k s) :=
+  ⟨φ, Grows.refl φ m.heap m.top.toNat, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
     Or.inr ⟨⟨rfl, hv, hk, he.of_regs _ _⟩, by show m.top.toNat ≤ _; omega⟩⟩
 
 /-- The value of a constant (§7.2's `K`), as the reference's rule returns it. -/
@@ -82,11 +83,12 @@ theorem step_const (c : Const) (ρ : Env) (k : List Frame) (s : State) :
   cases c <;> rfl
 
 /-- A constant returns its value (§4.1.2). -/
-theorem eval_const (names : Array UInt64) (src : LeanExe.Bytes) {T : TopRel} {φ : LocMap}
+theorem eval_const (names : Array UInt64) (src : LeanExe.Bytes)
+    {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap}
     {m : Machine} {c : Const} {ρ : Env} {k : List Frame} {s : State}
     (hc : ConfigRep φ T m (.eval (.const c) ρ k s)) :
     ∃ n m', 0 < n ∧ Reach names src n m m' ∧
-      StepEnd T φ m m' (.eval (.const c) ρ k s)
+      StepEnd pc T φ m m' (.eval (.const c) ρ k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.eval (.const c) ρ k s)) := by
   obtain ⟨hmode, ⟨lo, hi, _, hhi, hcode⟩, _, _, hk, he⟩ := hc
@@ -176,7 +178,8 @@ theorem EvalOk.alloc {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT : 
       by_cases hl : l = s.store.length
       · rw [if_pos hl] at e; exact ⟨hl, (Option.some.inj e).symm⟩
       · rw [if_neg hl] at e; rw [e] at e'; cases e'
-  have hsym := fun {i x} (hx : SymAt (allocSlot m kind a b c d).heap (m.top.toNat + 1) (ref i) i x) =>
+  have hsym := fun {i x}
+      (hx : SymAt (allocSlot m kind a b c d).heap (m.top.toNat + 1) (ref i) i x) =>
     symAt_alloc hm h hks he.symsWf hx
   refine ⟨allocSlot_inv hm _ _ _ _ _, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [allocSlot_ok h]; exact he.live
@@ -206,12 +209,13 @@ theorem EvalOk.alloc {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT : 
 
 /-- A `lambda` expression evaluates to a fresh closure of the current environment (§4.1.4), whose
 identity is the new closure slot. -/
-theorem eval_lam (names : Array UInt64) (src : LeanExe.Bytes) {T : TopRel} {φ : LocMap}
+theorem eval_lam (names : Array UInt64) (src : LeanExe.Bytes)
+    {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap}
     {m : Machine} {fs : List Var} {r : Option Var} {body : List Expr} {last : Expr} {ρ : Env}
     {k : List Frame} {s : State} (hT : T.Stable)
     (hc : ConfigRep φ T m (.eval (.lam fs r body last) ρ k s)) :
     ∃ n m', 0 < n ∧ Reach names src n m m' ∧
-      StepEnd T φ m m' (.eval (.lam fs r body last) ρ k s)
+      StepEnd pc T φ m m' (.eval (.lam fs r body last) ρ k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.eval (.lam fs r body last) ρ k s)) := by
   obtain ⟨hmode, hcode, henv, hlen, hk, he⟩ := hc
@@ -229,7 +233,7 @@ theorem eval_lam (names : Array UInt64) (src : LeanExe.Bytes) {T : TopRel} {φ :
     refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
     rw [step_EVAL names src hmode, hstep]
     have hm := he.inv
-    have hsc : stepCost (.eval (.lam fs r body last) ρ k s) = 8 := rfl
+    have hsc : stepCost pc (.eval (.lam fs r body last) ρ k s) = 8 := rfl
     by_cases h : m.top < m.cap
     · have hlenφ : φ s.store.length = none := by
         cases e : φ s.store.length with
@@ -250,7 +254,7 @@ theorem eval_lam (names : Array UInt64) (src : LeanExe.Bytes) {T : TopRel} {φ :
       rw [if_pos rfl] at hslot'
       refine ⟨φ.set s.store.length (.obj m.top.toNat), hg, hka, ?_, Or.inr ⟨?_, ?_⟩⟩
       · show EvalRegs m { allocSlot m _ _ _ _ _ with val := _, mode := RETURN }
-        rw [allocSlot_ok h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rw [allocSlot_ok h]; exact ⟨rfl, rfl, rfl, rfl⟩
       · refine ⟨rfl, ?_, ?_, ?_⟩
         · show ValRep _ (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat T
             (allocSlot m _ _ _ _ _).val _
@@ -278,7 +282,7 @@ theorem eval_lam (names : Array UInt64) (src : LeanExe.Bytes) {T : TopRel} {φ :
           { m with status := S_SPACE, detail := 0, mode := DONE } := by
         rw [allocSlot_full h, fail_eq he.live]
       rw [hf]
-      refine ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+      refine ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
         Or.inl ⟨rfl, ?_⟩⟩
       have : ¬ m.top.toNat < m.cap.toNat := h
       rw [hsc]; omega
@@ -319,15 +323,16 @@ theorem ValRep.ne_unbound {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} 
     exact absurd h1 (by simp only [valTag]; decide)
 
 /-- A step that signals a run-time error without touching the arena. -/
-theorem stepEnd_error {T : TopRel} {φ : LocMap} {m : Machine} {c : Config} (he : EvalOk φ T m s)
+theorem stepEnd_error {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine}
+    {c : Config} (he : EvalOk φ T m s)
     (e : RunError) (detail : UInt64)
     (hd : ∀ y, e = .unbound y → SymObj m.heap m.top.toNat detail y) :
-    StepEnd T φ m (runError m (errEntry e) detail) c (.fault (.error e)) := by
+    StepEnd pc T φ m (runError m (errEntry e) detail) c (.fault (.error e)) := by
   have hf : runError m (errEntry e) detail =
       { m with status := S_ERROR + errEntry e, detail := detail, mode := DONE } :=
     fail_eq he.live _ _
   rw [hf]
-  exact ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+  exact ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
     Or.inr ⟨⟨rfl, hd⟩, by show m.top.toNat ≤ _; omega⟩⟩
 
 theorem step_var (x : Var) (ρ : Env) (k : List Frame) (s : State) :
@@ -340,12 +345,13 @@ theorem step_var (x : Var) (ρ : Env) (k : List Frame) (s : State) :
 
 /-- The value at a location whose place holds the word `w`: the undefined value is an error, and
 any other value returns. -/
-theorem stepEnd_read {T : TopRel} {φ : LocMap} {m : Machine} {c : Config} {k : List Frame}
+theorem stepEnd_read {pc : Prim → List Val → State → Nat}
+    {T : TopRel} {φ : LocMap} {m : Machine} {c : Config} {k : List Frame}
     {s : State} (hk : KontRep φ m.heap m.top.toNat T m.k k) (he : EvalOk φ T m s) {w : UInt64}
     {l : Loc} (hw : ValRep φ m.heap m.top.toNat T w (s.read l)) {c' : Config}
     (h1 : s.read l = .undefined → c' = .fault (.error .undefinedVariable))
     (h2 : s.read l ≠ .undefined → c' = .ret (s.read l) k s) :
-    StepEnd T φ m (if w == UNDEF then runError m M_UNDEFINED 0 else returnVal m w) c c' := by
+    StepEnd pc T φ m (if w == UNDEF then runError m M_UNDEFINED 0 else returnVal m w) c c' := by
   by_cases hu : s.read l = .undefined
   · have : (w == UNDEF) = true := by rw [beq_iff_eq]; exact hw.eq_undef.mpr hu
     rw [this, if_pos rfl, h1 hu]
@@ -358,11 +364,12 @@ theorem stepEnd_read {T : TopRel} {φ : LocMap} {m : Machine} {c : Config} {k : 
 /-- A variable returns the value of its location: a variable of a `lambda` through the cell at its
 lexical address, and a top-level variable through its symbol, unbound or undefined an error
 (§4.1.1). -/
-theorem eval_var (names : Array UInt64) (src : LeanExe.Bytes) {T : TopRel} {φ : LocMap}
+theorem eval_var (names : Array UInt64) (src : LeanExe.Bytes)
+    {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap}
     {m : Machine} {x : Var} {ρ : Env} {k : List Frame} {s : State}
     (hc : ConfigRep φ T m (.eval (.var x) ρ k s)) :
     ∃ n m', 0 < n ∧ Reach names src n m m' ∧
-      StepEnd T φ m m' (.eval (.var x) ρ k s)
+      StepEnd pc T φ m m' (.eval (.var x) ρ k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.eval (.var x) ρ k s)) := by
   obtain ⟨hmode, ⟨lo, hi, hlohi, hhi, hcode⟩, henv, hlen, hk, he⟩ := hc

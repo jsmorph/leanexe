@@ -67,6 +67,7 @@ structure ExpStart (t0 : Nat) (m : Machine) (d : Datum) (σ : List Var) : Prop w
   data : DatumRep m.heap m.top.toNat m.x d
   scope : ScopeRep m.heap m.top.toNat m.env σ
   len : σ.length + datumSize d < 2 ^ 24
+  depth : m.mode = EXP_QQ → m.nargs.toNat + datumSize d < 2 ^ 32
 
 /-- The registers that an expansion uses: all others keep their values. -/
 def ExpRegs (m m' : Machine) : Prop :=
@@ -74,19 +75,21 @@ def ExpRegs (m m' : Machine) : Prop :=
                 nargs := m'.nargs, mode := m'.mode, k := m'.k, status := m'.status,
                 detail := m'.detail }
 
-/-- The end of an expansion from `m` with the reference result `r`. -/
+/-- The end of an expansion from `m` with the reference result `r`.  Every slot below the start
+is unchanged unless the run ran out of space: after a failed allocation the rest of the step may
+write through a stale word, and the outcome *out of space* reads no slot. -/
 structure ExpEnd (t0 : Nat) (m m' : Machine) (σ : List Var) (cost : Nat)
     (r : Except SyntaxError Expr) : Prop where
   inv : Inv m'
   regs : ExpRegs m m'
-  below : ∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!
   top_le : m.top.toNat ≤ m'.top.toNat
   noSyms : ∀ i, t0 ≤ i → i < m'.top.toNat → kindByte (m'.heap[i]!).kind ≠ K_SYMBOL
   out : (m'.status = S_SPACE ∧ m.cap.toNat < m.top.toNat + cost) ∨
     (∃ e, r = .ok e ∧ m'.status = 0 ∧ m'.mode = EXPANDED ∧ m'.k = m.k ∧
-      m'.top.toNat ≤ m.top.toNat + cost ∧
+      m'.top.toNat ≤ m.top.toNat + cost ∧ (∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!) ∧
       CodeRep m'.heap m.top.toNat m'.top.toNat (ExpConst m'.heap m.top.toNat) σ m'.val e) ∨
-    (∃ err, r = .error err ∧ m'.status ≠ 0 ∧ SynErr m'.heap m'.top.toNat m'.status m'.detail err)
+    (∃ err, r = .error err ∧ m'.status ≠ 0 ∧ (∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!) ∧
+      SynErr m'.heap m'.top.toNat m'.status m'.detail err)
 
 /-- The expansions that a mode starts: `expand` in `EXPAND`, the rules of `or`, `and`, and `cond`
 in their modes, and `qq` at the depth `nargs` in `EXP_QQ`. -/
@@ -103,28 +106,32 @@ that the reference function of the mode gives. -/
 def ExpanderSpec : Prop :=
   ∀ (names : Array UInt64) (src : LeanExe.Bytes) (t0 : Nat) (d : Datum) (m : Machine)
     (σ : List Var) (r : Except SyntaxError Expr), ExpStart t0 m d σ →
-    modeResult m.mode m.nargs d = some r → ∃ n m', Reach names src n m m' ∧ ExpEnd t0 m m' σ (expCost d) r
+    modeResult m.mode m.nargs d = some r →
+    ∃ n m', Reach names src n m m' ∧ ExpEnd t0 m m' σ (expCost d) r
 
 /-- The end of the expansion of a top-level datum: out of space, a syntax error, or the mode
 `TOPCODE` above the same frame chain with the chain of the datum's top-level forms in `val`. -/
 structure TopEnd (t0 : Nat) (m m' : Machine) (cost : Nat)
     (r : Except SyntaxError (List TopForm)) : Prop where
   inv : Inv m'
-  below : ∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!
   top_le : m.top.toNat ≤ m'.top.toNat
   noSyms : ∀ i, t0 ≤ i → i < m'.top.toNat → kindByte (m'.heap[i]!).kind ≠ K_SYMBOL
   out : (m'.status = S_SPACE ∧ m.cap.toNat < m.top.toNat + cost) ∨
     (∃ fs, r = .ok fs ∧ m'.status = 0 ∧ m'.mode = TOPCODE ∧ m'.k = m.k ∧
-      m'.top.toNat ≤ m.top.toNat + cost ∧
+      m'.top.toNat ≤ m.top.toNat + cost ∧ (∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!) ∧
       TopChainRep m'.heap m.top.toNat m'.top.toNat (ExpConst m'.heap m.top.toNat) m'.val fs) ∨
-    (∃ err, r = .error err ∧ m'.status ≠ 0 ∧ SynErr m'.heap m'.top.toNat m'.status m'.detail err)
+    (∃ err, r = .error err ∧ m'.status ≠ 0 ∧ (∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!) ∧
+      SynErr m'.heap m'.top.toNat m'.status m'.detail err)
 
 /-- The main statement of part R2 for the top level: `topExpand` on a datum's word, the call that
 `returnStep` makes at a frame `E_TOP` and `topExpandNext` makes in mode 1, reaches the end that
-`expandTop` gives.  The registers other than those of the expander keep their values. -/
+`expandTop` gives.  The registers other than those of the expander keep their values.  The frame
+on top is no walk of a `begin` of definitions, as in every run, and the datum's size is at most
+the arena's, which bounds the walk of `allDefinitions` over a datum whose parts are shared. -/
 def TopSpec : Prop :=
   ∀ (names : Array UInt64) (src : LeanExe.Bytes) (t0 : Nat) (d : Datum) (m : Machine) (w : UInt64),
     ExpStart t0 { m with x := w, env := NONE } d [] →
+    (m.k = NONE ∨ subAt m.heap m.k ≠ X_TOPWALK) → datumSize d ≤ m.cap.toNat →
     ∃ n m', Reach names src n (topExpand m w) m' ∧ ExpRegs m m' ∧
       TopEnd t0 m m' (expCost d) (Demos.Scheme.Semantics.expandTop d)
 
