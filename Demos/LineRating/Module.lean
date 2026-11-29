@@ -14,7 +14,7 @@ store, the program's result.  `linerating_rate`, `linerating_short`, `linerating
 `linerating_checkWscc` add that the module's bytes decode to the module, that its start store is
 ready, and that the accepted results satisfy `rate_sound`, `short_sound`, `check_sound`, and
 `checkWscc_sound_dc`.  `check_call` and `checkWscc_call` raise `maxRecDepth`, since their proofs
-that the grids' tables follow the test line's table evaluate the size of that table. -/
+that the grids' tables follow the test lines' table evaluate the size of that table. -/
 
 namespace Demos.LineRating.Module
 
@@ -67,7 +67,7 @@ theorem linerating_ready :
 
 /-- The module's bytes decode to the module, whose export `rate` is function 22, whose start
 store is ready, and whose function 22 computes `rate`, whose accepted ratings keep the conductor
-at or below `T_max`. -/
+of the line that the input names at or below `T_max`. -/
 theorem linerating_rate :
     (∃ bytes, Wasm.Encoding.encode compiled.module = .ok bytes ∧
       Wasm.Encoding.decode bytes = .ok compiled.module) ∧
@@ -77,15 +77,17 @@ theorem linerating_rate :
       _root_.Verified.Call compiled.module compiled.tables 22 rate (fun _ _ _ => True)
         (fun _ _ _ _ _ => True) ∧
       ∀ xs : Array UInt64, (rate xs).status = .accepted →
-        ∀ (x : Trajectory) (t : ℝ), x.ModelUntil (profileOf line) (snapshotOf xs) t →
+        ∀ (x : Trajectory) (t : ℝ),
+          x.ModelUntil (Theorems.lineProfile (lineOf xs)) (snapshotOf xs) t →
           x.Carries (snapshotOf xs) (rate xs).rating.toNat t →
-          ∀ u ∈ Icc ((snapshotOf xs).time : ℝ) t, x.temp u ≤ (profileOf line).tMax :=
+          ∀ u ∈ Icc ((snapshotOf xs).time : ℝ) t,
+            x.temp u ≤ (Theorems.lineProfile (lineOf xs)).tMax :=
   ⟨linerating_ready.1, linerating_exports.1, linerating_ready.2, rate_call,
     fun _ h _ _ hx hI => Theorems.rate_sound h hx hI⟩
 
 /-- The module's bytes decode to the module, whose export `short` is function 23, whose start
 store is ready, and whose function 23 computes `short`, whose accepted durations keep the
-conductor at or below `T_max`. -/
+conductor of the line that the input names at or below `T_max`. -/
 theorem linerating_short :
     (∃ bytes, Wasm.Encoding.encode compiled.module = .ok bytes ∧
       Wasm.Encoding.decode bytes = .ok compiled.module) ∧
@@ -96,9 +98,10 @@ theorem linerating_short :
         (fun _ _ _ _ _ => True) ∧
       ∀ xs : Array UInt64, (short xs).status = .accepted →
         ∀ (x : Trajectory) (t : ℝ), t ≤ (snapshotOf xs).time + (short xs).duration.toNat →
-          x.ShortUntil (profileOf line) (snapshotOf xs) t →
+          x.ShortUntil (Theorems.lineProfile (lineOf xs)) (snapshotOf xs) t →
           x.Carries (snapshotOf xs) (currentOf xs) t →
-          ∀ u ∈ Icc ((snapshotOf xs).time : ℝ) t, x.temp u ≤ (profileOf line).tMax :=
+          ∀ u ∈ Icc ((snapshotOf xs).time : ℝ) t,
+            x.temp u ≤ (Theorems.lineProfile (lineOf xs)).tMax :=
   ⟨linerating_ready.1, linerating_exports.2.1, linerating_ready.2, short_call,
     fun _ h _ _ ht hx hI => Theorems.short_sound h ht hx hI⟩
 

@@ -4,24 +4,24 @@ public import Demos.LineRating.Program
 
 @[expose] public section
 
-/-! The profile table of the test line, a Drake 795 kcmil 26/7 ACSR conductor, the conductor of
-the worked example of IEEE Std 738-2012, at sea level: a maximum temperature of 100 °C, 37,315 cK,
-a resistance bound of 93,905 nΩ/m, the standard's interpolation at 100 °C rounded up, an
-absorptivity of 0.8 times a diameter of 28.14 mm, 22,512 μm, an ambient range from −40 °C to
-50 °C, a window of 900 s, a heat capacity bound of 1,300 J/(m·K), a critical span of azimuth 77°,
-that of line 7–8 of the console's grid, and 182 cooling entries from
-`tests/linerating/ieee738.py table`.  The entries are triples of wind speed, least attack angle,
-and coefficient: attack angles of 0° to 90° in steps of 10° at each wind speed from 0.5 to 2 m/s
-in steps of 0.1 m/s and at 3 and 5 m/s, and the angle 0° alone at 0 and 0.3 m/s, so that the table
-gives no credit for the attack angle below 0.5 m/s.  The one azimuth makes the table describe a
-conductor whose critical span lies at 77°, and every theorem under this table, `network_safe`
-among them, assumes that azimuth.  `rate` and `short` are the authorizer's two functions under
-this table. -/
+/-! The profile table of the test lines, which share a Drake 795 kcmil 26/7 ACSR conductor, the
+conductor of the worked example of IEEE Std 738-2012, at sea level: a maximum temperature of
+100 °C, 37,315 cK, a resistance bound of 93,905 nΩ/m, the standard's interpolation at 100 °C
+rounded up, an absorptivity of 0.8 times a diameter of 28.14 mm, 22,512 μm, an ambient range from
+−40 °C to 50 °C, a window of 900 s, a heat capacity bound of 1,300 J/(m·K), and 182 cooling
+entries from `tests/linerating/ieee738.py table`.  The entries are triples of wind speed, least
+attack angle, and coefficient: attack angles of 0° to 90° in steps of 10° at each wind speed from
+0.5 to 2 m/s in steps of 0.1 m/s and at 3 and 5 m/s, and the angle 0° alone at 0 and 0.3 m/s, so
+that the table gives no credit for the attack angle below 0.5 m/s.  The six lines are the lines
+4–5, 4–6, 5–7, 6–9, 7–8, and 8–9 of the console's WSCC grid, and the table ends with the azimuths
+of their critical spans, 117°, 67°, 164°, 13°, 77°, and 105°, the bearings of their chords on the
+console's map.  Line 4, 7–8, is the test line of layout version 2.  `rate` and `short` are the
+authorizer's two functions under this table. -/
 
 namespace Demos.LineRating
 
 def line : Array UInt64 :=
-  #[2, 37315, 93905, 22512, 23315, 32315, 900, 13000000000, 182, 770,
+  #[3, 37315, 93905, 22512, 23315, 32315, 900, 13000000000, 182, 6,
     0, 0, 13225606, 30, 0, 13225606, 50, 0, 13225606, 50, 100, 13225606,
     50, 200, 13474156, 50, 300, 13700771, 50, 400, 14631993, 50, 500, 15312096,
     50, 600, 15747354, 50, 700, 16042071, 50, 800, 16334185, 50, 900, 16773358,
@@ -67,7 +67,8 @@ def line : Array UInt64 :=
     300, 600, 35302402, 300, 700, 36114254, 300, 800, 36918935, 300, 900, 38128719,
     500, 0, 22276301, 500, 100, 28168475, 500, 200, 33730584, 500, 300, 38477178,
     500, 400, 42138519, 500, 500, 44683917, 500, 600, 46312945, 500, 700, 47415972,
-    500, 800, 48509255, 500, 900, 50152935]
+    500, 800, 48509255, 500, 900, 50152935,
+    1170, 670, 1640, 130, 770, 1050]
 
 def rate (xs : Array UInt64) : Decision := rateWith line xs
 

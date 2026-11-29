@@ -10,10 +10,10 @@ public import Demos.LineRating.Theorems
 `grid_valid` proves that the table satisfies the grid's validity condition.  `check_iff`,
 `check_overload`, and `check_sound` state the check's acceptance condition, the line that it
 names on an overload, and the bound of every line's DC flow by its limit for every injection in
-an accepted box.  `network_safe` states that when each line of the test grid is a test line whose
-rating `rate` accepted, and each line's limit in an accepted box, converted to amperes by a factor
-`κ` that bounds the line's current by its flow, is at most that rating, every line's conductor
-stays at or below `T_max` for every injection in the box. -/
+an accepted box.  `network_safe` states that when each line of the test grid has a rating that
+`rate` accepted for one of the test lines, and each line's limit in an accepted box, converted to
+amperes by a factor `κ` that bounds the line's current by its flow, is at most that rating, every
+line's conductor stays at or below `T_max` for every injection in the box. -/
 
 namespace Demos.LineRating.Network.Theorems
 
@@ -46,27 +46,30 @@ theorem check_sound {xs : Array UInt64} (h : (check xs).status = .accepted) {p :
     ∀ l < 5, |flow (gridOf grid) p l| ≤ (boxOf grid xs).limit l :=
   checkWith_sound grid_valid h hp
 
-/-- Every line of the test grid stays at or below the test line's `T_max` at every time up to
+/-- Every line of the test grid stays at or below the test lines' `T_max` at every time up to
 `t`, when the check accepted the box `xs`, each line `l` has a rating that `rate` accepted for its
 snapshot `ys l`, its limit times `κ` is at most that rating, its current is at most `κ` times its
 DC flow in magnitude, the injections lie in the box, and its trajectory meets the model's
-premises.  Every line takes the test line's profile, so the premises state each line's cooling
-against the test line's azimuth of 77°. -/
+premises under the profile of the test line that `ys l` names, whose azimuth the cooling premise
+uses. -/
 theorem network_safe {xs : Array UInt64} (h : (check xs).status = .accepted)
     {ys : ℕ → Array UInt64} (hr : ∀ l < 5, (rate (ys l)).status = .accepted)
     {κ : ℝ} (hκ : 0 ≤ κ)
     (hlim : ∀ l < 5, κ * (boxOf grid xs).limit l ≤ (rate (ys l)).rating.toNat)
     {X : ℕ → Trajectory} {inj : ℝ → ℕ → ℝ} {t : ℝ}
     (hx : ∀ l < 5,
-      (X l).ModelUntil (LineRating.Words.profileOf line) (LineRating.Words.snapshotOf (ys l)) t)
+      (X l).ModelUntil (LineRating.Theorems.lineProfile (LineRating.Words.lineOf (ys l)))
+        (LineRating.Words.snapshotOf (ys l)) t)
     (hcur : ∀ l < 5, ∀ u ∈ Icc ((LineRating.Words.snapshotOf (ys l)).time : ℝ) t,
       |(X l).current u| ≤ κ * |flow (gridOf grid) (inj u) l|)
     (hinj : ∀ l < 5, ∀ u ∈ Icc ((LineRating.Words.snapshotOf (ys l)).time : ℝ) t,
       InBox (gridOf grid) (boxOf grid xs) (inj u)) :
     ∀ l < 5, ∀ u ∈ Icc ((LineRating.Words.snapshotOf (ys l)).time : ℝ) t,
-      (X l).temp u ≤ (LineRating.Words.profileOf line).tMax := by
+      (X l).temp u ≤
+        (LineRating.Theorems.lineProfile (LineRating.Words.lineOf (ys l))).tMax := by
   have hsec := (check_iff.mp h).2.2
-  refine secure_lines_safe (g := gridOf grid) hsec (P := fun _ => LineRating.Words.profileOf line)
+  refine secure_lines_safe (g := gridOf grid) hsec
+    (P := fun l => LineRating.Theorems.lineProfile (LineRating.Words.lineOf (ys l)))
     (Q := fun l => LineRating.Words.snapshotOf (ys l)) (r := fun l => (rate (ys l)).rating.toNat)
     (κ := fun _ => κ) (X := X) (inj := inj)
     (fun l hl => (LineRating.Theorems.rate_rating (hr l hl)).1)

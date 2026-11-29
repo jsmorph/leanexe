@@ -5,9 +5,9 @@
 """The command-line demo of the line rating module.
 
     uv run tests/linerating/linerating.py rate --conductor C --ambient LOW HIGH --wind V \\
-        --irradiance G [--direction START WIDTH] [--time T]
+        --irradiance G [--direction START WIDTH] [--line K] [--time T]
     uv run tests/linerating/linerating.py short --conductor C --ambient LOW HIGH --wind V \\
-        --irradiance G [--direction START WIDTH] --current A [--time T]
+        --irradiance G [--direction START WIDTH] [--line K] --current A [--time T]
     uv run tests/linerating/linerating.py check [--grid test|wscc] --bus LOW HIGH ... \\
         [--rating A ... --kv KV] [--limit MW ...]
     uv run tests/linerating/linerating.py cases [--random N] [--seed S]
@@ -20,7 +20,9 @@ the program's units in the direction that keeps the bound: the conductor's and t
 bound up, the ambient lower bound and the wind bound down, the irradiance bound up, and the wind
 direction interval outward, its start down and its end up to tenths of a degree.  The direction
 interval runs clockwise from START over WIDTH degrees, and its default, from 0 over 360, admits
-every direction.  `check` takes a grid, the test grid or the WSCC 9-bus grid, injection intervals
+every direction.  `--line` names the line, 0 to 5 for the lines 4-5, 4-6, 5-7, 6-9, 7-8, and 8-9
+of the WSCC grid, whose critical spans' azimuths the profile table holds, and its default is 4,
+7-8.  `check` takes a grid, the test grid or the WSCC 9-bus grid, injection intervals
 in MW, one `--bus` for each bus of the grid besides the slack bus, and a limit for each line:
 first the ratings in A, with a voltage in kV, which `ieee738.limit_kw` converts, and then the
 limits in MW, for the lines in order.  For the WSCC grid it reduces each limit converted from a
@@ -31,7 +33,7 @@ check, and random inputs through the module, and compares every result with `iee
 `short_words`, and `check_words`, the last under the WSCC table for the WSCC grid's check.  It
 also compares the mirror's least attack angle, `ieee738.attack`, with the least attack angle over
 the interval's directions, `ieee738.attack_scan`, for azimuths at 0, near 180 degrees, and between,
-since the module holds the test line's azimuth alone.
+which the module's six azimuths do not cover.
 """
 import argparse
 import math
@@ -88,9 +90,9 @@ def direction(start, width):
 
 
 def snapshot(args):
-    return [2, args.time, ck(args.conductor, True), ck(args.ambient[0], False),
+    return [3, args.time, ck(args.conductor, True), ck(args.ambient[0], False),
             ck(args.ambient[1], True), math.floor(Fraction(args.wind) * 100),
-            math.ceil(Fraction(args.irradiance))] + direction(*args.direction)
+            math.ceil(Fraction(args.irradiance))] + direction(*args.direction) + [args.line]
 
 
 def rate_command(args):
@@ -158,19 +160,28 @@ def intervals(azimuth):
     return out
 
 
+def azimuths(line):
+    """The azimuths of the profile table's lines."""
+    return line[10 + 3 * line[8]:]
+
+
 def rate_cases(rng, n):
     line = ieee738.profile()
-    base = [2, 0, 33315, 30815, 31315, 61, 1000, 0, 3600]
-    cases = [base, [2, 1800000000, 33315, 30815, 31315, 61, 1000, 0, 3600],
-             [2, 0, 29315, 27315, 27815, 300, 300, 0, 3600],
-             [2, 0, 29315, 27315, 27815, 0, 0, 0, 3600],
-             [2, 0, 37415, 30815, 31315, 61, 1000, 0, 3600],
-             [2, 0, 33315, 30815, 32815, 61, 1000, 0, 3600],
-             base[:8], base + [0], [1] + base[1:], [3] + base[1:],
-             [2, 0, 37315, 32315, 32315, 0, 2048, 0, 3600],
-             [2, 0, 37315, 23315, 23315, 65536, 0, 0, 3600],
-             [2, 60300, 34315, 30875, 31055, 60, 709, 3110, 500],
-             [2, 60300, 34315, 30875, 31055, 60, 709, 2210, 500]]
+    lines = line[9]
+    base = [3, 0, 33315, 30815, 31315, 61, 1000, 0, 3600, 4]
+    cases = [base, [3, 1800000000, 33315, 30815, 31315, 61, 1000, 0, 3600, 4],
+             [3, 0, 29315, 27315, 27815, 300, 300, 0, 3600, 4],
+             [3, 0, 29315, 27315, 27815, 0, 0, 0, 3600, 4],
+             [3, 0, 37415, 30815, 31315, 61, 1000, 0, 3600, 4],
+             [3, 0, 33315, 30815, 32815, 61, 1000, 0, 3600, 4],
+             base[:9], base + [0], [2] + base[1:], [4] + base[1:],
+             [3, 0, 37315, 32315, 32315, 0, 2048, 0, 3600, 4],
+             [3, 0, 37315, 23315, 23315, 65536, 0, 0, 3600, 4]]
+    for k in [0, 1, 2, 3, 4, 5, lines, lines + 1, 16, 2**63, 2**64 - 1]:
+        for start, width in [(3110, 500), (2210, 500), (0, 3600)]:
+            cases.append([3, 60300, 34315, 30875, 31055, 60, 709, start, width, k])
+    cases.append([3, 0, 33315, 31315, 30815, 61, 1000, 0, 3600, lines])
+    cases.append([3, 0, 33315, 30815, 31315, 61, 1000, 3600, 0, lines])
     bounds = [None, 2**40, 2**16 + 1, 2**16 + 1, 2**16 + 1, 2**16 + 1, 2**11 + 1, 3600, 3601]
     for i in range(1, 9):
         c = list(base)
@@ -179,43 +190,51 @@ def rate_cases(rng, n):
         c = list(base)
         c[i] = bounds[i] - 1
         cases.append(c)
-    cases += [[2, 0, 33315, 31315, 30815, 61, 1000, 0, 3600],
-              [2, 0, 33315, line[4] - 1, 31315, 61, 1000, 0, 3600],
-              [2, 0, 33315, line[4], 31315, 61, 1000, 0, 3600],
-              [2, 0, 33315, 30815, line[5], 61, 1000, 0, 3600],
-              [2, 0, 33315, 30815, line[5] + 1, 61, 1000, 0, 3600],
-              [2, 0, line[1], 30815, 31315, 61, 1000, 0, 3600],
-              [2, 0, line[1] + 1, 30815, 31315, 61, 1000, 0, 3600]]
-    for v in [0, 29, 30, 49, 50, 59, 60, 61, 99, 100, 149, 150, 199, 200, 201, 299, 300, 499, 500,
-              65536]:
-        for start, width in [(0, 3600), (line[9] + 900, 0), (line[9] + 400, 100)]:
-            cases.append([2, 0, 33315, 30815, 31315, v, 1000, start, width])
-    for start, width in intervals(line[9]):
-        cases.append([2, 0, 33315, 30815, 31315, 300, 1000, start, width])
+    cases += [[3, 0, 33315, 31315, 30815, 61, 1000, 0, 3600, 4],
+              [3, 0, 33315, line[4] - 1, 31315, 61, 1000, 0, 3600, 4],
+              [3, 0, 33315, line[4], 31315, 61, 1000, 0, 3600, 4],
+              [3, 0, 33315, 30815, line[5], 61, 1000, 0, 3600, 4],
+              [3, 0, 33315, 30815, line[5] + 1, 61, 1000, 0, 3600, 4],
+              [3, 0, line[1], 30815, 31315, 61, 1000, 0, 3600, 4],
+              [3, 0, line[1] + 1, 30815, 31315, 61, 1000, 0, 3600, 4]]
+    for k, azimuth in enumerate(azimuths(line)):
+        for v in [0, 29, 30, 49, 50, 59, 60, 61, 99, 100, 149, 150, 199, 200, 201, 299, 300, 499,
+                  500, 65536]:
+            for start, width in [(0, 3600), ((azimuth + 900) % 3600, 0),
+                                 ((azimuth + 400) % 3600, 100)]:
+                cases.append([3, 0, 33315, 30815, 31315, v, 1000, start, width, k])
+        for start, width in intervals(azimuth):
+            cases.append([3, 0, 33315, 30815, 31315, 300, 1000, start, width, k])
     for _ in range(n):
         a, b = sorted(rng.randint(22000, 34000) for _ in range(2))
         width = rng.choice([rng.randint(0, 3600), rng.randint(0, 300), rng.randint(1700, 1900)])
-        cases.append([2, rng.randrange(2**40), rng.randint(22000, 38000), a, b,
-                      rng.randint(0, 700), rng.randint(0, 2048), rng.randrange(3600), width])
+        k = rng.choice([rng.randrange(lines)] * 9 + [rng.randrange(2**64)])
+        cases.append([3, rng.randrange(2**40), rng.randint(22000, 38000), a, b,
+                      rng.randint(0, 700), rng.randint(0, 2048), rng.randrange(3600), width, k])
     return cases
 
 
 def short_cases(rng, n):
-    base = [2, 0, 33315, 30815, 31315, 61, 1000, 0, 3600, 1300]
-    cases = [base, [2, 0, 36315, 30815, 31315, 61, 1000, 0, 3600, 1300],
-             [2, 0, 37315, 30815, 31315, 61, 1000, 0, 3600, 1300],
-             [2, 0, 29315, 27315, 27815, 300, 0, 0, 3600, 0],
-             [2, 0, 33315, 30815, 31315, 61, 1000, 0, 3600, 16384],
-             [2, 0, 33315, 30815, 31315, 61, 1000, 0, 3600, 16383],
-             [2, 0, 33315, 30815, 31315, 61, 1000, 3600, 0, 1300],
-             [2, 0, 33315, 30815, 31315, 61, 1000, 3599, 3601, 1300],
-             [2, 0, 33315, 30815, 31315, 61, 1000, 3110, 500, 1300], base[:9], base + [0],
-             [1] + base[1:]]
+    lines = ieee738.profile()[9]
+    base = [3, 0, 33315, 30815, 31315, 61, 1000, 0, 3600, 4, 1300]
+    cases = [base, [3, 0, 36315, 30815, 31315, 61, 1000, 0, 3600, 4, 1300],
+             [3, 0, 37315, 30815, 31315, 61, 1000, 0, 3600, 4, 1300],
+             [3, 0, 29315, 27315, 27815, 300, 0, 0, 3600, 4, 0],
+             [3, 0, 33315, 30815, 31315, 61, 1000, 0, 3600, 4, 16384],
+             [3, 0, 33315, 30815, 31315, 61, 1000, 0, 3600, 4, 16383],
+             [3, 0, 33315, 30815, 31315, 61, 1000, 3600, 0, 4, 1300],
+             [3, 0, 33315, 30815, 31315, 61, 1000, 3599, 3601, 4, 1300],
+             [3, 0, 33315, 30815, 31315, 61, 1000, 3110, 500, 4, 1300], base[:10], base + [0],
+             [2] + base[1:], [3, 0, 33315, 31315, 30815, 61, 1000, 0, 3600, lines, 1300],
+             [3, 0, 33315, 30815, 31315, 61, 1000, 0, 3600, lines, 16384]]
+    for k in [0, 1, 2, 3, 5, lines, 2**64 - 1]:
+        cases.append([3, 0, 33315, 30815, 31315, 61, 1000, 0, 3600, k, 1300])
     for _ in range(n):
         a, b = sorted(rng.randint(22000, 34000) for _ in range(2))
-        cases.append([2, rng.randrange(2**40), rng.randint(22000, 38000), a, b,
+        k = rng.choice([rng.randrange(lines)] * 9 + [rng.randrange(2**64)])
+        cases.append([3, rng.randrange(2**40), rng.randint(22000, 38000), a, b,
                       rng.randint(0, 700), rng.randint(0, 2048), rng.randrange(3600),
-                      rng.randint(0, 3600), rng.randint(0, 16383)])
+                      rng.randint(0, 3600), k, rng.randint(0, 16383)])
     return cases
 
 
@@ -329,6 +348,8 @@ def main():
         p.add_argument("--irradiance", required=True, help="irradiance upper bound, W/m2")
         p.add_argument("--direction", nargs=2, default=["0", "360"], metavar=("START", "WIDTH"),
                        help="wind direction interval, clockwise from START over WIDTH, degrees")
+        p.add_argument("--line", type=int, default=4,
+                       help="line index: 0 to 5 for 4-5, 4-6, 5-7, 6-9, 7-8, and 8-9")
         p.add_argument("--time", type=int, default=0, help="snapshot time, s")
         if name == "short":
             p.add_argument("--current", type=int, required=True, help="proposed current, A")

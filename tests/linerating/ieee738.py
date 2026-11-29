@@ -17,12 +17,13 @@ rules of the demo's programs applied a second time with exact integers.
 
 `example` reproduces the steady-state rating of the standard's worked example, a Drake ACSR
 conductor at 100 C in 40 C air with a perpendicular wind of 0.61 m/s.  `table` computes the test
-line's cooling coefficients: for each wind speed and attack angle of the table, the least ratio of
+lines' cooling coefficients: for each wind speed and attack angle of the table, the least ratio of
 convective and radiative cooling to the temperature difference, at a conductor temperature of
 `T_MAX`, over ambient temperatures from `AMB_MIN` to `AMB_MAX` in steps of 0.01 K, with the
 standard's angle factor at that attack angle, scaled by `MARGIN` and rounded down to nW/(m cK).
 The table gives no credit for the attack angle below `CREDIT_SPEED`: its entries at lower speeds
-have the angle 0 only.  It prints the profile table of `Demos/LineRating/Line.lean`.  `network`
+have the angle 0 only.  It prints the profile table of `Demos/LineRating/Line.lean`, with the
+azimuths `AZIMUTHS` of the six lines' critical spans after the entries.  `network`
 prints the grid tables of `Demos/LineRating/NetworkGrid.lean`: the test grid's PTDFs, which are
 exact, and the WSCC 9-bus grid's, which it computes from the branch reactances in exact rationals
 and rounds to the nearest ppm.  It also prints the inverse of the WSCC grid's reduced susceptance
@@ -68,7 +69,9 @@ MARGIN = 0.98
 SPEEDS = [0, 30] + list(range(50, 201, 10)) + [300, 500]   # cm/s
 ANGLES = list(range(0, 901, 100))   # attack angles, tenths of a degree
 CREDIT_SPEED = 50    # cm/s, the least speed of an entry with an attack angle above 0
-AZIMUTH = 770        # azimuth of the critical span, tenths of a degree: line 7-8 of the console
+# Azimuths of the critical spans of lines 0 to 5, 4-5, 4-6, 5-7, 6-9, 7-8, and 8-9 of the console's
+# WSCC grid, in tenths of a degree, from the map of Demos/LineRating/console.md.
+AZIMUTHS = [1170, 670, 1640, 130, 770, 1050]
 
 
 def air(t_film):
@@ -137,24 +140,28 @@ def ck(c):
 @functools.cache
 def profile():
     entries = [(v, phi) for v in SPEEDS for phi in (ANGLES if v >= CREDIT_SPEED else [0])]
-    words = [2, ck(T_MAX), math.ceil(resistance(T_MAX) * 1e9), round(ABSORPTIVITY * D * 1e6),
-             ck(AMB_MIN), ck(AMB_MAX), WINDOW, round(MCP * 1e9 / 100), len(entries), AZIMUTH]
+    words = [3, ck(T_MAX), math.ceil(resistance(T_MAX) * 1e9), round(ABSORPTIVITY * D * 1e6),
+             ck(AMB_MIN), ck(AMB_MAX), WINDOW, round(MCP * 1e9 / 100), len(entries), len(AZIMUTHS)]
     for v, phi in entries:
         words += [v, phi, coefficient(v, phi)]
-    return words
+    return words + AZIMUTHS
 
 
 def table():
     words = profile()
     print("#[" + ", ".join(str(w) for w in words) + "]")
-    for v, phi, h in zip(words[10::3], words[11::3], words[12::3]):
+    n = words[8]
+    for v, phi, h in zip(words[10:10 + 3 * n:3], words[11:10 + 3 * n:3], words[12:10 + 3 * n:3]):
         print(f"  {v / 100:.2f} m/s  {phi / 10:4.1f} deg  {h} nW/(m cK)  "
               f"{h * 100 / 1e9:.4f} W/(m K)")
+    for k, a in enumerate(words[10 + 3 * n:]):
+        print(f"  line {k}: azimuth {a / 10:.1f} deg")
 
 
 WORD = 2**64
 
-RATE_STATUS = ["accepted", "length", "version", "range", "order", "ambient", "hot", "noRating"]
+RATE_STATUS = ["accepted", "length", "version", "range", "order", "ambient", "hot", "noRating",
+               "line"]
 CHECK_STATUS = ["accepted", "length", "version", "range", "order", "overload"]
 
 
@@ -190,12 +197,14 @@ def range_ok(xs):
 def rate_words(xs, line=None):
     """The result words of `rateWith line xs`: status, rating, and expiry."""
     line = line or profile()
-    if len(xs) != 9:
+    if len(xs) != 10:
         return (1, 0, 0)
-    if xs[0] != 2:
+    if xs[0] != 3:
         return (2, 0, 0)
     if not range_ok(xs):
         return (3, 0, 0)
+    if not xs[9] < line[9]:
+        return (8, 0, 0)
     if not xs[3] <= xs[4]:
         return (4, 0, 0)
     if not (line[4] <= xs[3] and xs[4] <= line[5]):
@@ -203,7 +212,8 @@ def rate_words(xs, line=None):
     if not xs[2] <= line[1]:
         return (6, 0, 0)
     solar = 1000 * line[3] * xs[6] % WORD
-    out = cool(line, xs[5], attack(line[9], xs[7], xs[8])) * ((line[1] - xs[4]) % WORD) % WORD
+    azimuth = line[10 + 3 * line[8] + xs[9]]
+    out = cool(line, xs[5], attack(azimuth, xs[7], xs[8])) * ((line[1] - xs[4]) % WORD) % WORD
     passes = lambda i: (i * i * line[2] + solar) % WORD < out
     if not passes(0):
         return (7, 0, 0)
@@ -219,19 +229,21 @@ def rate_words(xs, line=None):
 def short_words(xs, line=None):
     """The result words of `shortWith line xs`: status, duration, and end."""
     line = line or profile()
-    if len(xs) != 10:
+    if len(xs) != 11:
         return (1, 0, 0)
-    if xs[0] != 2:
+    if xs[0] != 3:
         return (2, 0, 0)
-    if not (range_ok(xs) and xs[9] < 16384):
+    if not (range_ok(xs) and xs[10] < 16384):
         return (3, 0, 0)
+    if not xs[9] < line[9]:
+        return (8, 0, 0)
     if not xs[3] <= xs[4]:
         return (4, 0, 0)
     if not (line[4] <= xs[3] and xs[4] <= line[5]):
         return (5, 0, 0)
     if not xs[2] <= line[1]:
         return (6, 0, 0)
-    heat = (xs[9] * xs[9] * line[2] + 1000 * line[3] * xs[6]) % WORD
+    heat = (xs[10] * xs[10] * line[2] + 1000 * line[3] * xs[6]) % WORD
     budget = line[7] * ((line[1] - max(xs[2], xs[4])) % WORD) % WORD
     if budget == 0:
         d = 0
