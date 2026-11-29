@@ -14,6 +14,7 @@ public import Demos.Slew.Bound
 public import Demos.Slew.Verified
 public import Demos.Energy.Theorems
 public import Demos.Energy.Examples
+public import Demos.LineRating.Module
 public import Demos.OrderBook.Bound
 public import Demos.OrderBook.Verified
 public import Demos.OrderBook.VerifiedCall
