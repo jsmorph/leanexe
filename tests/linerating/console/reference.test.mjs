@@ -2,7 +2,8 @@
 // mirror tests/linerating/ieee738.py on the inputs of `tests/linerating/linerating.py cases
 // --random 500`, which tests/linerating/console/cases.py prints with the mirror's results, and
 // on the presets of the console's design.  The WSCC table is the page's, which
-// Demos/LineRating/console/network.js computes from the reactances.
+// Demos/LineRating/console/network.js computes from the reactances, and the conversion rule is the
+// reference model's copy of the module's.
 //
 //   node --test tests/linerating/console/reference.test.mjs
 
@@ -12,7 +13,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { GRID9 } from "../../../Demos/LineRating/console/network.js";
-import { attack, checkWith, GRID4, LINE, rateWith, shortWith } from "../../../Demos/LineRating/console/reference.js";
+import { assessWith, attack, checkWith, GRID4, LINE, rateWith, RULE, shortWith } from "../../../Demos/LineRating/console/reference.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -31,6 +32,7 @@ test("the tables equal the mirror's", () => {
   assert.deepEqual(LINE, big(data.line));
   assert.deepEqual(GRID4, big(data.grid));
   assert.deepEqual(GRID9, big(data.wscc));
+  assert.deepEqual(RULE, big(data.rule));
 });
 
 test("the least attack angle agrees with the mirror", () => {
@@ -40,12 +42,19 @@ test("the least attack angle agrees with the mirror", () => {
   assert.deepEqual(differences, []);
 });
 
-for (const [name, program, table] of [["rate", rateWith, LINE], ["short", shortWith, LINE],
-                                      ["check", checkWith, GRID4], ["checkWscc", checkWith, GRID9]]) {
+const PROGRAMS = {
+  rate: ws => rateWith(LINE, ws),
+  short: ws => shortWith(LINE, ws),
+  check: ws => checkWith(GRID4, ws),
+  checkWscc: ws => checkWith(GRID9, ws),
+  assess: ws => assessWith(LINE, GRID9, RULE, ws),
+};
+
+for (const [name, program] of Object.entries(PROGRAMS)) {
   test(`${name} agrees with the mirror on every case of linerating.py cases`, () => {
     const differences = [];
     for (const [words, want] of data[name]) {
-      const got = program(table, big(words));
+      const got = program(big(words));
       if (got.join(",") !== want.join(",")) differences.push(`${words}: ${got} against ${want}`);
     }
     assert.ok(data[name].length > 500, `${data[name].length} cases`);

@@ -9,10 +9,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Calls } from "../../../Demos/LineRating/console/host.js";
-import { BRANCHES, BUSES, flows, GRID9, limitKw, LINES, PTDF, PTDF_PPM } from "../../../Demos/LineRating/console/network.js";
+import { BRANCHES, BUSES, flows, GRID9, LINES, PTDF, PTDF_PPM } from "../../../Demos/LineRating/console/network.js";
+import { RULE } from "../../../Demos/LineRating/console/reference.js";
 import { steadyRating } from "../../../Demos/LineRating/console/physics.js";
 import { generator } from "../../../Demos/LineRating/console/random.js";
-import { coolingRatio, DAY, failures, inRamp, loadsAt, PREMISES, shortFailures, Simulation, WINDOW, worstFlows } from "../../../Demos/LineRating/console/simulation.js";
+import { assessWords, boxOf, coolingRatio, DAY, failures, inRamp, loadsAt, PREMISES, shortFailures, Simulation, WINDOW, worstFlows } from "../../../Demos/LineRating/console/simulation.js";
 import { SCENARIOS, stationKnots } from "../../../Demos/LineRating/console/weather.js";
 import { celsius, ck, cms, directionWords, rateWords, SPREAD, stationBounds, wm2 } from "../../../Demos/LineRating/console/words.js";
 
@@ -54,12 +55,6 @@ test("the PTDFs in ppm equal the design's table", () => {
   assert.deepEqual(GRID9.slice(0, 3), [1n, 9n, 8n]);
 });
 
-test("limits in kW follow limit_kw", () => {
-  assert.equal(limitKw(833, 138), 179693);
-  assert.equal(limitKw(778, 230), 279714);
-  assert.equal(limitKw(1307, 230), 469906);
-});
-
 test("each conversion rounds in the direction that keeps the bound", () => {
   assert.equal(ck(60, true), 33315);
   assert.equal(ck(60, false), 33315);
@@ -96,7 +91,7 @@ test("the heat balance gives the standard's rating of 1,025 A", () => {
 test("the premise monitor names each failed premise on constructed values", () => {
   const words = [3n, 0n, 33315n, 30815n, 31315n, 61n, 1000n, 3500n, 400n, 4n];
   const base = { start: 59.99, ambient: 36, wind: 0.62, irradiance: 999, current: 778, vpf: 0.97,
-    cooling: 1.01, direction: 10, hlim: true, inBox: true, open: null };
+    cooling: 1.01, direction: 10, inBox: true, open: null };
   const fails = v => Object.entries(failures(words, 778, { ...base, ...v }))
     .filter(([, f]) => f).map(([id]) => id);
   assert.deepEqual(fails({}), []);
@@ -113,7 +108,6 @@ test("the premise monitor names each failed premise on constructed values", () =
   assert.deepEqual(fails({ direction: 349.9 }), ["direction"]);
   assert.deepEqual(fails({ direction: null }), []);
   assert.deepEqual(fails({ current: 778.1 }), ["carries"]);
-  assert.deepEqual(fails({ hlim: false }), ["hlim"]);
   assert.deepEqual(fails({ vpf: 0.9 }), ["kappa"]);
   assert.deepEqual(fails({ inBox: false }), ["box"]);
   assert.deepEqual(fails({ open: "5-7" }), ["ptdf"]);
@@ -196,7 +190,7 @@ test("the experiments of the design break their premises", async t => {
       { t: h(16, 45), type: "operator", set: { mode: "manual", birch: 450, cedar: 195 },
         dispatch: true, text: "" }], h(17, 15));
     const check = s.log.find(e => e.kind === "check" && e.t === h(16, 45));
-    assert.equal(check.status, 5);
+    assert.deepEqual([check.status, check.resultWords[1], check.resultWords[26]], [6, 2n, 5n]);
     assert.ok(worst(check, "7-8") > check.limits[4] / 1000);
     assert.ok(linesOf(failed(s, "carries")).includes("7-8"));
     assert.ok(s.history.current[4][h(17, 10) / 10] > rating78(s, h(17)) + 50);
@@ -225,31 +219,37 @@ test("the loads at the peak are the design's", () => {
   assert.deepEqual(loadsAt(h(16), 1), [330, 240, 275]);
 });
 
-test("with T1 at 275 MVA, the check accepts the first dispatch candidate at 05:55", () => {
+test("the assessments at 05:55 send the window's words, and the module's rule converts the ratings", () => {
   const s = run(0, [], h(6));
   const at = s.log.filter(e => e.kind === "check" && e.t === h(5, 55));
-  assert.equal(at.length, 2);
-  assert.match(at[0].inputs, /^Economic dispatch for 06:00–06:15, 1 candidate: Birch 310 MW/);
-  assert.equal(at[1].status, 0);
-  assert.deepEqual(at[0].resultWords, [0n, 0n]);
-  const words = at[0].words.map(w => BigInt.asIntN(64, w));
-  const lo = BUSES.map((_, k) => words[1 + 2 * k]);
-  const hi = BUSES.map((_, k) => words[2 + 2 * k]);
-  const limits = words.slice(17);
-  assert.deepEqual(limits.slice(6), [275n * 950n - 68n, 475n * 950n - 68n, 350n * 950n - 68n]);
-  const rated = when => s.log.find(e => e.kind === "rate" && e.inputs.startsWith(when)).ratings
-    .map(r => limitKw(r.rating, 138) - 68);
-  assert.deepEqual(limits.slice(0, 6), rated("Provisional ratings from the forecast for 06:00").map(x => BigInt(Math.floor(x * 0.98))));
-  assert.deepEqual(at[1].words.slice(17, 23).map(Number), rated("Ratings in force for 05:45"));
-  const t1 = -lo.reduce((a, b) => a + b, 0n);
-  assert.equal(t1, 237747n);
-  assert.ok(t1 < limits[6]);
+  assert.match(at[0].inputs, /^Economic dispatch for 06:00–06:15, \d+ candidates?: Birch/);
+  assert.equal(at[0].words.length, 77);
+  const rated = when => s.log.find(e => e.kind === "rate" && e.inputs.startsWith(when)).ratings;
+  const provisional = rated("Provisional ratings from the forecast for 06:00");
+  assert.deepEqual(at[0].words.slice(1, 61), provisional.flatMap(r => r.words));
+  provisional.forEach((r, l) => {
+    assert.equal(r.limit, Math.floor(r.rating * 215718267 / 1e6) - 68);
+    assert.equal(at[0].resultWords[5 + 4 * l], BigInt(r.limit));
+  });
+  const inW = at.find(e => e.inputs.startsWith("The same schedule"));
+  assert.deepEqual(inW.words.slice(1, 61), rated("Ratings in force for 05:45").flatMap(r => r.words));
+});
+
+test("the first candidate at 05:55 passes without curtailment exactly when T1's limit in the rule holds its box", () => {
+  const s = run(0, [], h(6));
   const mean = [0, 300, 600, 900].map(d => loadsAt(h(6) + d, 1).reduce((a, b) => a + b, 0)).reduce((a, b) => a + b) / 4;
   const peak = loadsAt(h(6, 15), 1).reduce((a, b) => a + b, 0);
-  const alder = mean - Number(hi[0] + lo[0]) / 2000 - Number(hi[1] + lo[1]) / 2000;
-  assert.ok(Math.abs(alder - 200) < 0.01, `${alder}`);
+  const sched = Simulation.candidates(mean)[0];
+  assert.deepEqual([sched.birch, Math.round(sched.alder * 1e6) / 1e6], [310, 200]);
+  const words = assessWords([], boxOf({ birch: [sched.birch], cedar: [sched.cedar] }, h(6), h(6, 15), 1, 0.02))
+    .slice(1).map(w => BigInt.asIntN(64, w));
+  const t1 = -words.filter((_, i) => i % 2 === 0).reduce((a, b) => a + b, 0n);
+  assert.equal(t1, 237747n);
   const terms = 200 + 2 * 10 + 0.02 * peak + (peak - mean);
   assert.ok(Math.abs(terms * 1000 - Number(t1)) <= 4, `${terms}`);
+  const chosen = s.log.find(e => e.kind === "check" && e.t === h(5, 55));
+  assert.equal(/^Economic dispatch for 06:00–06:15, 1 candidate: Birch 310 MW/.test(chosen.inputs), t1 <= RULE[3]);
+  assert.equal(s.log.some(e => e.call === "curtailment" && e.t === h(5, 55)), t1 > RULE[3]);
 });
 
 test("under the redispatch rule, the box premise fails only without an accepted check or for a ramp at a window's start", () => {
@@ -261,7 +261,7 @@ test("under the redispatch rule, the box premise fails only without an accepted 
     assert.equal(r.boxLeft.t, r.window);
     assert.ok(r.boxOut <= 6, `${r.boxOut}`);
     const old = s.log.find(e => e.kind === "check" && e.t === r.window && e.inputs.startsWith("Schedule"));
-    assert.equal(old.status, 5);
+    assert.equal(old.status, 6);
   }
   assert.ok(s.records[0].filter(r => r.boxLeft).every(r => r.window >= h(11) && r.window < h(19)));
   const covered = s.log.filter(e => e.call === "dispatch" && /between two accepted boxes/.test(e.result));
@@ -280,7 +280,7 @@ test("a redispatch that passes only the next window's check ramps at that window
   const world = { knots: stationKnots(SCENARIOS[0]), seed: 738, calls: new Calls(null, GRID9), events: [], exact: false };
   const sim = new Simulation(world);
   while (sim.s.t < h(18, 40)) sim.step();
-  sim.s.inForce = sim.s.inForce.map(r => ({ ...r, rating: Math.round(r.rating / 2) }));
+  sim.s.inForce = sim.s.inForce.map(r => ({ ...r, words: r.words.map((w, i) => (i === 2 ? 37415n : w)) }));
   const start = Math.max(Math.round(sim.s.shed * 100) - 1, 0);
   sim.advanceTo(h(18, 40));
   const s = sim.s;
@@ -303,7 +303,7 @@ test("a redispatch that passes only the next window's check ramps at that window
 
 test("a redispatch at once after the window's check rejects the schedule fails the box premise for its ramp", () => {
   const s = run(0, [{ t: h(8, 14) + 50, type: "operator", set: { level: 1.1 }, text: "" }], h(8, 20));
-  assert.equal(s.log.find(e => e.kind === "check" && e.t === h(8, 15) && e.inputs.startsWith("Schedule")).status, 5);
+  assert.equal(s.log.find(e => e.kind === "check" && e.t === h(8, 15) && e.inputs.startsWith("Schedule")).status, 6);
   assert.equal(s.log.find(e => e.call === "dispatch" && e.t === h(8, 15)).result, "the ramp leaves every accepted box");
   const rec = s.records[4].find(r => r.window === h(8, 15));
   assert.equal(rec.boxLeft.reason, "a ramp that leaves every accepted box");

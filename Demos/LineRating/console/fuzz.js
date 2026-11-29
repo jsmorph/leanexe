@@ -1,9 +1,9 @@
-// Random inputs for the exports `rate`, `short`, `check`, and `checkWscc`, input layout version 3
-// for `rate` and `short`, and their comparison with the
-// reference model.  An input either has a length drawn from the lengths near the export's and
-// words drawn from the full range, small values, values near the bounds of the programs' range
-// checks, and values near 2^64, or is a valid input in which, with probability 1/2, one word takes
-// such a value, so that accepted results also occur.
+// Random inputs for the exports `rate`, `short`, `check`, `checkWscc`, and `assess`, input layout
+// version 3 for `rate` and `short`, and their comparison with the reference model.  An input
+// either has a length drawn from the lengths near the export's and words drawn from the full
+// range, small values, values near the bounds of the programs' range checks, and values near 2^64,
+// or is a valid input in which, with probability 1/2, one word takes such a value, so that
+// accepted results also occur.
 
 import { generator } from "./random.js";
 
@@ -51,15 +51,38 @@ function validWscc(rng) {
   return words;
 }
 
+/** The injections in MW at the buses 2 to 9 of the console's design dispatch at the peak. */
+const DISPATCH = [370, 275, 0, -330, -240, 0, -275, 0];
+
+/** An input of `assess`: six rating inputs, each naming its line with probability 0.98, in the
+ranges of `assess_cases` of tests/linerating/linerating.py, and a box near the design's dispatch
+at a load level from 50 % to 100 %. */
+function validAssess(rng) {
+  const words = [1n];
+  for (let l = 0; l < 6; l++) {
+    const a = rng.int(26000, 32400);
+    words.push(3n, BigInt(rng.int(0, 2 ** 30)), BigInt(rng.int(28000, 37320)), BigInt(a),
+      BigInt(a + rng.int(0, 500)), BigInt(rng.int(0, 600)), BigInt(rng.int(0, 1200)),
+      BigInt(rng.int(0, 3599)), BigInt(rng.int(0, 3600)), BigInt(rng.float() < 0.98 ? l : rng.int(0, 7)));
+  }
+  const level = 0.5 + 0.5 * rng.float();
+  for (const p of DISPATCH) {
+    const lo = Math.round(p * 1000 * level) + rng.int(-30000, 20000);
+    words.push(BigInt.asUintN(64, BigInt(lo)), BigInt.asUintN(64, BigInt(lo + rng.int(0, 20000))));
+  }
+  return words;
+}
+
 const VALID = {
   rate: validRate,
   short: rng => [...validRate(rng), BigInt(rng.int(0, 16383))],
   check: validCheck,
   checkWscc: validWscc,
+  assess: validAssess,
 };
 
 const LENGTHS = { rate: [0, 1, 9, 10, 11], short: [0, 1, 10, 11, 12], check: [0, 1, 11, 12, 13],
-  checkWscc: [0, 1, 25, 26, 27] };
+  checkWscc: [0, 1, 25, 26, 27], assess: [0, 1, 76, 77, 78] };
 
 /** `n` random inputs of the export `name` from the seed `seed`. */
 export function inputs(name, n, seed) {

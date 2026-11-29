@@ -1,21 +1,23 @@
 // The console's simulation of one scenario day, after Demos/LineRating/console.md.  The grid and
 // the sensors advance in steps of 10 s and the conductors' temperatures in forward Euler substeps
-// of 1 s.  Five minutes before each 15-minute window, the console rates each line from the
-// forecast bounds for the window and dispatches; at the window's start it rates each line again,
-// and these ratings are in force until their expiry.  Every rating and short-term duration comes
-// from `world.calls`, which routes it to the module, and the network check goes to the module's
-// 9-bus export or, until the module has one, to the reference model.  The premise monitor compares
-// the words of each line's rating in force with the plant's true values over the window.
+// of 1 s.  Five minutes before each 15-minute window, the dispatcher assesses its candidates with
+// each line's words from the forecast bounds for the window; at the window's start the console
+// assesses the schedule with the words of the bounds in force, and the ratings of that assessment
+// are in force until their expiry.  Each decision is one call of `assess` through `world.calls`,
+// which rates the six lines, converts the ratings to limits, and checks the box, and which goes to
+// the module, or to the reference model when the module lacks the export; short-term durations
+// come from `short`.  The premise monitor compares the words of each line's rating in force with
+// the plant's true values over the window.
 //
 // A run is deterministic given its world: the stations' knots, the seed of the noise, and the
 // events, each a fault or an operator action with its time.  `world.exact` runs the plant on the
 // scenario's values with exact sensors, which the forecast after the present uses.
 
-import { BRANCHES, BUSES, currentOf, flows, GENERATORS, KV, limitKw, LINES, PTDF, PTDF_PPM,
-  ptdfWithout, SITES, transformerKw } from "./network.js";
+import { BRANCHES, BUSES, currentOf, flows, GENERATORS, GRID9, LINES, PTDF, PTDF_PPM, ptdfWithout,
+  SITES } from "./network.js";
 import { attackAngle, advance, cooling, steadyTemperature, T_MAX } from "./physics.js";
 import { noise } from "./random.js";
-import { coolCoeff, LINE, RATE_STATUS } from "./reference.js";
+import { ASSESS_STATUS, CHECK_STATUS, checkWith, coolCoeff, LINE, RATE_STATUS, RULE } from "./reference.js";
 import { arcOf, forecastRange, loadFactor, STATIONS, trueWeather, turn, unionArc } from "./weather.js";
 import { rateWords, SENSOR_ERROR, SPREAD, stationBounds, worseBounds } from "./words.js";
 
@@ -48,21 +50,10 @@ export const PREMISES = [
   { id: "irradiance", name: "Irradiance at most the bound", lean: "ModelUntil.irradiance", theorem: "rate_sound" },
   { id: "cooling", name: "Cooling at least the table", lean: "ModelUntil.cooling", theorem: "rate_sound" },
   { id: "carries", name: "Current at most the rating", lean: "Carries", theorem: "rate_sound" },
-  { id: "hlim", name: "Limit plus margin, times κ, at most the rating", lean: "hlim", theorem: "network_wscc_safe" },
-  { id: "kappa", name: "Current at most κ times the flow", lean: "hcur", theorem: "network_wscc_safe" },
-  { id: "box", name: "Injections in the checked box", lean: "InBox", theorem: "network_wscc_safe" },
-  { id: "ptdf", name: "Flows follow the DC model of the reactances", lean: "Model.Solves", theorem: "network_wscc_safe" },
+  { id: "kappa", name: "Current at most κ times the flow", lean: "hcur", theorem: "assess_safe" },
+  { id: "box", name: "Injections in the checked box", lean: "hinj", theorem: "assess_safe" },
+  { id: "ptdf", name: "Flows follow the DC model of the reactances", lean: "Model.Solves", theorem: "assess_safe" },
 ];
-
-/** The bound of the margin of every box that `checkWscc` accepts, `wscc_margin_le`, in kW, and the
-reduction of every line's limit that covers it. */
-export const WSCC_MARGIN_KW = 8 * 2 ** 24 / (2 * 1e6);
-export const LIMIT_REDUCTION_KW = 68;
-
-/** κ in A per kW: 1 / (√3 V pf) with V in kV, at 0.95 per unit of 138 kV and a power factor of
-0.95. */
-export const KAPPA = 1 / (Math.sqrt(3) * 0.95 * KV * 0.95);
-
 
 /** The premise of `short_sound` beyond those of `ModelUntil` that the plant can break: the
 current stays at most the proposed short-term current.  `ShortUntil`'s other premises, cooling at
@@ -90,7 +81,7 @@ and the plant's true values `v`: `start`, the conductor temperature in C at the 
 null at other times; `ambient` in C; `wind` in m/s; `irradiance` in W/m2; `current` in A; `vpf`,
 the voltage-and-power-factor product; `cooling`, the ratio of the cooling at T_max to the table's
 bound at the true wind speed; `inBox`, whether the injections lie in the box of the window's
-check; and `open`, an open branch or null. */
+assessment; and `open`, an open branch or null. */
 export function failures(words, rating, v) {
   const ambCk = v.ambient * 100 + 27315;
   return {
@@ -101,7 +92,6 @@ export function failures(words, rating, v) {
     direction: v.direction !== null && (((Math.floor(v.direction * 10) - Number(words[7])) % 3600) + 3600) % 3600 > Number(words[8]),
     cooling: v.cooling < 1,
     carries: v.current > rating,
-    hlim: !v.hlim,
     kappa: v.vpf < KAPPA_VPF,
     box: !v.inBox,
     ptdf: v.open !== null,
@@ -172,14 +162,22 @@ export function boxOf(gens, a, b, level, spread) {
   return { lo, hi };
 }
 
-/** The input words of the 9-bus check for the box `box` and the limits `limits` in kW. */
-export function checkWords(box, limits) {
-  const words = [1n];
+/** The input words of `assess` for the rating inputs `inputs`, each holding its line's 10 words,
+and the box `box` in MW: version 1, the six lines' words, and each bus's interval in kW, rounded
+outward. */
+export function assessWords(inputs, box) {
+  const words = [1n, ...inputs.flatMap(x => x.words)];
   box.lo.forEach((l, k) => {
     words.push(BigInt.asUintN(64, BigInt(Math.floor(l * 1000))),
       BigInt.asUintN(64, BigInt(Math.ceil(box.hi[k] * 1000))));
   });
-  return words.concat(limits.map(BigInt));
+  return words;
+}
+
+/** Whether the assessments `a` and `b` hold the same lines' inputs, words 1 to 60, which
+`assess_ramp_safe` requires of its two assessments. */
+export function sameLines(a, b) {
+  return a.words.slice(1, 61).every((w, i) => w === b.words[1 + i]);
 }
 
 /** The worst flows in MW of each branch over `box` in the grid table's model. */
@@ -277,7 +275,6 @@ export class Simulation {
     let plant = this.plant();
     s.temps = LINES.map((_, l) => steadyTemperature(plant.currents[l], plant.weather[l]));
     this.observe();
-    this.provisionalRatings(0);
     this.dispatch("initial");
     plant = this.plant();
     s.temps = LINES.map((_, l) => steadyTemperature(plant.currents[l], plant.weather[l]));
@@ -370,18 +367,41 @@ export class Simulation {
     };
   }
 
-  /** Rates every line for the window starting at `w` with the present readings. */
-  rateAll(w) {
+  /** Each line's rating input for the window starting at `w`, from the present readings and the
+  forecast for the window: the words of `rate`, layout version 3, with the bounds and the line
+  monitor's reading. */
+  rateInputs(w) {
     const spread = SPREAD[this.s.faults.spread];
     const station = STATIONS.map((_, i) =>
       stationBounds(this.s.readings[i], this.forecast(i, w, w + WINDOW), spread));
     return LINES.map((line, l) => {
       const bounds = worseBounds(line.stations.map(id => station[STATION_INDEX[id]]));
-      const words = rateWords(w, this.s.reading[l], bounds, l);
-      const r = this.world.calls.rate(words);
-      const accepted = r.words[0] === 0n;
-      return { t: this.s.t, window: w, words, result: r.words, source: r.source, bounds,
-        rating: accepted ? Number(r.words[1]) : null, reading: this.s.reading[l] };
+      return { t: this.s.t, window: w, words: rateWords(w, this.s.reading[l], bounds, l), bounds,
+        reading: this.s.reading[l] };
+    });
+  }
+
+  /** The assessment of the rating inputs `inputs` with the box `box`: one call of `assess`, whose
+  result holds each line's rating and limit, which the module converts from the rating by its
+  rule, and the check of the box under those limits and the rule's limits of the transformers.
+  `limits` holds the lines' limits from the result and, for display, the transformers' limits of
+  the reference model's copy of the rule, which tests/linerating/console/module.test.mjs compares
+  with the module's. */
+  assess(inputs, box) {
+    const words = assessWords(inputs, box);
+    const r = this.world.calls.assess(words);
+    const limits = [...LINES.map((_, l) => Number(r.words[5 + 4 * l])), ...RULE.slice(3).map(Number)];
+    return { words, result: r.words, source: r.source, box, limits };
+  }
+
+  /** The ratings of the assessment `a` of the inputs `inputs`: each line's input with the status,
+  rating, and expiry of its result, which `assess_lines` states are those of `rate` on the line's
+  words, its rating in A or null, and its limit in kW. */
+  static ratingsOf(inputs, a) {
+    return inputs.map((x, l) => {
+      const result = a.result.slice(2 + 4 * l, 5 + 4 * l);
+      return { ...x, result, source: a.source, rating: result[0] === 0n ? Number(result[1]) : null,
+        limit: Number(a.result[5 + 4 * l]) };
     });
   }
 
@@ -392,32 +412,9 @@ export class Simulation {
     const result = rejected.length
       ? `rejected for ${rejected.join(", ")}`
       : `accepted · least ${LINES[least].id}, ${fmt(ratings[least].rating)} A`;
-    this.log({ kind: "rate", call: "rate ×6", source: ratings[0].source,
+    this.log({ kind: "rate", call: "assess", source: ratings[0].source,
       inputs: `${what} for ${clock(ratings[0].window)}–${clock(ratings[0].window + WINDOW)}`,
-      result, theorem: rejected.length ? "rate_sound, rateWith_iff" : "rate_sound", ratings });
-  }
-
-  provisionalRatings(w) {
-    this.s.provisional = this.rateAll(w);
-    this.logRatings(this.s.provisional, "Provisional ratings from the forecast");
-  }
-
-  /** The limits in kW of the check, each reduced by 68 kW, since `checkWscc_sound_dc` bounds every
-  branch's flow in the DC model by its limit plus the margin: each line's rating converted by
-  `limit_kw`, so that κ times the limit plus the margin is at most the rating, which is
-  `network_wscc_safe`'s premise `hlim`, and 0 for a line without a rating or with a converted
-  limit below 68 kW, which no theorem covers and on which the check reports any flow as an
-  overload; and each transformer's rating times 0.95. */
-  limits(ratings) {
-    const reduce = kw => Math.max(kw - LIMIT_REDUCTION_KW, 0);
-    return [...ratings.map(r => (r && r.rating !== null ? reduce(limitKw(r.rating, KV)) : 0)),
-      ...BRANCHES.filter(b => b.mva).map(b => reduce(transformerKw(b.mva)))];
-  }
-
-  check(box, limits) {
-    const words = checkWords(box, limits);
-    const r = this.world.calls.checkWscc(words);
-    return { words, result: r.words, source: r.source, box, limits };
+      result, theorem: rejected.length ? "assess_lines, rateWith_iff" : "assess_lines, rate_sound", ratings });
   }
 
   /** The schedule of an economic dispatch candidate with Birch at `birch` for a total load
@@ -456,12 +453,16 @@ export class Simulation {
     return s.op.level * (1 - shed);
   }
 
-  /** The limits against which the dispatcher plans a window from its provisional ratings: each
-  line's limit less 2 %, rounded down, since the ratings in force at the window's start bound the
-  weather by the readings of the last 10 minutes as well as by the forecast and can come out
-  lower; the transformers' limits stay. */
-  planned(limits) {
-    return limits.map((x, i) => (i < LINES.length ? Math.floor(x * (1 - PLAN_MARGIN)) : x));
+  /** Whether the box of the accepted assessment `a` keeps each line's worst-case flow, in the grid
+  table's model, within the line's limit in `a` less 2 %, rounded down, the margin with which the
+  dispatcher plans a window from its provisional ratings, since the ratings in force at the
+  window's start bound the weather by the readings of the last 10 minutes as well as by the
+  forecast and can come out lower.  The test runs the reference model's `checkWith` with the
+  transformers' limits at the check's bound of 2^24 kW, since `a` checked them, and it only
+  removes candidates that `assess` accepted. */
+  withinPlan(a) {
+    const limits = a.limits.slice(0, LINES.length).map(x => BigInt(Math.floor(x * (1 - PLAN_MARGIN))));
+    return checkWith(GRID9, [1n, ...a.words.slice(61), ...limits, ...Array(3).fill(1n << 24n)])[0] === 0n;
   }
 
   /** The box of the schedule `sched` over the loads of [a, b] at the load level `level`. */
@@ -470,26 +471,30 @@ export class Simulation {
   }
 
   /** Economic dispatch over the schedules of `candidates`, which hold Alder, the most expensive
-  unit, at its minimum and then raise it in steps of 10 MW.  `initial`, at midnight, puts in
-  force the first schedule whose box the check accepts.  `provisional`, five minutes before window
-  W+1, prefers the first schedule whose box passes both under W's limits in force with W's loads
-  and under W+1's provisional limits with W+1's loads, and ramps to it at once, between two boxes
-  accepted under W's limits; otherwise it takes the first schedule that passes W+1's check and
-  ramps at W+1's start.  When no schedule passes for W+1, it sheds every load in proportion, in
-  steps of 1 % up to 15 %, and searches again at each step.  A schedule that passes both checks
-  only with more curtailment than in force takes that curtailment at once, linearly over the 60 s
-  of the generators' ramp, which is what `network_wscc_ramp_safe` covers, and W's check uses W's
-  loads less it; otherwise the curtailment starts at W+1's start.  When a schedule passes with 1 %
-  less curtailment than in force, the dispatcher restores that 1 % at W+1's start.  `immediate` ramps at once
-  to the first schedule whose box for the rest of the window passes under the limits in force. */
+  unit, at its minimum and then raise it in steps of 10 MW.  Each candidate's box goes to `assess`
+  with each line's words for the window, and `initial` and `provisional` also require that the
+  box pass the planning margin of `withinPlan`.  `initial`, at midnight, puts in force the first
+  schedule that passes.  `provisional`, five minutes before window W+1, prefers the first schedule
+  whose box passes both with W's ratings in force and W's loads and with W+1's provisional words
+  and W+1's loads, and ramps to it at once, between two boxes accepted with W's words; otherwise
+  it takes the first schedule that passes for W+1 and ramps at W+1's start.  The first assessment
+  with W+1's provisional words gives the provisional ratings.  When no schedule passes for W+1, it
+  sheds every load in proportion, in steps of 1 % up to 15 %, and searches again at each step.  A
+  schedule that passes both only with more curtailment than in force takes that curtailment at
+  once, linearly over the 60 s of the generators' ramp, which is what `assess_ramp_safe` covers,
+  and W's assessment uses W's loads less it; otherwise the curtailment starts at W+1's start.  When
+  a schedule passes with 1 % less curtailment than in force, the dispatcher restores that 1 % at
+  W+1's start.  `immediate` ramps at once to the first schedule whose box for the rest of the
+  window passes with the ratings in force. */
   dispatch(kind) {
     const s = this.s;
     const t = s.t;
     const provisional = kind === "provisional";
+    const plan = kind !== "immediate";
     const w = provisional ? t + LEAD : Math.floor(t / WINDOW) * WINDOW;
     const end = w + WINDOW;
-    const limits = kind === "immediate" ? this.limits(s.inForce) : this.planned(this.limits(s.provisional));
-    const now = this.limits(s.inForce);
+    let inputs = plan ? this.rateInputs(w) : s.inForce;
+    let rated = !plan;
     const percent = Math.round(s.shed * 100);
     const sheds = provisional
       ? Array.from({ length: MAX_SHED - Math.max(percent - 1, 0) + 1 }, (_, i) => (Math.max(percent - 1, 0) + i) / 100)
@@ -504,12 +509,18 @@ export class Simulation {
       const samples = [0, 300, 600, 900].map(d => loadsAt(w + d, level).reduce((a, b) => a + b, 0));
       for (const sched of Simulation.candidates(samples.reduce((a, b) => a + b, 0) / samples.length)) {
         tried++;
-        const c = this.check(this.boxFor(sched, w, end, level), limits);
+        const c = this.assess(inputs, this.boxFor(sched, w, end, level));
+        if (!rated) {
+          inputs = s.provisional = Simulation.ratingsOf(inputs, c);
+          this.logRatings(inputs, "Provisional ratings from the forecast");
+          rated = true;
+        }
+        if (plan && c.result[0] === 0n) c.plan = this.withinPlan(c);
         if (!first) last = c;
-        if (c.result[0] !== 0n) continue;
+        if (c.result[0] !== 0n || c.plan === false) continue;
         first ??= { sched, c, shed: x };
         if (!provisional) break;
-        const inW = this.check(this.boxFor(sched, w - WINDOW, w, s.op.level * (1 - Math.max(x, s.shed))), now);
+        const inW = this.assess(s.inForce, this.boxFor(sched, w - WINDOW, w, s.op.level * (1 - Math.max(x, s.shed))));
         if (inW.result[0] === 0n) {
           both = { sched, c, inW, shed: x };
           break;
@@ -520,8 +531,9 @@ export class Simulation {
     shed = both ? both.shed : first ? first.shed : s.shed;
     const what = kind === "immediate" ? "Redispatch at once" : `Economic dispatch for ${clock(w)}–${clock(end)}`;
     if (!first) {
-      if (last) this.logCheck(last, `${what}: the check rejected all ${tried} candidates${provisional ? `, with up to ${MAX_SHED} % of the load shed` : ""}, and the dispatch stays`);
-      s.alarm = { t, text: `No secure dispatch for ${clock(w)}–${clock(end)}: the check rejected every candidate${provisional ? `, with up to ${MAX_SHED} % of the load shed` : ""}.` };
+      const passes = `${plan ? "the assessment and the planning margin" : "the assessment"}${provisional ? `, with up to ${MAX_SHED} % of the load shed` : ""}`;
+      if (last) this.logCheck(last, `${what}: none of ${tried} candidates passes ${passes}, and the dispatch stays`);
+      s.alarm = { t, text: `No secure dispatch for ${clock(w)}–${clock(end)}: no candidate passes ${passes}.` };
       return;
     }
     const sched = (both ?? first).sched;
@@ -532,8 +544,8 @@ export class Simulation {
       s.nextShed = early ? null : shed;
       this.log({ kind: "operator", call: "curtailment", inputs: `${shed > s.shed ? "Shed" : "Restore"} load: ${fmt(shed * 100)} % of every load shed from ${early ? `${clock(t, true)}, linearly over 60 s with the generators' ramp` : clock(w)}`,
         result: shed <= s.shed ? "a schedule passes with 1 % less curtailment"
-          : both && first.shed < both.shed ? `a schedule passes both the check of ${clock(w - WINDOW)}–${clock(w)} and that of ${clock(w)}–${clock(end)} only with this curtailment`
-          : `no schedule passes the check for ${clock(w)}–${clock(end)} with less curtailment`, theorem: "" });
+          : both && first.shed < both.shed ? `a schedule passes both the assessment of ${clock(w - WINDOW)}–${clock(w)} and that of ${clock(w)}–${clock(end)} only with this curtailment`
+          : `no schedule passes the assessment for ${clock(w)}–${clock(end)} with less curtailment`, theorem: "" });
     }
     if (kind === "initial") {
       this.logCheck(first.c, label);
@@ -545,18 +557,18 @@ export class Simulation {
     } else if (both) {
       if (early) s.shedRamp = { from: s.shed, to: shed, t0: t };
       this.logCheck(both.c, label);
-      this.logCheck(both.inW, `The same schedule with the loads and the limits in force of ${clock(w - WINDOW)}–${clock(w)}, which it passes as well, so it ramps now`);
+      this.logCheck(both.inW, `The same schedule with the loads and the ratings in force of ${clock(w - WINDOW)}–${clock(w)}, which it passes as well, so it ramps now`);
       this.startRamp(sched, both.inW, s.box);
     } else {
-      this.logCheck(first.c, `${label}; no candidate passes under the limits of ${clock(w - WINDOW)}–${clock(w)} as well, so it ramps at ${clock(w)}`);
+      this.logCheck(first.c, `${label}; no candidate passes with the ratings in force of ${clock(w - WINDOW)}–${clock(w)} as well, so it ramps at ${clock(w)}`);
       s.pending = { birch: sched.birch, cedar: sched.cedar };
     }
   }
 
-  /** Starts a ramp of 60 s to `sched`, whose accepted check `to` becomes the box in force.  When
-  `from`, the accepted check of the box that holds the present outputs, has the same limits, the
-  ramp runs between two accepted boxes, which the theorem of Demos/LineRating/NetworkRamp.lean
-  will cover; otherwise the box premise fails during the ramp. */
+  /** Starts a ramp of 60 s to `sched`, whose accepted assessment `to` becomes the box in force.
+  When `from`, the accepted assessment of the box that holds the present outputs, holds the same
+  lines' inputs, the ramp runs between two accepted boxes, which `assess_ramp_safe` covers;
+  otherwise the box premise fails during the ramp. */
   startRamp(sched, to, from) {
     const s = this.s;
     const now = s.ramp ? s.ramp.to : s.out;
@@ -566,7 +578,7 @@ export class Simulation {
     }
     const p = injections(s.out.birch, s.out.cedar, loadsAt(s.t, this.level()));
     const inside = p.every((x, k) => x >= to.box.lo[k] - 1e-6 && x <= to.box.hi[k] + 1e-6);
-    const covered = !inside && from && from.limits.every((x, i) => x === to.limits[i]);
+    const covered = !inside && from && sameLines(from, to);
     s.ramp = { from: { ...s.out }, to: { birch: sched.birch, cedar: sched.cedar }, t0: s.t };
     const w = Math.floor(s.t / WINDOW) * WINDOW;
     for (const rs of s.records) {
@@ -578,45 +590,51 @@ export class Simulation {
     this.log({ kind: "operator", call: "dispatch", inputs: `Ramp to Birch ${fmt(sched.birch)} MW, Cedar ${fmt(sched.cedar)} MW over 60 s`,
       result: inside ? "the ramp stays inside the new accepted box" : covered ? "ramp between two accepted boxes"
         : "the ramp leaves every accepted box",
-      theorem: inside ? "network_wscc_safe" : covered ? "network_wscc_ramp_safe"
-        : "network_wscc_safe · premise failed during the ramp" });
+      theorem: inside ? "assess_safe" : covered ? "assess_ramp_safe"
+        : "assess_safe · premise failed during the ramp" });
   }
 
-  /** A window's geometry after a ramp from the accepted check `from` to `to`: the box of the
-  window's first accepted check, `b1`, and the box of one ramp from it, `b2`, under the same limits,
-  which `network_wscc_ramp_safe` covers, or the time and cause of the change that no one
+  /** A window's geometry after a ramp from the accepted assessment `from` to `to`: the box of the
+  window's first accepted assessment, `b1`, and the box of one ramp from it, `b2`, with the same
+  lines' inputs, which `assess_ramp_safe` covers, or the time and cause of the change that no one
   application of the theorems covers.  `undefined` stands for a window whose monitor has not yet
   run, whose first box is then the box in force. */
   static afterRamp(g, from, to, inside, covered, t) {
     if (g === undefined) return covered ? { b1: from, b2: to, t } : undefined;
     if (g.none || g.broken) return g;
-    const sameLimits = g.b1.limits.every((x, i) => x === to.limits[i]);
-    if (!g.b2 && (covered || inside) && sameLimits && (inside || g.b1 === from)) return { ...g, b2: to, t };
+    if (!g.b2 && (covered || inside) && sameLines(g.b1, to) && (inside || g.b1 === from)) return { ...g, b2: to, t };
     return { ...g, broken: { t, reason: covered || inside ? "a second ramp in the window"
       : "a ramp that leaves every accepted box" } };
   }
 
+  /** Logs the assessment `c`, with the worst-case flow of the branch that its result names, or of
+  the branch nearest its limit. */
   logCheck(c, inputs) {
     const s = this.s;
     s.check = { t: s.t, ...c };
     const worst = worstFlows(c.box);
     const status = Number(c.result[0]);
+    const l = Number(c.result[1]);
     const use = i => (c.limits[i] > 0 ? worst[i] / c.limits[i] : worst[i] > 0 ? Infinity : 0);
+    const of = i => `${fmt(worst[i])} of ${fmt(c.limits[i] / 1000)} MW`;
     let result;
     if (status === 0) {
-      let l = 0;
-      worst.forEach((_, i) => { if (use(i) > use(l)) l = i; });
-      result = `secure · worst case ${BRANCHES[l].id}, ${fmt(worst[l])} of ${fmt(c.limits[l] / 1000)} MW`;
+      let m = 0;
+      worst.forEach((_, i) => { if (use(i) > use(m)) m = i; });
+      result = `secure · worst case ${BRANCHES[m].id}, ${of(m)}`;
+      if (c.plan === false) result += ` · a line's worst case exceeds ${fmt((1 - PLAN_MARGIN) * 100)} % of its limit, the planning margin`;
+    } else if (status === 6 && c.result[26] === 5n) {
+      result = `overload ${BRANCHES[l].id} · worst case ${of(l)}`;
+    } else if (status === 3) {
+      result = `no rating for ${LINES[l].id} · rate: ${RATE_STATUS[Number(c.result[2 + 4 * l])]}, so the assessment rejects the window`;
     } else if (status === 5) {
-      const l = Number(c.result[1]);
-      result = `overload ${BRANCHES[l].id} · worst case ${fmt(worst[l])} of ${fmt(c.limits[l] / 1000)} MW`;
-      if (c.limits[l] === 0) result += " · the line has no rating, so any flow on it is an overload, and no theorem covers it";
+      result = `saturated ${LINES[l].id} · its rating's power is below the rule's margin of 68 kW`;
     } else {
-      result = `status ${status}`;
+      result = status === 6 ? `check: ${CHECK_STATUS[Number(c.result[26])]}` : ASSESS_STATUS[status];
     }
-    this.log({ kind: "check", call: "check", source: c.source, inputs, result, status,
-      theorem: c.source === "module" ? "checkWscc_sound_dc" : "none: reference model", words: c.words,
-      resultWords: c.result, box: c.box, limits: c.limits });
+    this.log({ kind: "check", call: "assess", source: c.source, inputs, result, status,
+      theorem: c.source !== "module" ? "none: reference model" : status === 0 ? "assess_safe" : "assess_iff",
+      words: c.words, resultWords: c.result, box: c.box, limits: c.limits });
   }
 
   operate(e) {
@@ -630,7 +648,7 @@ export class Simulation {
     if (e.dispatch && s.op.mode === "manual") {
       const sched = { birch: s.op.birch, cedar: s.op.cedar };
       const w = Math.floor(s.t / WINDOW) * WINDOW;
-      const c = this.check(this.boxFor(sched, w, w + WINDOW), this.limits(s.inForce));
+      const c = this.assess(s.inForce, this.boxFor(sched, w, w + WINDOW));
       this.logCheck(c, `Manual dispatch, Birch ${fmt(sched.birch)} MW, Cedar ${fmt(sched.cedar)} MW, loads ± ${fmt(s.op.spread * 100)} %`);
       if (c.result[0] === 0n) {
         s.alarm = null;
@@ -680,9 +698,7 @@ export class Simulation {
 
   /** The record of line `l` for the window starting at `w`. */
   newRecord(l, w, rating) {
-    const limit = this.limits(this.s.inForce)[l];
-    return { window: w, rating, limit, fail: {}, tStart: this.s.temps[l], ambMin: Infinity, ambMax: -Infinity,
-      hlim: rating.rating !== null && KAPPA * (limit + WSCC_MARGIN_KW) <= rating.rating,
+    return { window: w, rating, fail: {}, tStart: this.s.temps[l], ambMin: Infinity, ambMax: -Infinity,
       windMin: Infinity, from: null, irrMax: -Infinity, coolMin: Infinity, curMax: 0, vpfMin: Infinity,
       boxOut: 0, opens: null };
   }
@@ -690,18 +706,18 @@ export class Simulation {
   windowStart() {
     const s = this.s;
     const w = s.t;
-    s.inForce = this.rateAll(w);
-    this.logRatings(s.inForce, "Ratings in force");
-    s.inForce.forEach((r, l) => s.records[l].push(this.newRecord(l, w, r)));
-    const limits = this.limits(s.inForce);
+    const inputs = this.rateInputs(w);
     const old = s.ramp ? s.ramp.to : s.out;
     const pending = s.pending;
     s.pending = null;
     const name = x => `Birch ${fmt(x.birch)} MW, Cedar ${fmt(x.cedar)} MW, loads ± ${fmt(s.op.spread * 100)} %`;
-    const cOld = this.check(this.boxFor(old, w, w + WINDOW), limits);
+    const cOld = this.assess(inputs, this.boxFor(old, w, w + WINDOW));
+    s.inForce = Simulation.ratingsOf(inputs, cOld);
+    this.logRatings(s.inForce, "Ratings in force");
+    s.inForce.forEach((r, l) => s.records[l].push(this.newRecord(l, w, r)));
     this.logCheck(cOld, `Schedule, ${name(old)}, with the ratings in force`);
     if (pending) {
-      const cNew = this.check(this.boxFor(pending, w, w + WINDOW), limits);
+      const cNew = this.assess(s.inForce, this.boxFor(pending, w, w + WINDOW));
       this.logCheck(cNew, `Redispatch chosen at ${clock(w - LEAD)}, ${name(pending)}, with the ratings in force`);
       if (cNew.result[0] === 0n) {
         s.alarm = null;
@@ -721,14 +737,14 @@ export class Simulation {
     s.records.forEach(rs => { rs[rs.length - 1].secure = s.box !== null; });
   }
 
-  /** The check at the window's start rejected the box of the schedule in force: in economic mode
+  /** The assessment at the window's start rejected the box of the schedule in force: in economic mode
   the dispatcher redispatches at once, with the box premise failing during the ramp, and in
   manual mode the console raises the alarm. */
   windowRejected() {
     const s = this.s;
     s.box = null;
     if (s.op.mode === "economic") this.dispatch("immediate");
-    if (s.box === null) s.alarm = { t: s.t, text: "The check rejects the schedule under the ratings in force." };
+    if (s.box === null) s.alarm = { t: s.t, text: "The assessment rejects the schedule with the ratings in force." };
   }
 
   /** Updates the premise monitor with the plant's values at the present time. */
@@ -780,7 +796,7 @@ export class Simulation {
       const fails = failures(rec.rating.words, rec.rating.rating, {
         start: s.t === rec.window ? s.temps[l] : null, ambient: w.ambient, wind: w.wind,
         irradiance: w.irradiance, current: plant.currents[l], vpf: plant.vpf[l], cooling: ratio,
-        direction: w.from, hlim: rec.hlim, inBox, open: s.faults.open });
+        direction: w.from, inBox, open: s.faults.open });
       for (const [id, failed] of Object.entries(fails)) {
         if (!failed || rec.fail[id] !== undefined) continue;
         rec.fail[id] = s.t;
@@ -800,7 +816,7 @@ export class Simulation {
   }
 
   /** The processing at the present time: the events due, the ramp, the sensors' readings, the
-  rating calls, the dispatch, the premise monitor, and the history. */
+  dispatch, the assessment at a window's start, the premise monitor, and the history. */
   process() {
     const s = this.s;
     if (s.shedRamp && s.t >= s.shedRamp.t0 + RAMP) {
@@ -822,10 +838,7 @@ export class Simulation {
       }
     }
     this.observe();
-    if (s.t % WINDOW === WINDOW - LEAD && s.t + LEAD < DAY) {
-      this.provisionalRatings(s.t + LEAD);
-      if (s.op.mode === "economic") this.dispatch("provisional");
-    }
+    if (s.t % WINDOW === WINDOW - LEAD && s.t + LEAD < DAY && s.op.mode === "economic") this.dispatch("provisional");
     if (s.t % WINDOW === 0 && s.t < DAY) this.windowStart();
     this.monitor();
     const i = s.t / STEP;

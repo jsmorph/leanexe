@@ -3,7 +3,8 @@
 // `ptdfs` computes the power transfer distribution factors of a set of branches with exact
 // rational arithmetic for injections at the buses 2 to 9 withdrawn at the slack bus 1.  `PTDF`
 // holds them in floating point, the plant's flow model, and `GRID9` the grid table in ppm rounded
-// to the nearest integer, the reference model's table until the module exports the 9-bus check.
+// to the nearest integer, the reference model's table, which the module's WSCC table equals.  The
+// transformers' ratings in MVA are the plant's, and the module's rule holds their limits.
 
 export const KV = 138;
 
@@ -138,17 +139,6 @@ export function ptdfWithout(id) {
 export function flows(ptdf, p) {
   return ptdf.map(row => row.reduce((s, f, k) => s + f * p[k], 0));
 }
-
-/** `limit_kw` of tests/linerating/ieee738.py: the limit in kW of a rating in amperes at 0.95 per
-unit voltage and a power factor of 0.95, rounded down. */
-export function limitKw(rating, kv) {
-  return Math.floor(rating * Math.sqrt(3) * 0.95 * kv * 1000 * 0.95 / 1000);
-}
-
-/** The limit in kW of a transformer of `mva` MVA: its rating times 0.95.  Each transformer is
-sized at its generator's maximum divided by 0.95, so that T1 at 275 MVA, T2 at 475 MVA, and T3 at
-350 MVA carry Alder's 250 MW, Birch's 450 MW, and Cedar's 325 MW. */
-export const transformerKw = mva => mva * 950;
 
 /** The current in A of a flow of `mw` MW at `KV` kV with the voltage-and-power-factor product
 `vpf`. */
