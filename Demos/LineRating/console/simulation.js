@@ -239,6 +239,8 @@ export class Simulation {
       reading: LINES.map(() => 0),
       readings: STATIONS.map(() => ({ ambient: [], wind: [], from: [], irradiance: [] })),
       box: null,
+      rampCover: null,
+      pending: null,
       short: null,
       provisional: LINES.map(() => null),
       inForce: LINES.map(() => null),
@@ -412,52 +414,99 @@ export class Simulation {
     return { birch, cedar, alder: load - birch - cedar };
   }
 
-  /** Economic dispatch: `initial` at midnight, `provisional` five minutes before a window, and
-  `immediate` within a window.  The dispatcher tries Birch from its maximum downward in steps of
-  10 MW and takes the first schedule whose box the check accepts.  The box spans the loads from
-  the present to the window's end.  A provisional schedule must be secure under the lesser of the
-  provisional limits and the limits in force, since it takes effect before the window starts. */
+  /** The economic schedules for a total load `load`, in economic order: Birch from its maximum
+  downward in steps of 10 MW, Alder at its minimum, and Cedar the rest. */
+  static candidates(load) {
+    const out = [];
+    for (let birch = GENERATORS.birch.max; birch >= GENERATORS.birch.min; birch -= 10) {
+      const sched = Simulation.candidate(birch, load);
+      if (sched.alder > GENERATORS.alder.max + 1e-9) break;
+      if (sched.alder >= GENERATORS.alder.min - 1e-9) out.push(sched);
+    }
+    return out;
+  }
+
+  /** The box of the schedule `sched` over the loads of [a, b]. */
+  boxFor(sched, a, b) {
+    return boxOf({ birch: [sched.birch], cedar: [sched.cedar] }, a, b, this.s.op.level, this.s.op.spread);
+  }
+
+  /** Economic dispatch.  `initial`, at midnight, puts in force the first schedule whose box the
+  check accepts.  `provisional`, five minutes before window W+1, prefers the first schedule whose
+  box passes both under W's limits in force with W's loads and under W+1's provisional limits
+  with W+1's loads, and ramps to it at once, between two boxes accepted under W's limits;
+  otherwise it takes the first schedule that passes W+1's check and ramps at W+1's start.
+  `immediate` ramps at once to the first schedule whose box for the rest of the window passes
+  under the limits in force. */
   dispatch(kind) {
     const s = this.s;
     const t = s.t;
     const w = kind === "provisional" ? t + LEAD : Math.floor(t / WINDOW) * WINDOW;
     const end = w + WINDOW;
-    const provisional = this.limits(s.provisional);
-    const limits = kind === "initial" ? provisional : kind === "immediate"
-      ? this.limits(s.inForce) : this.limits(s.inForce).map((x, i) => Math.min(x, provisional[i]));
     const samples = [0, 300, 600, 900].map(d => loadsAt(w + d, s.op.level).reduce((a, b) => a + b, 0));
-    const load = samples.reduce((a, b) => a + b, 0) / samples.length;
+    const candidates = Simulation.candidates(samples.reduce((a, b) => a + b, 0) / samples.length);
+    const limits = kind === "immediate" ? this.limits(s.inForce) : this.limits(s.provisional);
+    const now = this.limits(s.inForce);
     let tried = 0;
     let last = null;
-    for (let birch = GENERATORS.birch.max; birch >= GENERATORS.birch.min; birch -= 10) {
-      const sched = Simulation.candidate(birch, load);
-      if (sched.alder > GENERATORS.alder.max + 1e-9) break;
-      if (sched.alder < GENERATORS.alder.min - 1e-9) continue;
+    let first = null;
+    let both = null;
+    for (const sched of candidates) {
       tried++;
-      last = this.check(boxOf({ birch: [birch], cedar: [sched.cedar] }, t, end, s.op.level, s.op.spread), limits);
-      if (last.result[0] === 0n) {
-        this.logCheck(last, `Economic dispatch, ${tried} candidate${tried > 1 ? "s" : ""}: Birch ${fmt(birch)} MW, Cedar ${fmt(sched.cedar)} MW, loads ± ${fmt(s.op.spread * 100)} %`);
-        s.alarm = null;
-        this.schedule(sched, kind === "initial", last, kind !== "provisional");
-        return;
+      last = this.check(this.boxFor(sched, w, end), limits);
+      if (last.result[0] !== 0n) continue;
+      first ??= { sched, c: last };
+      if (kind !== "provisional") break;
+      const inW = this.check(this.boxFor(sched, w - WINDOW, w), now);
+      if (inW.result[0] === 0n) {
+        both = { sched, c: last, inW };
+        break;
       }
     }
-    if (last) this.logCheck(last, `Economic dispatch: the check rejected all ${tried} candidates, and the dispatch stays`);
-    s.alarm = { t, text: `No secure dispatch for ${clock(w)}–${clock(end)}: the check rejected every candidate.` };
+    const what = kind === "immediate" ? "Redispatch at once" : `Economic dispatch for ${clock(w)}–${clock(end)}`;
+    if (!first) {
+      if (last) this.logCheck(last, `${what}: the check rejected all ${tried} candidates, and the dispatch stays`);
+      s.alarm = { t, text: `No secure dispatch for ${clock(w)}–${clock(end)}: the check rejected every candidate.` };
+      return;
+    }
+    const sched = (both ?? first).sched;
+    const label = `${what}, ${tried} candidate${tried > 1 ? "s" : ""}: Birch ${fmt(sched.birch)} MW, Cedar ${fmt(sched.cedar)} MW, loads ± ${fmt(s.op.spread * 100)} %`;
+    s.alarm = null;
+    if (kind === "initial") {
+      this.logCheck(first.c, label);
+      s.out = { birch: sched.birch, cedar: sched.cedar };
+      s.box = first.c;
+    } else if (kind === "immediate") {
+      this.logCheck(first.c, label);
+      this.startRamp(sched, first.c, s.box);
+    } else if (both) {
+      this.logCheck(both.c, label);
+      this.logCheck(both.inW, `The same schedule with the loads and the limits in force of ${clock(w - WINDOW)}–${clock(w)}, which it passes as well, so it ramps now`);
+      this.startRamp(sched, both.inW, s.box);
+    } else {
+      this.logCheck(first.c, `${label}; no candidate passes under the limits of ${clock(w - WINDOW)}–${clock(w)} as well, so it ramps at ${clock(w)}`);
+      s.pending = { birch: sched.birch, cedar: sched.cedar };
+    }
   }
 
-  /** Puts the schedule `sched` in force, at once or by a ramp of 60 s.  A schedule for the present
-  window replaces the box of the window's check with that of its own check `c`. */
-  schedule(sched, now, c, present) {
+  /** Starts a ramp of 60 s to `sched`, whose accepted check `to` becomes the box in force.  When
+  `from`, the accepted check of the box that holds the present outputs, has the same limits, the
+  ramp runs between two accepted boxes, which the theorem of Demos/LineRating/NetworkRamp.lean
+  will cover; otherwise the box premise fails during the ramp. */
+  startRamp(sched, to, from) {
     const s = this.s;
-    const to = { birch: sched.birch, cedar: sched.cedar };
-    if (now) {
-      s.out = to;
-      s.ramp = null;
-    } else {
-      s.ramp = { from: { ...s.out }, to, t0: s.t };
-    }
-    if (present) s.box = c;
+    const p = injections(s.out.birch, s.out.cedar, loadsAt(s.t, s.op.level));
+    const inside = p.every((x, k) => x >= to.box.lo[k] - 1e-6 && x <= to.box.hi[k] + 1e-6);
+    const covered = !inside && from && from.limits.every((x, i) => x === to.limits[i]);
+    s.ramp = { from: { ...s.out }, to: { birch: sched.birch, cedar: sched.cedar }, t0: s.t };
+    s.rampCover = covered ? { from: from.box, to: to.box, t0: s.t } : null;
+    s.box = to;
+    s.pending = null;
+    this.log({ kind: "operator", call: "dispatch", inputs: `Ramp to Birch ${fmt(sched.birch)} MW, Cedar ${fmt(sched.cedar)} MW over 60 s`,
+      result: inside ? "the ramp stays inside the new accepted box" : covered ? "ramp between two accepted boxes"
+        : "the ramp leaves every accepted box",
+      theorem: inside ? "network_wscc_safe" : covered ? "theorem pending: NetworkRamp"
+        : "network_wscc_safe · premise failed during the ramp" });
   }
 
   logCheck(c, inputs) {
@@ -492,15 +541,15 @@ export class Simulation {
     if (e.short) this.applyShort(e.short.line, e.short.current);
     if (e.dispatch && s.op.mode === "manual") {
       const sched = { birch: s.op.birch, cedar: s.op.cedar };
-      const end = Math.floor(s.t / WINDOW) * WINDOW + WINDOW;
-      const c = this.check(boxOf({ birch: [sched.birch], cedar: [sched.cedar] }, s.t, end,
-        s.op.level, s.op.spread), this.limits(s.inForce));
+      const w = Math.floor(s.t / WINDOW) * WINDOW;
+      const c = this.check(this.boxFor(sched, w, w + WINDOW), this.limits(s.inForce));
       this.logCheck(c, `Manual dispatch, Birch ${fmt(sched.birch)} MW, Cedar ${fmt(sched.cedar)} MW, loads ± ${fmt(s.op.spread * 100)} %`);
       if (c.result[0] === 0n) {
         s.alarm = null;
-        this.schedule(sched, false, c, true);
+        this.startRamp(sched, c, s.box);
       } else if (s.faults.pastCheck) {
         s.ramp = { from: { ...s.out }, to: sched, t0: s.t };
+        s.rampCover = null;
         this.log({ kind: "operator", call: "operator", inputs: "Dispatch past the check",
           result: "the rejected schedule takes effect", theorem: "" });
       }
@@ -557,18 +606,42 @@ export class Simulation {
     s.inForce = this.rateAll(w);
     this.logRatings(s.inForce, "Ratings in force");
     s.inForce.forEach((r, l) => s.records[l].push(this.newRecord(l, w, r)));
-    const plant = s.plant;
-    const over = s.inForce.some((r, l) => r.rating === null || plant.currents[l] > r.rating);
-    const sched = s.ramp ? s.ramp.to : s.out;
-    const c = this.check(boxOf({ birch: [sched.birch], cedar: [sched.cedar] }, w, w + WINDOW,
-      s.op.level, s.op.spread), this.limits(s.inForce));
-    this.logCheck(c, `Schedule, Birch ${fmt(sched.birch)} MW, Cedar ${fmt(sched.cedar)} MW, loads ± ${fmt(s.op.spread * 100)} %, with the ratings in force`);
-    const ok = c.result[0] === 0n;
-    s.box = ok ? c : null;
-    if (ok) s.alarm = null;
-    if ((!ok || over) && s.op.mode === "economic") this.dispatch("immediate");
-    else if (!ok) s.alarm = { t: w, text: "The check rejects the schedule under the ratings in force." };
+    const limits = this.limits(s.inForce);
+    const old = s.ramp ? s.ramp.to : s.out;
+    const pending = s.pending;
+    s.pending = null;
+    const name = x => `Birch ${fmt(x.birch)} MW, Cedar ${fmt(x.cedar)} MW, loads ± ${fmt(s.op.spread * 100)} %`;
+    const cOld = this.check(this.boxFor(old, w, w + WINDOW), limits);
+    this.logCheck(cOld, `Schedule, ${name(old)}, with the ratings in force`);
+    if (pending) {
+      const cNew = this.check(this.boxFor(pending, w, w + WINDOW), limits);
+      this.logCheck(cNew, `Redispatch chosen at ${clock(w - LEAD)}, ${name(pending)}, with the ratings in force`);
+      if (cNew.result[0] === 0n) {
+        s.alarm = null;
+        this.startRamp(pending, cNew, cOld.result[0] === 0n ? cOld : null);
+      } else if (cOld.result[0] === 0n) {
+        s.box = cOld;
+        s.alarm = null;
+      } else {
+        this.windowRejected();
+      }
+    } else if (cOld.result[0] === 0n) {
+      s.box = cOld;
+      s.alarm = null;
+    } else {
+      this.windowRejected();
+    }
     s.records.forEach(rs => { rs[rs.length - 1].secure = s.box !== null; });
+  }
+
+  /** The check at the window's start rejected the box of the schedule in force: in economic mode
+  the dispatcher redispatches at once, with the box premise failing during the ramp, and in
+  manual mode the console raises the alarm. */
+  windowRejected() {
+    const s = this.s;
+    s.box = null;
+    if (s.op.mode === "economic") this.dispatch("immediate");
+    if (s.box === null) s.alarm = { t: s.t, text: "The check rejects the schedule under the ratings in force." };
   }
 
   /** Updates the premise monitor with the plant's values at the present time. */
@@ -579,8 +652,14 @@ export class Simulation {
     const outside = s.box === null ? -1 :
       plant.p.findIndex((x, k) => x < s.box.box.lo[k] - 1e-6 || x > s.box.box.hi[k] + 1e-6);
     const inBox = s.box !== null && outside === -1;
-    const left = s.box === null ? { t: s.t, bus: null }
-      : { t: s.t, bus: BUSES[outside], value: plant.p[outside], lo: s.box.box.lo[outside], hi: s.box.box.hi[outside] };
+    const cover = s.ramp && s.rampCover;
+    const f = cover ? Math.min((s.t - cover.t0) / RAMP, 1) : 0;
+    const onRamp = !inBox && cover && plant.p.every((x, k) =>
+      x >= (1 - f) * cover.from.lo[k] + f * cover.to.lo[k] - 1e-6 &&
+      x <= (1 - f) * cover.from.hi[k] + f * cover.to.hi[k] + 1e-6);
+    const left = s.box === null ? { t: s.t, bus: null, reason: "no accepted check" }
+      : { t: s.t, bus: BUSES[outside], value: plant.p[outside], lo: s.box.box.lo[outside], hi: s.box.box.hi[outside],
+        reason: s.ramp ? "a ramp that leaves every accepted box" : "an injection outside the accepted box" };
     LINES.forEach((line, l) => {
       const rec = s.records[l][s.records[l].length - 1];
       if (!rec || rec.rating.rating === null) return;
@@ -594,7 +673,8 @@ export class Simulation {
       rec.coolMin = Math.min(rec.coolMin, ratio);
       rec.curMax = Math.max(rec.curMax, plant.currents[l]);
       rec.vpfMin = Math.min(rec.vpfMin, plant.vpf[l]);
-      if (!inBox) {
+      if (onRamp) rec.boxRamp ??= s.t;
+      else if (!inBox) {
         rec.boxOut++;
         rec.boxLeft ??= left;
       }
@@ -602,7 +682,7 @@ export class Simulation {
       const fails = failures(rec.rating.words, rec.rating.rating, {
         start: s.t === rec.window ? s.temps[l] : null, ambient: w.ambient, wind: w.wind,
         irradiance: w.irradiance, current: plant.currents[l], vpf: plant.vpf[l], cooling: ratio,
-        direction: rec.rating.credit ? w.from : null, hlim: rec.hlim, inBox, open: s.faults.open });
+        direction: rec.rating.credit ? w.from : null, hlim: rec.hlim, inBox: inBox || onRamp, open: s.faults.open });
       for (const [id, failed] of Object.entries(fails)) {
         if (!failed || rec.fail[id] !== undefined) continue;
         rec.fail[id] = s.t;
@@ -631,7 +711,10 @@ export class Simulation {
       const f = Math.min((s.t - s.ramp.t0) / RAMP, 1);
       s.out = { birch: s.ramp.from.birch + f * (s.ramp.to.birch - s.ramp.from.birch),
         cedar: s.ramp.from.cedar + f * (s.ramp.to.cedar - s.ramp.from.cedar) };
-      if (f >= 1) s.ramp = null;
+      if (f >= 1) {
+        s.ramp = null;
+        s.rampCover = null;
+      }
     }
     this.observe();
     if (s.t % WINDOW === WINDOW - LEAD && s.t + LEAD < DAY) {

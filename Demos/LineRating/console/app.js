@@ -540,7 +540,8 @@ function boxText(left) {
   if (!left) return "inside";
   if (left.bus === null) return `no accepted check at ${clock(left.t, true)}`;
   const [a, b] = [Math.abs(left.lo), Math.abs(left.hi)].sort((x, y) => x - y);
-  return `${BUS_NAMES[left.bus] ?? `bus ${left.bus}`} ${n1(Math.abs(left.value))} MW outside ${n1(a)}–${n1(b)} at ${clock(left.t, true)}`;
+  const during = left.reason === "a ramp that leaves every accepted box" ? ", during a ramp that leaves every accepted box" : "";
+  return `${BUS_NAMES[left.bus] ?? `bus ${left.bus}`} ${n1(Math.abs(left.value))} MW outside ${n1(a)}–${n1(b)} at ${clock(left.t, true)}${during}`;
 }
 
 function sentTrue(id, rec) {
@@ -548,7 +549,8 @@ function sentTrue(id, rec) {
   const truth = {
     start: `${n1(rec.tStart)} °C`, ambient: `${n1(rec.ambMin)}–${n1(rec.ambMax)} °C`, wind: `≥ ${n2(rec.windMin)} m/s`,
     irradiance: `≤ ${n0(rec.irrMax)} W/m²`, cooling: `${n2(rec.coolMin)} × the table`, carries: `≤ ${n0(rec.curMax)} A`,
-    kappa: `${n2(rec.vpfMin)}`, box: boxText(rec.boxLeft), ptdf: rec.opens ? `${rec.opens} open` : "intact",
+    kappa: `${n2(rec.vpfMin)}`,
+    box: !rec.boxLeft && rec.boxRamp !== undefined ? `ramp between two accepted boxes from ${clock(rec.boxRamp, true)}` : boxText(rec.boxLeft), ptdf: rec.opens ? `${rec.opens} open` : "intact",
     direction: rec.rating.credit ? (rec.from ? `${deg(rec.from[0])}–${deg(rec.from[1])}°` : "") : "any, through the trajectory at the profile's axis",
     hlim: `κ (${n0(rec.limit)} + ${WSCC_MARGIN_KW.toFixed(1)}) kW = ${n2(KAPPA * (rec.limit + WSCC_MARGIN_KW))} A`,
   }[id];
@@ -569,8 +571,11 @@ function renderMonitor() {
   const rows = PREMISES.map(p => {
     const [sent, truth] = sentTrue(p.id, rec).replace(/^sent /, "").split(", true ");
     const failedAt = rec.fail[p.id];
-    const state = !accepted ? "" : failedAt !== undefined ? `fails since ${clock(failedAt, true)}` : "holds";
-    return `<tr class="${failedAt !== undefined ? "fails" : ""}"><td>${p.name}<div class="small muted mono">${p.lean} · ${p.theorem}</div></td><td class="mono">${esc(sent)}</td><td class="mono">${esc(truth)}</td><td class="state ${failedAt === undefined && accepted ? "holds" : ""}">${state}</td></tr>`;
+    const ramp = p.id === "box" && failedAt === undefined && rec.boxRamp !== undefined;
+    const state = !accepted ? "" : failedAt !== undefined ? `fails since ${clock(failedAt, true)}`
+      : ramp ? "ramp between two accepted boxes: theorem pending" : "holds";
+    const cls = failedAt === undefined && accepted ? (ramp ? "pending" : "holds") : "";
+    return `<tr class="${failedAt !== undefined ? "fails" : ""}"><td>${p.name}<div class="small muted mono">${p.lean} · ${p.theorem}</div></td><td class="mono">${esc(sent)}</td><td class="mono">${esc(truth)}</td><td class="state ${cls}">${state}</td></tr>`;
   }).join("") + (rec.short ? (() => {
     const at = rec.short.fail.carries;
     return `<tr class="${at !== undefined ? "fails" : ""}"><td>${SHORT_CARRIES.name}<div class="small muted mono">${SHORT_CARRIES.lean} · ${SHORT_CARRIES.theorem}</div></td><td class="mono">≤ ${n0(rec.short.current)} A until ${clock(rec.short.until, true)}</td><td class="mono">≤ ${n0(rec.curMax)} A</td><td class="state ${at === undefined ? "holds" : ""}">${at === undefined ? "holds" : `fails since ${clock(at, true)}`}</td></tr>`;

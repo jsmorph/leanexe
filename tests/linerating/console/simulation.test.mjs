@@ -144,8 +144,8 @@ for (const [i, scenario] of SCENARIOS.entries()) {
         e.lines.some(l => s.records[l].findLast(r => r.window <= e.t).secure));
       assert.deepEqual(bad.map(e => e.t), []);
     });
-    await t.test("no premise fails", { todo: "the ratings without direction credit admit no secure "
-      + "dispatch at the afternoon's peak, and a provisional redispatch leaves the window's box" }, () => {
+    await t.test("no premise fails", { todo: "the ratings of the five lines without direction credit "
+      + "admit no secure dispatch at the afternoon's peak" }, () => {
       assert.deepEqual(PREMISES.filter(p => failed(s, p.id).length).map(p => p.id), []);
     });
   });
@@ -230,8 +230,9 @@ test("the loads at the peak are the design's", () => {
 test("with T1 at 275 MVA, the check accepts the first dispatch candidate at 05:55", () => {
   const s = run(0, [], h(6));
   const at = s.log.filter(e => e.kind === "check" && e.t === h(5, 55));
-  assert.equal(at.length, 1);
-  assert.match(at[0].inputs, /^Economic dispatch, 1 candidate: Birch 310 MW/);
+  assert.equal(at.length, 2);
+  assert.match(at[0].inputs, /^Economic dispatch for 06:00–06:15, 1 candidate: Birch 310 MW/);
+  assert.equal(at[1].status, 0);
   assert.deepEqual(at[0].resultWords, [0n, 0n]);
   const words = at[0].words.map(w => BigInt.asIntN(64, w));
   const lo = BUSES.map((_, k) => words[1 + 2 * k]);
@@ -240,9 +241,8 @@ test("with T1 at 275 MVA, the check accepts the first dispatch candidate at 05:5
   assert.deepEqual(limits.slice(6), [275n * 950n - 68n, 475n * 950n - 68n, 350n * 950n - 68n]);
   const rated = when => s.log.find(e => e.kind === "rate" && e.inputs.startsWith(when)).ratings
     .map(r => limitKw(r.rating, 138) - 68);
-  const inForce = rated("Ratings in force for 05:45");
-  const provisional = rated("Provisional ratings from the forecast for 06:00");
-  assert.deepEqual(limits.slice(0, 6), inForce.map((x, i) => BigInt(Math.min(x, provisional[i]))));
+  assert.deepEqual(limits.slice(0, 6), rated("Provisional ratings from the forecast for 06:00").map(BigInt));
+  assert.deepEqual(at[1].words.slice(17, 23).map(Number), rated("Ratings in force for 05:45"));
   const t1 = -lo.reduce((a, b) => a + b, 0n);
   assert.equal(t1, 237747n);
   assert.ok(t1 < limits[6]);
@@ -254,26 +254,51 @@ test("with T1 at 275 MVA, the check accepts the first dispatch candidate at 05:5
   assert.ok(Math.abs(terms * 1000 - Number(t1)) <= 4, `${terms}`);
 });
 
-test("the box premise fails at provisional redispatches, without a check, and at immediate redispatches", () => {
+test("under the redispatch rule, the box premise fails only in windows without an accepted check", () => {
   const s = run(0);
-  const dispatches = s.log.filter(e => e.kind === "check" && e.inputs.startsWith("Economic dispatch"));
-  const causes = { provisional: 0, unchecked: 0, immediate: 0 };
-  const unexplained = [];
-  for (const rec of s.records.flat()) {
-    const left = rec.boxLeft;
-    if (!left) continue;
-    if (left.bus === null) { causes.unchecked++; continue; }
-    const d = dispatches.findLast(e => e.t <= left.t);
-    if ([2, 3].includes(left.bus) && d && d.t % 900 === 600 && left.t - d.t <= 60 && left.t > rec.window) causes.provisional++;
-    else if ([2, 3].includes(left.bus) && d && d.t === rec.window && left.t === rec.window) causes.immediate++;
-    else unexplained.push(rec);
+  const reasons = new Set(s.records.flat().filter(r => r.boxLeft).map(r => r.boxLeft.reason));
+  assert.deepEqual([...reasons], ["no accepted check"]);
+  assert.ok(s.records[0].filter(r => r.boxLeft).every(r => r.window >= h(11) && r.window < h(19)));
+  const covered = s.log.filter(e => e.call === "dispatch" && /between two accepted boxes/.test(e.result));
+  assert.ok(covered.length > 20);
+  for (const e of covered) {
+    const checks = s.log.filter(x => x.kind === "check" && x.t === e.t);
+    assert.match(checks.at(-1).inputs, /which it passes as well, so it ramps now$/);
+    assert.ok(checks.slice(-2).every(x => x.status === 0));
   }
-  assert.deepEqual(unexplained, []);
-  assert.ok(causes.provisional > 100 && causes.unchecked > 100, JSON.stringify(causes));
-  const w = s.records[4].find(r => r.window === h(8));
-  assert.deepEqual([w.boxLeft.bus, w.boxLeft.t], [3, h(8, 11)]);
-  assert.ok(w.boxLeft.value > w.boxLeft.hi);
-  assert.ok(dispatches.some(e => e.t === h(8, 10)));
+  const pending = new Set(s.records.flat().filter(r => r.boxRamp !== undefined).map(r => r.window));
+  assert.ok(pending.size > 20);
+  assert.deepEqual(s.log.filter(e => e.call === "dispatch" && /leaves/.test(e.result) && e.t < h(11)), []);
+});
+
+test("a redispatch that passes only the next window's check ramps at that window's start", () => {
+  const world = { knots: stationKnots(SCENARIOS[0]), seed: 738, calls: new Calls(null, GRID9), events: [], exact: false };
+  const sim = new Simulation(world);
+  while (sim.s.t < h(18, 40)) sim.step();
+  sim.s.inForce = sim.s.inForce.map(r => ({ ...r, rating: Math.round(r.rating / 2) }));
+  sim.advanceTo(h(18, 40));
+  const s = sim.s;
+  assert.match(s.log.filter(e => e.kind === "check" && e.t === h(18, 40)).at(-1).inputs, /so it ramps at 18:45$/);
+  assert.ok(s.pending);
+  const target = { ...s.pending };
+  sim.advanceTo(h(18, 45));
+  const chosen = s.log.find(e => e.kind === "check" && e.t === h(18, 45) && e.inputs.startsWith("Redispatch chosen at 18:40"));
+  assert.equal(chosen.status, 0);
+  assert.deepEqual(s.ramp.to, target);
+  assert.equal(s.ramp.t0, h(18, 45));
+  const ramp = s.log.find(e => e.call === "dispatch" && e.t === h(18, 45));
+  assert.match(ramp.result, /^(ramp between two accepted boxes|the ramp stays inside the new accepted box)$/);
+});
+
+test("a redispatch at once after the window's check rejects the schedule fails the box premise for its ramp", () => {
+  const s = run(0, [{ t: h(8, 14) + 50, type: "operator", set: { level: 1.1 }, text: "" }], h(8, 20));
+  assert.equal(s.log.find(e => e.kind === "check" && e.t === h(8, 15) && e.inputs.startsWith("Schedule")).status, 5);
+  assert.equal(s.log.find(e => e.call === "dispatch" && e.t === h(8, 15)).result, "the ramp leaves every accepted box");
+  const rec = s.records[4].find(r => r.window === h(8, 15));
+  assert.equal(rec.boxLeft.reason, "a ramp that leaves every accepted box");
+  assert.ok([2, 3].includes(rec.boxLeft.bus));
+  assert.ok(rec.boxOut <= 6, `${rec.boxOut}`);
+  assert.equal(s.records[4].find(r => r.window === h(8)).boxLeft.reason, "an injection outside the accepted box");
 });
 
 const shortEvent = (t, line, current) => ({ t, after: true, type: "operator", short: { line, current }, text: "" });
