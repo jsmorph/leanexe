@@ -39,8 +39,9 @@ structure Branch where
   deriving Inhabited
 
 /-- A DC model: the slack bus, the number of other buses, which are `slack + 1` to
-`slack + buses`, and `lines` branches.  The equations constrain the angles of these buses only,
-so a model's branches join buses from `slack` to `slack + buses`. -/
+`slack + buses`, and `lines` branches.  The equations hold at these buses only, so a branch to
+any other bus leaves that bus's angle free, and a model's branches should join only these buses,
+as `Model.Valid` states. -/
 structure Model where
   slack : ℕ
   buses : ℕ
@@ -98,9 +99,9 @@ open Demos.LineRating.Spec in
 /-- For a table that approximates the model and a box in which each of the first `n` lines is
 secure in the table's model, and for each of those lines a conductor whose rating `r l` passes
 its steady-state test, whose snapshot's conductor bound is at most its `T_max` and whose ambient
-interval lies in its table's range, and whose limit plus the margin, times `κ l`, is at most
-`r l`, each of those lines stays at or below its `T_max` at every time up to `t`, when at each
-time of the line's window the injections lie in the box and have angles that solve the model
+interval lies in its profile's ambient range, and whose limit plus the margin, times `κ l`, is at
+most `r l`, each of those lines stays at or below its `T_max` at every time up to `t`, when at
+each time of the line's window the injections lie in the box and have angles that solve the model
 under which the line's current is at most `κ l` times its flow in magnitude, and the line's
 trajectory meets `ModelUntil`. -/
 theorem secure_lines_safe_dc {m : Model} {g : Grid} {b : Box} (ha : Approximates m g)

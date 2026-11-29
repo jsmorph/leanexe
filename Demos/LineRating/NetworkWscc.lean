@@ -15,7 +15,7 @@ vector has angles that solve the model and that all such angles give the same fl
 `wscc_approximates` that the table gives the model's flows within half a ppm of the injections'
 magnitudes.  `checkWscc_sound_dc` and `network_wscc_safe` restate `checkWscc_sound` and the test
 grid's `network_safe` with flows in the model, at the cost of the margin, which
-`wscc_margin_le` bounds by 67.1 kW for every valid box. -/
+`wscc_margin_le` bounds by `8 · 2 ^ 24 / (2 · 10⁶)` kW, about 67.11 kW, for every valid box. -/
 
 namespace Demos.LineRating.Network.Wscc
 
@@ -134,7 +134,7 @@ theorem wscc_approximates : Approximates model (gridOf wscc) :=
   approximates_of model_valid wscc_left rfl (le_of_eq rfl) wscc_rounded
 
 /-- The margin of every box that the check's tests before the flows accept is at most
-`8 · 2 ^ 24 / (2 · 10⁶)` kW, about 67.1 kW. -/
+`8 · 2 ^ 24 / (2 · 10⁶)` kW, about 67.11 kW. -/
 theorem wscc_margin_le {xs : Array UInt64} (hv : BoxValid wscc xs) :
     margin (gridOf wscc) (boxOf wscc xs) ≤ 134217728 / 2000000 := by
   have hk : ∀ k ∈ range (gridOf wscc).buses,
