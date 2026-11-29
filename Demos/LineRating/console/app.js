@@ -504,12 +504,22 @@ function fmtSent(id, w) {
   }
 }
 
+const BUS_NAMES = { 2: "Birch", 3: "Cedar", 5: "Elm Grove load", 6: "Fairview load", 8: "Hollis load" };
+
+/** The first injection that left the window's box, or the absence of an accepted check. */
+function boxText(left) {
+  if (!left) return "inside";
+  if (left.bus === null) return `no accepted check at ${clock(left.t, true)}`;
+  const [a, b] = [Math.abs(left.lo), Math.abs(left.hi)].sort((x, y) => x - y);
+  return `${BUS_NAMES[left.bus] ?? `bus ${left.bus}`} ${n1(Math.abs(left.value))} MW outside ${n1(a)}–${n1(b)} at ${clock(left.t, true)}`;
+}
+
 function sentTrue(id, rec) {
   const w = rec.rating.words;
   const truth = {
     start: `${n1(rec.tStart)} °C`, ambient: `${n1(rec.ambMin)}–${n1(rec.ambMax)} °C`, wind: `≥ ${n2(rec.windMin)} m/s`,
     irradiance: `≤ ${n0(rec.irrMax)} W/m²`, cooling: `${n2(rec.coolMin)} × the table`, carries: `≤ ${n0(rec.curMax)} A`,
-    kappa: `${n2(rec.vpfMin)}`, box: rec.boxOut ? "outside" : "inside", ptdf: rec.opens ? `${rec.opens} open` : "intact",
+    kappa: `${n2(rec.vpfMin)}`, box: boxText(rec.boxLeft), ptdf: rec.opens ? `${rec.opens} open` : "intact",
   }[id];
   const sent = { cooling: "≥ 1 × the table", carries: `≤ ${n0(rec.rating.rating)} A`, kappa: `≥ ${KAPPA_VPF.toFixed(4)}`,
     box: "the window's box", ptdf: "intact" }[id] ?? fmtSent(id, w);

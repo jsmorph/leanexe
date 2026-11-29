@@ -490,8 +490,11 @@ export class Simulation {
     const s = this.s;
     const plant = s.plant;
     const fresh = {};
-    const inBox = s.box !== null &&
-      plant.p.every((x, k) => x >= s.box.box.lo[k] - 1e-6 && x <= s.box.box.hi[k] + 1e-6);
+    const outside = s.box === null ? -1 :
+      plant.p.findIndex((x, k) => x < s.box.box.lo[k] - 1e-6 || x > s.box.box.hi[k] + 1e-6);
+    const inBox = s.box !== null && outside === -1;
+    const left = s.box === null ? { t: s.t, bus: null }
+      : { t: s.t, bus: BUSES[outside], value: plant.p[outside], lo: s.box.box.lo[outside], hi: s.box.box.hi[outside] };
     LINES.forEach((line, l) => {
       const rec = s.records[l][s.records[l].length - 1];
       if (!rec || rec.rating.rating === null) return;
@@ -505,7 +508,10 @@ export class Simulation {
       rec.coolMin = Math.min(rec.coolMin, ratio);
       rec.curMax = Math.max(rec.curMax, plant.currents[l]);
       rec.vpfMin = Math.min(rec.vpfMin, plant.vpf[l]);
-      if (!inBox) rec.boxOut++;
+      if (!inBox) {
+        rec.boxOut++;
+        rec.boxLeft ??= left;
+      }
       if (s.faults.open) rec.opens = s.faults.open;
       const fails = failures(rec.rating.words, rec.rating.rating, {
         start: s.t === rec.window ? s.temps[l] : null, ambient: w.ambient, wind: w.wind,

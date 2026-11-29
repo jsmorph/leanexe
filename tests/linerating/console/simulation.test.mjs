@@ -225,3 +225,24 @@ test("under the design's transformer rule, T1 alone rejects every dispatch at 05
   const page = run(0, [], h(6));
   assert.match(page.log.find(e => e.kind === "check" && e.t === h(5, 55)).inputs, /^Economic dispatch, \d+ candidate/);
 });
+
+test("the box premise fails at provisional redispatches, without a check, and at immediate redispatches", () => {
+  const s = run(0);
+  const dispatches = s.log.filter(e => e.kind === "check" && e.inputs.startsWith("Economic dispatch"));
+  const causes = { provisional: 0, unchecked: 0, immediate: 0 };
+  const unexplained = [];
+  for (const rec of s.records.flat()) {
+    const left = rec.boxLeft;
+    if (!left) continue;
+    if (left.bus === null) { causes.unchecked++; continue; }
+    const d = dispatches.findLast(e => e.t <= left.t);
+    if ([2, 3].includes(left.bus) && d && d.t % 900 === 600 && left.t - d.t <= 60 && left.t > rec.window) causes.provisional++;
+    else if ([2, 3].includes(left.bus) && d && d.t === rec.window && left.t === rec.window) causes.immediate++;
+    else unexplained.push(rec);
+  }
+  assert.deepEqual(unexplained, []);
+  assert.ok(causes.provisional > 100 && causes.unchecked > 100 && causes.immediate > 0, JSON.stringify(causes));
+  const w = s.records[4].find(r => r.window === h(7));
+  assert.deepEqual([w.boxLeft.bus, w.boxLeft.t], [3, h(7, 10) + 50]);
+  assert.ok(w.boxLeft.value > w.boxLeft.hi);
+});
