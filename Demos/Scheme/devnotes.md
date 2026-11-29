@@ -205,6 +205,16 @@ An independent review of the three statements of part R1 that the second round c
 | `EvalBind.lean` | closed forms, counted walks, bodies after allocations | 344 | 3.0 s | 2.2 GB |
 | `EvalClosure.lean` | the map of a call's locations, `apply_closure` | 756 | 6.0 s | 2.3 GB |
 
+### R3: standard procedures, first cases
+
+`EvalPrim.lean` proves `apply_nonproc`, the error of applying a value that is no procedure, and `apply_callcc`: `call-with-current-continuation` with one argument that is a procedure allocates an escape slot, whose identity is the reference's fresh location (`EvalOk.alloc` with the place `.obj`), and a pair of one argument, and applies the procedure; another number of arguments is an error of arity, and a value that is no procedure an error of type.  `primRep_callcc` checks the procedure's code in the names table by `decide +kernel`, as `prim_codes_agree` does, and `ValRep.isProcedure` equates the machine's test of a procedure with the reference's.  The lesson about `omega` and `Loc` is the VKB entry `omega-abbreviation-types`; its check, run on a directory that holds the entry alone, passes, since the check of all entries needs the full build.
+
+R3 still lacks `apply`, the start of `map` and `for-each` in `applyPrim` (which `mapNext_spec` serves after `reverseOnto` of the arguments), the procedures of `applySimple`, the error of arity of the other standard procedures, which needs a check of `primArity` against `Prim.arity` over the names table, and the assembly of `StepSpec` from the rules.
+
+| Module | Content | Lines | Time at one thread | Peak |
+|---|---|---|---|---|
+| `EvalPrim.lean` | a value that is no procedure, `call/cc` | 226 | 2.6 s | 2.2 GB |
+
 ## Plan
 
 - [x] Stage 1: design report.

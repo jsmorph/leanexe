@@ -1,0 +1,20 @@
+{
+  "id": "omega-abbreviation-types",
+  "goals": [
+    "omega fails on a ≠ b or a = b for a b : Loc, where Loc abbreviates Nat",
+    "omega could not prove the goal with few constraints, although every fact is linear",
+    "∀ l p, φ l = some p → ... with l : Demos.Scheme.Semantics.Loc and arithmetic on l"
+  ],
+  "modules": [
+    "Demos.Scheme.Refinement.EvalClosure"
+  ],
+  "declarations": [
+    "Demos.Scheme.Semantics.Loc",
+    "Demos.Scheme.Refinement.closureMap_inj",
+    "Demos.Scheme.Refinement.StoreRep.none_of_ge"
+  ],
+  "examples": [
+    "Demos.Scheme.Refinement.closureMap_ok",
+    "Demos.Scheme.Refinement.closure_finish"
+  ]
+}
