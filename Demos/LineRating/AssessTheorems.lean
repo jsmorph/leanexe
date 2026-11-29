@@ -181,8 +181,8 @@ theorem checkInput_limit (xs : Array UInt64) {l : ℕ} (hl : l < 6) :
   interval_cases l <;> rfl
 
 theorem checkInput_transformers (xs : Array UInt64) :
-    (checkInput xs)[23]! = 237500 ∧ (checkInput xs)[24]! = 427500 ∧
-      (checkInput xs)[25]! = 308750 := by
+    (checkInput xs)[23]! = 261182 ∧ (checkInput xs)[24]! = 451182 ∧
+      (checkInput xs)[25]! = 332432 := by
   unfold checkInput checkInputOf
   refine ⟨?_, ?_, ?_⟩ <;> rw [build_get (by decide)] <;> rfl
 
@@ -351,7 +351,7 @@ theorem assess_lines {xs : Array UInt64} (hs : xs.size.toUInt64 = 77) (hv : xs[0
 
 /-- The check's input holds the box of input words 61 to 76; for each line, a limit that is the
 power of the line's rating less 68 kW, or 0, when its input names the line, and 0 otherwise; and
-the transformers' limits 237,500 kW, 427,500 kW, and 308,750 kW. -/
+the transformers' limits 261,182 kW, 451,182 kW, and 332,432 kW. -/
 theorem checkInput_box (xs : Array UInt64) :
     (∀ k < 8, (boxOf wscc (checkInput xs)).low k = signed xs[61 + 2 * k]! ∧
       (boxOf wscc (checkInput xs)).high k = signed xs[62 + 2 * k]!) ∧
@@ -359,9 +359,9 @@ theorem checkInput_box (xs : Array UInt64) :
       if LineRating.Words.lineOf (snapshot xs l) = l then
         power (rate (snapshot xs l)).rating.toNat - 68
       else 0) ∧
-    (boxOf wscc (checkInput xs)).limit 6 = 237500 ∧
-    (boxOf wscc (checkInput xs)).limit 7 = 427500 ∧
-    (boxOf wscc (checkInput xs)).limit 8 = 308750 := by
+    (boxOf wscc (checkInput xs)).limit 6 = 261182 ∧
+    (boxOf wscc (checkInput xs)).limit 7 = 451182 ∧
+    (boxOf wscc (checkInput xs)).limit 8 = 332432 := by
   refine ⟨fun k hk => ⟨?_, ?_⟩, fun l hl => ?_, ?_, ?_, ?_⟩
   · simp only [boxOf]
     rw [checkInput_low xs hk]

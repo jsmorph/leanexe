@@ -416,7 +416,7 @@ def check_wscc(args):
     print(*check_words([int(a) for a in args], wscc_table()))
 
 
-WSCC_RULE = [1, 215718267, 68, 237500, 427500, 308750]
+WSCC_RULE = [1, 215718267, 68, 261182, 451182, 332432]
 ASSESS_STATUS = ["accepted", "length", "version", "rating", "index", "saturated", "check"]
 
 

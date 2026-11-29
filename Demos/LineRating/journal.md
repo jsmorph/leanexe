@@ -136,7 +136,7 @@ The console's dispatcher ramps the generators for 60 s from one schedule to anot
 
 The first statements bounded the flow by the larger of the two limits plus the larger of the two margins.  The independent review found every statement true and proposed four changes, which the statements adopt: (a) the bound is the larger, over the two boxes, of the limit plus the margin, which is never weaker and equals the requested bound at equal limits; (b) the network theorem takes the premise on the limits of `network_wscc_safe` once for each box, so that it reduces to `network_wscc_safe` for one box; (c) `inRamp_right` joins `inRamp_left`, so that one premise covers a window with the time before the ramp, the ramp, and the time after it; and (d) the hypotheses that a box holds injections take the form of `BoxValid`'s order condition.  The review noted that the theorems cover one ramp between two boxes, and that a second redispatch in the same window leaves the combinations of two boxes, a case that the same argument covers for convex combinations of any finite set of accepted boxes.  A second review of the revised statements found them correct and corrected three docstrings.  The work started from the direction branch and moved onto the azimuth branch when that branch selected each line's profile by a line index, so `network_wscc_ramp_safe` takes the premise `hidx` and states each line's premises and its `T_max` under `lineProfile l`, as `network_wscc_safe` does there.  A third review compared the two statements term for term, confirmed that the ramp theorem reduces to `network_wscc_safe` for one box, and corrected the docstring.
 
-Birch's maximum of 450 MW in the console's design cannot pass the check: the transformer 2–7 carries Birch's whole output, its limit is 427,500 kW, and the box of 10 MW about a schedule above 417.5 MW exceeds it.
+Birch's maximum of 450 MW in the console's design could not pass the check under the transformer limits of that time: the transformer 2–7 carries Birch's whole output, and its limit of 427,500 kW, 450 MVA times 0.95, rejected every box of 10 MW about a schedule above 417.5 MW.  The user then approved larger transformers, which the section on the combined assessment records.
 
 | Step | Time | Peak |
 |---|---|---|
@@ -173,4 +173,6 @@ Two proof steps cost a build each.  A `show` or `rfl` that compared a projection
 | `linerating.py cases --random 500` | 79 s | 20 MB |
 
 `cases` compared 3,459 cases with the mirror, 523 of them for `assess`, with no difference, and the module file is 16,855 bytes.
+
+The user approved transformers of 275 MVA, 475 MVA, and 350 MVA, whose limits the console sends as their ratings times 0.95 less 68 kW: 261,182 kW, 451,182 kW, and 332,432 kW.  `wsccRule` holds these limits, so that `assess` and the console agree, and with the limit of 451,182 kW on the transformer 2–7 a box of 10 MW about a schedule of Birch up to 441.182 MW can pass.  `checkInput_box` states the new limits, the only statement that changed.  The examples of `checkWscc`, the ramp examples, and the driver's `check --grid wscc` keep the old transformer limits as their inputs.
 
