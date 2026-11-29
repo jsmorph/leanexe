@@ -219,6 +219,7 @@ public import Demos.Scheme.Flat
 public import Demos.Scheme.Machine.Code
 public import Demos.Scheme.Machine.Codes
 public import Demos.Scheme.Machine.Convert
+public import Demos.Scheme.Machine.Engine
 public import Demos.Scheme.Machine.Eval
 public import Demos.Scheme.Machine.Expand
 public import Demos.Scheme.Machine.Float
@@ -234,6 +235,7 @@ public import Demos.Scheme.Machine.Text
 public import Demos.Scheme.MachineResults
 public import Demos.Scheme.Report
 public import Demos.Scheme.ReportCheck
+public import Demos.Scheme.Semantics.Console
 public import Demos.Scheme.Semantics.CorpusCheck
 public import Demos.Scheme.Semantics.Datum
 public import Demos.Scheme.Semantics.Expand

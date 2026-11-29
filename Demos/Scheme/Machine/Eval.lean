@@ -19,7 +19,12 @@ The mode `EVAL` evaluates the code `x` in the environment `env`, `APPLY` applies
 `RETURN` passes `val` to the frame on top.  The frames of a call are `E_FN` while the operator is
 evaluated, then `E_FNV`, which holds the operator's value, below `E_ARG`, which holds the operands
 still to evaluate and the values so far.  A call in tail position, the last expression of a body,
-and an arm of `if` get the continuation of their context. -/
+and an arm of `if` get the continuation of their context.
+
+The register `loc` holds the source location of the innermost form under evaluation, which an
+error outcome of a session names.  A call, an `if`, an assignment, or a definition sets it from its
+code node, when the node has one, and a frame holds it in its count, `E_ARG` in the count of the
+`E_FNV` frame below it, so that the frame restores it when it receives a value. -/
 
 namespace Demos.Scheme.Machine
 
@@ -55,7 +60,7 @@ def returnVal (m : Machine) (v : UInt64) : Machine := { m with val := v, mode :=
 /-- The evaluation of a body, the chain `body`, in `env`: its commands with `E_SEQ` frames, then its
 last expression with the body's continuation. -/
 def enterBody (m : Machine) (body env : UInt64) : Machine :=
-  let m := if fb m.heap body == NONE then m else pushFrame m E_SEQ (fb m.heap body) env 0
+  let m := if fb m.heap body == NONE then m else pushFrameN m E_SEQ m.loc (fb m.heap body) env 0
   let first := fa m.heap body
   { m with x := first, env := env, mode := EVAL }
 
@@ -64,6 +69,7 @@ def evalStep (m : Machine) : Machine :=
   let c := m.x
   let s := slotAt m.heap c
   let sub := subOf s.kind
+  let l := if countOf s.kind != 0 then countOf s.kind else m.loc
   if sub == C_CONST then returnVal m s.a
   else if sub == C_LREF then
     let v := fa m.heap (cellAt m.heap m.env s.a)
@@ -74,24 +80,24 @@ def evalStep (m : Machine) : Machine :=
     else if v == UNDEF then runError m M_UNDEFINED 0
     else returnVal m v
   else if sub == C_APP then
-    let m := pushFrame m E_FN s.b m.env 0
-    { m with x := s.a }
+    let m := pushFrameN m E_FN l s.b m.env 0
+    { m with x := s.a, loc := l }
   else if sub == C_LAMBDA then
     let m := allocSlot m (mkKind K_CLOSURE 0 0) c m.env 0 0
     returnVal m m.val
   else if sub == C_IF then
     let test := fa m.heap s.a
-    let m := pushFrame m E_IF s.a m.env 0
-    { m with x := test }
+    let m := pushFrameN m E_IF l s.a m.env 0
+    { m with x := test, loc := l }
   else if sub == C_LSET then
-    let m := pushFrame m E_LSET s.a m.env 0
-    { m with x := s.b }
+    let m := pushFrameN m E_LSET l s.a m.env 0
+    { m with x := s.b, loc := l }
   else if sub == C_GSET then
-    let m := pushFrame m E_GSET s.a 0 0
-    { m with x := s.b }
+    let m := pushFrameN m E_GSET l s.a 0 0
+    { m with x := s.b, loc := l }
   else if sub == C_GDEF then
-    let m := pushFrame m E_GDEF s.a 0 0
-    { m with x := s.b }
+    let m := pushFrameN m E_GDEF l s.a 0 0
+    { m with x := s.b, loc := l }
   else fail m S_ERROR 0
 
 /-- A list of fresh mutable pairs of the elements of `l` in reverse order, before `tail`. -/
@@ -171,7 +177,8 @@ def mapNext (m : Machine) (f lists done : UInt64) (isMap : Bool) : Machine :=
     (fun l => fb h l) == NILV
   if allPairs then
     let m := carsAndCdrs m lists
-    let m := if isMap then pushFrame m E_MAP f m.aux done else pushFrame m E_FOREACH f m.aux 0
+    let m := if isMap then pushFrameN m E_MAP m.loc f m.aux done
+      else pushFrameN m E_FOREACH m.loc f m.aux 0
     { m with val := f, mode := APPLY }
   else if allNil then
     if isMap then
@@ -367,11 +374,21 @@ def applyStep (names : Array UInt64) (m : Machine) : Machine :=
 /-! ## Frames -/
 
 /-- One step of `RETURN`: the frame on top receives `val`.  With no frame, the run's value is
-`val`, which the printer writes. -/
+`val`, which the printer writes, after the output for `run`, and for a session from the start of
+the output buffer after the status byte 0, before the end of the session or, for an interactive
+one, of its form. -/
 def returnStep (m : Machine) : Machine :=
   let fr := m.k
   let v := m.val
-  if fr == NONE then { m with x := v, aux := DONE, mode := PRINT }
+  if fr == NONE then
+    if m.host == H_RUN then { m with x := v, aux := DONE, mode := PRINT }
+    else
+      { m with
+        out := m.out.set! (0 : UInt64).toNat 0
+        outLen := 1
+        x := v
+        aux := if m.host == H_REPL then FORMDONE else DONE
+        mode := PRINT }
   else
     let s := slotAt m.heap fr
     let sub := subOf s.kind
@@ -386,11 +403,13 @@ def returnStep (m : Machine) : Machine :=
     let elseArm := if sub == E_IF then fa m.heap (fb m.heap (fb m.heap s.b)) else 0
     let cell := if sub == E_LSET then cellAt m.heap s.c s.b else 0
     let global := if sub == E_GSET then fb m.heap s.b else 0
-    let m := { m with k := next }
+    let floc := if sub == E_ARG then countOf (slotAt m.heap next).kind else countOf s.kind
+    let dloc := if sub == E_TOP && isPair m.heap s.b then countOf (slotAt m.heap s.b).kind else 0
+    let m := { m with k := next, loc := if floc != 0 then floc else m.loc }
     if sub == E_FN then
       if s.b == NONE then { m with args := NILV, nargs := 0, mode := APPLY }
       else
-        let m := pushFrame m E_FNV v 0 0
+        let m := pushFrameN m E_FNV floc v 0 0
         let m := pushFrameN m E_ARG 0 rest s.c NILV
         { m with x := first, env := s.c, mode := EVAL }
     else if sub == E_ARG then
@@ -410,7 +429,7 @@ def returnStep (m : Machine) : Machine :=
     else if sub == E_GDEF then returnVal (setB m s.b v) UNSPEC
     else if sub == E_TOP then
       if isPair m.heap s.b then
-        let m := pushFrame m E_TOPX rest v 0
+        let m := pushFrameN { m with loc := dloc } E_TOPX dloc rest v 0
         topExpand m first
       else returnVal m v
     else if sub == E_TOPC then
@@ -418,7 +437,7 @@ def returnStep (m : Machine) : Machine :=
         let m := pushFrame m E_TOP s.c 0 0
         returnVal m v
       else
-        let m := pushFrame m E_TOPC rest s.c 0
+        let m := pushFrameN m E_TOPC m.loc rest s.c 0
         { m with x := first, env := NONE, mode := EVAL }
     else if sub == E_MAP then
       let m := allocSlot m (mkKind K_PAIR 0 0) v s.d 0 0
@@ -430,7 +449,8 @@ def returnStep (m : Machine) : Machine :=
 value of the earlier forms: the forms run in order. -/
 def topRun (m : Machine) : Machine :=
   let s := slotAt m.heap m.k
-  let m := pushFrame { m with k := s.a } E_TOPC m.val s.b 0
+  let l := countOf s.kind
+  let m := pushFrameN { m with k := s.a, loc := l } E_TOPC l m.val s.b 0
   returnVal m s.c
 
 /-- The start of the evaluation in mode 2: the program's data in a frame `E_TOP`. -/

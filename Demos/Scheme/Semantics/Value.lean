@@ -14,7 +14,9 @@ Values follow the domains of §7.2.2.  A pair denotes two locations and a mutabi
 (Ev, Es).  A vector and a string also carry an identity location, since §6.2 leaves `eqv?` of two
 empty vectors or strings unspecified and the profile makes every vector and string a distinct
 object.  A procedure carries the identity location of §7.2's F = L × (E* → K → C) and its
-behavior: a closure, a standard procedure, or an escape procedure that holds a continuation.
+behavior: a closure, a standard procedure, or an escape procedure that holds a continuation.  The
+end-of-file object of §6.10.2, which the input procedures return at the end of the input, is a
+value of its own.
 
 A store is a list of values, and a location is in use exactly when it is below the list's length,
 so the allocator `alloc` meets §7.2's axiom for `new`.  An environment maps variables to
@@ -41,6 +43,7 @@ inductive Val where
   | nil
   | unspecified
   | undefined
+  | eof
   | pair (car cdr : Loc) (mutable : Bool)
   | vec (tag : Loc) (elems : List Loc) (mutable : Bool)
   | str (tag : Loc) (chars : List Loc) (mutable : Bool)
@@ -291,7 +294,7 @@ def eqv : Val → Val → Bool
   | .int a, .int b => a == b
   | .char a, .char b => a == b
   | .sym a, .sym b => a == b
-  | .nil, .nil | .unspecified, .unspecified | .undefined, .undefined => true
+  | .nil, .nil | .unspecified, .unspecified | .undefined, .undefined | .eof, .eof => true
   | .pair a d _, .pair a' d' _ => a == a' && d == d'
   | .vec t _ _, .vec t' _ _ | .str t _ _, .str t' _ _ | .proc t _, .proc t' _ => t == t'
   | _, _ => false

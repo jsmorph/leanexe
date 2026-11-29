@@ -23,7 +23,8 @@ top-level variable is its symbol.
 
 The environment of a call holds the fixed variables from the first, then the rest variable, then
 the environment of the closure, so the position of the `i`-th fixed variable is `i` within the
-body. -/
+body.  The count of a node of a call, an `if`, a `set!`, or a definition holds the source location
+of its form. -/
 
 namespace Demos.Scheme.Machine
 
@@ -42,6 +43,10 @@ def C_CHAIN : UInt64 := 10
 
 /-- A new code node; its reference becomes `val`. -/
 @[inline] def node (m : Machine) (sub a b c : UInt64) : Machine := allocSlot m (codeKind sub) a b c 0
+
+/-- A new code node with the source location `l` in its count. -/
+@[inline] def nodeAt (m : Machine) (sub l a b c : UInt64) : Machine :=
+  allocSlot m (mkKind K_CODE sub l) a b c 0
 
 /-- A chain of the codes `x` and `y`. -/
 def chain2 (m : Machine) (x y : UInt64) : Machine :=

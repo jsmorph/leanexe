@@ -111,15 +111,25 @@ end Flonum
 
 namespace Ports
 
-/-- The procedures of ports, input, and output. -/
+/-- The procedures of ports, input, and output (§6.10.2, §6.10.3): output to the current output
+port, input from the current input port, and the test for the end-of-file object. -/
 inductive Op where
+  | write | display | writeChar | newline
+  | read | readChar | peekChar | isEofObject
   deriving DecidableEq, Repr
 
-/-- The essential arity of each procedure of the family. -/
-def Op.arity : Op → Numeric.Arity := fun op => nomatch op
+/-- The essential arity of each procedure of the family: an optional port after the essential
+arguments. -/
+def Op.arity : Op → Numeric.Arity
+  | .write | .display | .writeChar => .between 1 2
+  | .newline | .read | .readChar | .peekChar => .between 0 1
+  | .isEofObject => .exact 1
 
 /-- The top-level names of the family's procedures. -/
-def names : List (Sym × Op) := []
+def names : List (Sym × Op) :=
+  [("write", .write), ("display", .display), ("write-char", .writeChar), ("newline", .newline),
+    ("read", .read), ("read-char", .readChar), ("peek-char", .peekChar),
+    ("eof-object?", .isEofObject)].map fun (n, op) => (bytes n, op)
 
 end Ports
 

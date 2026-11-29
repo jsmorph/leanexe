@@ -1,7 +1,7 @@
 module
 
 public import Demos.Scheme.Corpus
-public import Demos.Scheme.Semantics.Outcome
+public import Demos.Scheme.Semantics.Console
 
 @[expose] public section
 
@@ -16,9 +16,10 @@ namespace Demos.Scheme.Semantics.CorpusCheck
 
 open Demos.Scheme.Corpus Demos.Scheme.Semantics Numeric
 
-/-- The reference semantics meets the case: its run ends within `n` rules with the expected
-bytes. -/
-def meets (n : Nat) (c : Case) : Bool := outcome fixnum n (bytes c.src) == some c.expected
+/-- The reference semantics meets the case: its run with an empty console input ends within `n`
+rules with the expected bytes, the output before the text. -/
+def meets (n : Nat) (c : Case) : Bool :=
+  Console.outcome fixnum n [] (bytes c.src) == some c.expected
 
 /-- The `k`-th chunk of ten programs of the list `l`. -/
 def chunk (l : List Case) (k : Nat) : List Case := (l.drop (10 * k)).take 10

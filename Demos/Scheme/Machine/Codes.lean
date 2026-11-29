@@ -174,6 +174,17 @@ def S_EQUALNEXT : UInt64 := 380
 def S_MEMBERNEXT : UInt64 := 381
 def S_ASSOCNEXT : UInt64 := 382
 
+/-- The codes of the ports family, in the order of `Demos.Scheme.Semantics.Ports.Op`'s
+constructors. -/
+def O_WRITE : UInt64 := 512
+def O_DISPLAY : UInt64 := 513
+def O_WRITECHAR : UInt64 := 514
+def O_NEWLINE : UInt64 := 515
+def O_READ : UInt64 := 516
+def O_READCHAR : UInt64 := 517
+def O_PEEKCHAR : UInt64 := 518
+def O_ISEOF : UInt64 := 519
+
 /-- The names of the standard procedures and their codes. -/
 def primList : List (String × UInt64) :=
   [("not", P_NOT), ("boolean?", P_ISBOOLEAN), ("eq?", P_EQ), ("eqv?", P_EQV),
@@ -275,8 +286,10 @@ def stringsTexts : List (String × UInt64) := []
 /-- The texts of the floating-point family, at most 8. -/
 def flonumTexts : List (String × UInt64) := []
 
-/-- The texts of the ports family, at most 12. -/
-def portsTexts : List (String × UInt64) := []
+/-- The texts of the ports family, at most 12: the written form of the end-of-file object and the
+failures of a host's write and read. -/
+def portsTexts : List (String × UInt64) :=
+  [("#<eof>", T_NONE), ("output failure", T_NONE), ("input failure", T_NONE)]
 
 /-- The names of the comparisons of one kind, from the code `base`, in the order of the codes. -/
 def compareList (pre : String) (base : UInt64) : List (String × UInt64) :=
@@ -306,7 +319,10 @@ def stringsNames : List (String × UInt64) :=
 def flonumNames : List (String × UInt64) := []
 
 /-- The names of the ports family's procedures. -/
-def portsNames : List (String × UInt64) := []
+def portsNames : List (String × UInt64) :=
+  [("write", O_WRITE), ("display", O_DISPLAY), ("write-char", O_WRITECHAR),
+    ("newline", O_NEWLINE), ("read", O_READ), ("read-char", O_READCHAR),
+    ("peek-char", O_PEEKCHAR), ("eof-object?", O_ISEOF)]
 
 /-- The entry indices of the first entries of the families' blocks of texts, and of the first name
 of a family's procedure. -/
@@ -314,6 +330,11 @@ def STRINGS_TEXT : UInt64 := 146
 def FLONUM_TEXT : UInt64 := 150
 def PORTS_TEXT : UInt64 := 158
 def FAMILY_NAMES : UInt64 := 170
+
+/-- The entry indices of the ports family's texts, in the order of `portsTexts`. -/
+def M_T_EOF : UInt64 := 158
+def M_WRITEFAIL : UInt64 := 159
+def M_READFAIL : UInt64 := 160
 
 /-- A block of `size` entries: the texts `own`, then free entries. -/
 def textBlock (size : Nat) (own : List (String × UInt64)) : List (UInt64 × String) :=

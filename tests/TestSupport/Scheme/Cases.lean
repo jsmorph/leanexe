@@ -18,7 +18,9 @@ and writes the value.  Each result must equal the reference semantics's, from
 result must also equal the outcome that the corpus states by hand.  `resourceCases` give the
 outcomes that the reference semantics does not have: fuel exhausted, out of space, and output
 limit.  Each family of procedures of tracks B, C, and D adds its programs and resource cases in its
-own module of `tests/TestSupport/Scheme/Cases/`, which the lists of this module precede.  The cases
+own module of `tests/TestSupport/Scheme/Cases/`, which the lists of this module precede, and the
+ports family adds the checks of the engine's sessions, `Ports.engineChecks`, which print no case
+line.  The cases
 print one line for each program and mode, whose expected result is the native result, for the
 module in the Wasmtime host, with 2 blocks that stay allocated after the call: the host's buffer of
 the source and the result's buffer. -/
@@ -64,10 +66,11 @@ def native (mode : UInt64) (src : List UInt8) : List UInt8 :=
   (Machine.runWith Machine.names mode cap outCap fuel ⟨⟨src.toArray⟩⟩).data.toList
 
 /-- The reference outcome of a mode, or `none` for a run of the reference semantics that has not
-ended after 100,000,000 rules. -/
+ended after 100,000,000 rules.  The console input of mode 2 is empty, and its output precedes the
+outcome's text, as in the export's result. -/
 def reference (mode : UInt64) (src : List UInt8) : Option (List UInt8) :=
   if mode == 0 then some (readOutcome src) else if mode == 1 then some (expandOutcome src)
-  else outcome Numeric.fixnum 100000000 src
+  else Console.outcome Numeric.fixnum 100000000 [] src
 
 /-- Programs whose outcomes depend on the arena, the output buffer, or the fuel, with the export's
 arguments and the expected bytes: among them a buffer of 0 bytes, which counts as 1, and errors
@@ -113,6 +116,7 @@ def cases : IO UInt32 := do
       failures := failures + 1
       IO.eprintln s!"scheme: the resource case {repr src} gives {hex got}"
     IO.println s!"scheme|run|bytes|i64:2 i64:{cap} i64:{outCap} i64:{fuel} bytes:{hex b}|{hex got}|2"
+  failures := failures + (← Ports.engineChecks)
   return failures
 
 end TestSupport.Scheme.Cases

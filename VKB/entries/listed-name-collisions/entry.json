@@ -1,0 +1,20 @@
+{
+  "id": "listed-name-collisions",
+  "goals": [
+    "verified_compile p := [A.f, B.f] with two listed definitions whose names end in the same component",
+    "(kernel) constant has already been declared 'p.f.func'",
+    "a family module's dispatch function Strings.apply, Flonum.apply, or Ports.apply beside Numeric.apply in one compile"
+  ],
+  "modules": [
+    "Verified.Reflect.Command",
+    "Demos.Scheme.Machine.Eval"
+  ],
+  "declarations": [
+    "Demos.Scheme.Machine.Numeric.apply",
+    "Demos.Scheme.Machine.Ports.apply",
+    "Demos.Scheme.Machine.Ports.portCall"
+  ],
+  "examples": [
+    "Demos.Scheme.Machine.applyPrim"
+  ]
+}
