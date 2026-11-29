@@ -113,6 +113,21 @@ The first version reserved blocks of 80, 64, and 48 entries, names and texts tog
 
 Task S3 gave each track files of its own for its programs.  `Demos/Scheme/Corpus/Case.lean` now holds the type of a case, the programs of milestones 1 and 2 form `Corpus.core`, and `Corpus.all` is `core` followed by the lists of `Demos/Scheme/Corpus/Strings.lean`, `Float.lean`, and `Ports.lean`.  `Semantics/CorpusCheck.lean` checks each list in chunks of ten programs, one declaration each: the eleven chunks of `core`, and six chunks for each family, whose cover theorem holds by `rfl` while the family's list has at most sixty programs, so that a family adds chunks in its own section only beyond that.  The case executable runs the programs and the resource cases of `tests/TestSupport/Scheme/Cases/Strings.lean`, `Float.lean`, and `Ports.lean` after its own lists.  A test with one corpus program in the strings family and one program and one resource case in the ports family gave 529 lines, with the seven new lines after the lists they extend, and the corpus check passed.  With the families' lists empty, the 522 lines kept their bytes, and the corpus check took 44 s with a peak of 3.0 GiB.
 
+## Track A: build time and memory
+
+Track A of the further plan lowers the time and memory of the Scheme build.  Its leanexe changes are on branch `perf/compile` and its measurements in `journals/build-memory.md` of the plan's repository; this section records what changed in the Scheme development.
+
+The kernel keeps every term of a declaration's reduction until the declaration ends, so each outcome theorem of `MachineResults.lean`, which evaluated one acceptance run of up to 282 steps, held memory in proportion to the run: the module peaked at 8.72 GiB at `scheme/base`.  `Demos/Scheme/MachineSegments.lean` adds the command `machine_segments`, which runs the machine natively, states the initial machine and its state after every 50 steps as literals, proves each segment by `decide +kernel` in a declaration of its own from the state before it, and joins the segments in `p.run` with `go_add` of `Demos/Scheme/MachineSteps.lean`.  Each outcome theorem rewrites `runWith` with `runWith_eq_go` and `p.run` and evaluates only the last segment and `finish`, and its statement is unchanged.
+
+`Machine.same` compares two machines field by field with the arrays as lists, and `Machine.eq_of_same` turns the comparison into the equation.  The derived `DecidableEq` of `Machine` was the first form: `Array`'s instance reads each element of the arena by its index, at a cost that grows with the square of the arena's size, and one segment took 25 s at a peak of 9.9 GiB.  The machine's state is a literal of 512 slots and the output buffer, which `deriving Lean.ToExpr` for `Slot` and `Machine` writes.
+
+| `MachineResults` at `scheme/base` | Time | Peak |
+|---|---|---|
+| One evaluation of each run | 70.5 s | 8.72 GiB |
+| Segments of 50 steps | 66.2 s | 4.50 GiB |
+
+The largest segments are each program's first after the initial state, which reads the program: 11.6 s for the `letrec` re-entry program and 10.7 s for the repeated escape.  The names that tracks B, C, and D add lengthen every step through `tableEntry` (task A9), and a smaller segment, `machine_segments (every := 25)`, keeps each declaration's memory bounded as they do.
+
 ## Plan
 
 - [x] Stage 1: design report.
