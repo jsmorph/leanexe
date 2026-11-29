@@ -45,23 +45,30 @@ end Strings
 namespace Flonum
 
 /-- The procedures of binary64 floating point: the exactness conversions of §6.5.5 and its
-elementary functions, which R4RS marks as not essential, with `atan` of one or two arguments. -/
+elementary functions, which R4RS marks as not essential, with `atan` of one or two arguments, and
+the extras, the functions of §6 of leanexe's index under their library names. -/
 inductive Op where
   | exactToInexact | inexactToExact
   | exp | log | sin | cos | tan | asin | acos | atan | sqrt | expt
+  | exp2 | exp10 | expm1 | log2 | log10 | log1p | sinpi | cospi | tanpi | sinh | cosh | tanh
+  | asinh | acosh | atanh | erf | j0 | j1 | y0 | y1 | jn | yn
   deriving DecidableEq, Repr
 
 /-- The arity of each procedure of the family. -/
 def Op.arity : Op → Numeric.Arity
   | .atan => .between 1 2
-  | .expt => .exact 2
+  | .expt | .jn | .yn => .exact 2
   | _ => .exact 1
 
 /-- The top-level names of the family's procedures. -/
 def names : List (Sym × Op) :=
   [("exact->inexact", .exactToInexact), ("inexact->exact", .inexactToExact), ("exp", .exp),
     ("log", .log), ("sin", .sin), ("cos", .cos), ("tan", .tan), ("asin", .asin),
-    ("acos", .acos), ("atan", .atan), ("sqrt", .sqrt), ("expt", .expt)].map
+    ("acos", .acos), ("atan", .atan), ("sqrt", .sqrt), ("expt", .expt), ("exp2", .exp2),
+    ("exp10", .exp10), ("expm1", .expm1), ("log2", .log2), ("log10", .log10), ("log1p", .log1p),
+    ("sinpi", .sinpi), ("cospi", .cospi), ("tanpi", .tanpi), ("sinh", .sinh), ("cosh", .cosh),
+    ("tanh", .tanh), ("asinh", .asinh), ("acosh", .acosh), ("atanh", .atanh), ("erf", .erf),
+    ("j0", .j0), ("j1", .j1), ("y0", .y0), ("y1", .y1), ("jn", .jn), ("yn", .yn)].map
     fun (n, op) => (bytes n, op)
 
 end Flonum

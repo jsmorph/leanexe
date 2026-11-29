@@ -113,6 +113,16 @@ R4RS marks the procedures below as not essential, and the profile implements the
 | `atan` | 1 or 2 | §6.5.5 | Implemented and tested, an extra | `Atan.atan`, `Atan.atan2` | `elementary-values`, `atan-type`, `atan-arity` |
 | `sqrt` | 1 | §6.5.5 | Implemented and tested, an extra | `Float.sqrt`, the operation `f64.sqrt` | `sqrt-exact`, `sqrt-negative`, `elementary-values` |
 | `expt` | 2 | §6.5.5 | Implemented and tested, an extra | `Pow.pow` | `expt-exact`, `expt-range`, `expt-range-large`, `expt-fraction`, `expt-zero-negative`, `expt-inexact`, `expt-arity` |
+| `exp2`, `exp10`, `expm1` | 1 | none | Implemented and tested, an extra | `Exp2.exp2`, `Exp2.exp10`, `Tanh.expm1` | `extras-exact`, `extras-special`, `extras-ranges` |
+| `log2`, `log10`, `log1p` | 1 | none | Implemented and tested, an extra | `Log2.log2`, `Log10.log10`, `Log1p.log1p` | `extras-exact`, `extras-special`, `extras-ranges`, `log2-complex`, `log10-complex`, `log1p-complex` |
+| `sinpi`, `cospi`, `tanpi` | 1 | none | Implemented and tested, an extra | `Sinpi.sinpi`, `Sinpi.cospi`, `Sinpi.tanpi` | `extras-exact`, `extras-special`, `extras-ranges` |
+| `sinh`, `cosh`, `tanh` | 1 | none | Implemented and tested, an extra | `Sinh.sinh`, `Sinh.cosh`, `Tanh.tanh` | `extras-exact`, `extras-special`, `extras-ranges`, `sinh-arity` |
+| `asinh`, `acosh`, `atanh` | 1 | none | Implemented and tested, an extra | `Asinh.asinh`, `Asinh.acosh`, `Asinh.atanh` | `extras-special`, `extras-ranges`, `acosh-complex`, `atanh-complex` |
+| `erf` | 1 | none | Implemented and tested, an extra | `Erf.erf` | `extras-exact`, `extras-special`, `extras-ranges`, `extras-type` |
+| `j0`, `j1`, `y0`, `y1` | 1 | none | Implemented and tested, an extra | `Bessel.j0`, `Bessel.j1`, `Bessel.y0`, `Bessel.y1` | `extras-exact`, `extras-special`, `extras-ranges-bessel`, `y0-complex`, `y1-complex` |
+| `jn`, `yn` | 2 | none | Implemented and tested, an extra | `Bessel.jn`, `Bessel.yn` | `extras-special`, `extras-ranges-bessel`, `yn-complex`, `jn-order-type`, `jn-order-range`, `yn-order-range`, `yn-order-before-domain`, `jn-argument-type`, `jn-arity` |
+
+The extras of the rows from `exp2` on are the functions of §6 of [leanexe's index](../../index.md#6-elementary-and-special-functions) under their library names, which R4RS does not define.  The index's `erfc`, `tgamma`, `lgamma`, and `lgammaR` are not implemented: the verified compiler names each listed function's generated declarations by the last component of its name, and the helpers of `Erfc`, `Tgamma`, `Lgamma`, and `Bessel` share such components, `entry` among them, so that one compile of the module can list the helpers of only one of the four, as [the journal](devnotes.md#extras) records.
 
 The rows of track C, the decimal numerals, the written form of inexact numbers, the inexact arguments of the procedures of §6.5.5, and these extras, are tested on the reference semantics by the corpus check in the kernel and on the machine in native Lean by the case executable.  Their test on the compiled module waits for the compile of an integration round.
 

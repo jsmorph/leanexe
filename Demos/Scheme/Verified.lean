@@ -6,6 +6,8 @@ public meta import Library.Numerics.Float64.Exp.Program
 public meta import Library.Numerics.Float64.Log.Program
 public meta import Library.Numerics.Float64.Pow.Program
 public meta import Library.Numerics.Float64.Trig.Program
+public meta import Library.Numerics.Float64.Log2.Program
+public meta import Library.Numerics.Float64.Bessel.Program
 public import Verified.Reflect.Command
 
 @[expose] public section
@@ -18,9 +20,9 @@ The limit of heartbeats, which the reflector allows each definition afresh, stop
 definition whose reflection takes about five minutes, and the trace lists the heartbeats of each
 definition.  The library's limb arithmetic, `parse64`, and `print64Ecma` precede the reader and the
 printer, which call them, and the library's elementary functions precede the floating-point
-family's functions.  `run` also passes the tables of `exp`, `log`, `pow`, and the reduction of
-sine, cosine, and tangent, which the modules of the library define and the compile evaluates
-through their `public meta import`s. -/
+family's functions.  `run` also passes the tables of `exp`, `log`, `pow`, the reduction of sine,
+cosine, and tangent, `log2`, and the Bessel functions, which the modules of the library define and
+the compile evaluates through their `public meta import`s. -/
 
 namespace Demos.Scheme.Machine
 
@@ -29,8 +31,10 @@ of `cap` slots and an output buffer of `outCap` bytes. -/
 def run (mode cap outCap fuel : UInt64) (src : LeanExe.Bytes) : LeanExe.Bytes :=
   runTables names Library.Numerics.Float64.Exp.expTable Library.Numerics.Float64.Log.logTable
     Library.Numerics.Float64.Log.logTable2 Library.Numerics.Float64.Pow.powLogTable
-    Library.Numerics.Float64.Trig.invPi Library.Numerics.Float64.Trig.halfPi mode cap outCap fuel
-    src
+    Library.Numerics.Float64.Trig.invPi Library.Numerics.Float64.Trig.halfPi
+    Library.Numerics.Float64.Log2.log2Table Library.Numerics.Float64.Log2.log2Table2
+    Library.Numerics.Float64.Bessel.j0Table Library.Numerics.Float64.Bessel.j1Table mode cap outCap
+    fuel src
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 10000000 in
@@ -79,8 +83,17 @@ verified_compile compiled := [fail, allocSlot, pushFrame, setA, setB, setC, setD
   Trig.window, Trig.mulTop, Trig.shiftTop, Trig.remLarge, Trig.remPio2, Trig.sinWith, Trig.cosWith,
   Tan.kernelTan, Tan.tanWith, Asin.asinRatio, Asin.asin, Asin.acos, Atan.atan, Atan.atan2,
   Pow.checkint, Pow.zeroinfnan, Pow.issignaling, Pow.powLog, Pow.powSpecialCase, Pow.powExpCore,
-  Pow.powExp, Pow.powMain, Pow.powWith, Flonum.eqvWord, Flonum.boxRet, Flonum.cmpFixFlo,
-  Flonum.cmpWords, Flonum.chainCmp, Flonum.roundBits, Flonum.exactOf, Flonum.oddBits,
+  Pow.powExp, Pow.powMain, Pow.powWith, Exp2.exp2SpecialCase, Exp2.exp2Core, Exp2.exp2With,
+  Exp2.exp10Core, Exp2.exp10With, Tanh.expm1Kernel, Tanh.expm1, Tanh.tanh, Log2.log2Near1,
+  Log2.log2Core, Log2.log2With, Log10.kLog1p, Log10.log10, Log1p.log1pTail, Log1p.log1p,
+  Sinpi.toSingle, Sinpi.piProduct, Sinpi.kernelSinpi, Sinpi.kernelCospi, Sinpi.kernelTanpi,
+  Sinpi.piTiny, Sinpi.ffloor, Sinpi.oddPart, Sinpi.sinpi, Sinpi.cospi, Sinpi.tanpi, Sinh.frexpExp,
+  Sinh.ldexpExp, Sinh.sinhWith, Sinh.coshWith, Asinh.asinhWith, Asinh.acoshWith, Asinh.atanh,
+  Erf.erfSmall, Erf.erfMiddle, Erf.erfTail, Erf.erfExp, Erf.erfWith, Bessel.entry, Bessel.rangeOf,
+  Bessel.pAsym, Bessel.qRatio, Bessel.invsqrtpi, Bessel.tpi, Bessel.asym0, Bessel.j0With,
+  Bessel.y0With, Bessel.asym1, Bessel.j1With, Bessel.y1With, Bessel.order, Bessel.phaseCos,
+  Bessel.phaseSin, Bessel.jnBackward, Bessel.jnWith, Bessel.ynWith, Flonum.eqvWord, Flonum.boxRet,
+  Flonum.cmpFixFlo, Flonum.cmpWords, Flonum.chainCmp, Flonum.roundBits, Flonum.exactOf, Flonum.oddBits,
   Flonum.exactOp, Flonum.allNums, Flonum.anyFlo, Flonum.foldArgs, Flonum.inexact, Flonum.numeric,
   Flonum.isqrtWord, Flonum.exptFix, Flonum.applyFlonum, Flonum.callStep,
   -- the listed functions of Demos/Scheme/Machine/Ports.lean

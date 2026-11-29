@@ -8,6 +8,16 @@ public import Library.Numerics.Float64.Tan.Program
 public import Library.Numerics.Float64.Asin.Program
 public import Library.Numerics.Float64.Atan.Program
 public import Library.Numerics.Float64.Pow.Program
+public import Library.Numerics.Float64.Exp2.Program
+public import Library.Numerics.Float64.Tanh.Program
+public import Library.Numerics.Float64.Log2.Program
+public import Library.Numerics.Float64.Log10.Program
+public import Library.Numerics.Float64.Log1p.Program
+public import Library.Numerics.Float64.Sinpi.Program
+public import Library.Numerics.Float64.Sinh.Program
+public import Library.Numerics.Float64.Asinh.Program
+public import Library.Numerics.Float64.Erf.Program
+public import Library.Numerics.Float64.Bessel.Program
 
 @[expose] public section
 
@@ -21,17 +31,17 @@ value, and each inexact result is a fresh flonum.  The functions follow
 `Demos.Scheme.Semantics.Binary64.eval` and `Demos.Scheme.Semantics.Flonum.result`: the comparisons
 are exact, `+`, `*`, `max`, and `min` combine the arguments' binary64 values from the first to the
 last, and `quotient`, `remainder`, `modulo`, `gcd`, and `lcm` compute exactly on integers.  `exp`,
-`log`, `sin`, `cos`, `tan`, and `expt` of inexact arguments read the tables of the library's
-functions, which the export passes to `step`, so `applyFlonum` sets the phase `FLOCALL`, whose
-step `callStep` calls the library's function with the tables. -/
+`log`, `sin`, `cos`, `tan`, and `expt` of inexact arguments, and the extras `exp2`, `exp10`,
+`log2`, `sinh`, `cosh`, `asinh`, `acosh`, `erf`, `j0`, `j1`, `y0`, `y1`, `jn`, and `yn`, read the
+tables of the library's functions, which the export passes to `step`, so `applyFlonum` sets the
+phase `FLOCALL`, whose step `callStep` calls the library's function with the tables. -/
 
 namespace Demos.Scheme.Machine.Flonum
 
 open Demos.Scheme.Machine
 open Library.Numerics.Float64
 
-/-- The phase of a call of `exp`, `log`, `sin`, `cos`, `tan`, or `expt` on inexact arguments, whose
-code is in `aux`. -/
+/-- The phase of a call of a library function that reads tables, whose code is in `aux`. -/
 def FLOCALL : UInt64 := 40
 
 @[inline] def isFlo (heap : Array Slot) (v : UInt64) : Bool := isKind heap v K_FLONUM
@@ -286,12 +296,17 @@ def exptFix (b e : Int64) : UInt64 × UInt64 :=
 
 /-- The least and the greatest number of arguments of the procedure `p`. -/
 @[inline] def arity (p : UInt64) : UInt64 × UInt64 :=
-  if p == F_ATAN then (1, 2) else if p == F_EXPT then (2, 2) else (1, 1)
+  if p == F_ATAN then (1, 2) else if p == F_EXPT || p == F_JN || p == F_YN then (2, 2) else (1, 1)
+
+/-- Whether the order of `jn` or `yn`, a fixnum, lies outside the range of C's `int`. -/
+@[inline] def orderOutside (v : UInt64) : Bool :=
+  fixVal v < -2147483648 || fixVal v > 2147483647
 
 /-- The procedure `p` of the family on the arguments, as
 `Demos.Scheme.Semantics.Flonum.result` gives it, or the phase `FLOCALL` for a library function
 that reads tables.  An argument whose result is complex is the restriction for a number outside the
-profile. -/
+profile, and the order of `jn` and `yn`, the first argument `y`, an exact integer in the range of
+C's `int`. -/
 def applyFlonum (m : Machine) (p : UInt64) : Machine :=
   let h := m.heap
   let x := fa h m.args
@@ -301,6 +316,8 @@ def applyFlonum (m : Machine) (p : UInt64) : Machine :=
   let vx := valueOf h x
   let vy := valueOf h y
   if !isNum h x || (m.nargs == 2 && !isNum h y) then fail m (S_ERROR + M_TYPE) 0
+  else if (p == F_JN || p == F_YN) && !isFix y then fail m (S_ERROR + M_TYPE) 0
+  else if (p == F_JN || p == F_YN) && orderOutside y then fail m (S_RESTRICTION + M_RANGE) 0
   else if p == F_EXACTTOINEXACT then if isFix x then boxRet m vx else ret m x
   else if p == F_INEXACTTOEXACT then
     if isFix x then ret m x
@@ -310,7 +327,9 @@ def applyFlonum (m : Machine) (p : UInt64) : Machine :=
       let r := exactOf h x
       if r.1 != 0 then fail m r.1 0 else ret m r.2
   else if p == F_SQRT && vx < 0.0 then fail m (S_RESTRICTION + M_NUMBER) 0
-  else if (p == F_LOG && vx < 0.0) || ((p == F_ASIN || p == F_ACOS) && vx.abs > 1.0) ||
+  else if ((p == F_LOG || p == F_LOG2 || p == F_LOG10 || p == F_Y0 || p == F_Y1 || p == F_YN) &&
+        vx < 0.0) || ((p == F_ASIN || p == F_ACOS || p == F_ATANH) && vx.abs > 1.0) ||
+      (p == F_LOG1P && vx < -1.0) || (p == F_ACOSH && vx < 1.0) ||
       (p == F_EXPT && vy < 0.0 && !isFix x && !integralBits bx && !nanBits bx) then
     fail m (S_RESTRICTION + M_NUMBER) 0
   else if p == F_SQRT then
@@ -328,23 +347,49 @@ def applyFlonum (m : Machine) (p : UInt64) : Machine :=
   else if p == F_ATAN then
     let r := if m.nargs == 2 then Atan.atan2 vy vx else Atan.atan vx
     boxRet m r
+  else if p == F_EXPM1 then boxRet m (Tanh.expm1 vx)
+  else if p == F_TANH then boxRet m (Tanh.tanh vx)
+  else if p == F_LOG10 then boxRet m (Log10.log10 vx)
+  else if p == F_LOG1P then boxRet m (Log1p.log1p vx)
+  else if p == F_SINPI then boxRet m (Sinpi.sinpi vx)
+  else if p == F_COSPI then boxRet m (Sinpi.cospi vx)
+  else if p == F_TANPI then boxRet m (Sinpi.tanpi vx)
+  else if p == F_ATANH then boxRet m (Asinh.atanh vx)
   else { m with aux := p, mode := FLOCALL }
 
 /-- One step of `FLOCALL`: the library function of the code in `aux` on the arguments, with the
 library's tables, `expT` of the exponential, `logT` and `logT2` of the logarithm, `powT` of the
-power function, and `invPi` and `halfPi` of the reduction of sine, cosine, and tangent. -/
-def callStep (expT logT logT2 powT invPi halfPi : Array UInt64) (m : Machine) : Machine :=
+power function, `invPi` and `halfPi` of the reduction of sine, cosine, and tangent, `log2T` and
+`log2T2` of the base-2 logarithm, and `j0T` and `j1T` of the Bessel functions.  The order of `jn`
+and `yn` is the word of the fixnum `y`, whose low 32 bits the library reads. -/
+def callStep (expT logT logT2 powT invPi halfPi log2T log2T2 j0T j1T : Array UInt64)
+    (m : Machine) : Machine :=
   let h := m.heap
   let p := m.aux
   let x := valueOf h (fa h m.args)
   let rest := fb h m.args
   let y := if isPair h rest then valueOf h (fa h rest) else 0.0
+  let n := if isPair h rest then (fixVal (fa h rest)).toUInt64 else 0
   let r := if p == F_EXP then Exp.expWith expT x
     else if p == F_LOG then Log.logWith logT logT2 x
     else if p == F_SIN then Trig.sinWith invPi halfPi x
     else if p == F_COS then Trig.cosWith invPi halfPi x
     else if p == F_TAN then Tan.tanWith invPi halfPi x
-    else Pow.powWith powT expT y x
+    else if p == F_EXPT then Pow.powWith powT expT y x
+    else if p == F_EXP2 then Exp2.exp2With expT x
+    else if p == F_EXP10 then Exp2.exp10With expT x
+    else if p == F_LOG2 then Log2.log2With log2T log2T2 x
+    else if p == F_SINH then Sinh.sinhWith expT x
+    else if p == F_COSH then Sinh.coshWith expT x
+    else if p == F_ASINH then Asinh.asinhWith logT logT2 x
+    else if p == F_ACOSH then Asinh.acoshWith logT logT2 x
+    else if p == F_ERF then Erf.erfWith expT x
+    else if p == F_J0 then Bessel.j0With invPi halfPi j0T x
+    else if p == F_J1 then Bessel.j1With invPi halfPi j1T x
+    else if p == F_Y0 then Bessel.y0With invPi halfPi logT logT2 j0T x
+    else if p == F_Y1 then Bessel.y1With invPi halfPi logT logT2 j1T x
+    else if p == F_JN then Bessel.jnWith invPi halfPi logT logT2 j0T j1T n x
+    else Bessel.ynWith invPi halfPi logT logT2 j0T j1T n x
   boxRet m r
 
 /-- The application of the procedure `p` to the arguments in `m.args`, a list whose last argument

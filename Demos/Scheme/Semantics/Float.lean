@@ -8,6 +8,16 @@ public import Library.Numerics.Float64.Tan.Program
 public import Library.Numerics.Float64.Asin.Program
 public import Library.Numerics.Float64.Atan.Program
 public import Library.Numerics.Float64.Pow.Program
+public import Library.Numerics.Float64.Exp2.Program
+public import Library.Numerics.Float64.Tanh.Program
+public import Library.Numerics.Float64.Log2.Program
+public import Library.Numerics.Float64.Log10.Program
+public import Library.Numerics.Float64.Log1p.Program
+public import Library.Numerics.Float64.Sinpi.Program
+public import Library.Numerics.Float64.Sinh.Program
+public import Library.Numerics.Float64.Asinh.Program
+public import Library.Numerics.Float64.Erf.Program
+public import Library.Numerics.Float64.Bessel.Program
 
 @[expose] public section
 
@@ -24,9 +34,19 @@ named in full, since `Pow.pow` alone names the method of Lean's class `Pow`, whi
 library's `pow` on `Float`.  `sqrt` of an exact nonnegative integer that is a square and `expt`
 of exact integers return exact results, as [the profile](../profile.md) states.  An argument whose
 result is complex, which the library's functions return as a NaN, is the implementation restriction
-for a number outside the profile: a negative argument of `sqrt` and `log`, an argument of `asin` or
-`acos` beyond 1 in magnitude, and a negative base of `expt` with an exponent that is no integer and
-no NaN. -/
+for a number outside the profile: a negative argument of `sqrt`, `log`, `log2`, `log10`, `y0`,
+`y1`, and `yn`, an argument of `log1p` below -1, of `acosh` below 1, and of `asin`, `acos`, and
+`atanh` beyond 1 in magnitude, and a negative base of `expt` with an exponent that is no integer and
+no NaN.
+
+The extras are the library's functions of §6 of leanexe's index under their library names, each
+the wrapper that passes the library's tables: `Exp2.exp2`, `Exp2.exp10`, `Tanh.expm1`,
+`Log2.log2`, `Log10.log10`, `Log1p.log1p`, `Sinpi.sinpi`, `Sinpi.cospi`, `Sinpi.tanpi`,
+`Sinh.sinh`, `Sinh.cosh`, `Tanh.tanh`, `Asinh.asinh`, `Asinh.acosh`, `Asinh.atanh`, `Erf.erf`,
+and `Bessel.j0`, `Bessel.j1`, `Bessel.y0`, `Bessel.y1`, `Bessel.jn`, and `Bessel.yn`.  The order of
+`jn` and `yn`, their first argument, is an exact integer in the range of C's `int`, which the
+library reads from the low 32 bits of a word; an inexact order is the wrong type, and an order
+outside the range the restriction for the range. -/
 
 namespace Demos.Scheme.Semantics.Flonum
 
@@ -59,6 +79,19 @@ def exptInt (P : Profile) (b e : Int) : Except Fault Val :=
   else if b == -1 then .ok (.int (if e % 2 == 0 then 1 else -1))
   else if b == 0 then .error (.error .divideByZero)
   else .error (.restriction .notInteger)
+
+/-- The smallest and the greatest order of `jn` and `yn`, the range of C's `int`. -/
+def orderLow : Int := -2147483648
+
+def orderHigh : Int := 2147483647
+
+/-- `jn` or `yn`, `f`, of the order `n` and the argument `x`: the restriction for an order outside
+the range of C's `int`, and for `yn` a complex result, `real` false. -/
+def besselN (f : UInt64 → Float → Float) (real : Float → Bool) (n : Int) (x : Binary64.Num) :
+    Except Fault Val :=
+  if n < orderLow || orderHigh < n then .error (.restriction .range)
+  else if !real x.toFloat then .error (.restriction .number)
+  else .ok (.flo (f n.toInt64.toUInt64 x.toFloat))
 
 /-- The value of a procedure of the family on arguments that meet its arity. -/
 def result (P : Profile) (op : Op) (args : List Val) : Except Fault Val :=
@@ -105,6 +138,34 @@ def result (P : Profile) (op : Op) (args : List Val) : Except Fault Val :=
       if b.toFloat < 0 && !isIntegral e.toFloat && !e.toFloat.isNaN then complex
       else .ok (.flo (Library.Numerics.Float64.Pow.pow b.toFloat e.toFloat))
     | _, _ => wrong
+  | .exp2, _ => unary Exp2.exp2
+  | .exp10, _ => unary Exp2.exp10
+  | .expm1, _ => unary Tanh.expm1
+  | .log2, _ => unaryIn Log2.log2 fun x => !(x < 0)
+  | .log10, _ => unaryIn Log10.log10 fun x => !(x < 0)
+  | .log1p, _ => unaryIn Log1p.log1p fun x => !(x < -1)
+  | .sinpi, _ => unary Sinpi.sinpi
+  | .cospi, _ => unary Sinpi.cospi
+  | .tanpi, _ => unary Sinpi.tanpi
+  | .sinh, _ => unary Sinh.sinh
+  | .cosh, _ => unary Sinh.cosh
+  | .tanh, _ => unary Tanh.tanh
+  | .asinh, _ => unary Asinh.asinh
+  | .acosh, _ => unaryIn Asinh.acosh fun x => !(x < 1)
+  | .atanh, _ => unaryIn Asinh.atanh fun x => !(x.abs > 1)
+  | .erf, _ => unary Erf.erf
+  | .j0, _ => unary Bessel.j0
+  | .j1, _ => unary Bessel.j1
+  | .y0, _ => unaryIn Bessel.y0 fun x => !(x < 0)
+  | .y1, _ => unaryIn Bessel.y1 fun x => !(x < 0)
+  | .jn, [.int n, x] =>
+    match x.num? with
+    | some x => besselN Bessel.jn (fun _ => true) n x
+    | none => wrong
+  | .yn, [.int n, x] =>
+    match x.num? with
+    | some x => besselN Bessel.yn (fun x => !(x < 0)) n x
+    | none => wrong
   | _, _ => wrong
 
 /-- A call of the procedure `op` whose arguments meet its arity, with the continuation `k`. -/

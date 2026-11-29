@@ -59,13 +59,14 @@ def topCode (m : Machine) : Machine :=
 
 /-- One step of the machine, with the table of names and the tables of the library's elementary
 functions that `Flonum.callStep` reads. -/
-def step (names expT logT logT2 powT invPi halfPi : Array UInt64) (src : LeanExe.Bytes)
-    (m : Machine) : Machine :=
+def step (names expT logT logT2 powT invPi halfPi log2T log2T2 j0T j1T : Array UInt64)
+    (src : LeanExe.Bytes) (m : Machine) : Machine :=
   let mode := m.mode
   if mode == EVAL then evalStep m
   else if mode == RETURN then returnStep m
   else if mode == APPLY then applyStep m
-  else if mode == Flonum.FLOCALL then Flonum.callStep expT logT logT2 powT invPi halfPi m
+  else if mode == Flonum.FLOCALL then
+    Flonum.callStep expT logT logT2 powT invPi halfPi log2T log2T2 j0T j1T m
   else if mode == READ then readStep names src m
   else if mode == EXPAND then expandStep m
   else if mode == EXPANDED then expandReturn m
@@ -113,20 +114,22 @@ def finish (names : Array UInt64) (size : UInt64) (m : Machine) : LeanExe.Bytes 
 
 /-- The run of at most `fuel` steps on the program `src`, with the table of names and the tables
 of the library's elementary functions. -/
-def runTables (names expT logT logT2 powT invPi halfPi : Array UInt64)
+def runTables (names expT logT logT2 powT invPi halfPi log2T log2T2 j0T j1T : Array UInt64)
     (mode cap outCap fuel : UInt64) (src : LeanExe.Bytes) : LeanExe.Bytes :=
   let m := LeanExe.repeatWhile fuel (initMachine cap outCap mode)
     (fun m => m.status == 0 && m.mode != DONE)
-    fun m => step names expT logT logT2 powT invPi halfPi src m
+    fun m => step names expT logT logT2 powT invPi halfPi log2T log2T2 j0T j1T src m
   finish names (outSize outCap) m
 
 /-- The run of at most `fuel` steps on the program `src`, with the tables of the library's
-`exp`, `log`, `pow`, and reduction of sine, cosine, and tangent. -/
+`exp`, `log`, `pow`, reduction of sine, cosine, and tangent, `log2`, and Bessel functions. -/
 def runWith (names : Array UInt64) (mode cap outCap fuel : UInt64) (src : LeanExe.Bytes) :
     LeanExe.Bytes :=
   runTables names Library.Numerics.Float64.Exp.expTable Library.Numerics.Float64.Log.logTable
     Library.Numerics.Float64.Log.logTable2 Library.Numerics.Float64.Pow.powLogTable
-    Library.Numerics.Float64.Trig.invPi Library.Numerics.Float64.Trig.halfPi mode cap outCap fuel
-    src
+    Library.Numerics.Float64.Trig.invPi Library.Numerics.Float64.Trig.halfPi
+    Library.Numerics.Float64.Log2.log2Table Library.Numerics.Float64.Log2.log2Table2
+    Library.Numerics.Float64.Bessel.j0Table Library.Numerics.Float64.Bessel.j1Table mode cap outCap
+    fuel src
 
 end Demos.Scheme.Machine

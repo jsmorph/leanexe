@@ -143,6 +143,28 @@ def F_ACOS : UInt64 := 392
 def F_ATAN : UInt64 := 393
 def F_SQRT : UInt64 := 394
 def F_EXPT : UInt64 := 395
+def F_EXP2 : UInt64 := 396
+def F_EXP10 : UInt64 := 397
+def F_EXPM1 : UInt64 := 398
+def F_LOG2 : UInt64 := 399
+def F_LOG10 : UInt64 := 400
+def F_LOG1P : UInt64 := 401
+def F_SINPI : UInt64 := 402
+def F_COSPI : UInt64 := 403
+def F_TANPI : UInt64 := 404
+def F_SINH : UInt64 := 405
+def F_COSH : UInt64 := 406
+def F_TANH : UInt64 := 407
+def F_ASINH : UInt64 := 408
+def F_ACOSH : UInt64 := 409
+def F_ATANH : UInt64 := 410
+def F_ERF : UInt64 := 411
+def F_J0 : UInt64 := 412
+def F_J1 : UInt64 := 413
+def F_Y0 : UInt64 := 414
+def F_Y1 : UInt64 := 415
+def F_JN : UInt64 := 416
+def F_YN : UInt64 := 417
 
 /-- The names of the standard procedures and their codes. -/
 def primList : List (String × UInt64) :=
@@ -257,7 +279,12 @@ def stringsNames : List (String × UInt64) := []
 def flonumNames : List (String × UInt64) :=
   [("exact->inexact", F_EXACTTOINEXACT), ("inexact->exact", F_INEXACTTOEXACT), ("exp", F_EXP),
     ("log", F_LOG), ("sin", F_SIN), ("cos", F_COS), ("tan", F_TAN), ("asin", F_ASIN),
-    ("acos", F_ACOS), ("atan", F_ATAN), ("sqrt", F_SQRT), ("expt", F_EXPT)]
+    ("acos", F_ACOS), ("atan", F_ATAN), ("sqrt", F_SQRT), ("expt", F_EXPT), ("exp2", F_EXP2),
+    ("exp10", F_EXP10), ("expm1", F_EXPM1), ("log2", F_LOG2), ("log10", F_LOG10),
+    ("log1p", F_LOG1P), ("sinpi", F_SINPI), ("cospi", F_COSPI), ("tanpi", F_TANPI),
+    ("sinh", F_SINH), ("cosh", F_COSH), ("tanh", F_TANH), ("asinh", F_ASINH), ("acosh", F_ACOSH),
+    ("atanh", F_ATANH), ("erf", F_ERF), ("j0", F_J0), ("j1", F_J1), ("y0", F_Y0), ("y1", F_Y1),
+    ("jn", F_JN), ("yn", F_YN)]
 
 /-- The names of the ports family's procedures. -/
 def portsNames : List (String × UInt64) := []
