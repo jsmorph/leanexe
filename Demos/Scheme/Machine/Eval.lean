@@ -205,16 +205,16 @@ def properLength (heap : Array Slot) (cap l : UInt64) : UInt64 × Bool :=
     fun s => (fb heap s.1, s.2 + 1)
   (r.2, r.1 == NILV)
 
-/-- The first pair of a proper list whose car is `x`, or `#f`. -/
+/-- The first pair of a proper list whose car is `eqv?` to `x`, or `#f`. -/
 def memFind (heap : Array Slot) (x l : UInt64) : UInt64 :=
-  let r := LeanExe.repeatWhile 16777216 l (fun l => isPair heap l && fa heap l != x)
-    fun l => fb heap l
+  let r := LeanExe.repeatWhile 16777216 l
+    (fun l => isPair heap l && !Flonum.eqvWord heap (fa heap l) x) fun l => fb heap l
   if isPair heap r then r else FALSE
 
-/-- The first element of a proper list of pairs whose car is `x`, or `#f`. -/
+/-- The first element of a proper list of pairs whose car is `eqv?` to `x`, or `#f`. -/
 def assFind (heap : Array Slot) (x l : UInt64) : UInt64 :=
-  let r := LeanExe.repeatWhile 16777216 l (fun l => isPair heap l && fa heap (fa heap l) != x)
-    fun l => fb heap l
+  let r := LeanExe.repeatWhile 16777216 l
+    (fun l => isPair heap l && !Flonum.eqvWord heap (fa heap (fa heap l)) x) fun l => fb heap l
   if isPair heap r then fa heap r else FALSE
 
 /-- Whether every element of a proper list is a pair. -/
@@ -264,7 +264,7 @@ def applySimple (m : Machine) (p : UInt64) : Machine :=
   -- `x` is the last argument and `y` the one before it
   if p == P_NOT then returnVal m (boolV (x == FALSE))
   else if p == P_ISBOOLEAN then returnVal m (boolV (x == FALSE || x == TRUE))
-  else if p == P_EQ || p == P_EQV then returnVal m (boolV (x == y))
+  else if p == P_EQ || p == P_EQV then returnVal m (boolV (Flonum.eqvWord h x y))
   else if p == P_ISPAIR then returnVal m (boolV (isPair h x))
   else if p == P_CONS then
     let m := allocSlot m (mkKind K_PAIR 0 0 ||| MUTABLE) y x 0 0
@@ -303,7 +303,7 @@ def applySimple (m : Machine) (p : UInt64) : Machine :=
     if (properLength h m.cap x).2 && allPairs h x then returnVal m (assFind h y x)
     else runError m M_TYPE 0
   else if P_NUM ≤ p && p ≤ N_ROUND then
-    let m := Numeric.apply m p
+    let m := Flonum.numeric m p
     { m with mode := RETURN }
   else if p == P_ISPROCEDURE then returnVal m (boolV (isProcedure h x))
   else if p == P_ISVECTOR then returnVal m (boolV (isKind h x K_VECTOR))

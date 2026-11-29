@@ -105,7 +105,11 @@ def readHash (src : LeanExe.Bytes) (m : Machine) (p : UInt64) : Machine :=
     else if e ≥ p + 2 && (k == 98 || k == 111 || k == 100 || k == 120 || k == 101 || k == 105)
     then
       let r := Numeric.readNumeral src p e
-      if r.1 == 0 then deliver { m with pos := e } r.2 else fail m r.1 r.2
+      if r.1 == 0 then deliver { m with pos := e } r.2
+      else if r.1 == Flonum.R_FLONUM then
+        let m := allocSlot { m with pos := e } (mkKind K_FLONUM 0 0) r.2 0 0 0
+        deliver m m.val
+      else fail m r.1 r.2
     else fail m (S_READ + M_HASH) p
 
 /-- The character after `#\` at `p - 2` (§6.6): the byte at `p`, or the name `space` or
@@ -143,7 +147,11 @@ def readAtom (names : Array UInt64) (src : LeanExe.Bytes) (m : Machine) (p : UIn
       deliver { m with pos := e } m.val
     else if isDigitB c || c == 43 || c == 45 || c == 46 then
       let r := Numeric.readNumeral src p e
-      if r.1 == 0 then deliver { m with pos := e } r.2 else fail m r.1 r.2
+      if r.1 == 0 then deliver { m with pos := e } r.2
+      else if r.1 == Flonum.R_FLONUM then
+        let m := allocSlot { m with pos := e } (mkKind K_FLONUM 0 0) r.2 0 0 0
+        deliver m m.val
+      else fail m r.1 r.2
     else fail m (S_READ + M_TOKEN) p
 
 /-- The `)` at `p`. -/

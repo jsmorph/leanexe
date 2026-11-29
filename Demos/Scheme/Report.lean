@@ -38,6 +38,7 @@ the transcription supplies each as follows.
 | An empty program | p. 34 | The unspecified value, since `(lambda () )` has no body. |
 | A variable that a program defines twice | p. 34 | It is one variable of I*, since `(lambda (x x) …)` is an error (§4.1.4), and its definitions are assignments to it. |
 | A constant that names a standard procedure that §7.2.4 does not define, such as §7.3's `<memv>` | none | No meaning: `ofExpr` returns `none`. |
+| A constant that holds an inexact number | p. 34, R holds the numbers | No meaning: the transcription's R holds the integers alone, and `ofExpr` returns `none`. |
 | `unspecified` | p. 35: "any expressed value other than undefined may be used" | The value `unspecified` of M. |
 | R, the numbers | p. 34 | `Int`, with no range: the profile's restriction is an implementation restriction outside §7.2, so `add` returns results outside the fixnum range.  The front end that `start` uses, the reference reader, reads numerals under the fixnum profile. |
 | Locations outside the store | none | `read` gives `undefined` off the store, and `update` beyond the next location marks the locations between in use.  Neither arises, since `new σ = #σ`; nor do the defaults of `K.app`, `extendsEnv`, and `takefirst` for sequences shorter than their equations require. |
@@ -501,12 +502,20 @@ def run : Nat → Conf → Conf
 
 /-! ## Constants, the initial environment, and programs -/
 
+/-- Whether a datum holds an inexact number, which the transcription's R does not hold. -/
+def hasFlo : Datum → Bool
+  | .flo _ => true
+  | .pair a d => hasFlo a || hasFlo d
+  | .vec elems => hasFlo elems
+  | _ => false
+
 /-- `K` for a datum, which the report omits (p. 34): an atom denotes its value, and a compound
 datum denotes an object in fresh locations with the flag false, since constants are immutable
-(§3.5). -/
+(§3.5).  `constVal` passes no datum that holds an inexact number, whose clause is a placeholder. -/
 def ofDatum (σ : S) : Datum → E × S
   | .bool b => (bool b, σ)
   | .int n => (.r n, σ)
+  | .flo _ => (.m .unspecified, σ)
   | .char c => (.h c, σ)
   | .sym s => (.q s, σ)
   | .nil => (.m .null, σ)
@@ -553,9 +562,10 @@ def rho0 : U := (List.range auxNames.length).zip auxNames |>.map fun (i, (n, _))
 
 /-- The value of a constant of the core syntax: `K` of a datum, §7.3's `<undefined>` and the
 unspecified value, and the procedures `cons` and `list` that quasiquotation names, which §7.2.4
-defines, or `none` for another procedure, such as §7.3's `<memv>`. -/
+defines, or `none` for another procedure, such as §7.3's `<memv>`, and for a datum that holds an
+inexact number. -/
 def constVal (σ : S) : Const → Option (E × S)
-  | .datum d => some (ofDatum σ d)
+  | .datum d => if hasFlo d then none else some (ofDatum σ d)
   | .lit _ => none
   | .undefined => some (.m .undefined, σ)
   | .unspecified => some (.m .unspecified, σ)

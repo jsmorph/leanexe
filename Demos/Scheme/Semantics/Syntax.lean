@@ -44,15 +44,25 @@ end Strings
 
 namespace Flonum
 
-/-- The procedures of binary64 floating point. -/
+/-- The procedures of binary64 floating point: the exactness conversions of §6.5.5 and its
+elementary functions, which R4RS marks as not essential, with `atan` of one or two arguments. -/
 inductive Op where
+  | exactToInexact | inexactToExact
+  | exp | log | sin | cos | tan | asin | acos | atan | sqrt | expt
   deriving DecidableEq, Repr
 
-/-- The essential arity of each procedure of the family. -/
-def Op.arity : Op → Numeric.Arity := fun op => nomatch op
+/-- The arity of each procedure of the family. -/
+def Op.arity : Op → Numeric.Arity
+  | .atan => .between 1 2
+  | .expt => .exact 2
+  | _ => .exact 1
 
 /-- The top-level names of the family's procedures. -/
-def names : List (Sym × Op) := []
+def names : List (Sym × Op) :=
+  [("exact->inexact", .exactToInexact), ("inexact->exact", .inexactToExact), ("exp", .exp),
+    ("log", .log), ("sin", .sin), ("cos", .cos), ("tan", .tan), ("asin", .asin),
+    ("acos", .acos), ("atan", .atan), ("sqrt", .sqrt), ("expt", .expt)].map
+    fun (n, op) => (bytes n, op)
 
 end Flonum
 

@@ -22,6 +22,7 @@ def extern (s : State) : Nat → Val → Option Datum
     match v with
     | .bool b => some (.bool b)
     | .int n => some (.int n)
+    | .flo x => some (.flo x)
     | .char c => some (.char c)
     | .sym x => some (.sym x)
     | .nil => some .nil
@@ -53,6 +54,7 @@ def writeVal (s : State) : Nat → Val → Option (List UInt8)
     match v with
     | .bool b => some (if b then bytes "#t" else bytes "#f")
     | .int n => some (writeInt n)
+    | .flo x => some (Binary64.write x)
     | .char c => some (writeChar c)
     | .sym x => some x
     | .nil => some (bytes "()")

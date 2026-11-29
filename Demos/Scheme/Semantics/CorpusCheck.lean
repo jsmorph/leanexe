@@ -2,6 +2,10 @@ module
 
 public import Demos.Scheme.Corpus
 public import Demos.Scheme.Semantics.Outcome
+import all Init.Data.Nat.Fold
+import all Init.Data.SInt.Float
+import all Init.Data.UInt.BasicAux
+import all Init.Data.BitVec.BasicAux
 
 @[expose] public section
 
@@ -41,7 +45,14 @@ theorem chunks_cover : Corpus.core = (List.range 11).flatMap (chunk Corpus.core)
 theorem chunk_0 : (chunk Corpus.core 0).all (meets 20000) = true := by decide +kernel
 theorem chunk_1 : (chunk Corpus.core 1).all (meets 20000) = true := by decide +kernel
 theorem chunk_2 : (chunk Corpus.core 2).all (meets 20000) = true := by decide +kernel
-theorem chunk_3 : (chunk Corpus.core 3).all (meets 20000) = true := by decide +kernel
+/-- The cases `inexact-literal` and `decimal-literal` of the chunk each print a binary64 value
+through `print64Ecma`, whose evaluation the kernel keeps until the declaration ends, so each half of
+the chunk is a declaration of its own. -/
+theorem chunk_3a : ((chunk Corpus.core 3).take 6).all (meets 20000) = true := by decide +kernel
+theorem chunk_3b : ((chunk Corpus.core 3).drop 6).all (meets 20000) = true := by decide +kernel
+theorem chunk_3 : (chunk Corpus.core 3).all (meets 20000) = true := by
+  rw [← List.take_append_drop 6 (chunk Corpus.core 3), List.all_append, chunk_3a, chunk_3b]
+  rfl
 theorem chunk_4 : (chunk Corpus.core 4).all (meets 20000) = true := by decide +kernel
 theorem chunk_5 : (chunk Corpus.core 5).all (meets 20000) = true := by decide +kernel
 theorem chunk_6 : (chunk Corpus.core 6).all (meets 20000) = true := by decide +kernel
@@ -90,10 +101,12 @@ theorem strings_outcomes : ∀ c ∈ Corpus.Strings.all, meets 20000 c = true :=
     | 5, _ => strings_5
     | _ + 6, h => by omega
 
-/-! ## Floating point -/
+/-! ## Floating point
+
+The family's list has more than sixty programs, so its section checks seven chunks. -/
 
 set_option maxRecDepth 20000 in
-theorem flonum_cover : Corpus.Flonum.all = (List.range 6).flatMap (chunk Corpus.Flonum.all) :=
+theorem flonum_cover : Corpus.Flonum.all = (List.range 7).flatMap (chunk Corpus.Flonum.all) :=
   rfl
 
 theorem flonum_0 : (chunk Corpus.Flonum.all 0).all (meets 20000) = true := by decide +kernel
@@ -102,9 +115,10 @@ theorem flonum_2 : (chunk Corpus.Flonum.all 2).all (meets 20000) = true := by de
 theorem flonum_3 : (chunk Corpus.Flonum.all 3).all (meets 20000) = true := by decide +kernel
 theorem flonum_4 : (chunk Corpus.Flonum.all 4).all (meets 20000) = true := by decide +kernel
 theorem flonum_5 : (chunk Corpus.Flonum.all 5).all (meets 20000) = true := by decide +kernel
+theorem flonum_6 : (chunk Corpus.Flonum.all 6).all (meets 20000) = true := by decide +kernel
 
 theorem flonum_outcomes : ∀ c ∈ Corpus.Flonum.all, meets 20000 c = true :=
-  meets_of_chunks _ 6 flonum_cover fun k hk =>
+  meets_of_chunks _ 7 flonum_cover fun k hk =>
     match k, hk with
     | 0, _ => flonum_0
     | 1, _ => flonum_1
@@ -112,7 +126,8 @@ theorem flonum_outcomes : ∀ c ∈ Corpus.Flonum.all, meets 20000 c = true :=
     | 3, _ => flonum_3
     | 4, _ => flonum_4
     | 5, _ => flonum_5
-    | _ + 6, h => by omega
+    | 6, _ => flonum_6
+    | _ + 7, h => by omega
 
 /-! ## Ports, input, and output -/
 

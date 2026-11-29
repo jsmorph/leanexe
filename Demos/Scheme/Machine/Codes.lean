@@ -129,6 +129,21 @@ def P_FLONUM : UInt64 := 384
 def P_PORTS : UInt64 := 512
 def P_FAMILIES_END : UInt64 := 576
 
+/-- The codes of the floating-point family, in the order of
+`Demos.Scheme.Semantics.Flonum.Op`'s constructors. -/
+def F_EXACTTOINEXACT : UInt64 := 384
+def F_INEXACTTOEXACT : UInt64 := 385
+def F_EXP : UInt64 := 386
+def F_LOG : UInt64 := 387
+def F_SIN : UInt64 := 388
+def F_COS : UInt64 := 389
+def F_TAN : UInt64 := 390
+def F_ASIN : UInt64 := 391
+def F_ACOS : UInt64 := 392
+def F_ATAN : UInt64 := 393
+def F_SQRT : UInt64 := 394
+def F_EXPT : UInt64 := 395
+
 /-- The names of the standard procedures and their codes. -/
 def primList : List (String × UInt64) :=
   [("not", P_NOT), ("boolean?", P_ISBOOLEAN), ("eq?", P_EQ), ("eqv?", P_EQV),
@@ -227,8 +242,10 @@ def textBase : Nat := keywordList.length + primList.length
 /-- The texts of the strings family, at most 4. -/
 def stringsTexts : List (String × UInt64) := []
 
-/-- The texts of the floating-point family, at most 8. -/
-def flonumTexts : List (String × UInt64) := []
+/-- The texts of the floating-point family, at most 8: the written forms of the infinities and
+the NaN. -/
+def flonumTexts : List (String × UInt64) :=
+  [("+inf.0", T_NONE), ("-inf.0", T_NONE), ("+nan.0", T_NONE)]
 
 /-- The texts of the ports family, at most 12. -/
 def portsTexts : List (String × UInt64) := []
@@ -237,7 +254,10 @@ def portsTexts : List (String × UInt64) := []
 def stringsNames : List (String × UInt64) := []
 
 /-- The names of the floating-point family's procedures. -/
-def flonumNames : List (String × UInt64) := []
+def flonumNames : List (String × UInt64) :=
+  [("exact->inexact", F_EXACTTOINEXACT), ("inexact->exact", F_INEXACTTOEXACT), ("exp", F_EXP),
+    ("log", F_LOG), ("sin", F_SIN), ("cos", F_COS), ("tan", F_TAN), ("asin", F_ASIN),
+    ("acos", F_ACOS), ("atan", F_ATAN), ("sqrt", F_SQRT), ("expt", F_EXPT)]
 
 /-- The names of the ports family's procedures. -/
 def portsNames : List (String × UInt64) := []

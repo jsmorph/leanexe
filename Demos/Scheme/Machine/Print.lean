@@ -1,13 +1,14 @@
 module
 
-public import Demos.Scheme.Machine.Text
+public import Demos.Scheme.Machine.FloatText
 
 @[expose] public section
 
 /-! The printer of the executable interpreter: the written form of a value (§6.10.3) in the output
 buffer, one atom or one step through a list or a vector at each step of the machine, with the
 pending work in frames.  The forms are those of the reference semantics's `writeVal`, with
-`#<procedure>` and `#<unspecified>` for the objects without a standard representation.  The
+`#<procedure>` and `#<unspecified>` for the objects without a standard representation, and
+`emitFlonum` writes a binary64 value as `Demos.Scheme.Semantics.Binary64.write` does.  The
 printer writes nothing past the output buffer's capacity and reports the outcome *output limit*
 instead, so a circular structure ends the run there. -/
 
@@ -50,6 +51,16 @@ def emitString (m : Machine) (s : UInt64) (quoted : Bool) : Machine :=
     let m := if quoted && (b == 34 || b == 92) then emit m 92 else m
     emit m b
 
+/-- The machine with the written form of the binary64 value with the bits `b`: the texts
+`+inf.0`, `-inf.0`, and `+nan.0` of the table, or `Flonum.finiteText`. -/
+def emitFlonum (names : Array UInt64) (m : Machine) (b : UInt64) : Machine :=
+  if Flonum.nanBits b then emitEntry names m (FLONUM_TEXT + 2)
+  else if b == 0x7FF0000000000000 then emitEntry names m FLONUM_TEXT
+  else if b == 0xFFF0000000000000 then emitEntry names m (FLONUM_TEXT + 1)
+  else
+    let t := Flonum.finiteText b
+    LeanExe.loop t.size.toUInt64 m fun i m => emit m t[i.toNat]!
+
 /-- The written form of an atom: a value that holds no other value to write. -/
 def emitAtom (names : Array UInt64) (m : Machine) (v : UInt64) : Machine :=
   if isFix v then emitInt m (fixVal v)
@@ -67,6 +78,7 @@ def emitAtom (names : Array UInt64) (m : Machine) (v : UInt64) : Machine :=
     let kind := kindAt m.heap v
     if kind == K_SYMBOL then emitString m (fa m.heap v) false
     else if kind == K_STRING then emit (emitString (emit m 34) v true) 34
+    else if kind == K_FLONUM then emitFlonum names m (fa m.heap v)
     else emitEntry names m M_T_PROC
 
 /-- One step of the printer on the value `x`: an atom, or the start of a list or a vector. -/

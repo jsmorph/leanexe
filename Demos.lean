@@ -222,6 +222,7 @@ public import Demos.Scheme.Machine.Convert
 public import Demos.Scheme.Machine.Eval
 public import Demos.Scheme.Machine.Expand
 public import Demos.Scheme.Machine.Float
+public import Demos.Scheme.Machine.FloatText
 public import Demos.Scheme.Machine.Names
 public import Demos.Scheme.Machine.Numeric
 public import Demos.Scheme.Machine.Ports
@@ -234,6 +235,7 @@ public import Demos.Scheme.Machine.Text
 public import Demos.Scheme.MachineResults
 public import Demos.Scheme.Report
 public import Demos.Scheme.ReportCheck
+public import Demos.Scheme.Semantics.Binary64
 public import Demos.Scheme.Semantics.CorpusCheck
 public import Demos.Scheme.Semantics.Datum
 public import Demos.Scheme.Semantics.Expand

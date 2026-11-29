@@ -46,7 +46,9 @@ The forms below are not essential, and the profile omits them.
 | Identifiers, with case folding | §2.1, §7.1.1 | Implemented and tested | `readAtom` | `readAtom`, `intern` | `case-folding` |
 | Comments and whitespace | §2.2, §7.1.1 | Implemented and tested | `skipAtmosphere` | `skipAtmosphere` | `repeated-escape` |
 | Booleans `#t`, `#f` | §6.1, §7.1.1 | Implemented and tested | `readHash` | `readHash` | `predicates` |
-| Integers in radixes 2, 8, 10, and 16, with exactness prefixes | §6.5.4, §7.1.1 | Implemented and tested | `readNumeral` | `Numeric.readNumeral` | `radixes`, `inexact-literal`, `decimal-literal`, `range-literal` |
+| Integers in radixes 2, 8, 10, and 16, with exactness prefixes | §6.5.4, §7.1.1 | Implemented and tested | `readNumeral` | `Numeric.readNumeral` | `radixes`, `inexact-literal`, `range-literal` |
+| Decimal numerals of radix 10, with a point, an exponent of any marker, or `#` in place of digits, and the prefix `#i` | §6.5.4, §7.1.1 | Implemented and tested | `readNumeral`, `Binary64.isDecimal`, `Binary64.decimalValue` | `Numeric.readNumeral`, `Flonum.isDecimalB`, `Flonum.decimalBits` | `decimal-literal`, `numerals`, `numeral-exact-decimal`, `numeral-hash-digit`, `numeral-radix-decimal`, `numeral-inexact-range` |
+| The written form of inexact numbers | §6.5.6, §6.10.3 | Implemented and tested | `Binary64.write` | `emitFlonum`, `Flonum.finiteText` | `write-integral` to `write-converted-sum`, `zero-written`, `infinities`, `nan` |
 | Characters `#\x`, `#\space`, `#\newline` | §6.6, §7.1.1 | Implemented and tested | `readChar` | `readChar` | `string-char`, `bad-char` |
 | Strings with `\"` and `\\` | §6.7, §7.1.1 | Implemented and tested | `readString` | `readString` | `string-char` |
 | Lists, dotted lists, and vectors | §6.3, §6.8, §7.1.2 | Implemented and tested | `readList`, `readVector` | `readStep`, `readClose`, `deliver` | `dotted-data`, `bad-dot`, `incomplete`, `unexpected-close` |
@@ -57,7 +59,7 @@ The forms below are not essential, and the profile omits them.
 | Procedures | Arities | Clause | Status | Reference | Machine | Cases |
 |---|---|---|---|---|---|---|
 | `not`, `boolean?` | 1 | §6.1 | Implemented and tested | `applySimple` | `applySimple` | `not`, `predicates` |
-| `eqv?`, `eq?` | 2 | §6.2 | Implemented and tested | `eqv` | `applySimple` | `callcc-names`, `empty-vectors` |
+| `eqv?`, `eq?` | 2 | §6.2 | Implemented and tested | `eqv` | `applySimple`, `Flonum.eqvWord` | `callcc-names`, `empty-vectors`, `signed-zero`, `nan`, `memv-assv-flonum` |
 | `equal?` | 2 | §6.2 | Milestone 4 | | | |
 | `pair?`, `car`, `cdr`, `null?`, `list?`, `length`, `reverse` | 1 | §6.3 | Implemented and tested | `applySimple` | `applySimple`, `properLength` | `cycle-list`, `length-reverse`, `predicates` |
 | `cons`, `set-car!`, `set-cdr!`, `list-ref`, `memq`, `memv`, `assq`, `assv` | 2 | §6.3 | Implemented and tested | `applySimple`, `memFind`, `assFind` | `applySimple`, `memFind`, `assFind` | `alias-mutation`, `list-ref`, `list-ref-range`, `member-assoc` |
@@ -65,15 +67,15 @@ The forms below are not essential, and the profile omits them.
 | `list`, `append` | 0 or more | §6.3 | Implemented and tested | `State.list`, `applySimple` | `applySimple`, `appendLists` | `append` |
 | `member`, `assoc` | 2 | §6.3 | Milestone 4 | | | |
 | `symbol?`, `symbol->string`, `string->symbol` | 1 | §6.4 | Milestone 4 | | | |
-| `number?`, `complex?`, `real?`, `rational?`, `integer?`, `exact?`, `inexact?` | 1 | §6.5.5 | Implemented and tested | `applyNumeric`, `Numeric.eval` | `Numeric.compute` | `predicates`, `numeric-types`, `numeric-types-numbers` |
-| `=`, `<`, `>`, `<=`, `>=` | 2 or more | §6.5.5 | Implemented and tested | `Numeric.chain` | `Numeric.chainHolds` | `comparisons` |
-| `zero?`, `positive?`, `negative?`, `odd?`, `even?`, `abs` | 1 | §6.5.5 | Implemented and tested | `Numeric.eval` | `Numeric.compute` | `parity`, `subtraction`, `abs-overflow` |
-| `max`, `min` | 1 or more | §6.5.5 | Implemented and tested | `Numeric.eval` | `Numeric.compute` | `max-min` |
-| `+`, `*` | 0 or more | §6.5.5 | Implemented and tested | `Numeric.eval`, `numResult` | `Numeric.sum`, `Numeric.product` | `sum-cancel`, `sum-overflow`, `product-zero`, `product-overflow` |
-| `-`, `/` | 1 or 2 | §6.5.5 | Implemented and tested | `Numeric.eval`, `Numeric.divide` | `Numeric.compute`, `Numeric.divide` | `subtraction`, `subtraction-three`, `divide-exact`, `divide-rational`, `divide-zero`, `divide-one` |
-| `quotient`, `remainder`, `modulo` | 2 | §6.5.5 | Implemented and tested | `Numeric.eval` | `Numeric.compute` | `division-signs`, `quotient-overflow` |
-| `gcd`, `lcm` | 0 or more | §6.5.5 | Implemented and tested | `Numeric.eval` | `Numeric.compute`, `Numeric.gcdWord` | `gcd-lcm` |
-| `floor`, `ceiling`, `truncate`, `round` | 1 | §6.5.5 | Implemented and tested | `Numeric.eval` | `Numeric.compute` | `rounding` |
+| `number?`, `complex?`, `real?`, `rational?`, `integer?`, `exact?`, `inexact?` | 1 | §6.5.5 | Implemented and tested | `applyNumeric`, `Numeric.eval`, `Binary64.predicate`, `Binary64.eval` | `Numeric.compute`, `Flonum.inexact` | `predicates`, `numeric-types`, `numeric-types-numbers`, `numeric-predicates`, `contagion-exactness` |
+| `=`, `<`, `>`, `<=`, `>=` | 2 or more | §6.5.5 | Implemented and tested | `Numeric.chain`, `Binary64.chain`, `Binary64.cmp` | `Numeric.chainHolds`, `Flonum.chainCmp`, `Flonum.cmpWords` | `comparisons`, `exact-comparison`, `comparison-transitive`, `nan` |
+| `zero?`, `positive?`, `negative?`, `odd?`, `even?`, `abs` | 1 | §6.5.5 | Implemented and tested | `Numeric.eval`, `Binary64.eval` | `Numeric.compute`, `Flonum.inexact` | `parity`, `subtraction`, `abs-overflow`, `signed-zero`, `integer-operations`, `parity-type` |
+| `max`, `min` | 1 or more | §6.5.5 | Implemented and tested | `Numeric.eval`, `Binary64.eval` | `Numeric.compute`, `Flonum.foldArgs` | `max-min`, `max-min-zero-nan`, `integer-operations` |
+| `+`, `*` | 0 or more | §6.5.5 | Implemented and tested | `Numeric.eval`, `numResult`, `Binary64.eval` | `Numeric.sum`, `Numeric.product`, `Flonum.foldArgs` | `sum-cancel`, `sum-overflow`, `product-zero`, `product-overflow`, `contagion-values`, `sum-order`, `write-sum` |
+| `-`, `/` | 1 or 2 | §6.5.5 | Implemented and tested | `Numeric.eval`, `Numeric.divide`, `Binary64.eval` | `Numeric.compute`, `Numeric.divide`, `Flonum.inexact` | `subtraction`, `subtraction-three`, `divide-exact`, `divide-rational`, `divide-zero`, `divide-one`, `contagion-values`, `infinities` |
+| `quotient`, `remainder`, `modulo` | 2 | §6.5.5 | Implemented and tested | `Numeric.eval`, `Binary64.eval` | `Numeric.compute`, `Flonum.exactOp` | `division-signs`, `quotient-overflow`, `integer-operations`, `integer-operation-type`, `integer-operation-range`, `integer-operation-zero` |
+| `gcd`, `lcm` | 0 or more | §6.5.5 | Implemented and tested | `Numeric.eval`, `Binary64.eval` | `Numeric.compute`, `Numeric.gcdWord`, `Flonum.exactOp` | `gcd-lcm`, `integer-operations` |
+| `floor`, `ceiling`, `truncate`, `round` | 1 | §6.5.5 | Implemented and tested | `Numeric.eval`, `Binary64.roundIntegral` | `Numeric.compute`, `Flonum.roundBits` | `rounding`, `rounding-inexact`, `rounding-zero-sign`, `rounding-special` |
 | `number->string`, `string->number` | 1 or 2 | §6.5.6 | Milestone 4 | | | |
 | `char?`, `char-alphabetic?`, `char-numeric?`, `char-whitespace?`, `char-upper-case?`, `char-lower-case?`, `char->integer`, `integer->char`, `char-upcase`, `char-downcase` | 1 | §6.6 | Milestone 4 | | | |
 | `char=?`, `char<?`, `char>?`, `char<=?`, `char>=?`, `char-ci=?`, `char-ci<?`, `char-ci>?`, `char-ci<=?`, `char-ci>=?` | 2 | §6.6 | Milestone 4 | | | |
@@ -100,4 +102,18 @@ The forms below are not essential, and the profile omits them.
 | `write`, `display`, `write-char` | 1 or 2 | §6.10.3 | Milestone 4 | | | |
 | `load` | 1 | §6.10.4 | Milestone 4 | | | |
 
-The alias `call/cc` is no R4RS name.  The design asks for it, and it is an ordinary top-level binding to the same procedure value as `call-with-current-continuation`.  The non-essential arities and procedures that the profile omits include `(- z1 z2 z3 …)`, `(/ z1 z2 z3 …)`, `(apply proc arg1 … args)`, `(make-vector k fill)`, `list-tail`, `string-copy`, `string-fill!`, `vector-fill!`, `force`, `char-ready?`, `with-input-from-file`, `with-output-to-file`, `transcript-on`, `transcript-off`, and the inexact and complex procedures of §6.5.5.
+R4RS marks the procedures below as not essential, and the profile implements them in the family of binary64 floating point, with the reference definitions of `Demos/Scheme/Semantics/Float.lean`, `Flonum.result`, and the machine's of `Demos/Scheme/Machine/Float.lean`, `Flonum.applyFlonum` and `Flonum.callStep`.  The elementary functions are the library's functions that the column names, so the library's accuracy theorems apply to them.  The case executable also compares each elementary function with the reference on the library's own test inputs.
+
+| Procedures | Arities | Clause | Status | Library function | Cases |
+|---|---|---|---|---|---|
+| `exact->inexact`, `inexact->exact` | 1 | §6.5.5 | Implemented and tested, an extra | | `exactness-conversion`, `exact-to-inexact-rounding`, `inexact-to-exact-fraction`, `inexact-to-exact-infinity`, `inexact-to-exact-nan`, `inexact-to-exact-range`, `exactness-type` |
+| `exp`, `log` | 1 | §6.5.5 | Implemented and tested, an extra | `Exp.exp`, `Log.log` | `elementary-values`, `elementary-type` |
+| `sin`, `cos`, `tan` | 1 | §6.5.5 | Implemented and tested, an extra | `Trig.sin`, `Trig.cos`, `Tan.tan` | `elementary-values` |
+| `asin`, `acos` | 1 | §6.5.5 | Implemented and tested, an extra | `Asin.asin`, `Asin.acos` | `elementary-values` |
+| `atan` | 1 or 2 | §6.5.5 | Implemented and tested, an extra | `Atan.atan`, `Atan.atan2` | `elementary-values`, `atan-type`, `atan-arity` |
+| `sqrt` | 1 | §6.5.5 | Implemented and tested, an extra | `Float.sqrt`, the operation `f64.sqrt` | `sqrt-exact`, `sqrt-negative`, `elementary-values` |
+| `expt` | 2 | §6.5.5 | Implemented and tested, an extra | `Pow.pow` | `expt-exact`, `expt-range`, `expt-range-large`, `expt-fraction`, `expt-zero-negative`, `expt-inexact`, `expt-arity` |
+
+The rows of track C, the decimal numerals, the written form of inexact numbers, the inexact arguments of the procedures of §6.5.5, and these extras, are tested on the reference semantics by the corpus check in the kernel and on the machine in native Lean by the case executable.  Their test on the compiled module waits for the compile of an integration round.
+
+The alias `call/cc` is no R4RS name.  The design asks for it, and it is an ordinary top-level binding to the same procedure value as `call-with-current-continuation`.  The non-essential arities and procedures that the profile omits include `(- z1 z2 z3 …)`, `(/ z1 z2 z3 …)`, `(apply proc arg1 … args)`, `(make-vector k fill)`, `list-tail`, `string-copy`, `string-fill!`, `vector-fill!`, `force`, `char-ready?`, `with-input-from-file`, `with-output-to-file`, `transcript-on`, `transcript-off`, and the procedures of §6.5.5 on rationals and complex numbers, `numerator`, `denominator`, `rationalize`, `make-rectangular`, `make-polar`, `real-part`, `imag-part`, `magnitude`, and `angle`.

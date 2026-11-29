@@ -1,0 +1,21 @@
+{
+  "id": "library-function-names",
+  "goals": [
+    "Pow.pow x y inside open Library.Numerics.Float64",
+    "a native result one representable step from the library function's result on one input",
+    "decide +kernel stuck on a term that calls Float.pow"
+  ],
+  "modules": [
+    "Library.Numerics.Float64.Pow.Program",
+    "Demos.Scheme.Semantics.Float"
+  ],
+  "declarations": [
+    "Library.Numerics.Float64.Pow.pow",
+    "Library.Numerics.Float64.Pow.powWith",
+    "Float.pow",
+    "Pow.pow"
+  ],
+  "examples": [
+    "Demos.Scheme.Semantics.Flonum.result"
+  ]
+}

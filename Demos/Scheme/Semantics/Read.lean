@@ -14,10 +14,14 @@ incomplete datum is the input's length.
 Identifiers are folded to lower case (§2).  Whitespace is space, line feed, tab, carriage return,
 and form feed (§2.2).  A token that begins with a digit, with `+`, `-`, or `.` and is no peculiar
 identifier, or with `#` and a radix or exactness letter, is a numeral.  A numeral of the form
-prefix, optional sign, and digits of its radix denotes an exact integer, unless its prefix is
-`#i`.  Any other numeral whose bytes are among the bytes of R4RS's numerals for its radix denotes
-a number outside the profile, an implementation restriction (§6.5.3), and a numeral with any
-other byte is an invalid token. -/
+prefix, optional sign, and digits of its radix denotes an exact integer, or with the prefix `#i`
+the binary64 value nearest to it.  A decimal numeral of radix 10 (§7.1.1's `<decimal 10>`, and
+`<uinteger 10>` with `#` in place of digits) denotes the binary64 value that
+`Library.Numerics.Decimal.ParseFloat.parse64` gives it, and `+inf.0`, `-inf.0`, `+nan.0`, and
+`-nan.0` denote the infinities and the NaN; with the prefix `#e` these numerals report the
+implementation restriction.  Any other numeral whose bytes are among the bytes of R4RS's numerals
+for its radix denotes a number outside the profile, an implementation restriction (§6.5.3), and a
+numeral with any other byte is an invalid token. -/
 
 namespace Demos.Scheme.Semantics
 
@@ -146,12 +150,16 @@ def readNumeral (P : Profile) (p : Nat) (t : List UInt8) : Except ReadFault Datu
     if body.isEmpty then .error (.error .badToken p)
     else match signedValue r body with
       | some n =>
-        if e == some false then .error (.restriction .number)
-        else if P.representable n then .ok (.int n)
-        else .error (.restriction .range)
+        if e == some false && r == 10 then .ok (.flo (Binary64.decimalValue body))
+        else if !P.representable n then .error (.restriction .range)
+        else if e == some false then .ok (.flo (Binary64.ofInt n))
+        else .ok (.int n)
       | none =>
-        if body.all (isNumeralByte r) then .error (.restriction .number)
-        else .error (.error .badToken p)
+        match Binary64.readInexact r body with
+        | some x => if e == some true then .error (.restriction .number) else .ok (.flo x)
+        | none =>
+          if body.all (isNumeralByte r) then .error (.restriction .number)
+          else .error (.error .badToken p)
 
 /-- The datum of a token that begins at offset `p` with neither a parenthesis, a quote, a double
 quote, nor `#`: a numeral, a peculiar identifier, an identifier, or a dot, which this function

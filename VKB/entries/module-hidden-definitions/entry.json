@@ -2,18 +2,28 @@
   "id": "module-hidden-definitions",
   "goals": [
     "decide +kernel on a program that runs LeanExe.loop, in a module file",
-    "(kernel) application type mismatch id (Eq.refl true)"
+    "(kernel) application type mismatch id (Eq.refl true)",
+    "decide +kernel on a program that calls Library.Numerics.Float64.Log.log or Library.Numerics.Float64.Pow.pow, in a module file"
   ],
   "modules": [
     "Demos.LineRating.Examples",
-    "Demos.LineRating.NetworkExamples"
+    "Demos.LineRating.NetworkExamples",
+    "Demos.Scheme.Semantics.CorpusCheck"
   ],
   "declarations": [
     "LeanExe.loop",
-    "Nat.fold"
+    "Nat.fold",
+    "Int64.toFloat",
+    "Float.toInt64",
+    "Library.Numerics.Float64.Log.log",
+    "Library.Numerics.Float64.Pow.pow",
+    "Float.toUInt64",
+    "UInt64.ofNatClamp",
+    "Library.Numerics.Float64.Tan.tan"
   ],
   "examples": [
     "Demos.LineRating.Examples.example_summer",
-    "Demos.LineRating.Network.Examples.example_summer"
+    "Demos.LineRating.Network.Examples.example_summer",
+    "Demos.Scheme.Semantics.CorpusCheck.flonum_outcomes"
   ]
 }

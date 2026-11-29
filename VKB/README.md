@@ -11,7 +11,7 @@ An entry names existing declarations instead of restating them.  When several pr
 | Entry | Use |
 |---|---|
 | [Closed computations](entries/closed-computations/README.md) | Proves constants, table entries, exports, and other closed facts by kernel evaluation. |
-| [Kernel evaluation of a loop in a module](entries/module-hidden-definitions/README.md) | Gives a module the body of `Nat.fold` with `import all Init.Data.Nat.Fold`, so that `decide +kernel` evaluates a program that runs `LeanExe.loop`. |
+| [Kernel evaluation of a loop in a module](entries/module-hidden-definitions/README.md) | Gives a module the body of `Nat.fold` with `import all Init.Data.Nat.Fold`, and the bodies of core's float conversions, so that `decide +kernel` evaluates a program that runs `LeanExe.loop` or a library function of binary64. |
 | [Large folds and compiled terms](entries/large-term-unfolding/README.md) | Controls reductions that cause recursion-depth errors, timeouts, or excessive memory use. |
 | [Measuring Lean checks](entries/measuring-lean-checks/README.md) | Measures the time and peak memory of a check and locates the declaration that costs them. |
 | [Diagnosing slow checks](entries/slow-check-diagnosis/README.md) | Finds the cause of a slow or failing check in order of measurement and links each cause to its remedy. |
@@ -45,6 +45,7 @@ An entry names existing declarations instead of restating them.  When several pr
 | [Linear equations through an inverse certificate](entries/inverse-certificates/README.md) | Proves statements about every solution of a rational linear system, and the table entries that the solutions determine, from an inverse that a script computes and the kernel checks in both products. |
 | [Correct rounding](entries/correct-rounding/README.md) | Proves that software arithmetic returns the nearest-even rounding of an exact value. |
 | [Decimal text](entries/decimal-conversions/README.md) | Proves parsers and printers of floating-point values against a grammar, rounding, and round trips, and printers and readers of integers against `toString`. |
+| [Names of library functions that core also defines](entries/library-function-names/README.md) | Calls `Library.Numerics.Float64.Pow.pow` by its full name, since `Pow.pow` names the method of core's class `Pow`, the C library's `pow` on `Float`. |
 | [Readers of line-oriented files](entries/line-readers/README.md) | Proves a reader over a byte buffer equal to a specification over `List.splitOn`, and its first error equal to a definition by line number. |
 | [Transcriptions of standards](entries/spec-transcription/README.md) | Relates a program to a transcription of a published standard, its vectors, and its test references. |
 | [Testing a statement before its proof](entries/statement-testing/README.md) | Evaluates a new theorem's statement on an executable model before proving it. |

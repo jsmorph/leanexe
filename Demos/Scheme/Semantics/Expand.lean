@@ -229,6 +229,7 @@ def expand : Datum → Except SyntaxError Expr
     | _, .error e => .error e
   | .bool b => .ok (quoteCore (.bool b))
   | .int n => .ok (quoteCore (.int n))
+  | .flo x => .ok (quoteCore (.flo x))
   | .char c => .ok (quoteCore (.char c))
   | .str s => .ok (quoteCore (.str s))
 

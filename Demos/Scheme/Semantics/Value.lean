@@ -36,6 +36,7 @@ mutual
 inductive Val where
   | bool (b : Bool)
   | int (n : Int)
+  | flo (x : Float)
   | char (c : UInt8)
   | sym (s : Sym)
   | nil
@@ -175,6 +176,7 @@ mutual
 def ofDatum (s : State) (m : Bool) : Datum → Val × State
   | .bool b => (.bool b, s)
   | .int n => (.int n, s)
+  | .flo x => (.flo x, s)
   | .char c => (.char c, s)
   | .sym x => (.sym x, s)
   | .nil => (.nil, s)
@@ -284,11 +286,13 @@ def isNilVal : Val → Bool
   | .nil => true
   | _ => false
 
-/-- `eqv?` (§6.2, §7.2's `eqv`): atoms by value, pairs by their two locations, and vectors,
-strings, and procedures by their identity locations. -/
+/-- `eqv?` (§6.2, §7.2's `eqv`): atoms by value, binary64 values by their bits, so that `-0.0`
+and `0.0` differ and the one NaN of Lean's model equals itself, pairs by their two locations, and
+vectors, strings, and procedures by their identity locations. -/
 def eqv : Val → Val → Bool
   | .bool a, .bool b => a == b
   | .int a, .int b => a == b
+  | .flo a, .flo b => a.toBits == b.toBits
   | .char a, .char b => a == b
   | .sym a, .sym b => a == b
   | .nil, .nil | .unspecified, .unspecified | .undefined, .undefined => true
@@ -300,13 +304,37 @@ def eqv : Val → Val → Bool
 def numResult (P : Profile) (n : Int) : Except Fault Val :=
   if P.representable n then .ok (.int n) else .error (.restriction .range)
 
+/-- The number of a value, if it is one. -/
+def Val.num? : Val → Option Binary64.Num
+  | .int n => some (.int n)
+  | .flo x => some (.flo x)
+  | _ => none
+
+def Val.isFlo : Val → Bool
+  | .flo _ => true
+  | _ => false
+
 /-- The numeric layer applied to values: a type predicate accepts any object, and every other
-procedure requires numbers. -/
+procedure requires numbers.  A procedure with an inexact argument follows
+`Demos.Scheme.Semantics.Binary64.eval`. -/
 def applyNumeric (P : Profile) (op : Op) (args : List Val) : Except Fault Val :=
   if op.isPredicate then
     match args with
     | [.int _] => .ok (.bool true)
+    | [.flo x] => .ok (.bool (Binary64.predicate op x))
     | _ => .ok (.bool false)
+  else if args.any Val.isFlo then
+    match args.mapM Val.num? with
+    | none => .error (.error .wrongType)
+    | some xs =>
+      match Binary64.eval P op xs with
+      | .num (.int n) => numResult P n
+      | .num (.flo x) => .ok (.flo x)
+      | .bool b => .ok (.bool b)
+      | .divideByZero => .error (.error .divideByZero)
+      | .wrongType => .error (.error .wrongType)
+      | .restriction r => .error (.restriction r)
+      | .arity => .error (.error .arity)
   else
     let ints := args.filterMap fun | .int n => some n | _ => none
     if ints.length != args.length then .error (.error .wrongType)

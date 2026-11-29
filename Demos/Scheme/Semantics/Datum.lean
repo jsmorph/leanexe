@@ -1,11 +1,13 @@
 module
 
+public import Demos.Scheme.Semantics.Binary64
+
 @[expose] public section
 
 /-! External representations of R4RS Scheme (§3.3, §7.1.2): the data that the reader produces
 and that a quotation denotes, and their written form (§6.10.3).  A symbol is the list of its
 ASCII bytes.  A vector holds its elements as a proper list, so that the type is an ordinary
-inductive type with decidable equality. -/
+inductive type with decidable equality.  An inexact number is a binary64 value of Lean's `Float`. -/
 
 namespace Demos.Scheme.Semantics
 
@@ -20,6 +22,7 @@ def bytes (s : String) : List UInt8 := s.toUTF8.toList
 inductive Datum where
   | bool (b : Bool)
   | int (n : Int)
+  | flo (x : Float)
   | char (c : UInt8)
   | str (s : List UInt8)
   | sym (s : Sym)
@@ -85,6 +88,7 @@ mutual
 def write : Datum → List UInt8
   | .bool b => if b then bytes "#t" else bytes "#f"
   | .int n => writeInt n
+  | .flo x => Binary64.write x
   | .char c => writeChar c
   | .str s => writeStr s
   | .sym s => s

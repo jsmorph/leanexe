@@ -1,6 +1,6 @@
 module
 
-public import Demos.Scheme.Machine.Text
+public import Demos.Scheme.Machine.FloatText
 
 @[expose] public section
 
@@ -30,10 +30,10 @@ def LIMIT : UInt64 := 1152921504606846976
 
 /-! ## Numerals (§6.5.4) -/
 
-/-- The value of the numeral from `p` to `e` of the source: the status 0 and a fixnum, the
-restriction's status for a numeral outside the profile, or the read error of an invalid token,
-whose offset is `p`.  The prefixes, the digits, and the bytes of numerals follow the reference
-reader's `readNumeral`. -/
+/-- The value of the numeral from `p` to `e` of the source: the status 0 and a fixnum, the status
+`Flonum.R_FLONUM` and the bits of an inexact number, the restriction's status for a numeral
+outside the profile, or the read error of an invalid token, whose offset is `p`.  The prefixes,
+the digits, and the bytes of numerals follow the reference reader's `readNumeral`. -/
 def readNumeral (src : LeanExe.Bytes) (p e : UInt64) : UInt64 × UInt64 :=
   -- prefixes: (offset, radix or 0, exactness: 0 none, 1 #e, 2 #i, bad)
   let pre := LeanExe.repeatWhile 4 (p, (0 : UInt64), (0 : UInt64), false)
@@ -60,17 +60,24 @@ def readNumeral (src : LeanExe.Bytes) (p e : UInt64) : UInt64 × UInt64 :=
     let digits := s < e && LeanExe.repeatWhile src.size s
       (fun i => i < e && digitValueB (src.get i) < r) (fun i => i + 1) == e
     if digits then
-      if ex == 2 then (S_RESTRICTION + M_NUMBER, 0)
-      else
-        let mag := LeanExe.repeatWhile src.size (s, (0 : UInt64)) (fun st => st.1 < e)
-          (fun st =>
-            (st.1 + 1, if st.2 > LIMIT / r then LIMIT + LIMIT
-              else st.2 * r + digitValueB (src.get st.1))) |>.2
-        if neg then
-          if mag ≤ LIMIT then (0, mkFix (0 - mag.toInt64)) else (S_RESTRICTION + M_RANGE, 0)
-        else if mag < LIMIT then (0, mkFix mag.toInt64) else (S_RESTRICTION + M_RANGE, 0)
-    else if allNumeral src r q e then (S_RESTRICTION + M_NUMBER, 0)
-    else invalid
+      let mag := LeanExe.repeatWhile src.size (s, (0 : UInt64)) (fun st => st.1 < e)
+        (fun st =>
+          (st.1 + 1, if st.2 > LIMIT / r then LIMIT + LIMIT
+            else st.2 * r + digitValueB (src.get st.1))) |>.2
+      let n : Int64 := if neg then 0 - mag.toInt64 else mag.toInt64
+      if ex == 2 && r == 10 then (Flonum.R_FLONUM, Flonum.decimalBits src q e)
+      else if (if neg then mag > LIMIT else mag ≥ LIMIT) then (S_RESTRICTION + M_RANGE, 0)
+      else if ex == 2 then (Flonum.R_FLONUM, n.toFloat.toBits)
+      else (0, mkFix n)
+    else
+      let special := Flonum.infNan src q e
+      if special.1 then
+        if ex == 1 then (S_RESTRICTION + M_NUMBER, 0) else (Flonum.R_FLONUM, special.2)
+      else if r == 10 && Flonum.isDecimalB src q e then
+        if ex == 1 then (S_RESTRICTION + M_NUMBER, 0)
+        else (Flonum.R_FLONUM, Flonum.decimalBits src q e)
+      else if allNumeral src r q e then (S_RESTRICTION + M_NUMBER, 0)
+      else invalid
 
 end Demos.Scheme.Machine.Numeric
 
