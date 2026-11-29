@@ -30,7 +30,17 @@
   <div id="shed-chip" class="chip fault" hidden></div>
   <div id="alarm-chip" class="chip alarm" hidden></div>
 </header>
-<div class="provenance"><span id="provenance"></span><span id="module-info" class="mono"></span></div>
+<div class="provenance">
+  <section class="box" aria-labelledby="about-title">
+    <h2 id="about-title">About</h2>
+    <p>This page runs the verified <a href="https://github.com/exaspec/leanexe/blob/main/Demos/LineRating/README.md">line rating module</a>, which <a href="https://github.com/exaspec/leanexe">leanexe</a> compiles from Lean programs to WebAssembly, against a grid, weather, and sensors that the page simulates.  Every 15 simulated minutes, one call of the module's <a href="https://github.com/exaspec/leanexe/blob/main/Demos/LineRating/AssessProgram.lean"><code>assess</code></a> rates six lines of the WSCC 9-bus test system from sensor bounds and checks the lines' DC power flows, over a range of injections around the dispatch, against limits derived from those ratings.  <a href="https://github.com/exaspec/leanexe/blob/main/Demos/LineRating/AssessTheorems.lean">Lean proofs</a> about the module's code show that, when <code>assess</code> accepts and <a href="https://github.com/exaspec/leanexe/blob/main/Demos/LineRating/README.md#limits-of-the-theorems">their premises</a> hold, every line stays at or below its maximum temperature.</p>
+  </section>
+  <section class="box" aria-labelledby="provenance-title">
+    <h2 id="provenance-title">Provenance</h2>
+    <p id="provenance"></p>
+    <div id="module-info" class="mono"></div>
+  </section>
+</div>
 <div id="notice" class="notice" hidden></div>
 <div id="banner" class="banner" role="alert" hidden></div>
 <main class="cols">
