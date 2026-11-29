@@ -192,6 +192,19 @@ An independent review of the three statements of part R1 that the second round c
 | `EvalMap.lean` | fresh lists, `carsAndCdrs`, `mapNext` | 732 | 5.2 s | 2.3 GB |
 | `EvalIter.lean` | the returns of `map` and `for-each` | 135 | 2.1 s | 2.2 GB |
 
+### R3: the application of a closure
+
+`EvalBind.lean` states the reference's fresh lists and bindings in closed form: `listTail_closed` gives the store after `listTail`, in which the pair allocated `q`-th, from the last element, has the locations `B + 2 q` and `B + 2 q + 1`, and `bindArgs_closed` gives the environment and the store of a call, the fixed variables bound to the next locations in order and then the rest list and its location, or `none` when the number of arguments does not fit (`bindArgs_none`).  `loopWalk_spec` states the counted walks of `applyClosure`, which allocate one slot of a given kind for each pair they pass, and `enterBody_ext` states the evaluation of a body from a machine that extends the step's start, which a rule that allocates before it needs, since `enterBody_end` charges the body's frame to a step of cost 8.
+
+`EvalClosure.lean` proves `apply_closure`.  The machine allocates the rest list first, then the rest cell, then the cells of the fixed variables from the last, while the reference allocates the locations of the fixed variables first, so no sequence of single allocations follows both orders.  The proof therefore adds all locations of a call at once: `closureMap` places each new location on its slot, `MapOk.extend` states the invariant of any map that adds field places on fresh slots injectively, and `EvalOk.grow` takes the contents of all new places together.  The machine's test of the arity is the reference's `ArityFits` (`arity_test`), since both counts are below `2^24`.
+
+`omega` fails on a goal whose variables have the type `Loc`, an abbreviation of `Nat`, even when every fact is linear; stating the variables as `Nat` (`closureMap_inj`, the binder of `hnew` in `closure_finish`) fixes it.
+
+| Module | Content | Lines | Time at one thread | Peak |
+|---|---|---|---|---|
+| `EvalBind.lean` | closed forms, counted walks, bodies after allocations | 344 | 3.0 s | 2.2 GB |
+| `EvalClosure.lean` | the map of a call's locations, `apply_closure` | 756 | 6.0 s | 2.3 GB |
+
 ## Plan
 
 - [x] Stage 1: design report.
