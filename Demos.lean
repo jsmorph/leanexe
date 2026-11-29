@@ -235,6 +235,7 @@ public import Demos.Scheme.MachineResults
 public import Demos.Scheme.Refinement.Arena
 public import Demos.Scheme.Refinement.EvalArg
 public import Demos.Scheme.Refinement.EvalAssign
+public import Demos.Scheme.Refinement.EvalBind
 public import Demos.Scheme.Refinement.EvalBase
 public import Demos.Scheme.Refinement.EvalCall
 public import Demos.Scheme.Refinement.EvalIter
