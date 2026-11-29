@@ -7,11 +7,12 @@ public import Verified.Reflect.Command
 @[expose] public section
 
 /-! The executable interpreter of `Demos/Scheme/Machine/`, compiled by the verified compiler.  The
-list puts each definition after the definitions it calls, and the wrapper `run` passes the table
-of names to `runWith`, so the export `run mode cap outCap fuel src` takes the arguments of the
-profile's ABI.  The limit of heartbeats, which the reflector allows each definition afresh,
-stops the command at a definition whose reflection takes about five minutes, and the trace lists
-the heartbeats of each definition. -/
+list puts each definition after the definitions it calls, with a comment line for each family of
+procedures where its listed functions go, and the wrapper `run` passes the table of names to
+`runWith`, so the export `run mode cap outCap fuel src` takes the arguments of the profile's ABI.
+The limit of heartbeats, which the reflector allows each definition afresh, stops the command at a
+definition whose reflection takes about five minutes, and the trace lists the heartbeats of each
+definition. -/
 
 namespace Demos.Scheme.Machine
 
@@ -37,7 +38,11 @@ verified_compile compiled := [fail, allocSlot, pushFrame, setA, setB, setC, setD
   expandStep, expandOrAnd, expandCondStep, caseClause, caseBody, expandQQ, retAppOp, retLet,
   retLetrec, retCondIf, retCase, retQQPair, retTopDef, expandReturn, allDefinitions, topExpand,
   topWalk, prefixList, convStep, convReturn, m1Next, returnVal, enterBody, evalStep, reverseOnto,
-  applyClosure, carsAndCdrs, mapNext, primArity, properLength, memFind, assFind, allPairs, cxrWalk,
+  applyClosure, carsAndCdrs, mapNext,
+  -- the listed functions of Demos/Scheme/Machine/Strings.lean
+  -- the listed functions of Demos/Scheme/Machine/Float.lean
+  -- the listed functions of Demos/Scheme/Machine/Ports.lean
+  primArity, properLength, memFind, assFind, allPairs, cxrWalk,
   appendLists, applySimple, applyPrim, applyStep, returnStep, topRun, startEval, initMachine,
   topStep, topExpandNext, topCode, step, renderOutcome, finish, runWith, run]
 

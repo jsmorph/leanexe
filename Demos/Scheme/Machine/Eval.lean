@@ -2,6 +2,9 @@ module
 
 public import Demos.Scheme.Machine.Numeric
 public import Demos.Scheme.Machine.Expand
+public import Demos.Scheme.Machine.Strings
+public import Demos.Scheme.Machine.Float
+public import Demos.Scheme.Machine.Ports
 
 @[expose] public section
 
@@ -180,7 +183,7 @@ def mapNext (m : Machine) (f lists done : UInt64) (isMap : Bool) : Machine :=
 /-! ## Standard procedures -/
 
 /-- The essential arities of the standard procedures (§6): the least and the greatest number of
-arguments. -/
+arguments.  A family's module gives the arities of its codes. -/
 def primArity (p : UInt64) : UInt64 × UInt64 :=
   if p == P_EQ || p == P_EQV || p == P_CONS || p == P_SETCAR || p == P_SETCDR ||
       p == P_LISTREF || p == P_MEMQ || p == P_MEMV || p == P_ASSQ || p == P_ASSV ||
@@ -190,6 +193,9 @@ def primArity (p : UInt64) : UInt64 × UInt64 :=
   else if p == N_MAX || p == N_MIN then (1, 16777216)
   else if (N_EQ ≤ p && p ≤ N_GE) || p == P_MAP || p == P_FOREACH then (2, 16777216)
   else if p == N_SUB || p == N_DIV then (1, 2)
+  else if P_STRINGS ≤ p && p < P_FLONUM then Strings.arity p
+  else if P_FLONUM ≤ p && p < P_PORTS then Flonum.arity p
+  else if P_PORTS ≤ p && p < P_FAMILIES_END then Ports.arity p
   else (1, 1)
 
 /-- The length of a proper list, and whether the list is proper: a list that reaches `()` within
@@ -312,7 +318,7 @@ def applySimple (m : Machine) (p : UInt64) : Machine :=
   else runError m M_NOTPROC 0
 
 /-- A call of the standard procedure `p` (§6.9 for `apply`, `map`, `for-each`, and
-`call-with-current-continuation`). -/
+`call-with-current-continuation`).  A family's module applies the procedures of its codes. -/
 def applyPrim (m : Machine) (p : UInt64) : Machine :=
   let h := m.heap
   let ar := primArity p
@@ -338,6 +344,9 @@ def applyPrim (m : Machine) (p : UInt64) : Machine :=
     let lists := fb m.heap m.val
     if !isProcedure m.heap f then runError m M_TYPE 0
     else mapNext m f lists NILV (p == P_MAP)
+  else if P_STRINGS ≤ p && p < P_FLONUM then Strings.apply m p
+  else if P_FLONUM ≤ p && p < P_PORTS then Flonum.apply m p
+  else if P_PORTS ≤ p && p < P_FAMILIES_END then Ports.apply m p
   else applySimple m p
 
 /-- One step of `APPLY`: the procedure `val` on the arguments. -/

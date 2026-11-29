@@ -6,7 +6,8 @@ public import Demos.Scheme.Machine.Codes
 
 /-! The table of names as the constant array that the module holds in a data segment, and its
 agreement with the entries that `Demos.Scheme.Machine.entries` defines.  An entry is a code, a
-length, and four words of bytes. -/
+length, and four words of bytes.  In the literal, a comment line precedes each family's block of
+texts and each family's names. -/
 
 namespace Demos.Scheme.Machine
 
@@ -157,7 +158,38 @@ def names : Array UInt64 :=
     0, 12, 7594869303631232035, 1046766958, 0, 0,
     0, 7, 28538242797362211, 0, 0, 0,
     0, 9, 7956009476785331235, 101, 0, 0,
-    0, 4, 544497952, 0, 0, 0]
+    0, 4, 544497952, 0, 0, 0,
+    -- the texts of the strings family
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    -- the texts of the floating-point family
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    -- the texts of the ports family
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    -- the names of the strings family
+    -- the names of the floating-point family
+    -- the names of the ports family
+    ]
 
 theorem names_eq : names.toList = tableWords := by decide +kernel
 
@@ -165,6 +197,25 @@ theorem names_eq : names.toList = tableWords := by decide +kernel
 theorem text_entries :
     [M_INCOMPLETE, M_CLOSE, M_DOT, M_HASH, M_CHARNAME, M_TOKEN, M_BYTE, M_STRING, M_EMPTY, M_VECTOR, M_IMPROPER, M_KEYWORD, M_BADFORM, M_UNSUPPORTED, M_DUPLICATE, M_DUPDATUM, M_DEFINITION, M_MISPLACED, M_TEMPLATE, M_UNBOUND, M_UNDEFINED, M_NOTPROC, M_ARITY, M_TYPE, M_IMMUTABLE, M_DIVZERO, M_INDEX, M_RANGE, M_NOTINT, M_NUMBER, M_T_UNSPEC, M_T_PROC, M_T_UNDEF, M_T_SPACE, M_T_NEWLINE, M_T_AT] =
       (List.range textList.length).map fun i => (textBase + i).toUInt64 := by decide +kernel
+
+/-- The families' blocks of texts follow the texts and each other at the entries that
+`STRINGS_TEXT`, `FLONUM_TEXT`, and `PORTS_TEXT` state, the names of the families' procedures follow
+at `FAMILY_NAMES`, each family's texts fit its block, and the code ranges follow the compositions
+of `car`s and `cdr`s and each other below the codes of the texts' irritants. -/
+theorem family_blocks :
+    STRINGS_TEXT.toNat = textBase + textList.length ∧ FLONUM_TEXT = STRINGS_TEXT + 4 ∧
+      PORTS_TEXT = FLONUM_TEXT + 8 ∧ FAMILY_NAMES = PORTS_TEXT + 12 ∧
+      stringsTexts.length ≤ 4 ∧ flonumTexts.length ≤ 8 ∧ portsTexts.length ≤ 12 ∧
+      P_CXR + 32 = P_STRINGS ∧ P_STRINGS < P_FLONUM ∧ P_FLONUM < P_PORTS ∧
+      P_PORTS < P_FAMILIES_END ∧ P_FAMILIES_END ≤ T_KEYWORD := by decide +kernel
+
+/-- An entry of the table with a code of a family's range is a name of that family. -/
+theorem family_codes :
+    entries.all (fun (c, s) =>
+      (!(P_STRINGS ≤ c && c < P_FLONUM) || stringsNames.contains (s, c)) &&
+      (!(P_FLONUM ≤ c && c < P_PORTS) || flonumNames.contains (s, c)) &&
+      (!(P_PORTS ≤ c && c < P_FAMILIES_END) || portsNames.contains (s, c))) = true := by
+  decide +kernel
 
 /-- The keyword constants are the positions of the keywords in `keywordList`, from 1. -/
 theorem keyword_codes :

@@ -10,7 +10,17 @@ and the bytes packed eight to a word, the lowest byte first, so a name has at mo
 code of a keyword is its position in §2.1's list, from 1; that of a standard procedure is its
 machine code; and a text has code 0, or 1000 when its irritant is a keyword, 1001 when it is a
 symbol, and 1002 when it is an offset.  `entries` defines the table, and `Names.names` is its
-literal. -/
+literal.
+
+The procedures of tracks B, C, and D form three families, each with a range of codes, entries of
+the table, and a module that `primArity` and `applyPrim` reach for the codes of its range: strings,
+characters, and symbols and the other milestone-4 data procedures in
+`Demos/Scheme/Machine/Strings.lean`, binary64 floating point in `Float.lean`, and ports, input, and
+output in `Ports.lean`.  After the texts of milestones 1 and 2, each family has a block of entries
+for its texts, which keep their indices when another family adds entries, and after the blocks
+come the names of the families' procedures, in the order of the families.  The free entries of a
+block have code 0 and length 0, and `tableEntry` skips every entry of code 0, so a program reaches
+a code of a family only through a name that the family's list of names holds. -/
 
 namespace Demos.Scheme.Machine
 
@@ -113,6 +123,12 @@ def N_TRUNCATE : UInt64 := 131
 def N_ROUND : UInt64 := 132
 def P_CXR : UInt64 := 256
 
+/-- The first codes of the families' ranges, and the end of the last range. -/
+def P_STRINGS : UInt64 := 288
+def P_FLONUM : UInt64 := 384
+def P_PORTS : UInt64 := 512
+def P_FAMILIES_END : UInt64 := 576
+
 /-- The names of the standard procedures and their codes. -/
 def primList : List (String × UInt64) :=
   [("not", P_NOT), ("boolean?", P_ISBOOLEAN), ("eq?", P_EQ), ("eqv?", P_EQV),
@@ -206,6 +222,37 @@ def M_T_AT : UInt64 := 145
 /-- The entry index of the first text. -/
 def textBase : Nat := keywordList.length + primList.length
 
+/-! The families' texts and names, each with the code of its irritant or its procedure. -/
+
+/-- The texts of the strings family, at most 4. -/
+def stringsTexts : List (String × UInt64) := []
+
+/-- The texts of the floating-point family, at most 8. -/
+def flonumTexts : List (String × UInt64) := []
+
+/-- The texts of the ports family, at most 12. -/
+def portsTexts : List (String × UInt64) := []
+
+/-- The names of the strings family's procedures. -/
+def stringsNames : List (String × UInt64) := []
+
+/-- The names of the floating-point family's procedures. -/
+def flonumNames : List (String × UInt64) := []
+
+/-- The names of the ports family's procedures. -/
+def portsNames : List (String × UInt64) := []
+
+/-- The entry indices of the first entries of the families' blocks of texts, and of the first name
+of a family's procedure. -/
+def STRINGS_TEXT : UInt64 := 146
+def FLONUM_TEXT : UInt64 := 150
+def PORTS_TEXT : UInt64 := 158
+def FAMILY_NAMES : UInt64 := 170
+
+/-- A block of `size` entries: the texts `own`, then free entries. -/
+def textBlock (size : Nat) (own : List (String × UInt64)) : List (UInt64 × String) :=
+  own.map (fun (s, c) => (c, s)) ++ List.replicate (size - own.length) (0, "")
+
 /-- The word of the bytes from position `8 j` of `s`, the lowest byte first. -/
 def packWord (s : List UInt8) (j : Nat) : UInt64 :=
   ((s.drop (8 * j)).take 8).foldr (fun b w => (w <<< 8) ||| b.toUInt64) 0
@@ -215,10 +262,15 @@ def entryWords (code : UInt64) (s : String) : List UInt64 :=
   let b := bytes s
   [code, b.length.toUInt64, packWord b 0, packWord b 1, packWord b 2, packWord b 3]
 
-/-- The entries of the table: the keywords, the procedures, and the texts. -/
+/-- The entries of the table: the keywords, the procedures, the texts, the families' blocks of
+texts, and the names of the families' procedures. -/
 def entries : List (UInt64 × String) :=
   ((List.range keywordList.length).zip keywordList).map (fun (i, s) => ((i + 1).toUInt64, s)) ++
-    primList.map (fun (s, c) => (c, s)) ++ textList.map fun (s, c) => (c, s)
+    primList.map (fun (s, c) => (c, s)) ++ textList.map (fun (s, c) => (c, s)) ++
+    textBlock 4 stringsTexts ++ textBlock 8 flonumTexts ++ textBlock 12 portsTexts ++
+    stringsNames.map (fun (s, c) => (c, s)) ++
+    flonumNames.map (fun (s, c) => (c, s)) ++
+    portsNames.map (fun (s, c) => (c, s))
 
 /-- The words of the table. -/
 def tableWords : List UInt64 := entries.flatMap fun (c, s) => entryWords c s

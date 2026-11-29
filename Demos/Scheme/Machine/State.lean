@@ -11,10 +11,11 @@ slots of the arena, and the machine record, with the helpers that read and alloc
 
 A value is a 64-bit word whose low three bits are its tag.  A fixnum `n` is the word of `8 n`, so
 the profile's 61-bit range is the range of the remaining bits.  A reference to slot `i` is
-`8 i + 1`.  The constants `#f`, `#t`, `()`, the unspecified value, and the private markers of an
-undefined or unbound location have tag 2, a character has tag 3 and its ASCII code above the tag,
-a standard procedure has tag 4 and its code, and a temporary of a rewrite rule, which only the
-expander's scopes hold, has tag 5.
+`8 i + 1`.  The constants `#f`, `#t`, `()`, the unspecified value, the private markers of an
+undefined or unbound location, and the end-of-file object, which no procedure returns until track
+D adds input, have tag 2, a character has tag 3 and its ASCII code above the tag, a standard
+procedure has tag 4 and its code, and a temporary of a rewrite rule, which only the expander's
+scopes hold, has tag 5.
 
 The arena is an array of slots of five words: a kind word and four fields.  The kind word holds
 the object's kind in its low byte, the mutability flag in bit 8, a subkind or a keyword code in
@@ -34,6 +35,9 @@ are these.
 | escape | frame chain | a |
 | code | by subkind, as `Demos.Scheme.Machine.Code` lists | by subkind |
 | frame | next frame, then three fields by subkind | a and by subkind |
+| flonum | reserved for track C: the 64 bits of a binary64 value in a | |
+| port | reserved for track D: direction, identity, buffer, and state, in fields that D fixes | |
+| engine | reserved for the session state of track D's engine, if task D1 needs an object for it | |
 
 Slot 0 is no object, and the reference to it ends chains.  The machine allocates slots from `top`
 upward and reports the outcome *out of space* when `top` reaches `cap`. -/
@@ -103,6 +107,7 @@ def NILV : UInt64 := 18
 def UNSPEC : UInt64 := 26
 def UNDEF : UInt64 := 34
 def UNBOUND : UInt64 := 42
+def EOFV : UInt64 := 50
 
 @[inline] def boolV (b : Bool) : UInt64 := if b then TRUE else FALSE
 
@@ -119,6 +124,9 @@ def K_CLOSURE : UInt64 := 8
 def K_ESCAPE : UInt64 := 9
 def K_CODE : UInt64 := 10
 def K_FRAME : UInt64 := 11
+def K_FLONUM : UInt64 := 12
+def K_PORT : UInt64 := 13
+def K_ENGINE : UInt64 := 14
 
 /-- The mutability flag of a kind word. -/
 def MUTABLE : UInt64 := 256

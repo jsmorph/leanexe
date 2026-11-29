@@ -84,6 +84,33 @@ The refinement of the design's `Refinement` layer relates `Demos.Scheme.Machine.
 
 The total is about 20,000 lines, with a range of 15,000 to 30,000, against 2,346 lines of the dialect's code and 1,371 lines of the reference's definitions; the order book's refinement took about 4,000 lines for a program of 328 lines.  At the pace of this work, the estimate is eight to twelve weeks of sessions with review, and the expander carries most of the risk, through the number of its functions and the scopes and temporaries of the derived forms.  The machine's step functions are large, so each needs a lemma that states its effect on the representation in a small form, and the proofs unfold one function at a time.  The corpus, the comparisons of the case executable, and the kernel-checked outcomes remain the tests of each part as its proof proceeds.
 
+## Groundwork for the tracks
+
+The plan for the further development runs three tracks at once: strings, characters, and symbols (B), binary64 floating point (C), and ports, input and output, and the engine (D).  Task S2 merged leanexe main `159bfeda` into the branch as `scheme/base`.  Four list files conflicted, `tests/verified/case-generators.txt`, `modules.txt`, `numerics.txt`, and `run.sh`, because both sides had appended entries, and the merge keeps the entries of main and appends the Scheme entry after them.  The merge changes no input of the case executable, whose 522 lines kept their bytes.
+
+Task S1 reserved the items of the table below and routed each family's codes to modules of its own, so that a track edits its own modules and its own lines of the shared files.  No program reaches a reserved item: no entry of the table holds a family's code, the reference's operation types have no constructors, and no rule creates the new kinds or the end-of-file object.  The case executable's 522 lines kept their bytes.
+
+| Item | Reservation | Names | Track |
+|---|---|---|---|
+| Kind 12 | A flonum, with the 64 bits of a binary64 value in field `a` | `K_FLONUM` | C |
+| Kind 13 | A port, with its direction, identity, buffer, and state in fields that D fixes | `K_PORT` | D |
+| Kind 14 | The engine's session state, if task D1 needs an object for it | `K_ENGINE` | D |
+| Immediate 50 | The end-of-file object, with tag 2 like the other constants | `EOFV` | D |
+| Codes 288 to 383 | Strings, characters, and symbols and the other milestone-4 data procedures | `P_STRINGS`, `Machine/Strings.lean` | B |
+| Codes 384 to 511 | Binary64 floating point | `P_FLONUM`, `Machine/Float.lean` | C |
+| Codes 512 to 575 | Ports, input, and output | `P_PORTS`, `P_FAMILIES_END`, `Machine/Ports.lean` | D |
+| Entries 146 to 149 | The strings family's texts | `STRINGS_TEXT`, `stringsTexts` | B |
+| Entries 150 to 157 | The floating-point family's texts | `FLONUM_TEXT`, `flonumTexts` | C |
+| Entries 158 to 169 | The ports family's texts | `PORTS_TEXT`, `portsTexts` | D |
+| Entries from 170 | The names of the families' procedures, B's, then C's, then D's | `FAMILY_NAMES`, `stringsNames`, `flonumNames`, `portsNames` | B, C, D |
+| Reference operations | `Strings.Op`, `Flonum.Op`, and `Ports.Op`, with their arities and names in `Semantics/Syntax.lean`, held by `Prim.strings`, `Prim.flonum`, and `Prim.ports` | `Semantics/Strings.lean`, `Float.lean`, `Ports.lean` | B, C, D |
+
+A track adds a procedure in its own places: its code and its name in its section of `Machine/Codes.lean`, the entry's six words in the literal of `Machine/Names.lean`, after the comment line of the family's names, its arity and its application in the family's machine module, and its operation, arity, and name in the family's section of `Semantics/Syntax.lean`, with its rule in the family's reference module.  A text takes the next free entry of its family's block, so the texts of one family keep their indices when another family adds names.  `names_eq` checks the literal against `entries`, `family_blocks` that the blocks and the names follow the texts in that order and that each family's texts fit its block, and `family_codes` that every entry with a code of a family's range is a name of that family.  The machine modules' two functions are inline while they are empty.  A family function that the compile must list goes after the family's comment line in the list of `Demos/Scheme/Verified.lean`, without `@[inline]`, and each listed function raises the index of `run`, function 132, which `Call.lean` states.
+
+The codes start at 288, after the compositions of `car`s and `cdr`s, whose codes lie from 260 to 287, and they end below 1000, the first code of a text's irritant, since `intern` binds a symbol to a procedure only for a code from 64 below 1000.  The plan's counts fit the ranges: 54 procedures of milestone 4 for B; the ten elementary functions, the two exactness conversions, the 26 other functions of §6 of leanexe's `index.md`, and the five array functions, 43 procedures, for C; and the 19 procedures of ports, input, and output for D.  The reference's operation types must precede `Prim` in `Syntax.lean`, and their rules need the values, so the values, stores, frames, and configurations that opened `Semantics/Machine.lean` now form `Semantics/Value.lean`, which the family modules import, and `Machine.lean` keeps the rules.  The floating-point family's namespace is `Flonum`, which leaves the name `Float` to Lean's type.
+
+The first version reserved blocks of 80, 64, and 48 entries, names and texts together, so that no family's entries would move.  The kernel's evaluation of `Demos.Scheme.MachineResults` then took 106 s with a peak of 12.6 GiB, in a build with three other modules, where at the merge it had taken 70 s with a peak of 8.2 GiB in a build with the same modules.  `tableEntry` scans every entry for an identifier that names no keyword or procedure, so each free entry lengthens the scan of every such identifier of the three programs.  Built alone on the Spark, the module took 58 s with a peak of 8.2 GiB with the routing and no free entries, and 61 s with a peak of 8.6 GiB with the 24 free entries of the texts' blocks, which the reservation now keeps.  The names that the tracks add will raise this cost in the same way, and task A's measurements should include it.
+
 ## Plan
 
 - [x] Stage 1: design report.
@@ -93,3 +120,6 @@ The total is about 20,000 lines, with a range of 15,000 to 30,000, against 2,346
 - [x] Stage 4: reader and expander in the dialect.
 - [x] Stage 5: evaluator and `call/cc`, after the closed-form bound was checked on a skeleton machine.
 - [x] Stage 6: export, call theorem with its allocation bound, and the compiled slice.
+- [x] Task S2 of the further plan: merge of leanexe main `159bfeda` as `scheme/base`.
+- [x] Task S1: the kinds, the end-of-file object, the codes, and the entries of the tracks, and the families' modules.
+- [ ] Task S3: the tracks' corpus programs and case lists in files of their own.

@@ -20,9 +20,59 @@ inductive Var where
   | temp (n : Nat)
   deriving DecidableEq, Repr, Inhabited
 
+/-! ## Families of standard procedures
+
+The procedures that tracks B, C, and D add form three families, each with its operations, their
+essential arities, and their names in a section below, and its rules in its own module:
+`Demos/Scheme/Semantics/Strings.lean`, `Float.lean`, and `Ports.lean`.  A family without
+operations has no names, so no program reaches it. -/
+
+namespace Strings
+
+/-- The procedures of strings, characters, and symbols, and the other milestone-4 data
+procedures. -/
+inductive Op where
+  deriving DecidableEq, Repr
+
+/-- The essential arity of each procedure of the family. -/
+def Op.arity : Op → Numeric.Arity := fun op => nomatch op
+
+/-- The top-level names of the family's procedures. -/
+def names : List (Sym × Op) := []
+
+end Strings
+
+namespace Flonum
+
+/-- The procedures of binary64 floating point. -/
+inductive Op where
+  deriving DecidableEq, Repr
+
+/-- The essential arity of each procedure of the family. -/
+def Op.arity : Op → Numeric.Arity := fun op => nomatch op
+
+/-- The top-level names of the family's procedures. -/
+def names : List (Sym × Op) := []
+
+end Flonum
+
+namespace Ports
+
+/-- The procedures of ports, input, and output. -/
+inductive Op where
+  deriving DecidableEq, Repr
+
+/-- The essential arity of each procedure of the family. -/
+def Op.arity : Op → Numeric.Arity := fun op => nomatch op
+
+/-- The top-level names of the family's procedures. -/
+def names : List (Sym × Op) := []
+
+end Ports
+
 /-- The standard procedures of the profile.  `cxr path` is the composition of `car`s and `cdr`s
 that `path` lists in the order of application, `true` for `car`, such as `[false, true]` for
-`cadr`. -/
+`cadr`.  `strings`, `flonum`, and `ports` hold the procedures of the families. -/
 inductive Prim where
   | not | isBoolean
   | eq | eqv
@@ -32,6 +82,9 @@ inductive Prim where
   | num (op : Numeric.Op)
   | isProcedure | apply | map | forEach | callcc
   | isVector | listToVector
+  | strings (op : Strings.Op)
+  | flonum (op : Flonum.Op)
+  | ports (op : Ports.Op)
   deriving DecidableEq, Repr, Inhabited
 
 /-- The essential arity of each procedure (§6). -/
@@ -41,6 +94,9 @@ def Prim.arity : Prim → Numeric.Arity
   | .list | .append => .atLeast 0
   | .num op => op.arity
   | .map | .forEach => .atLeast 2
+  | .strings op => op.arity
+  | .flonum op => op.arity
+  | .ports op => op.arity
   | _ => .exact 1
 
 /-- The sequences of `n` letters of `a` and `d`, with `true` for `a`. -/
@@ -54,8 +110,9 @@ def cxrNames : List (Sym × List Bool) :=
   ([2, 3, 4].flatMap letterSeqs).map fun letters =>
     (99 :: letters.map (fun b => if b then (97 : UInt8) else 100) ++ [114], letters.reverse)
 
-/-- The top-level names of the standard procedures, in the order of their identity tags.  The
-names `call-with-current-continuation` and `call/cc` denote the same procedure. -/
+/-- The top-level names of the standard procedures, in the order of their identity tags, with the
+names of the families last.  The names `call-with-current-continuation` and `call/cc` denote the
+same procedure. -/
 def primNames : List (Sym × Prim) :=
   [("not", .not), ("boolean?", .isBoolean), ("eq?", .eq), ("eqv?", .eqv), ("pair?", .isPair),
     ("cons", .cons), ("car", .car), ("cdr", .cdr), ("set-car!", .setCar),
@@ -76,7 +133,10 @@ def primNames : List (Sym × Prim) :=
     ("ceiling", .num .ceiling), ("truncate", .num .truncate), ("round", .num .round),
     ("procedure?", .isProcedure), ("apply", .apply), ("map", .map), ("for-each", .forEach),
     ("call-with-current-continuation", .callcc), ("call/cc", .callcc),
-    ("vector?", .isVector), ("list->vector", .listToVector)].map fun (n, p) => (bytes n, p))
+    ("vector?", .isVector), ("list->vector", .listToVector)].map fun (n, p) => (bytes n, p)) ++
+  Strings.names.map (fun (n, op) => (n, .strings op)) ++
+  Flonum.names.map (fun (n, op) => (n, .flonum op)) ++
+  Ports.names.map (fun (n, op) => (n, .ports op))
 
 /-- The syntactic keywords of §2.1, which the profile reserves. -/
 def keywords : List Sym :=
