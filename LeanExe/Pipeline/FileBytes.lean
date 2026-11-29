@@ -93,6 +93,13 @@ theorem sum_drop_split (L : List (List UInt8)) (i j : Nat) :
       (((L.drop i).take j).map List.length).sum + ((L.drop (i + j)).map List.length).sum := by
   rw [← List.sum_append, ← List.map_append, ← List.drop_drop, List.take_append_drop]
 
+theorem codesOk_of_length {bodies : List (List UInt8)} {N : Nat}
+    (hN : (Wasm.Encoding.codePayload bodies).length = N)
+    (h : (decide (bodies.length < 2 ^ 32) && decide (N < 2 ^ 32)) = true) :
+    Wasm.Encoding.codesOk bodies = true := by
+  rw [Wasm.Encoding.codesOk, hN]
+  exact h
+
 theorem add_eq_add {a b c d : Nat} (h₁ : a = c) (h₂ : b = d) : a + b = c + d := h₁ ▸ h₂ ▸ rfl
 
 /-- `assemble s bodies d` is the literal list `lit` that holds the bytes before the bodies and
@@ -128,7 +135,7 @@ private meta partial def bytesShape (type : Expr) : MetaM (Nat × Bool) := do
     return (0, (← whnf decoded).isAppOf ``And)
 
 /-- The elements of the literal list `e`. -/
-private meta def listElems (e : Expr) : Array Expr := Id.run do
+meta def listElems (e : Expr) : Array Expr := Id.run do
   let mut e := e
   let mut out := #[]
   while e.isAppOfArity ``List.cons 3 do
@@ -137,35 +144,95 @@ private meta def listElems (e : Expr) : Array Expr := Id.run do
   return out
 
 /-- The suffix of the literal list `e` after `n` elements, a subterm of `e`. -/
-private meta def listDrop (e : Expr) (n : Nat) : Expr := Id.run do
+meta def listDrop (e : Expr) (n : Nat) : Expr := Id.run do
   let mut e := e
   for _ in [0:n] do
     e := e.appArg!
   return e
 
 /-- The number of bytes of `Wasm.Encoding.unsigned 32 v`. -/
-private meta def unsignedLength (v : Nat) : Nat :=
+meta def unsignedLength (v : Nat) : Nat :=
   if v < 128 then 1 else 1 + unsignedLength (v / 128)
 decreasing_by omega
 
 open Meta in
 /-- Adds the theorem `name : type` with the proof `Eq.refl` of its right side, which the kernel
 checks by reduction. -/
-private meta def addRefl (name : Name) (type : Expr) : MetaM Expr := do
+meta def addRefl (name : Name) (type : Expr) : MetaM Expr := do
   let some (α, _, rhs) := type.eq? | throwError "file_theorems: {type} is not an equation"
   let proof ← mkExpectedTypeHint (← mkEqRefl rhs) type
   withCurrHeartbeats <| addDecl (.thmDecl { name, levelParams := [], type, value := proof })
   discard <| pure α
   return mkConst name
 
+/-- The groups of consecutive bodies of the lengths `lens`, each of at least `chunk` bytes but the
+last: the first body, the number of bodies, and the bytes of each. -/
+public meta def bodyGroups (lens : Array Nat) (chunk : Nat) : Array (Nat × Nat × Nat) := Id.run do
+  let mut groups := #[]
+  let mut i := 0
+  while i < lens.size do
+    let mut j := 0
+    let mut bytes := 0
+    while i + j < lens.size && (j == 0 || bytes < chunk) do
+      bytes := bytes + lens[i + j]!
+      j := j + 1
+    groups := groups.push (i, j, bytes)
+    i := i + j
+  return groups
+
+open Meta in
+/-- `(((B.drop i).take j).map List.length).sum` for the bodies `B`. -/
+meta def groupSum (B : Expr) (i j : Nat) : MetaM Expr := do
+  let lengthFn := mkApp (Lean.mkConst ``List.length [.zero]) (Lean.mkConst ``UInt8)
+  mkAppM ``List.sum #[← mkAppM ``List.map #[lengthFn,
+    ← mkAppM ``List.take #[mkNatLit j, ← mkAppM ``List.drop #[mkNatLit i, B]]]]
+
+open Meta in
+/-- Adds `name_g : (((B.drop i).take j).map List.length).sum = bytes` for each group of
+`groups`, each a declaration of its own, and returns the proof of `(codePayload B).length = N`
+for the bodies `B` of the lengths `lens`, joined by `sum_drop_split`.  The kernel walks each
+body's bytes in its group's declaration only, where an evaluation of `codePayload B` walks all of
+them in one. -/
+public meta def payloadLength (name : Name) (B : Expr) (lens : Array Nat)
+    (groups : Array (Nat × Nat × Nat)) : MetaM Expr := do
+  let mut sums := #[]
+  for g in [0:groups.size] do
+    let (first, count, bytes) := groups[g]!
+    sums := sums.push (← addRefl (name.appendAfter s!"_{g}")
+      (← mkEq (← groupSum B first count) (mkNatLit bytes)))
+  withCurrHeartbeats do
+    let lengthFn := mkApp (Lean.mkConst ``List.length [.zero]) (Lean.mkConst ``UInt8)
+    let sumDrop (i : Nat) : MetaM Expr := do
+      mkAppM ``List.sum #[← mkAppM ``List.map #[lengthFn, ← mkAppM ``List.drop #[mkNatLit i, B]]]
+    let nb := lens.size
+    let mut acc ← mkExpectedTypeHint (← mkEqRefl (mkNatLit 0)) (← mkEq (← sumDrop nb) (mkNatLit 0))
+    let mut rest := 0
+    for g' in [0:groups.size] do
+      let g := groups.size - 1 - g'
+      let (first, count, bytes) := groups[g]!
+      rest := rest + bytes
+      let split ← mkAppM ``sum_drop_split #[B, mkNatLit first, mkNatLit count]
+      acc ← mkExpectedTypeHint (← mkEqTrans split (← mkAppM ``add_eq_add #[sums[g]!, acc]))
+        (← mkEq (← sumDrop first) (mkNatLit rest))
+    let total := lens.foldl (· + ·) 0
+    let add := mkApp (mkApp4 (Lean.mkConst ``HAdd.hAdd [.zero, .zero, .zero]) (Lean.mkConst ``Nat)
+      (Lean.mkConst ``Nat) (Lean.mkConst ``Nat)
+        (← synthInstance (← mkAppM ``HAdd #[Lean.mkConst ``Nat, Lean.mkConst ``Nat,
+          Lean.mkConst ``Nat]))) (mkNatLit (unsignedLength nb))
+    mkExpectedTypeHint
+      (← mkEqTrans (← mkAppM ``codePayload_length #[B]) (← mkCongrArg add acc))
+      (← mkEq (← mkAppM ``List.length #[← mkAppM ``Wasm.Encoding.codePayload #[B]])
+        (mkNatLit (unsignedLength nb + total)))
+
 open Meta in
 /-- The proof of `claim`, `encode p.module = .ok file` for the file's literal in `claim`, from the
 literal bytes `p.sections`, `p.bodies`, and `p.data` that `verified_compile` states and
-`p.encoded`, in parts: `name_head` for the bytes before the bodies, `name_part_g` and
-`name_sum_g` for the bytes and the lengths of the `g`-th group of consecutive bodies of at least
-`chunk` bytes, and `name_tail` for the data section. -/
+`p.encoded`, in parts: `name_head` for the bytes before the bodies, `name_part_g` for the `g`-th
+group of consecutive bodies of at least `chunk` bytes, and `name_tail` for the data section, each
+a declaration of its own, with the length of the bodies from `p.payload_length` when it exists
+and from `name_sum_g` otherwise. -/
 private meta def fileInParts (name : Name) (sections bodies data encoded encoding : Name)
-    (claim : Expr) (chunk : Nat) : MetaM Expr := do
+    (payloadLength? : Option Name) (claim : Expr) (chunk : Nat) : MetaM Expr := do
   let some (_, _, okFile) := claim.eq? | throwError "file_theorems: the statement {claim}"
   let fileE := okFile.appArg!
   let lit := fileE.appArg!.appArg!
@@ -178,77 +245,47 @@ private meta def fileInParts (name : Name) (sections bodies data encoded encodin
     throwError "file_theorems: the file has {n} bytes, fewer than the module's bodies and data"
   let headLen := n - total - dataLen
   let payload := unsignedLength nb + total
-  -- The groups: the first body, the count, and the offset in the file of each.
-  let mut groups : Array (Nat × Nat × Nat × Nat) := #[]
-  let mut i := 0
-  let mut offset := headLen
-  while i < nb do
-    let mut j := 0
-    let mut bytes := 0
-    while i + j < nb && (j == 0 || bytes < chunk) do
-      bytes := bytes + bodyLens[i + j]!
-      j := j + 1
-    groups := groups.push (i, j, offset, bytes)
-    i := i + j
-    offset := offset + bytes
+  let groups := bodyGroups bodyLens chunk
   let B := Lean.mkConst bodies
   let S := Lean.mkConst sections
   let D := Lean.mkConst data
   let listTy := mkApp (Lean.mkConst ``List [.zero]) (Lean.mkConst ``UInt8)
   let group (i j : Nat) : MetaM Expr := do
-    mkAppM ``List.take #[mkNatLit j, ← mkAppM ``List.drop #[mkNatLit i, B]]
-  let lengthFn := mkApp (Lean.mkConst ``List.length [.zero]) (Lean.mkConst ``UInt8)
-  let sumOf (l : Expr) : MetaM Expr := do mkAppM ``List.sum #[← mkAppM ``List.map #[lengthFn, l]]
-  -- The parts' declarations.
+    mkAppM ``List.flatten #[← mkAppM ``List.take #[mkNatLit j, ← mkAppM ``List.drop #[mkNatLit i, B]]]
+  -- The parts' declarations, at the offsets of the groups in the file.
   let head ← addRefl (name.appendAfter "_head") (← mkEq lit (← mkAppM ``HAppend.hAppend
     #[← mkAppM ``assembleHead #[S, mkNatLit payload, mkNatLit nb], listDrop lit headLen]))
   let mut parts := #[]
+  let mut offset := headLen
   for g in [0:groups.size] do
-    let (first, count, o, bytes) := groups[g]!
-    let G ← mkAppM ``List.flatten #[← group first count]
-    let part ← addRefl (name.appendAfter s!"_part_{g}") (← mkEq (listDrop lit o)
-      (← mkAppM ``HAppend.hAppend #[G, listDrop lit (o + bytes)]))
-    let sum ← addRefl (name.appendAfter s!"_sum_{g}") (← mkEq (← sumOf (← group first count))
-      (mkNatLit bytes))
-    parts := parts.push (part, sum)
+    let (first, count, bytes) := groups[g]!
+    parts := parts.push (offset, ← addRefl (name.appendAfter s!"_part_{g}")
+      (← mkEq (listDrop lit offset)
+        (← mkAppM ``HAppend.hAppend #[← group first count, listDrop lit (offset + bytes)])))
+    offset := offset + bytes
   let tail ← addRefl (name.appendAfter "_tail") (← mkEq (listDrop lit (n - dataLen)) D)
+  let hN ← match payloadLength? with
+    | some thm => pure (Lean.mkConst thm)
+    | none => payloadLength (name.appendAfter "_sum") B bodyLens groups
   withCurrHeartbeats do
-    -- `sumFrom i : ((bodies.drop i).map List.length).sum = the bytes of the bodies from i on`.
-    let sumDrop (i : Nat) : MetaM Expr := do sumOf (← mkAppM ``List.drop #[mkNatLit i, B])
-    let mut sumAcc ← mkExpectedTypeHint (← mkEqRefl (mkNatLit 0))
-      (← mkEq (← sumDrop nb) (mkNatLit 0))
-    let mut rest := 0
-    -- `bytesAcc : (bodies.drop i).flatten ++ data = the file's suffix from the body i on`.
+    -- `acc : (bodies.drop i).flatten ++ data = the file's suffix from the body i on`.
     let flatDrop (i : Nat) : MetaM Expr := do
       mkAppM ``HAppend.hAppend #[← mkAppM ``List.flatten #[← mkAppM ``List.drop #[mkNatLit i, B]], D]
-    let mut bytesAcc ← mkExpectedTypeHint (← mkEqSymm tail)
+    let mut acc ← mkExpectedTypeHint (← mkEqSymm tail)
       (← mkEq (← flatDrop nb) (listDrop lit (n - dataLen)))
     for g' in [0:groups.size] do
       let g := groups.size - 1 - g'
-      let (first, count, o, bytes) := groups[g]!
-      let (part, sum) := parts[g]!
-      rest := rest + bytes
-      let split ← mkAppM ``sum_drop_split #[B, mkNatLit first, mkNatLit count]
-      sumAcc ← mkExpectedTypeHint (← mkEqTrans split (← mkAppM ``add_eq_add #[sum, sumAcc]))
-        (← mkEq (← sumDrop first) (mkNatLit rest))
-      let G ← mkAppM ``List.flatten #[← group first count]
+      let (first, count, _) := groups[g]!
+      let (o, part) := parts[g]!
       let append ← withLocalDeclD `x listTy fun x => do
-        mkLambdaFVars #[x] (← mkAppM ``HAppend.hAppend #[G, x])
+        mkLambdaFVars #[x] (← mkAppM ``HAppend.hAppend #[← group first count, x])
       let unfold ← mkAppM ``flatten_drop_append #[B, mkNatLit first, mkNatLit count, D]
-      bytesAcc ← mkExpectedTypeHint
-        (← mkEqTrans unfold (← mkEqTrans (← mkCongrArg append bytesAcc) (← mkEqSymm part)))
+      acc ← mkExpectedTypeHint
+        (← mkEqTrans unfold (← mkEqTrans (← mkCongrArg append acc) (← mkEqSymm part)))
         (← mkEq (← flatDrop first) (listDrop lit o))
-    let codeLength ← mkAppM ``Wasm.Encoding.codePayload #[B]
-    let hN ← mkExpectedTypeHint
-      (← mkEqTrans (← mkAppM ``codePayload_length #[B])
-        (← mkCongrArg (mkApp (mkApp4 (Lean.mkConst ``HAdd.hAdd [.zero, .zero, .zero]) (Lean.mkConst ``Nat)
-            (Lean.mkConst ``Nat) (Lean.mkConst ``Nat) (← synthInstance (← mkAppM ``HAdd #[Lean.mkConst ``Nat,
-              Lean.mkConst ``Nat, Lean.mkConst ``Nat])))
-          (mkNatLit (unsignedLength nb))) sumAcc))
-      (← mkEq (← mkAppM ``List.length #[codeLength]) (mkNatLit payload))
     let hnb ← mkExpectedTypeHint (← mkEqRefl (mkNatLit nb))
       (← mkEq (← mkAppM ``List.length #[B]) (mkNatLit nb))
-    let assembled ← mkAppM ``assemble_of_parts #[hN, hnb, bytesAcc, head]
+    let assembled ← mkAppM ``assemble_of_parts #[hN, hnb, acc, head]
     let encodedE := Lean.mkConst encoded
     let fileList ← mkAppM ``Array.toList #[← mkAppM ``ByteArray.data #[fileE]]
     let hL ← mkExpectedTypeHint assembled (← mkEq (Lean.mkConst encoding) fileList)
@@ -304,6 +341,9 @@ open Meta Command in
     let constant (suffix : Name) : CommandElabM Name :=
       liftCoreM <| realizeGlobalConstNoOverload (mkIdent (p.getId ++ suffix))
     let names ← [`sections, `bodies, `data, `encoded, `encoding].mapM constant
+    let payload? ← if (← resolveGlobalName (p.getId ++ `payload_length)).any (·.2.isEmpty) then
+        pure (some (← constant `payload_length))
+      else pure none
     let fileName := (← getCurrNamespace) ++ fileId.getId
     let claimStx ← `(Wasm.Encoding.encode $moduleId = .ok (binary_file% $path))
     withScope (fun scope => { scope with opts := maxRecDepth.set scope.opts 100000 }) <|
@@ -311,8 +351,8 @@ open Meta Command in
         let claim ← instantiateMVars (← Term.elabType claimStx)
         Term.synthesizeSyntheticMVarsNoPostponing
         let claim ← instantiateMVars claim
-        let proof ← fileInParts fileName names[0]! names[1]! names[2]! names[3]! names[4]! claim
-          32768
+        let proof ← fileInParts fileName names[0]! names[1]! names[2]! names[3]! names[4]!
+          payload? claim 32768
         addDecl (.thmDecl { name := fileName, levelParams := [], type := claim, value := proof })
   else
     elabCommand (← `(set_option maxRecDepth 100000 in

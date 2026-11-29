@@ -15,6 +15,7 @@ public import Verified.AlignedNative
 public import Verified.Exports
 public import Verified.CompileStated
 public import LeanExe.Encoding.Completeness.Into
+public import LeanExe.Pipeline.FileBytes
 public meta import Verified.Reflect.Definitions
 public meta import Verified.Reflect.TailDefinition
 public meta import Verified.Reflect.TailOptions
@@ -23,6 +24,7 @@ public meta import Verified.Reflect.ScalarProof
 public meta import Verified.Exports
 public meta import LeanExe.Native.Translate
 public meta import LeanExe.Native.Proof.Parts
+public meta import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
@@ -1077,9 +1079,16 @@ meta def elabVerifiedCompile : CommandElab
       $moduleDecide))
     elabCommand (← `(theorem $lengthId : ($moduleId).funcs.length = ($bodiesId).length :=
       $moduleDecide))
-    elabCommand (← `(set_option maxRecDepth 100000 in
-      theorem $codesId : Wasm.Encoding.codesOk $bodiesId = true := by
-        decide +kernel))
+    -- The length of the code payload from groups of bodies, `p.payload_length`, each group's sum in
+    -- a declaration of its own (`LeanExe.Pipeline.payloadLength`): `codesOk` evaluated the whole
+    -- payload in one.  `file_theorems` reuses it.
+    liftTermElabM do
+      let lens := bodies.toArray.map List.length
+      let hN ← LeanExe.Pipeline.payloadLength (base ++ `payload_sum)
+        (Lean.mkConst (base ++ `bodies)) lens (LeanExe.Pipeline.bodyGroups lens 32768)
+      addTheorem (base ++ `payload_length) (← inferType hN) hN
+    elabCommand (← `(theorem $codesId : Wasm.Encoding.codesOk $bodiesId = true :=
+      LeanExe.Pipeline.codesOk_of_length $(mkIdent (base ++ `payload_length)) (by decide +kernel)))
     let P ← `(fun k : Nat => Wasm.Encoding.funcOk ($moduleId).funcs[k]! ($bodiesId)[k]! = true)
     let mut chain ← `(Wasm.Encoding.forall_lt_zero $P)
     for k in [0:nb] do
