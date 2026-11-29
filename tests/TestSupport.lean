@@ -2,8 +2,10 @@ module
 
 public import TestSupport.Modules.Gcd
 public import TestSupport.Host
+public import TestSupport.Dialect.RepeatWhile
 public import TestSupport.Modules.PrimeFactors
 public import TestSupport.Numerics.Reference
+public import TestSupport.Numerics.PowerSpectrumSpec
 public import TestSupport.Numerics.ArcReference
 public import TestSupport.Numerics.HyperbolicReference
 public import TestSupport.Numerics.PowerReference
@@ -11,14 +13,18 @@ public import TestSupport.Numerics.ErfReference
 public import TestSupport.Numerics.WorstCases
 public import TestSupport.Numerics.GammaReference
 public import TestSupport.Numerics.BesselReference
+public import TestSupport.Numerics.IntervalLog
+public import TestSupport.Numerics.EncloseSq
 public import TestSupport.Hashing.Packing
 public import TestSupport.Native.AlignedCrc
 public import TestSupport.Native.ClightGen
 public import TestSupport.Native.EulerNative
 public import TestSupport.Native.ExamplesNative
+public import TestSupport.Modules.TableWrapper
 public import TestSupport.Native.GcdNative
 public import TestSupport.Native.Gpt32Native
 public import TestSupport.Native.LiteralsNative
+public import TestSupport.Modules.Count
 public import TestSupport.Slew.Edges
 public import TestSupport.A64.Gcd
 public import TestSupport.A64.Crc
@@ -57,6 +63,12 @@ public import TestSupport.M7.BmsLoop
 public import TestSupport.A64.CicSigned
 public import TestSupport.A64.Int64Text
 public import TestSupport.A64.Uart
+public import TestSupport.A64.RunsMono
+public import TestSupport.A64.Twice
+public import TestSupport.A64.Mix
+public import TestSupport.Bare.InputOn
 public import TestSupport.A64.Mss
+public import TestSupport.Bignum.Cases
+public import TestSupport.BignumCalc.Cases
 
 @[expose] public section

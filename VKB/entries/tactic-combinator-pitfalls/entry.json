@@ -75,7 +75,9 @@
     "simp only with two equations whose left sides match one term, such as Nat.testBit (1 <<< k)",
     "?next ?value unified with next.denote … (bindEnv value env) in Host.Along.bind_right against an expected type",
     "an auto-bound implicit name that resolves to a theorem of the namespace that the declaration's name opens",
-    "unknown identifier after obtain with - on an existential witness"
+    "unknown identifier after obtain with - on an existential witness",
+    "split_ifs reduces one if and leaves another if on the same condition, after a definitional rewrite of that condition",
+    "(deterministic) timeout at whnf from rfl or show on a field of a structure built over an Array.ofFn term"
   ],
   "modules": [
     "Demos.Orbit.LambertTime",
@@ -110,7 +112,8 @@
     "Demos.RandomChoice.CommandProof",
     "Demos.RandomChoice.Proof",
     "Demos.ManifestCheck.Proof",
-    "Verified.CodeMask"
+    "Verified.CodeMask",
+    "Demos.LineRating.AssessTheorems"
   ],
   "declarations": [
     "Lean.Elab.Tactic.evalFirst",
@@ -205,7 +208,9 @@
     "Verified.Wasi.Resource.CommandAlong.first",
     "Verified.Wasi.Resource.CommandAlong.next",
     "Verified.Wasi.Resource.CommandAlong.body",
-    "Verified.Wasi.Resource.CommandAlong.split"
+    "Verified.Wasi.Resource.CommandAlong.split",
+    "Demos.LineRating.Network.Words.boxOf",
+    "Demos.LineRating.rate"
   ],
   "examples": [
     "Demos.OrderBook.Bound.step_le",
@@ -250,7 +255,9 @@
     "Demos.ManifestCheck.hash_loop",
     "Demos.RandomHistogram.args_returned",
     "Demos.RandomChoice.writes_of_run",
-    "Verified.Expr.codeMask_eq"
+    "Verified.Expr.codeMask_eq",
+    "Demos.LineRating.Assess.fw_spec",
+    "Demos.LineRating.Assess.boxOf_limit"
   ],
   "unimported": {
     "tools/sail/F7/Base.lean": [

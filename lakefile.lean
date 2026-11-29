@@ -9,10 +9,21 @@ and `tools/leanrun` adds `-R` when they differ from a command's
 (`docs/verified-manual.md#fast-builds`). -/
 def fast : Bool := get_config? fast == some "true"
 
+/-- The thread count `-j N` of the `lean` processes that `lake build` starts for this package's
+modules, from `-K leanThreads=N`, and Lean's default, the processor count, without it.  The option
+stays with the cached configuration until the next `lake -R`, and `tools/check` sets it to 1
+(`docs/verified-manual.md#toolsleanrun-and-the-shared-lock`).  Lake leaves weak arguments out of a
+module's trace, so the option rebuilds nothing. -/
+def leanThreads : Array String :=
+  match get_config? leanThreads with
+  | some n => #["-j", n]
+  | none => #[]
+
 package leanexe where
   version := v!"0.1.0"
   buildDir := if fast then ".lake/build-fast" else defaultBuildDir
   leanOptions := if fast then #[⟨`debug.skipKernelTC, true⟩] else #[]
+  weakLeanArgs := leanThreads
 
 /-- The revision of Talos that supplies both CodeLib and WasmInterpreterLean. -/
 def talosRev : String := "468f66de75d4386ebe08808af2cb6970257ec6f2"
@@ -142,6 +153,16 @@ lean_exe «siphash-vectors» where
 lean_exe «xxhash64-vectors» where
   srcDir := "tests"
   root := `TestSupport.Hashing.XxHash64Vectors
+
+-- The native checks of tests/regex/run.sh, compiled, since the interpreter of `lean --run` takes
+-- most of an hour over the native check's inputs; not default targets.
+lean_exe «regex-native» where
+  srcDir := "tests"
+  root := `TestSupport.Regex.Native
+
+lean_exe «regex-python-cases» where
+  srcDir := "tests"
+  root := `TestSupport.Regex.PythonCases
 
 -- The case generators of tests/verified/run.sh, compiled so that their runs fit the driver's time
 -- limit; not default targets.
@@ -341,6 +362,22 @@ lean_exe «verified-cases-sgp4omm» where
 lean_exe «verified-cases-orbit» where
   srcDir := "tests"
   root := `TestSupport.Orbit.CasesMain
+
+lean_exe «verified-cases-bignum» where
+  srcDir := "tests"
+  root := `TestSupport.Bignum.CasesMain
+
+lean_exe «verified-cases-bignum2» where
+  srcDir := "tests"
+  root := `TestSupport.Bignum.SecondCasesMain
+
+lean_exe «verified-cases-bignum3» where
+  srcDir := "tests"
+  root := `TestSupport.Bignum.ThirdCasesMain
+
+lean_exe «verified-cases-bignum-calc» where
+  srcDir := "tests"
+  root := `TestSupport.BignumCalc.CasesMain
 
 -- The native comparison of the order book's program with its specification
 -- (tests/orderbook/run.sh); not a default target.

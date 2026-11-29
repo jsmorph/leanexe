@@ -5,6 +5,7 @@ public import Demos.Attitude.Flat
 public import Demos.Attitude.Knowledge
 public import Demos.Attitude.Program
 public import Demos.Attitude.QFlat
+public import Demos.BignumCalc.BytesBare
 public import Demos.Bms.Abs
 public import Demos.Bms.Cases
 public import Demos.Bms.Compiled
@@ -112,6 +113,14 @@ public import Demos.Gpt32.Compose
 public import Demos.Gpt32.Driver
 public import Demos.Gpt32.Exec
 public import Demos.Gpt32.HostProgram
+public import Demos.LineRating.AssessExamples
+public import Demos.LineRating.AssessTheorems
+public import Demos.LineRating.Examples
+public import Demos.LineRating.NetworkExamples
+public import Demos.LineRating.NetworkRamp
+public import Demos.LineRating.NetworkRampExamples
+public import Demos.LineRating.NetworkTheorems
+public import Demos.LineRating.Theorems
 public import Demos.ManifestCheck.Budget
 public import Demos.ManifestCheck.CommandStart
 public import Demos.ManifestCheck.Compiled

@@ -32,10 +32,14 @@
   ],
   "examples": [],
   "unimported": {
-    "tests/TestSupport/A64/Isla/Svc.lean": [
+    "tests/TestSupport/A64/Isla/SvcVhe.lean": [
       "TestSupport.A64.Isla.svc_vhe",
-      "TestSupport.A64.Isla.svc_el1",
-      "TestSupport.A64.Isla.svcVhe_bwd",
+      "TestSupport.A64.Isla.svcVhe_bwd"
+    ],
+    "tests/TestSupport/A64/Isla/SvcEl1.lean": [
+      "TestSupport.A64.Isla.svc_el1"
+    ],
+    "tests/TestSupport/A64/IslaSvc.lean": [
       "TestSupport.A64.Isla.SvcAgrees",
       "TestSupport.A64.Isla.lowerSync"
     ],

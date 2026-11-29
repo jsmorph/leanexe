@@ -1,0 +1,20 @@
+{
+  "id": "cast-fractional-constants",
+  "goals": [
+    "(q : ℝ) ≤ 1 / 2 from q ≤ 1 / 2 over ℚ",
+    "|(x : ℝ) * c - (t : ℝ)| ≤ 1 / 2 from the same bound over ℚ",
+    "mod_cast has type q ≤ 1 / 2 but is expected to have type ↑q ≤ 1 / 2",
+    "The following definitions were not unfolded because their definition is not exposed: Real.instLE"
+  ],
+  "modules": [
+    "Demos.LineRating.NetworkDC"
+  ],
+  "declarations": [
+    "Rat.cast_le",
+    "abs_sub_round",
+    "Real.instLE"
+  ],
+  "examples": [
+    "Demos.LineRating.Network.DC.approximates_of"
+  ]
+}

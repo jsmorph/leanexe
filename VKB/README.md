@@ -11,11 +11,13 @@ An entry names existing declarations instead of restating them.  When several pr
 | Entry | Use |
 |---|---|
 | [Closed computations](entries/closed-computations/README.md) | Proves constants, table entries, exports, and other closed facts by kernel evaluation. |
+| [Kernel evaluation of a loop in a module](entries/module-hidden-definitions/README.md) | Gives a module the body of `Nat.fold` with `import all Init.Data.Nat.Fold`, so that `decide +kernel` evaluates a program that runs `LeanExe.loop`. |
 | [Large folds and compiled terms](entries/large-term-unfolding/README.md) | Controls reductions that cause recursion-depth errors, timeouts, or excessive memory use. |
 | [Measuring Lean checks](entries/measuring-lean-checks/README.md) | Measures the time and peak memory of a check and locates the declaration that costs them. |
 | [Diagnosing slow checks](entries/slow-check-diagnosis/README.md) | Finds the cause of a slow or failing check in order of measurement and links each cause to its remedy. |
-| [Tactics whose failures mislead](entries/tactic-combinator-pitfalls/README.md) | Avoids combinators that report success on progress, miss errors, or fail on a goal that is type-correct only at the default transparency, rewrites and normal forms whose results make later steps fail, implicit binders that the elaborator fills, and parses and names that mislead. |
+| [Tactics whose failures mislead](entries/tactic-combinator-pitfalls/README.md) | Avoids combinators that report success on progress, miss errors, or fail on a goal that is type-correct only at the default transparency, rewrites and normal forms whose results make later steps fail, implicit binders that the elaborator fills, parses and names that mislead, and `rfl` or `show` checks that reduce a large term. |
 | [Types that elaboration chooses](entries/elaborated-types/README.md) | Types binders and literals so that statements and translations mean what they state. |
+| [Casts of inequalities with fractional constants](entries/cast-fractional-constants/README.md) | Moves a rational inequality with a constant such as `1 / 2` to the reals with `Rat.cast_le` and `push_cast`, where `exact_mod_cast` fails. |
 | [Lemmas that close goals of structure literals](entries/structure-update-lemmas/README.md) | States a lemma about an updated structure as one update of a variable, so that `exact` unifies its arguments with the flat literal that `simp` leaves, and names the updates of a proof that states many facts about them. |
 | [One definition over ℤ and over words](entries/generic-algebra-transfer/README.md) | Defines an algorithm over generic operations, proves it over ℤ, and transfers it to wrapping words. |
 | [Loops and builds](entries/loop-combinators/README.md) | Proves invariants for `LeanExe.loop`, element equations for `LeanExe.build`, and equalities of loops that write into arrays of their state with the loops that build new arrays. |
@@ -40,6 +42,7 @@ An entry names existing declarations instead of restating them.  When several pr
 | [Laws of random variables](entries/laws-of-random-variables/README.md) | Identifies the law of a real random variable with a named distribution from moment-generating functions on a half-line, and carries a function of a Gaussian vector to independent standard normal variables. |
 | [Counts of words and of sequences of words](entries/word-counts/README.md) | States the bias of a random draw as counts of words and of sequences of words with Mathlib's finite sets, with a tail bound in counting form. |
 | [Kernel checks over ℚ](entries/kernel-rational-checks/README.md) | Proves polynomial, series, and table bounds by evaluation in parts. |
+| [Linear equations through an inverse certificate](entries/inverse-certificates/README.md) | Proves statements about every solution of a rational linear system, and the table entries that the solutions determine, from an inverse that a script computes and the kernel checks in both products. |
 | [Correct rounding](entries/correct-rounding/README.md) | Proves that software arithmetic returns the nearest-even rounding of an exact value. |
 | [Decimal text](entries/decimal-conversions/README.md) | Proves parsers and printers of floating-point values against a grammar, rounding, and round trips, and printers and readers of integers against `toString`. |
 | [Readers of line-oriented files](entries/line-readers/README.md) | Proves a reader over a byte buffer equal to a specification over `List.splitOn`, and its first error equal to a definition by line number. |
@@ -53,7 +56,7 @@ An entry names existing declarations instead of restating them.  When several pr
 | [Specification call theorems](entries/spec-call-theorem/README.md) | Combines a specification equality with generated execution and allocation theorems into call and master theorems. |
 | [Composed and appended programs](entries/module-composition/README.md) | Proves the theorems of functions added to or appended with a compiled program. |
 | [Region frame of a call or a step](entries/region-frame/README.md) | Keeps the caller's arrays, buffers, and trees across a call through the region clause, composes the frames of steps, among them a WASI command and the release of the variables that die after it. |
-| [Explicit arguments before dependent proofs](entries/explicit-before-dependent-proof/README.md) | Avoids the unification failure of a proof argument about a value that a later argument fixes. |
+| [Explicit arguments before dependent proofs](entries/explicit-before-dependent-proof/README.md) | Avoids the unification failure of a proof argument about a value that a later argument fixes, and the recursion limit of a comparison of a record's field with a large table literal. |
 | [File theorems](entries/file-theorems/README.md) | States that an emitted `.wasm` file holds the encoding of a module, through a file module outside the import graph. |
 | [Checks that can fail](entries/discriminating-checks/README.md) | Shows that a check detects a seeded fault before its passes count as evidence, and fixes the random bytes of a run so that a driver compares its output byte for byte with the specification's. |
 | [Executable mirrors of a specification](entries/mirror-cross-check/README.md) | Cross-checks a mirror that judges runs against a native replay of the specification. |

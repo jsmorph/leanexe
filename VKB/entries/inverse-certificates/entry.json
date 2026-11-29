@@ -1,0 +1,36 @@
+{
+  "id": "inverse-certificates",
+  "goals": [
+    "∀ p θ, m.Solves p θ → θ i = ∑ k ∈ Finset.range n, X i k * p k",
+    "∑ j ∈ Finset.range n, X i j * B j k = if i = k then 1 else 0 over ℚ by decide +kernel",
+    "the inverse of a rational matrix computed by a script and checked by decide +kernel",
+    "every entry of a table is a quantity of every solution of a linear system, rounded",
+    "failed to synthesize Decidable for a proposition that a definition names"
+  ],
+  "modules": [
+    "Demos.LineRating.NetworkWscc"
+  ],
+  "declarations": [
+    "Demos.LineRating.Network.DC.Model.Solves",
+    "Demos.LineRating.Network.DC.Model.lap",
+    "Demos.LineRating.Network.DC.outflow_eq",
+    "Demos.LineRating.Network.DC.LeftInverse",
+    "Demos.LineRating.Network.DC.RightInverse",
+    "Demos.LineRating.Network.DC.angles_eq",
+    "Demos.LineRating.Network.DC.flow_eq",
+    "Demos.LineRating.Network.DC.solves_of",
+    "Demos.LineRating.Network.DC.approximates_of",
+    "Finset.sum",
+    "Nat.decidableBallLT",
+    "Ring.inverse"
+  ],
+  "examples": [
+    "Demos.LineRating.Network.Wscc.wscc_left",
+    "Demos.LineRating.Network.Wscc.wscc_right",
+    "Demos.LineRating.Network.Wscc.wscc_rounded",
+    "Demos.LineRating.Network.Wscc.wscc_ptdf",
+    "Demos.LineRating.Network.Wscc.wscc_solvable",
+    "Demos.LineRating.Network.Wscc.wscc_flow_unique",
+    "Demos.LineRating.Network.Wscc.wscc_approximates"
+  ]
+}
