@@ -11,7 +11,7 @@ public meta import Demos.LineRating.NetworkGrid
 test line's profile table and the test grid's table.  `rate` and `short` pass the table `line` to
 `rateWith` and `shortWith`, and `check` passes the table `grid` to `checkWith`.  The compilation
 raises `maxRecDepth`: at the default limit it stopped with "maximum recursion depth has been
-reached" once the test line's table grew from 25 words to 163. -/
+reached" once the test line's table grew from 25 words to 163, and the table now has 556. -/
 
 namespace Demos.LineRating.Verified
 

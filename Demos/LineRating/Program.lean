@@ -29,7 +29,7 @@ degree clockwise from north, attack angles in tenths of a degree, currents in A,
 | 4, 5 | Ambient range of the cooling table |
 | 6 | Window length |
 | 7 | Heat capacity bound `C_min` |
-| 8 | Number of table entries, at most 64 |
+| 8 | Number of table entries, at most 256 |
 | 9 | Azimuth of the critical span, below 1,800 |
 | 10 + 3j, 11 + 3j, 12 + 3j | Entry `j`: wind speed, least attack angle, and cooling coefficient |
 
@@ -97,7 +97,7 @@ def dirBound : UInt64 := 3600
 
 @[inline] def word (xs : Array UInt64) (i : UInt64) : UInt64 := xs[i.toNat]!
 
-/-- Every word of the first nine input words lies in its range. -/
+/-- Input words 1 to 8 lie in their ranges. -/
 def rangeOk (xs : Array UInt64) : Bool :=
   word xs 1 < timeBound && word xs 2 ≤ tempBound && word xs 3 ≤ tempBound &&
     word xs 4 ≤ tempBound && word xs 5 ≤ tempBound && word xs 6 ≤ irrBound &&
@@ -108,10 +108,10 @@ def ambientOk (line xs : Array UInt64) : Bool :=
   word line 4 ≤ word xs 3 && word xs 4 ≤ word line 5
 
 /-- The least attack angle of the direction interval against the critical span's axis.  `d` is
-the clockwise offset from the interval's start to the next direction of the axis, modulo 1,800:
-the interval contains a direction of the axis when `d` is at most its width, and otherwise the
-least angle is the smaller of the distances from the start back to the previous direction of the
-axis and from the end to the next. -/
+the clockwise offset from the interval's start to the next direction of the axis: the interval
+contains a direction of the axis when `d` is at most its width, and otherwise the least angle is
+the smaller of the distances from the start back to the previous direction of the axis and from
+the end to the next. -/
 def attack (line xs : Array UInt64) : UInt64 :=
   let d := (word line 9 + 3600 - word xs 7) % 1800
   if d ≤ word xs 8 then 0 else min (1800 - d) (d - word xs 8)

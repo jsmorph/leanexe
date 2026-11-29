@@ -80,7 +80,7 @@ theorem ambientOk_of {tab xs : Array UInt64} (hv : InputValid tab xs) :
 
 variable {tab xs : Array UInt64}
 
-theorem index_toNat {a n : ℕ} (hn : n < 64) (ha : a < 16) :
+theorem index_toNat {a n : ℕ} (hn : n < 256) (ha : a < 16) :
     ((UInt64.ofNat a) + 3 * UInt64.ofNat n).toNat = a + 3 * n := by
   simp only [UInt64.toNat_add, UInt64.toNat_mul, UInt64.toNat_ofNat', UInt64.reduceToNat,
     Nat.reducePow]
@@ -89,7 +89,7 @@ theorem index_toNat {a n : ℕ} (hn : n < 64) (ha : a < 16) :
 theorem coolCoeff_eq (hs : LineValid tab) (v φ : UInt64) :
     (coolCoeff tab v φ).toNat = Spec.coolCoeff (profileOf tab) v.toNat φ.toNat ∧
       (coolCoeff tab v φ).toNat ≤ 2 ^ 30 := by
-  have hn : (word tab 8).toNat ≤ 64 := hs.entries
+  have hn : (word tab 8).toNat ≤ 256 := hs.entries
   have key := loop_induction (n := word tab 8) (init := (0 : UInt64))
     (f := fun j h => if (word tab (10 + 3 * j) ≤ v && word tab (11 + 3 * j) ≤ φ) = true then
       max h (word tab (12 + 3 * j)) else h)
@@ -99,13 +99,13 @@ theorem coolCoeff_eq (hs : LineValid tab) (v φ : UInt64) :
       h.toNat ≤ 2 ^ 30) ⟨by simp, by simp⟩ ?_
   · exact key
   intro k s hk ⟨hsk, hsb⟩
-  have hk64 : k < 64 := by omega
+  have hk256 : k < 256 := by omega
   have i10 : (10 + 3 * UInt64.ofNat k).toNat = 10 + 3 * k :=
-    index_toNat (a := 10) hk64 (by omega)
+    index_toNat (a := 10) hk256 (by omega)
   have i11 : (11 + 3 * UInt64.ofNat k).toNat = 11 + 3 * k :=
-    index_toNat (a := 11) hk64 (by omega)
+    index_toNat (a := 11) hk256 (by omega)
   have i12 : (12 + 3 * UInt64.ofNat k).toNat = 12 + 3 * k :=
-    index_toNat (a := 12) hk64 (by omega)
+    index_toNat (a := 12) hk256 (by omega)
   have hc := hs.coeff k hk
   simp only [Nat.fold_succ]
   rw [← hsk]

@@ -53,13 +53,13 @@ text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}</style>
 <line class="gridl" x1="560.0" y1="104" x2="560.0" y2="458" stroke-width="1"/>
 <text class="t2" x="560.0" y="476" font-size="11" text-anchor="middle">6</text>
 <text class="t2" x="322.0" y="498" font-size="12" text-anchor="middle">lower bound of the wind speed, m/s</text>
-<polyline class="l2" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="84.0,395.0 163.3,395.0 163.3,394.6 203.0,394.6 203.0,389.7 242.7,389.7 242.7,373.0 322.0,373.0 322.0,337.3 480.7,337.3 480.7,285.6 560.0,285.6"/>
+<polyline class="l2" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="84.0,395.0 163.3,395.0 163.3,394.6 171.3,394.6 171.3,393.6 179.2,393.6 179.2,392.5 187.1,392.5 187.1,391.4 195.1,391.4 195.1,390.7 203.0,390.7 203.0,389.7 210.9,389.7 210.9,388.6 218.9,388.6 218.9,386.1 226.8,386.1 226.8,381.5 234.7,381.5 234.7,377.3 242.7,377.3 242.7,373.0 322.0,373.0 322.0,337.3 480.7,337.3 480.7,285.6 560.0,285.6"/>
 <circle class="m2 ring" cx="132.4" cy="395.0" r="5" stroke-width="2"/>
 <text x="140.4" y="386.0" font-size="11">778 A</text>
-<polyline class="l1" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="84.0,272.1 163.3,272.1 163.3,271.8 203.0,271.8 203.0,266.5 242.7,266.5 242.7,248.1 322.0,248.1 322.0,207.7 480.7,207.7 480.7,147.5 560.0,147.5"/>
+<polyline class="l1" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="84.0,272.1 163.3,272.1 163.3,271.8 171.3,271.8 171.3,270.4 179.2,270.4 179.2,269.3 187.1,269.3 187.1,268.3 195.1,268.3 195.1,267.2 203.0,267.2 203.0,266.5 210.9,266.5 210.9,265.4 218.9,265.4 218.9,262.2 226.8,262.2 226.8,257.3 234.7,257.3 234.7,252.7 242.7,252.7 242.7,248.1 322.0,248.1 322.0,207.7 480.7,207.7 480.7,147.5 560.0,147.5"/>
 <circle class="m1 ring" cx="322.0" cy="207.7" r="5" stroke-width="2"/>
 <text x="330.0" y="223.7" font-size="11">1,307 A</text>
-<polyline class="l3" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="84.0,261.2 163.3,261.2 163.3,260.5 203.0,260.5 203.0,255.5 242.7,255.5 242.7,237.5 322.0,237.5 322.0,198.2 480.7,198.2 480.7,139.0 560.0,139.0"/>
+<polyline class="l3" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="84.0,261.2 163.3,261.2 163.3,260.5 171.3,260.5 171.3,259.4 179.2,259.4 179.2,258.3 187.1,258.3 187.1,257.3 195.1,257.3 195.1,256.2 203.0,256.2 203.0,255.5 210.9,255.5 210.9,254.4 218.9,254.4 218.9,251.6 226.8,251.6 226.8,246.7 234.7,246.7 234.7,242.1 242.7,242.1 242.7,237.5 322.0,237.5 322.0,198.2 480.7,198.2 480.7,139.0 560.0,139.0"/>
 <circle class="m3 ring" cx="84.0" cy="261.2" r="5" stroke-width="2"/>
 <text x="92.0" y="252.2" font-size="11">1,156 A</text>
 <text x="660" y="70" font-size="14" font-weight="600">DC flows of the test grid over the box</text>

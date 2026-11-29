@@ -7,10 +7,11 @@ public import Demos.LineRating.Rate
 
 /-! The line rating authorizer under the test line's profile table.  `line_valid` proves that the
 table satisfies the profile's validity condition, and `line_low_wind` that the table gives no
-credit for the attack angle at wind speed bounds below 0.5 m/s.  `rate_sound` states that an accepted rating
-keeps the conductor at or below `T_max` for every trajectory that meets the model's premises and
-carries at most the rating, `rate_rating` that the rating passes the steady-state test and is the
-largest current below `2 ^ 14` A that does, and `rate_admits` that the premises can hold.
+credit for the attack angle at wind speed bounds below 0.5 m/s.  `rate_sound` states that an
+accepted rating keeps the conductor at or below `T_max` for every trajectory that meets the
+model's premises and carries at most the rating, `rate_rating` that the rating passes the
+steady-state test and is the largest current below `2 ^ 14` A that does, and `rate_admits` that
+the premises can hold.
 `short_sound`, `short_duration`, and `short_admits` state the same of the short-term duration. -/
 
 namespace Demos.LineRating.Theorems

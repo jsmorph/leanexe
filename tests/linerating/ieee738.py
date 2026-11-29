@@ -57,8 +57,8 @@ R75 = 8.688e-5       # ohm/m at 75 C
 MCP = 1300.0         # J/(m K), below the standard's 1310 for Drake
 WINDOW = 900         # s
 MARGIN = 0.98
-SPEEDS = [0, 30, 50, 61, 100, 150, 200, 300, 500]   # cm/s
-ANGLES = [0, 150, 300, 450, 600, 750, 900]   # attack angles, tenths of a degree
+SPEEDS = [0, 30] + list(range(50, 201, 10)) + [300, 500]   # cm/s
+ANGLES = list(range(0, 901, 100))   # attack angles, tenths of a degree
 CREDIT_SPEED = 50    # cm/s, the least speed of an entry with an attack angle above 0
 AZIMUTH = 770        # azimuth of the critical span, tenths of a degree: line 7-8 of the console
 

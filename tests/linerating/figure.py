@@ -12,13 +12,13 @@ worked examples' summer afternoon, ambient 35 to 40 C and irradiance up to 1,000
 ambient 0 to 5 C and up to 300 W/m2, and winter night, ambient 0 to 5 C and no sun.  The conductor
 bound of each snapshot is 20 C above its ambient bound, its direction interval admits every
 direction, so that the rating takes no credit for the attack angle, and the marked points are the
-worked examples' ratings.  The right panel shows, for each line of the test grid, the range of its DC flow
-over the worked examples' box of injections, from the PTDFs of `ieee738.grid_table`, against the
-limits of the ratings 778 A and 1,307 A at 230 kV, and colors each line by the limit of the
-accepted assignment that it carries.  The script requires each result of the module to equal the
-mirror's, the accepted assignment to be accepted, and the limit of 778 A on every line to be
-rejected for line 0-1.  The exit status is 0 when the figure is drawn, 1 when a result differs,
-and 2 for a usage error.
+worked examples' ratings.  The right panel shows, for each line of the test grid, the range of its
+DC flow over the worked examples' box of injections, from the PTDFs of `ieee738.grid_table`,
+against the limits of the ratings 778 A and 1,307 A at 230 kV, and colors each line by the limit
+of the accepted assignment that it carries.  The script requires each result of the module to
+equal the mirror's, the accepted assignment to be accepted, and the limit of 778 A on every line
+to be rejected for line 0-1.  The exit status is 0 when the figure is drawn, 1 when a result
+differs, and 2 for a usage error.
 """
 import argparse
 import sys

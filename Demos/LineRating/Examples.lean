@@ -7,8 +7,9 @@ import all Init.Data.Nat.Fold
 
 /-! The worked example of `Demos/LineRating/README.md`, evaluated by the kernel under the test
 line's profile table.  Temperatures are in cK, 27,315 cK being 0 °C, wind speeds in cm/s, and
-irradiance in W/m², and wind directions in tenths of a degree.  The examples before the scenario
-at 16:45 give the interval of every direction, from 0° over 360°, so that the attack angle is 0.
+irradiance in W/m², and wind directions in tenths of a degree.  The examples from
+`example_summer` to `example_short_range` give the interval of every direction, from 0° over
+360°, so that the attack angle is 0.
 `tests/linerating/ieee738.py rate` and `short` give the same decisions. -/
 
 namespace Demos.LineRating.Examples
@@ -76,14 +77,20 @@ theorem example_direction_range :
     (rate #[2, 0, 33315, 30815, 31315, 61, 1000, 3600, 0]).status = .range := by
   decide +kernel
 
+/-- A direction interval wider than 360° is out of range. -/
+theorem example_width_range :
+    (rate #[2, 0, 33315, 30815, 31315, 61, 1000, 0, 3601]).status = .range := by
+  decide +kernel
+
 /-- The console's default scenario at 16:45, on line 7–8, whose critical span has the test line's
-azimuth of 77°: conductor at most 70 °C, ambient 35.6 to 37.4 °C, wind at least 0.6 m/s, and
-irradiance at most 709 W/m², the bounds of the scenario's weather for the window with the
-console's sensor margins.  With the Hollis vane reading 336°, 90° off the true wind, the interval
-from 311° to 361° lies at least 54° from the axis, and the table's entry for 0.5 m/s and 45°
-gives 911 A. -/
+azimuth of 77°: conductor at most 70 °C, an assumed bound, and ambient 35.6 to 37.4 °C, wind at
+least 0.6 m/s, and irradiance at most 709 W/m², the scenario's weather from 16:45 to 17:00 with
+the console's sensor margins and no noise.  The interval is the Hollis vane's faulty reading of
+336°, 90° off the true wind, widened by 25° on each side without the forecast's range, which the
+console's rule would add: from 311° clockwise to 1°, which lies at least 54° from the axis.  The
+table's entry for 0.6 m/s and 50° gives 959 A. -/
 theorem example_cross :
-    rate #[2, 60300, 34315, 30875, 31055, 60, 709, 3110, 500] = ⟨.accepted, 911, 61200⟩ := by
+    rate #[2, 60300, 34315, 30875, 31055, 60, 709, 3110, 500] = ⟨.accepted, 959, 61200⟩ := by
   decide +kernel
 
 /-- The same window with the true wind of 246°: the interval from 221° to 271° contains the
@@ -106,6 +113,19 @@ theorem example_attack_wrap :
 least 0.1° from the axis. -/
 theorem example_attack_reverse :
     attack #[2, 0, 0, 0, 0, 0, 0, 0, 0, 1799] #[2, 0, 0, 0, 0, 0, 0, 0, 100] = 1 := by
+  decide +kernel
+
+/-- Against the test line's azimuth of 77°, the interval from 77.1° over 179.8° ends at 256.9°,
+0.1° before the reverse of the azimuth, and lies at least 0.1° from the axis. -/
+theorem example_attack_near :
+    attack line #[2, 0, 0, 0, 0, 0, 0, 771, 1798] = 1 := by
+  decide +kernel
+
+/-- Below a wind speed bound of 0.5 m/s the table gives no credit for the attack angle: the
+cross-wind interval of `example_cross` at 0.49 m/s gives the rating of every direction. -/
+theorem example_low_wind :
+    rate #[2, 60300, 34315, 30875, 31055, 49, 709, 3110, 500] = ⟨.accepted, 843, 61200⟩ ∧
+      rate #[2, 60300, 34315, 30875, 31055, 49, 709, 0, 3600] = ⟨.accepted, 843, 61200⟩ := by
   decide +kernel
 
 end Demos.LineRating.Examples

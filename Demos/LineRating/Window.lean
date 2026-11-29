@@ -7,8 +7,9 @@ public import Demos.LineRating.Spec
 /-! The least attack angle, the cooling table's lookup, and the safety theorems of the two tests.
 
 `leastAttack_le` states that every direction of a direction interval has an attack angle at least
-the interval's `leastAttack`, and `leastAttack_greatest` that every angle that each direction of
-the interval reaches is at most it, when the interval's start is below the azimuth plus 3,600.
+the interval's `leastAttack`, and `leastAttack_attained` that some direction of the interval has
+exactly that attack angle, when the interval's start is at most the azimuth plus 3,600, so that
+`leastAttack` is the least attack angle over the interval.
 `coolCoeff_mono` states that the coefficient of the lookup does not decrease when the wind speed
 bound or the attack angle bound increases.
 
@@ -68,10 +69,11 @@ theorem leastAttack_le {a s w : ℕ} {θ : ℝ} (h : InArc s w θ) :
     rw [abs_of_pos hpos]
     exact le_trans (min_le_left _ _) (by linarith)
 
-/-- An angle that every direction of the interval from `s` of width `w` reaches against the axis
-of azimuth `a` is at most `leastAttack a s w`, when `s` is at most `a + 3600`. -/
-theorem leastAttack_greatest {a s w φ : ℕ} (hs : s ≤ a + 3600)
-    (h : ∀ θ : ℝ, InArc s w θ → AttackAtLeast a φ θ) : φ ≤ leastAttack a s w := by
+/-- When `s` is at most `a + 3600`, some direction of the interval from `s` of width `w` lies
+exactly `leastAttack a s w` from a direction of the axis of azimuth `a`, so that, with
+`leastAttack_le`, its attack angle is `leastAttack a s w`. -/
+theorem leastAttack_attained {a s w : ℕ} (hs : s ≤ a + 3600) :
+    ∃ θ : ℝ, InArc s w θ ∧ ∃ k : ℤ, |θ - a - 1800 * k| = leastAttack a s w := by
   have hdlt : (a + 3600 - s) % 1800 < 1800 := Nat.mod_lt _ (by norm_num)
   have hdiv := Nat.mod_add_div (a + 3600 - s) 1800
   unfold leastAttack
@@ -82,46 +84,32 @@ theorem leastAttack_greatest {a s w φ : ℕ} (hs : s ≤ a + 3600)
   have haR : (a : ℝ) + 3600 = s + d + 1800 * n := by exact_mod_cast ha
   split_ifs with hd
   · have hdR : (d : ℝ) ≤ w := by exact_mod_cast hd
-    have h0 : (φ : ℝ) ≤ |(s : ℝ) + d - a - 1800 * ((2 - (n : ℤ) : ℤ) : ℝ)| :=
-      h (s + d) ⟨0, by simp, by simpa using hdR⟩ (2 - (n : ℤ))
+    refine ⟨s + d, ⟨0, by simp, by simpa using hdR⟩, 2 - (n : ℤ), ?_⟩
     have he : (s : ℝ) + d - a - 1800 * ((2 - (n : ℤ) : ℤ) : ℝ) = 0 := by
       push_cast
       linarith
-    rw [he, abs_zero] at h0
-    exact_mod_cast h0
+    rw [he, abs_zero, Nat.cast_zero]
   have hwd : w < d := Nat.lt_of_not_le hd
   have hwdR : (w : ℝ) < d := by exact_mod_cast hwd
   have hdR : (d : ℝ) < 1800 := by exact_mod_cast hdlt
-  have h1 : (φ : ℝ) ≤ |(s : ℝ) - a - 1800 * ((1 - (n : ℤ) : ℤ) : ℝ)| :=
-    h s ⟨0, by simp, by simp⟩ (1 - (n : ℤ))
-  have h2 : (φ : ℝ) ≤ |(s : ℝ) + w - a - 1800 * ((2 - (n : ℤ) : ℤ) : ℝ)| :=
-    h (s + w) ⟨0, by simp, by simp⟩ (2 - (n : ℤ))
-  have e1 : (s : ℝ) - a - 1800 * ((1 - (n : ℤ) : ℤ) : ℝ) = 1800 - d := by
-    push_cast
-    linarith
-  have e2 : (s : ℝ) + w - a - 1800 * ((2 - (n : ℤ) : ℤ) : ℝ) = -(d - w) := by
-    push_cast
-    linarith
-  have p1 : (0 : ℝ) < 1800 - d := by linarith
-  have p2 : (0 : ℝ) < d - w := by linarith
-  rw [e1, abs_of_pos p1] at h1
-  rw [e2, abs_neg, abs_of_pos p2] at h2
-  have k1 : φ ≤ 1800 - d := by
-    have : (φ : ℝ) ≤ ((1800 - d : ℕ) : ℝ) := by
-      rw [Nat.cast_sub hdlt.le, Nat.cast_ofNat]
-      exact h1
-    exact_mod_cast this
-  have k2 : φ ≤ d - w := by
-    have : (φ : ℝ) ≤ ((d - w : ℕ) : ℝ) := by
-      rw [Nat.cast_sub hwd.le]
-      exact h2
-    exact_mod_cast this
-  exact le_min k1 k2
+  rcases le_total (1800 - d) (d - w) with hm | hm
+  · refine ⟨s, ⟨0, by simp, by simp⟩, 1 - (n : ℤ), ?_⟩
+    have e1 : (s : ℝ) - a - 1800 * ((1 - (n : ℤ) : ℤ) : ℝ) = 1800 - d := by
+      push_cast
+      linarith
+    have p1 : (0 : ℝ) < 1800 - d := by linarith
+    rw [e1, abs_of_pos p1, min_eq_left hm, Nat.cast_sub hdlt.le, Nat.cast_ofNat]
+  · refine ⟨s + w, ⟨0, by simp, by simp⟩, 2 - (n : ℤ), ?_⟩
+    have e2 : (s : ℝ) + w - a - 1800 * ((2 - (n : ℤ) : ℤ) : ℝ) = -(d - w) := by
+      push_cast
+      linarith
+    have p2 : (0 : ℝ) < d - w := by linarith
+    rw [e2, abs_neg, abs_of_pos p2, min_eq_right hm, Nat.cast_sub hwd.le]
 
 /-! ### The cooling table -/
 
-/-- A fold that keeps the larger of its state and `c j` when `P j` returns 0 or `c j` for an index
-`j` below the count with `P j`. -/
+/-- The fold that keeps the larger of its state and `c j` at each index `j` with `P j` returns 0
+or `c j` for some `j` below the count with `P j`. -/
 theorem fold_max_cases (P : ℕ → Prop) [DecidablePred P] (c : ℕ → ℕ) (n : ℕ) :
     Nat.fold n (fun j _ h => if P j then max h (c j) else h) 0 = 0 ∨
       ∃ j < n, P j ∧ Nat.fold n (fun j _ h => if P j then max h (c j) else h) 0 = c j := by

@@ -92,10 +92,10 @@ def AttackAtLeast (a φ : ℕ) (θ : ℝ) : Prop :=
   ∀ k : ℤ, (φ : ℝ) ≤ |θ - a - 1800 * k|
 
 /-- The least attack angle against an axis of azimuth `a` over the interval from `s` of width `w`.
-With `d` the clockwise offset from `s` to the next direction of the axis, it is 0 when `d` is at
-most `w`, so that the interval contains a direction of the axis, and otherwise the smaller of the
-distance `1800 - d` from `s` back to the previous direction of the axis and the distance `d - w`
-from the interval's end to the next. -/
+With `d` the clockwise offset from `s` to the next direction of the axis, for a start at most
+`a + 3600`, it is 0 when `d` is at most `w`, so that the interval contains a direction of the
+axis, and otherwise the smaller of the distance `1800 - d` from `s` back to the previous direction
+of the axis and the distance `d - w` from the interval's end to the next. -/
 def leastAttack (a s w : ℕ) : ℕ :=
   let d := (a + 3600 - s) % 1800
   if d ≤ w then 0 else min (1800 - d) (d - w)
@@ -141,7 +141,9 @@ structure Trajectory where
   ambient : ℝ → ℝ
   /-- Wind speed, cm/s. -/
   wind : ℝ → ℝ
-  /-- Wind direction, tenths of a degree clockwise from north. -/
+  /-- Wind direction, the bearing from which the wind blows, as a vane reports it, in tenths of a
+  degree clockwise from north.  The attack angle does not depend on the convention, but the
+  direction premise compares the direction with the snapshot's interval in it. -/
   direction : ℝ → ℝ
   /-- Irradiance, W/m². -/
   irradiance : ℝ → ℝ

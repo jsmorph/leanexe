@@ -8,7 +8,7 @@ import Demos.LineRating.Module
 module's theorems, which must be `propext`, `Classical.choice`, and `Quot.sound`. -/
 
 #print axioms Demos.LineRating.Spec.leastAttack_le
-#print axioms Demos.LineRating.Spec.leastAttack_greatest
+#print axioms Demos.LineRating.Spec.leastAttack_attained
 #print axioms Demos.LineRating.Spec.coolCoeff_mono
 #print axioms Demos.LineRating.Spec.coolCoeff_angle_zero
 #print axioms Demos.LineRating.Spec.steady_safe
@@ -47,6 +47,9 @@ module's theorems, which must be `propext`, `Classical.choice`, and `Quot.sound`
 #print axioms Demos.LineRating.Examples.example_attack_zero
 #print axioms Demos.LineRating.Examples.example_attack_wrap
 #print axioms Demos.LineRating.Examples.example_attack_reverse
+#print axioms Demos.LineRating.Examples.example_attack_near
+#print axioms Demos.LineRating.Examples.example_width_range
+#print axioms Demos.LineRating.Examples.example_low_wind
 #print axioms Demos.LineRating.Network.Spec.flow_within
 #print axioms Demos.LineRating.Network.Spec.secure_lines_safe
 #print axioms Demos.LineRating.Network.Words.checkWith_iff

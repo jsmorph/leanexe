@@ -45,8 +45,8 @@ def snapshotOf (xs : Array UInt64) : Snapshot where
 def currentOf (xs : Array UInt64) : ℕ := xs[9]!.toNat
 
 /-- The validity condition of a profile table: the ranges that keep the authorizer's arithmetic
-exact, an ambient range below `T_max`, an azimuth below 1,800, and at most 64 entries, which the
-table holds. -/
+exact, an ambient range below `T_max`, an azimuth below 1,800, at most 256 entries, and a size of
+10 words and 3 for each entry. -/
 structure LineValid (tab : Array UInt64) : Prop where
   size : tab.size = 10 + 3 * tab[8]!.toNat
   version : tab[0]! = 2
@@ -57,7 +57,7 @@ structure LineValid (tab : Array UInt64) : Prop where
   ambBelow : tab[5]!.toNat < tab[1]!.toNat
   window : tab[6]!.toNat ≤ 2 ^ 12
   capMin : tab[7]!.toNat ≤ 2 ^ 36
-  entries : tab[8]!.toNat ≤ 64
+  entries : tab[8]!.toNat ≤ 256
   azimuth : tab[9]!.toNat < 1800
   coeff : ∀ j < tab[8]!.toNat, tab[12 + 3 * j]!.toNat ≤ 2 ^ 30
 
