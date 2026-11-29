@@ -22,21 +22,20 @@ radiative cooling to the temperature difference, at a conductor temperature of `
 ambient temperatures from `AMB_MIN` to `AMB_MAX` in steps of 0.01 K, for wind parallel to the
 conductor, scaled by `MARGIN` and rounded down to nW/(m cK).  It prints the profile table of
 `Demos/LineRating/Line.lean`.  `network` prints the grid tables of
-`Demos/LineRating/NetworkGrid.lean`, the test grid's PTDFs, which are exact, and the WSCC 9-bus
+`Demos/LineRating/NetworkGrid.lean`: the test grid's PTDFs, which are exact, and the WSCC 9-bus
 grid's, which it computes from the branch reactances in exact rationals and rounds to the nearest
-ppm, and the inverse of the WSCC grid's reduced susceptance matrix, which
-`Demos/LineRating/NetworkWscc.lean` holds.  `limit` converts a rating in amperes to a limit in kW at
-0.95 per unit voltage and a power factor of 0.95.
+ppm.  It also prints the inverse of the WSCC grid's reduced susceptance matrix, which
+`Demos/LineRating/NetworkWscc.lean` holds as the certificate of its PTDF proof.  `limit` converts
+a rating in amperes to a limit in kW at 0.95 per unit voltage and a power factor of 0.95.
 
 `rate`, `short`, `check`, and `check-wscc` take the input words of `rateWith`, `shortWith`, and
 `checkWith`, with every word given, and print the result words that the programs of
 `Demos/LineRating/Program.lean` and `Demos/LineRating/NetworkProgram.lean` return under the test
 tables, and `check-wscc` under the WSCC table: the status index and two words, or the status index
-and a line.  `rate_words`,
-`short_words`, and `check_words` compute them, and `tests/linerating/linerating.py cases`
-compares them with the module's results.  `test` compares the WSCC table with the table of
-`Demos/LineRating/console.md` and the DC flows of the console's dispatch with the flows that the
-console states.
+and a line.  `rate_words`, `short_words`, and `check_words` compute them, and
+`tests/linerating/linerating.py cases` compares them with the module's results.  `test` compares
+the WSCC table with the table of `Demos/LineRating/console.md` and the DC flows of the console's
+dispatch with the flows that the console states.
 
 The forced-convection terms increase with the wind speed at a fixed temperature difference, so an
 entry computed at speed v bounds the cooling at every speed at least v.  The grid over ambient

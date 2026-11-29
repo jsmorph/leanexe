@@ -23,9 +23,10 @@ of the grid besides the slack bus, and a limit for each line: first the ratings 
 voltage in kV, which `ieee738.limit_kw` converts, and then the limits in MW, for the lines in
 order.  For the WSCC grid it reduces each limit converted from a rating by 68 kW, the bound of the
 rounding error of the table's PTDFs that `Demos.LineRating.Network.Wscc.wscc_margin_le` states,
-so that `network_wscc_safe`'s premise on the limits follows from the conversion.  `cases` runs the worked examples, inputs at the edges of each check,
-and random inputs through the module, and compares every result with `ieee738.rate_words`,
-`short_words`, and `check_words`, for the WSCC grid's check under the WSCC table.
+so that `network_wscc_safe`'s premise on the limits follows from the conversion.  `cases` runs the
+worked examples, inputs at the edges of each check, and random inputs through the module, and
+compares every result with `ieee738.rate_words`, `short_words`, and `check_words`, the last under
+the WSCC table for the WSCC grid's check.
 """
 import argparse
 import math

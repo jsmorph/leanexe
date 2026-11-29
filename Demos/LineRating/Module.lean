@@ -1,23 +1,26 @@
 module
 
 public import Demos.LineRating.NetworkTheorems
+public import Demos.LineRating.NetworkWscc
 public import Demos.LineRating.Verified
 public import Verified.Call
 
 @[expose] public section
 
 /-! The module of `Demos/LineRating/Verified.lean`.  `linerating_exports` names the functions of
-the exports `rate`, `short`, and `check`, and `rate_call`, `short_call`, and `check_call` state
-that each returns, without a trap and from every ready store, the program's result.
-`linerating_rate`, `linerating_short`, and `linerating_check` add that the module's bytes decode
-to the module, that its start store is ready, and that the accepted results satisfy
-`rate_sound`, `short_sound`, and `check_sound`. -/
+the exports `rate`, `short`, `check`, and `checkWscc`, and `rate_call`, `short_call`,
+`check_call`, and `checkWscc_call` state that each returns, without a trap and from every ready
+store, the program's result.  `linerating_rate`, `linerating_short`, `linerating_check`, and
+`linerating_checkWscc` add that the module's bytes decode to the module, that its start store is
+ready, and that the accepted results satisfy `rate_sound`, `short_sound`, `check_sound`, and
+`checkWscc_sound_dc`. -/
 
 namespace Demos.LineRating.Module
 
 open _root_.Demos.LineRating.Verified
 open _root_.Demos.LineRating.Spec _root_.Demos.LineRating.Words
 open _root_.Demos.LineRating.Network.Spec _root_.Demos.LineRating.Network.Words
+open _root_.Demos.LineRating.Network.DC
 open Set
 
 theorem linerating_exports :
@@ -112,5 +115,24 @@ theorem linerating_check :
           ∀ l < 5, |flow (gridOf Network.grid) p l| ≤ (boxOf Network.grid xs).limit l :=
   ⟨linerating_ready.1, linerating_exports.2.2.1, linerating_ready.2, check_call,
     fun _ h _ hp => Network.Theorems.check_sound h hp⟩
+
+/-- The module's bytes decode to the module, whose export `checkWscc` is function 24, whose start
+store is ready, and whose function 24 computes `checkWscc`, whose accepted boxes keep every
+line's flow in the DC model of the WSCC grid's reactances within its limit plus the margin. -/
+theorem linerating_checkWscc :
+    (∃ bytes, Wasm.Encoding.encode compiled.module = .ok bytes ∧
+      Wasm.Encoding.decode bytes = .ok compiled.module) ∧
+      ({ name := "checkWscc", funcIdx := 24 } : Wasm.Export) ∈ compiled.module.exports ∧
+      _root_.Verified.Ready compiled.module compiled.tables
+        (_root_.Verified.initialHeap compiled.tables) compiled.module.initialStore ∧
+      _root_.Verified.Call compiled.module compiled.tables 24 Network.checkWscc
+        (fun _ _ _ => True) (fun _ _ _ _ _ => True) ∧
+      ∀ xs : Array UInt64, (Network.checkWscc xs).status = .accepted →
+        ∀ p θ : ℕ → ℝ, InBox (gridOf Network.wscc) (boxOf Network.wscc xs) p →
+          Network.Wscc.model.Solves p θ →
+          ∀ l < 9, |Network.Wscc.model.flow θ l| ≤ (boxOf Network.wscc xs).limit l +
+            margin (gridOf Network.wscc) (boxOf Network.wscc xs) :=
+  ⟨linerating_ready.1, linerating_exports.2.2.2, linerating_ready.2, checkWscc_call,
+    fun _ h _ _ hp hθ => Network.Wscc.checkWscc_sound_dc h hp hθ⟩
 
 end Demos.LineRating.Module
