@@ -12,6 +12,8 @@ rules of the demo's programs applied a second time with exact integers.
     uv run tests/linerating/ieee738.py rate WORD ...
     uv run tests/linerating/ieee738.py short WORD ...
     uv run tests/linerating/ieee738.py check WORD ...
+    uv run tests/linerating/ieee738.py check-wscc WORD ...
+    uv run tests/linerating/ieee738.py test
 
 `example` reproduces the steady-state rating of the standard's worked example, a Drake ACSR
 conductor at 100 C in 40 C air with a perpendicular wind of 0.61 m/s.  `table` computes the test
@@ -20,19 +22,24 @@ convective and radiative cooling to the temperature difference, at a conductor t
 `T_MAX`, over ambient temperatures from `AMB_MIN` to `AMB_MAX` in steps of 0.01 K, with the
 standard's angle factor at that attack angle, scaled by `MARGIN` and rounded down to nW/(m cK).
 The table gives no credit for the attack angle below `CREDIT_SPEED`: its entries at lower speeds
-have the angle 0 only.  It prints the profile table of
-`Demos/LineRating/Line.lean`, and `network` prints the grid table of
-`Demos/LineRating/NetworkGrid.lean`.  `limit` converts a rating in amperes to a limit in kW at
-0.95 per unit voltage and a power factor of 0.95.
+have the angle 0 only.  It prints the profile table of `Demos/LineRating/Line.lean`.  `network`
+prints the grid tables of `Demos/LineRating/NetworkGrid.lean`: the test grid's PTDFs, which are
+exact, and the WSCC 9-bus grid's, which it computes from the branch reactances in exact rationals
+and rounds to the nearest ppm.  It also prints the inverse of the WSCC grid's reduced susceptance
+matrix, which `Demos/LineRating/NetworkWscc.lean` holds as the certificate of its PTDF proof.
+`limit` converts a rating in amperes to a limit in kW at 0.95 per unit voltage and a power factor
+of 0.95.
 
-`rate`, `short`, and `check` take the input words of `rateWith`, `shortWith`, and `checkWith`,
-with every word given, and print the result words that the programs of
+`rate`, `short`, `check`, and `check-wscc` take the input words of `rateWith`, `shortWith`, and
+`checkWith`, with every word given, and print the result words that the programs of
 `Demos/LineRating/Program.lean` and `Demos/LineRating/NetworkProgram.lean` return under the test
-tables: the status index and two words, or the status index and a line.  `rate_words`,
-`short_words`, and `check_words` compute them, and `tests/linerating/linerating.py cases`
-compares them with the module's results.  `attack` computes the program's least attack angle of
-a direction interval, and `attack_scan` the least attack angle over the interval's directions in
-steps of 0.1 degree, against which `linerating.py cases` tests `attack`.
+tables, and `check-wscc` under the WSCC table: the status index and two words, or the status index
+and a line.  `rate_words`, `short_words`, and `check_words` compute them, and
+`tests/linerating/linerating.py cases` compares them with the module's results.  `test` compares
+the WSCC table with the table of `Demos/LineRating/console.md` and the DC flows of the console's
+dispatch with the flows that the console states.  `attack` computes the program's least attack
+angle of a direction interval, and `attack_scan` the least attack angle over the interval's
+directions in steps of 0.1 degree, against which `linerating.py cases` tests `attack`.
 
 The forced-convection terms increase with the wind speed at a fixed temperature difference, and
 the angle factor `K = 1.194 - cos(phi) + 0.194 cos(2 phi) + 0.368 sin(2 phi)` increases on 0 to
@@ -44,6 +51,7 @@ table bounds the standard's cooling, and the Lean theorems take that bound as a 
 import functools
 import math
 import sys
+from fractions import Fraction
 
 D = 0.02814          # Drake outer diameter, m
 EMISSIVITY = 0.8
@@ -274,20 +282,29 @@ def short(args):
 LINES = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)]
 BUSES = 4
 
+WSCC_SLACK = 1
+WSCC_BUSES = 8
+WSCC_MARGIN_KW = 68  # above the bound of `wscc_margin_le`, 8 * 2**24 / (2 * 10**6) kW
+WSCC_BRANCHES = [(4, 5, "0.085"), (4, 6, "0.092"), (5, 7, "0.161"), (6, 9, "0.170"),
+                 (7, 8, "0.072"), (8, 9, "0.1008"), (1, 4, "0.0576"), (2, 7, "0.0625"),
+                 (3, 9, "0.0586")]
 
-@functools.cache
-def ptdfs():
-    """PTDFs in ppm of the test grid: four buses, the slack bus 0, and five lines of equal
-    reactance, from the inverse of the reduced susceptance matrix in exact rationals."""
+
+def inverse(branches, slack, buses):
+    """The inverse of the reduced susceptance matrix of a network whose buses besides the slack
+    bus are `slack + 1` to `slack + buses`, for branches `(i, j, x)` of reactance `x`, by
+    Gauss-Jordan elimination in exact rationals."""
     from fractions import Fraction
-    n = BUSES - 1
+    n = buses
+    idx = lambda bus: bus - slack - 1
     b = [[Fraction(0)] * n for _ in range(n)]
-    for i, j in LINES:
+    for i, j, x in branches:
+        y = 1 / Fraction(x)
         for u, v in ((i, j), (j, i)):
-            if u:
-                b[u - 1][u - 1] += 1
-                if v:
-                    b[u - 1][v - 1] -= 1
+            if u != slack:
+                b[idx(u)][idx(u)] += y
+                if v != slack:
+                    b[idx(u)][idx(v)] -= y
     inv = [[Fraction(int(r == c)) for c in range(n)] for r in range(n)]
     for c in range(n):
         p = b[c][c]
@@ -298,22 +315,71 @@ def ptdfs():
                 f = b[r][c]
                 b[r] = [x - f * y for x, y in zip(b[r], b[c])]
                 inv[r] = [x - f * y for x, y in zip(inv[r], inv[c])]
-    theta = lambda bus, k: inv[bus - 1][k] if bus else Fraction(0)
-    rows = [[(theta(i, k) - theta(j, k)) * 10**6 for k in range(n)] for i, j in LINES]
-    assert all(v.denominator == 1 for r in rows for v in r)
-    return [[int(v) for v in r] for r in rows]
+    return inv
+
+
+def exact_ptdfs(branches, slack, buses):
+    """The exact PTDFs, per unit, of each branch for an injection at each bus besides the slack
+    bus, which the slack bus withdraws."""
+    from fractions import Fraction
+    inv = inverse(branches, slack, buses)
+    theta = lambda bus, k: inv[bus - slack - 1][k] if bus != slack else Fraction(0)
+    return [[(theta(i, k) - theta(j, k)) / Fraction(x) for k in range(buses)]
+            for i, j, x in branches]
+
+
+def ppm(v):
+    """A PTDF in ppm, rounded to the nearest integer and up at a tie."""
+    return math.floor(v * 10**6 + Fraction(1, 2))
+
+
+@functools.cache
+def ptdfs():
+    """PTDFs in ppm of the test grid: four buses, the slack bus 0, and five lines of equal
+    reactance, which are exact integers."""
+    rows = exact_ptdfs([(i, j, 1) for i, j in LINES], 0, BUSES - 1)
+    assert all((v * 10**6).denominator == 1 for r in rows for v in r)
+    return [[ppm(v) for v in r] for r in rows]
+
+
+@functools.cache
+def wscc_ptdfs():
+    """PTDFs in ppm of the WSCC 9-bus grid, rounded to the nearest integer."""
+    return [[ppm(v) for v in r] for r in exact_ptdfs(WSCC_BRANCHES, WSCC_SLACK, WSCC_BUSES)]
+
+
+def table_of(rows):
+    return [1, len(rows), len(rows[0])] + [v % WORD for r in rows for v in r]
 
 
 def grid_table():
-    rows = ptdfs()
-    return [1, len(LINES), BUSES - 1] + [v % WORD for r in rows for v in r]
+    return table_of(ptdfs())
+
+
+def wscc_table():
+    return table_of(wscc_ptdfs())
+
+
+def lean_words(words, per_line):
+    lines = [", ".join(str(w) for w in words[:3])]
+    rest = words[3:]
+    for i in range(0, len(rest), per_line):
+        lines.append(", ".join(str(w) for w in rest[i:i + per_line]))
+    return "#[" + ",\n    ".join(lines) + "]"
 
 
 def network():
-    words = grid_table()
-    print("#[" + ", ".join(str(w) for w in words) + "]")
+    print("test grid:")
+    print(lean_words(grid_table(), 3))
     for (i, j), r in zip(LINES, ptdfs()):
         print(f"  line {i}-{j}: {r}")
+    print("WSCC 9-bus grid:")
+    print(lean_words(wscc_table(), 4))
+    for (i, j, _), r in zip(WSCC_BRANCHES, wscc_ptdfs()):
+        print(f"  line {i}-{j}: {r}")
+    print("inverse of the WSCC reduced susceptance matrix:")
+    for r in inverse(WSCC_BRANCHES, WSCC_SLACK, WSCC_BUSES):
+        print("  [" + ", ".join(f"{v.numerator}/{v.denominator}" for v in r) + "]")
 
 
 def limit_kw(rating, kv):
@@ -327,6 +393,48 @@ def limit(args):
 
 def check(args):
     print(*check_words([int(a) for a in args]))
+
+
+def check_wscc(args):
+    print(*check_words([int(a) for a in args], wscc_table()))
+
+
+CONSOLE_PTDFS = [
+    [-638660, -384841, 0, -875147, -135135, -638660, -532902, -384841],
+    [-361340, -615159, 0, -124853, -864865, -361340, -467098, -615159],
+    [-638660, -384841, 0, 124853, -135135, -638660, -532902, -384841],
+    [-361340, -615159, 0, -124853, 135135, -361340, -467098, -615159],
+    [361340, -384841, 0, 124853, -135135, 361340, -532902, -384841],
+    [361340, -384841, 0, 124853, -135135, 361340, 467098, -384841],
+    [-1000000] * 8,
+    [1000000, 0, 0, 0, 0, 0, 0, 0],
+    [0, 1000000, 0, 0, 0, 0, 0, 0]]
+CONSOLE_DISPATCH = [370, 275, 0, -330, -240, 0, -275, 0]
+CONSOLE_FLOWS = [125.6, 74.4, -204.4, -165.6, 165.6, -109.4, 200.0, 370.0, 275.0]
+
+
+def test():
+    """Compares the WSCC table with the table of `Demos/LineRating/console.md`, and the flows of the
+    console's dispatch, Birch 370 MW, Cedar 275 MW, and the peak loads, in the exact DC model and
+    in the table's model, with the console's flows to 0.1 MW."""
+    failures = []
+    if wscc_ptdfs() != CONSOLE_PTDFS:
+        failures.append("the WSCC table differs from the console's")
+    exact = exact_ptdfs(WSCC_BRANCHES, WSCC_SLACK, WSCC_BUSES)
+    p = [Fraction(v) for v in CONSOLE_DISPATCH]
+    for (i, j, _), h, t, want in zip(WSCC_BRANCHES, exact, wscc_ptdfs(), CONSOLE_FLOWS):
+        f = sum(a * b for a, b in zip(h, p))
+        g = sum(a * b for a, b in zip(t, p)) / 10**6
+        print(f"  {i}-{j}: exact {float(f):9.3f} MW, table {float(g):9.3f} MW, console {want} MW")
+        if round(float(f), 1) != want or round(float(g), 1) != want:
+            failures.append(f"line {i}-{j}")
+    if -sum(p) != 200:
+        failures.append("the slack bus's output")
+    print(f"  slack bus 1: {float(-sum(p))} MW")
+    for f in failures:
+        print(f"failed: {f}")
+    print(f"{len(failures)} failures")
+    sys.exit(1 if failures else 0)
 
 
 def main():
@@ -347,6 +455,10 @@ def main():
             limit(sys.argv[2:])
         case "check":
             check(sys.argv[2:])
+        case "check-wscc":
+            check_wscc(sys.argv[2:])
+        case "test":
+            test()
         case _:
             sys.exit(__doc__)
 

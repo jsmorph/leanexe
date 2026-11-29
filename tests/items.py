@@ -327,7 +327,11 @@ def items(root):
         'linerating.py short --conductor 60 --ambient 35 40 --wind 0.61 --irradiance 1000 --current 1300',
         'linerating.py check --bus 300 600 --bus -500 -200 --bus -300 0 --rating 1307 --rating 1307'
         ' --rating 778 --rating 778 --rating 778 --kv 230',
-        'ieee738.py example', 'ieee738.py table', 'ieee738.py network',
+        'linerating.py check --grid wscc --bus 360 380 --bus 265 285 --bus 0 0 --bus -336.6 -323.4'
+        ' --bus -244.8 -235.2 --bus 0 0 --bus -280.5 -269.5 --bus 0 0 --rating 833 --rating 833'
+        ' --rating 833 --rating 833 --rating 833 --rating 833 --kv 138 --limit 237.5 --limit 427.5'
+        ' --limit 308.75',
+        'ieee738.py example', 'ieee738.py table', 'ieee738.py network', 'ieee738.py test',
         'ieee738.py rate 2 0 33315 30815 31315 61 1000 0 3600',
         'ieee738.py short 2 0 33315 30815 31315 61 1000 0 3600 1300',
         'ieee738.py check 1 300000 600000 -500000 -200000 -300000 0 279714 279714 279714 279714'
@@ -623,7 +627,7 @@ def count_verified(runs, root, passed):
 
 def count_linerating(runs, root, passed):
     ls = lines(runs)
-    total = sum(int(m.group(1)) for line in ls if (m := re.match(r'^(?:rate|short|check): ([0-9]+) cases, ', line)))
+    total = sum(int(m.group(1)) for line in ls if (m := re.match(r'^(?:rate|short|check|checkWscc): ([0-9]+) cases, ', line)))
     differences = last(r'^([0-9]+) differences from the mirror$', '\n'.join(ls))
     if not total or differences is None:
         return ''
