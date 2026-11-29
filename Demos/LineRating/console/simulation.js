@@ -198,6 +198,7 @@ export class Simulation {
   initial() {
     const s = {
       t: 0,
+      done: null,
       next: 0,
       faults: { ...NO_FAULTS },
       op: { ...OPERATOR },
@@ -239,10 +240,14 @@ export class Simulation {
     if (this.world.log !== false) this.s.log.push({ t: this.s.t, ...entry });
   }
 
+  /** Applies the events due: those before the present time, those at the present time that the
+  processing of the present time follows, and, once that processing is done, those added after
+  it, which carry `after`. */
   applyEvents() {
     const s = this.s;
     const events = this.world.events;
-    while (s.next < events.length && events[s.next].t <= s.t) {
+    const due = e => e.t < s.t || (e.t === s.t && (!e.after || s.done === s.t));
+    while (s.next < events.length && due(events[s.next])) {
       const e = events[s.next++];
       if (e.type === "fault") {
         Object.assign(s.faults, e.set);
@@ -335,7 +340,7 @@ export class Simulation {
       : `accepted · least ${LINES[least].id}, ${fmt(ratings[least].rating)} A`;
     this.log({ kind: "rate", call: "rate ×6", source: ratings[0].source,
       inputs: `${what} for ${clock(ratings[0].window)}–${clock(ratings[0].window + WINDOW)}`,
-      result, theorem: "rate_sound", ratings });
+      result, theorem: rejected.length ? "rate_sound, rateWith_iff" : "rate_sound", ratings });
   }
 
   provisionalRatings(w) {
@@ -477,6 +482,7 @@ export class Simulation {
     this.logCheck(c, `Schedule, Birch ${fmt(sched.birch)} MW, Cedar ${fmt(sched.cedar)} MW, loads ± ${fmt(s.op.spread * 100)} %, with the ratings in force`);
     const ok = c.result[0] === 0n;
     s.box = ok ? c : null;
+    if (ok) s.alarm = null;
     if ((!ok || over) && s.op.mode === "economic") this.dispatch("immediate");
     else if (!ok) s.alarm = { t: w, text: "The check rejects the schedule under the ratings in force." };
     s.records.forEach(rs => { rs[rs.length - 1].secure = s.box !== null; });
@@ -486,6 +492,7 @@ export class Simulation {
   monitor() {
     const s = this.s;
     const plant = s.plant;
+    const fresh = {};
     const inBox = s.box !== null &&
       plant.p.every((x, k) => x >= s.box.box.lo[k] - 1e-6 && x <= s.box.box.hi[k] + 1e-6);
     LINES.forEach((line, l) => {
@@ -510,15 +517,19 @@ export class Simulation {
       for (const [id, failed] of Object.entries(fails)) {
         if (!failed || rec.fail[id] !== undefined) continue;
         rec.fail[id] = s.t;
-        const p = PREMISES.find(x => x.id === id);
-        this.log({ kind: "premise", call: "monitor", inputs: `${line.id}: ${p.name}`,
-          result: "premise failed", theorem: `${p.theorem} · premise failed`, line: l, premise: id });
+        (fresh[id] ??= []).push(l);
       }
     });
+    for (const [id, lines] of Object.entries(fresh)) {
+      const p = PREMISES.find(x => x.id === id);
+      this.log({ kind: "premise", call: "monitor", inputs: `${lines.map(l => LINES[l].id).join(", ")}: ${p.name}`,
+        result: "premise failed", theorem: `${p.theorem} · premise failed`, lines, premise: id });
+    }
   }
 
-  /** Advances by one step of 10 s. */
-  step() {
+  /** The processing at the present time: the events due, the ramp, the sensors' readings, the
+  rating calls, the dispatch, the premise monitor, and the history. */
+  process() {
     const s = this.s;
     this.applyEvents();
     if (s.ramp) {
@@ -532,16 +543,25 @@ export class Simulation {
       this.provisionalRatings(s.t + LEAD);
       if (s.op.mode === "economic") this.dispatch("provisional");
     }
-    if (s.t % WINDOW === 0) this.windowStart();
+    if (s.t % WINDOW === 0 && s.t < DAY) this.windowStart();
     this.monitor();
-    const plant = s.plant;
     const i = s.t / STEP;
     LINES.forEach((_, l) => {
       s.history.temp[l][i] = s.temps[l];
-      s.history.current[l][i] = plant.currents[l];
+      s.history.current[l][i] = s.plant.currents[l];
       s.history.reading[l][i] = s.reading[l];
     });
-    s.history.alder[i] = plant.alder;
+    s.history.alder[i] = s.plant.alder;
+    s.done = s.t;
+    this.applyEvents();
+  }
+
+  /** Advances by one step of 10 s: the processing at the present time, if not yet done, and the
+  conductors' temperatures over the step. */
+  step() {
+    const s = this.s;
+    if (s.done !== s.t) this.process();
+    const plant = s.plant;
     LINES.forEach((line, l) => {
       s.temps[l] = advance(s.temps[l], plant.currents[l], plant.weather[l], STEP);
       if (s.temps[l] > T_MAX && !s.hot[l]) {
@@ -561,12 +581,14 @@ export class Simulation {
     });
     s.t += STEP;
     if (s.t === DAY) {
+      this.observe();
       const end = s.t / STEP;
       LINES.forEach((_, l) => {
         s.history.temp[l][end] = s.temps[l];
-        s.history.current[l][end] = s.history.current[l][end - 1];
+        s.history.current[l][end] = s.plant.currents[l];
         s.history.reading[l][end] = s.reading[l];
       });
+      s.done = DAY;
     }
   }
 
@@ -574,6 +596,7 @@ export class Simulation {
   advanceTo(t) {
     const end = Math.min(t, DAY);
     while (this.s.t < end) this.step();
+    if (this.s.done !== this.s.t) this.process();
     return this;
   }
 }

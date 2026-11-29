@@ -25,7 +25,7 @@ function run(scenario, events = [], until = DAY) {
 }
 
 const failed = (s, premise) => s.log.filter(e => e.kind === "premise" && e.premise === premise);
-const linesOf = entries => [...new Set(entries.map(e => LINES[e.line].id))].sort();
+const linesOf = entries => [...new Set(entries.flatMap(e => e.lines.map(l => LINES[l].id)))].sort();
 
 test("the DC flows of the design's dispatch", () => {
   const p = BUSES.map(() => 0);
@@ -127,10 +127,8 @@ for (const [i, scenario] of SCENARIOS.entries()) {
       for (const id of DESIGN) assert.deepEqual(linesOf(failed(s, id)), [], id);
     });
     await t.test("Carries fails only in windows without a secure dispatch", () => {
-      const bad = failed(s, "carries").filter(e => {
-        const rec = s.records[e.line].findLast(r => r.window <= e.t);
-        return rec.secure;
-      });
+      const bad = failed(s, "carries").filter(e =>
+        e.lines.some(l => s.records[l].findLast(r => r.window <= e.t).secure));
       assert.deepEqual(bad.map(e => e.t), []);
     });
     await t.test("no premise fails", { todo: "the ratings without direction credit admit no secure "
