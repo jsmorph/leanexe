@@ -8,8 +8,8 @@
         --irradiance G [--time T]
     uv run tests/linerating/linerating.py short --conductor C --ambient LOW HIGH --wind V \\
         --irradiance G --current A [--time T]
-    uv run tests/linerating/linerating.py check --bus LOW HIGH ... --limit MW ...
-    uv run tests/linerating/linerating.py check --bus LOW HIGH ... --rating A ... --kv KV
+    uv run tests/linerating/linerating.py check [--grid test|wscc] --bus LOW HIGH ... \\
+        [--rating A ... --kv KV] [--limit MW ...]
     uv run tests/linerating/linerating.py cases [--random N] [--seed S]
 
 Each command runs an export of the WebAssembly module that `verified_compile` wrote for
@@ -18,11 +18,14 @@ in the Wasmtime host `build/tools/leanexe-wasmtime-host` unless `--host` names a
 and `short` take the sensor bounds in degrees Celsius, m/s, and W/m², and convert each to the
 program's units in the direction that keeps the bound: the conductor's and the ambient upper bound
 up, the ambient lower bound and the wind bound down, and the irradiance bound up.  `check` takes
-injection intervals in MW, one `--bus` for each bus of the test grid besides the slack bus, and a
-limit in MW for each line, or a rating in A for each line with a voltage in kV, which
-`ieee738.limit_kw` converts.  `cases` runs the worked examples, inputs at the edges of each check,
+a grid, the test grid or the WSCC 9-bus grid, injection intervals in MW, one `--bus` for each bus
+of the grid besides the slack bus, and a limit for each line: first the ratings in A, with a
+voltage in kV, which `ieee738.limit_kw` converts, and then the limits in MW, for the lines in
+order.  For the WSCC grid it reduces each limit converted from a rating by 68 kW, the bound of the
+rounding error of the table's PTDFs that `Demos.LineRating.Network.Wscc.wscc_margin_le` states,
+so that `network_wscc_safe`'s premise on the limits follows from the conversion.  `cases` runs the worked examples, inputs at the edges of each check,
 and random inputs through the module, and compares every result with `ieee738.rate_words`,
-`short_words`, and `check_words`.
+`short_words`, and `check_words`, for the WSCC grid's check under the WSCC table.
 """
 import argparse
 import math
@@ -60,6 +63,10 @@ def check_call(args, words):
     return run(args, "check", words, ["i64", "i64"])
 
 
+def check_wscc_call(args, words):
+    return run(args, "checkWscc", words, ["i64", "i64"])
+
+
 def ck(celsius, up):
     """Centikelvin of a temperature in degrees Celsius, rounded up or down."""
     value = (Fraction(celsius) + Fraction("273.15")) * 100
@@ -95,28 +102,32 @@ def kw(mw, up):
     return math.ceil(value) if up else math.floor(value)
 
 
+GRIDS = {"test": (ieee738.grid_table, check_call, [(i, j) for i, j in ieee738.LINES], 0),
+         "wscc": (ieee738.wscc_table, check_wscc_call,
+                  [(i, j) for i, j, _ in ieee738.WSCC_BRANCHES], ieee738.WSCC_MARGIN_KW)}
+
+
 def check_command(args):
-    grid = ieee738.grid_table()
+    table, call, lines, margin = GRIDS[args.grid]
+    grid = table()
     if len(args.bus) != grid[2]:
-        raise SystemExit(f"the test grid has {grid[2]} buses besides the slack bus")
-    if args.rating:
-        if args.kv is None:
-            raise SystemExit("--rating needs --kv")
-        limits = [ieee738.limit_kw(r, args.kv) for r in args.rating]
-    else:
-        limits = [kw(m, False) for m in args.limit]
+        raise SystemExit(f"the {args.grid} grid has {grid[2]} buses besides the slack bus")
+    if args.rating and args.kv is None:
+        raise SystemExit("--rating needs --kv")
+    limits = ([max(ieee738.limit_kw(r, args.kv) - margin, 0) for r in args.rating]
+              + [kw(m, False) for m in args.limit])
     if len(limits) != grid[1]:
-        raise SystemExit(f"the test grid has {grid[1]} lines")
+        raise SystemExit(f"the {args.grid} grid has {grid[1]} lines")
     words = [1]
     for low, high in args.bus:
         words += [kw(low, False) % WORD, kw(high, True) % WORD]
     words += limits
-    status, line = check_call(args, words)
+    status, line = call(args, words)
     print(f"input words: {words}")
     print(f"limits: {limits} kW")
     print(f"status: {ieee738.CHECK_STATUS[status]}")
     if status == 5:
-        i, j = ieee738.LINES[line]
+        i, j = lines[line]
         print(f"first overloaded line: {line}, between buses {i} and {j}")
 
 
@@ -182,13 +193,48 @@ def check_cases(rng, n):
     return cases
 
 
+def wscc_cases(rng, n):
+    w = lambda v: v % WORD
+    box = [w(360000), w(380000), w(265000), w(285000), 0, 0, w(-336600), w(-323400),
+           w(-244800), w(-235200), 0, 0, w(-280500), w(-269500), 0, 0]
+    transformers = [237500, 427500, 308750]
+    lines = lambda *ls: list(ls) + transformers
+    cases = [[1] + box + lines(*[281875] * 6), [1] + box + lines(*[179625] * 6),
+             [1] + box + lines(179625, 179625, 281875, 179625, 179625, 179625),
+             [1] + box + lines(167760, 167760, 281875, 167760, 167760, 167760),
+             [1] + box + [281875] * 6 + [236899, 427500, 308750],
+             [1] + box + [281875] * 6 + [236900, 427500, 308750],
+             [1] + box + lines(*[281875] * 5), [1] + box + lines(*[281875] * 7),
+             [1] + box + lines(*[2**24] * 6), [1] + box + lines(*[2**24 + 1] * 6),
+             [1, w(380000), w(360000)] + box[2:] + lines(*[281875] * 6),
+             [2] + box + lines(*[281875] * 6)]
+    for c in range(n):
+        words = [1]
+        for p in ieee738.CONSOLE_DISPATCH:
+            if c % 2:
+                a, b = sorted(rng.randint(-500000, 500000) for _ in range(2))
+            else:
+                a = p * 1000 + rng.randint(-30000, 20000)
+                b = a + rng.randint(0, 20000)
+            words += [w(a), w(b)]
+        if c % 2:
+            words += [rng.randint(0, 1500000) for _ in range(9)]
+        else:
+            words += [rng.randint(150000, 300000) for _ in range(6)]
+            words += [rng.randint(250000, 500000) for _ in range(3)]
+        cases.append(words)
+    return cases
+
+
 def cases_command(args):
     rng = random.Random(args.seed)
     failures = 0
     for name, cases, call, mirror in [
             ("rate", rate_cases(rng, args.random), rate_call, ieee738.rate_words),
             ("short", short_cases(rng, args.random), short_call, ieee738.short_words),
-            ("check", check_cases(rng, args.random), check_call, ieee738.check_words)]:
+            ("check", check_cases(rng, args.random), check_call, ieee738.check_words),
+            ("checkWscc", wscc_cases(rng, args.random), check_wscc_call,
+             lambda xs: ieee738.check_words(xs, ieee738.wscc_table()))]:
         counts = {}
         for words in cases:
             got, want = call(args, words), mirror(words)
@@ -196,7 +242,7 @@ def cases_command(args):
             if got != want:
                 failures += 1
                 print(f"{name} {words}: module {got}, mirror {want}")
-        names = ieee738.CHECK_STATUS if name == "check" else ieee738.RATE_STATUS
+        names = ieee738.RATE_STATUS if name in ("rate", "short") else ieee738.CHECK_STATUS
         summary = ", ".join(f"{names[k]} {v}" for k, v in sorted(counts.items()))
         print(f"{name}: {len(cases)} cases, {summary}")
     print(f"{failures} differences from the mirror")
@@ -219,6 +265,7 @@ def main():
         if name == "short":
             p.add_argument("--current", type=int, required=True, help="proposed current, A")
     p = sub.add_parser("check")
+    p.add_argument("--grid", choices=sorted(GRIDS), default="test", help="grid table")
     p.add_argument("--bus", nargs=2, action="append", required=True, metavar=("LOW", "HIGH"),
                    help="injection interval of a bus, MW")
     p.add_argument("--limit", action="append", default=[], help="limit of a line, MW")

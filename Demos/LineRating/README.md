@@ -55,8 +55,9 @@ At a time when the conductor is at `T_max`, the heat balance and the premises bo
 | `flow_within`, `secure_flows` | [`NetworkSpec.lean`](NetworkSpec.lean) | A secure line or grid and injections in the box | Each line's DC flow is at most its limit in magnitude. |
 | `secure_lines_safe` | [`NetworkSpec.lean`](NetworkSpec.lean) | A secure grid, ratings that pass each line's test, `κ` times each limit at most the rating, current at most `κ` times the flow, injections in the box, and `ModelUntil` for each line | Every line's conductor temperature is at most its `T_max`. |
 | `checkWith_iff`, `checkWith_overload`, `checkWith_sound` | [`NetworkCheck.lean`](NetworkCheck.lean) | A valid grid table | The check accepts exactly when the input is valid and every line is secure, an overload names the least insecure line, and an accepted box bounds every flow. |
+| `checkWscc_iff`, `checkWscc_overload`, `checkWscc_sound` | [`NetworkWscc.lean`](NetworkWscc.lean) | The WSCC grid | The theorems of `checkWith` for the WSCC grid's table, whose input has 26 words. |
 | `network_safe` | [`NetworkTheorems.lean`](NetworkTheorems.lean) | The test grid, an accepted box, ratings that `rate` accepted for each line, and the premises of `secure_lines_safe` | Every line of the test grid stays at or below the test line's `T_max`. |
-| `linerating_rate`, `linerating_short`, `linerating_check` | [`Module.lean`](Module.lean) | None | The module's bytes decode to the module, whose exports `rate`, `short`, and `check` are functions 21, 22, and 23, whose start store is ready, and whose functions return, without a trap and from every ready store, the programs' results, whose accepted results satisfy `rate_sound`, `short_sound`, and `check_sound`. |
+| `linerating_rate`, `linerating_short`, `linerating_check` | [`Module.lean`](Module.lean) | None | The module's bytes decode to the module, whose exports `rate`, `short`, and `check` are functions 21, 22, and 23, whose start store is ready, and whose functions return, without a trap and from every ready store, the programs' results, whose accepted results satisfy `rate_sound`, `short_sound`, and `check_sound`.  `checkWscc_call` states the same call theorem of `checkWscc`, function 24. |
 | `linerating_file`, `linerating_file_decode` | [`File.lean`](File.lean) | The file `build/verified/linerating.wasm` as written | The file holds `encode compiled.module` and decodes to `compiled.module`. |
 | `example_*` | [`Examples.lean`](Examples.lean), [`NetworkExamples.lean`](NetworkExamples.lean) | None | The decisions of the worked examples, by kernel evaluation. |
 
@@ -89,6 +90,18 @@ The test grid, in [the grid module](NetworkGrid.lean), has four buses, the slack
 | Lines 0–1 and 1–2 at 469,906 kW, the rest at 279,714 kW | Accepted |
 | Line 0–1 at 469,906 kW, the rest at 279,714 kW | `overload`, line 1–2 |
 
+The WSCC 9-bus grid, in the same module, is the network of Anderson and Fouad with their bus numbers, which MATPOWER's `case9` holds with buses 5 to 9 numbered 9, 5, 8, 7, and 6.  Its table takes bus 1 as the slack and lists the lines 4–5, 4–6, 5–7, 6–9, 7–8, and 8–9 as lines 0 to 5 and the transformers 1–4, 2–7, and 3–9 as lines 6 to 8, with PTDFs that `ieee738.py network` computes from the branch reactances in exact rationals and rounds to the nearest ppm.  The examples take the box of the console's dispatch: Birch at bus 2 injects 360 to 380 MW and Cedar at bus 3 265 to 285 MW, and the loads at buses 5, 6, and 8 withdraw 330 MW, 240 MW, and 275 MW within 2 %.  The worst flows over the box are 145.2 MW on 4–5, 91.7 MW on 4–6, 219.0 MW on 5–7, 179.5 MW on 6–9, 177.5 MW on 7–8, 120.9 MW on 8–9, and 236.9 MW, 380 MW, and 285 MW on the transformers.  The line limits are ratings at 138 kV converted by `ieee738.py limit` and reduced by 68 kW, and the transformer limits are 237,500 kW, 427,500 kW, and 308,750 kW, their ratings in MVA times 0.95.
+
+| Line limits | Result |
+|---|---|
+| Every line at 281,875 kW, from 1,307 A | Accepted |
+| Every line at 179,625 kW, from 833 A | `overload`, line 5–7 |
+| Line 5–7 at 281,875 kW, the rest at 179,625 kW | Accepted |
+| Line 5–7 at 281,875 kW, the rest at 167,760 kW, from 778 A | `overload`, line 6–9 |
+| Every line at 281,875 kW, transformer 1–4 at 236,899 kW | `overload`, transformer 1–4 |
+
+At the console's point dispatch, Birch 370 MW, Cedar 275 MW, and the peak loads, the flows are 125.6 MW on 4–5, 74.4 MW on 4–6, −204.4 MW on 5–7, −165.6 MW on 6–9, 165.6 MW on 7–8, and −109.4 MW on 8–9, with 200 MW from the slack bus, and `ieee738.py test` checks these flows and the table against [the console's design](console.md).
+
 ## Limits of the theorems
 
 The theorems concern the model.  The cooling table, the resistance bound, the solar heating bound, and the heat capacity bound are premises about the conductor and the standard's physics, and the sensors' intervals are premises about the weather over the window.  A wind sensor at one point of a span measures local wind, and the premise requires the bound to hold along the span that the rating covers.  The short-term rule gives no credit for cooling, and the steady-state rule credits only the table's cooling at `T_max`, so both understate what the standard's formulas allow.  The network check takes the PTDF table as the model of the network and the factor `κ` as the bound of a line's current by its DC flow, and states nothing about contingencies.
@@ -97,18 +110,18 @@ The module statements describe execution in Talos's semantics, and the agreement
 
 ## The module
 
-[The compilation](Verified.lean) passes the programs and their callees to `verified_compile` with [the representations](Flat.lean), which represent a status by the index of its constructor and a result by the tuple of its fields.  The module holds the test line's table at address 4,096 and the test grid's table at 4,304, and the wrappers `rate`, `short`, and `check` pass them to `rateWith`, `shortWith`, and `checkWith`.  Each export returns a tuple of words and allocates nothing, so its call theorem has no premise on free memory.  [The module theorems](Module.lean) join the call theorems that `verified_compile` generates with the soundness theorems of the programs, and [the file theorems](File.lean) state that the file that `tools/Emit.lean` writes holds the module's encoding.
+[The compilation](Verified.lean) passes the programs and their callees to `verified_compile` with [the representations](Flat.lean), which represent a status by the index of its constructor and a result by the tuple of its fields.  The module holds the test line's table at address 4,096, the test grid's table at 4,304, and the WSCC grid's table at 4,456, and the wrappers `rate`, `short`, `check`, and `checkWscc` pass them to `rateWith`, `shortWith`, and `checkWith`.  Each export returns a tuple of words and allocates nothing, so its call theorem has no premise on free memory.  [The module theorems](Module.lean) join the call theorems that `verified_compile` generates with the soundness theorems of the programs, and [the file theorems](File.lean) state that the file that `tools/Emit.lean` writes holds the module's encoding.
 
-[The driver](../../tests/linerating/linerating.py) runs the exports in the Wasmtime host.  Its commands `rate` and `short` take sensor bounds in degrees Celsius, m/s, and W/m² and round each in the direction that keeps the bound, and `check` takes injection intervals in MW and either limits in MW or ratings in amperes with a voltage.  Its command `cases` runs the worked examples, inputs at each edge of each test, and random inputs through the module and compares every result with [the Python mirror](../../tests/linerating/ieee738.py) of the programs.
+[The driver](../../tests/linerating/linerating.py) runs the exports in the Wasmtime host.  Its commands `rate` and `short` take sensor bounds in degrees Celsius, m/s, and W/m² and round each in the direction that keeps the bound, and `check` takes injection intervals in MW and either limits in MW or ratings in amperes with a voltage.  Its command `cases` runs the worked examples, inputs at each edge of each test, and random inputs through the module and compares every result with [the Python mirror](../../tests/linerating/ieee738.py) of the programs.  For the WSCC grid, `check --grid wscc` reduces each limit that it converts from a rating by 68 kW.
 
-[The design of the line rating console](console.md) specifies a browser page that runs this module in a simulated WSCC 9-bus grid.  It describes the changes to the programs that the page needs, among them wind direction intervals and the 9-bus grid table, and the page's simulation, interface, and experiments, which break the theorems' premises one at a time.  The page has not been built.
+[The design of the line rating console](console.md) specifies a browser page that runs this module in a simulated WSCC 9-bus grid.  It describes the changes to the programs that the page needs, among them wind direction intervals and the 9-bus grid table, which `checkWscc` now holds, and the page's simulation, interface, and experiments, which break the theorems' premises one at a time.  The page has not been built.
 
 ## Building and testing
 
 ```sh
 LEANRUN_LOCAL=1 tools/leanrun --timeout 3h --threads 2 lake build Demos.LineRating.Theorems \
   Demos.LineRating.Examples Demos.LineRating.NetworkTheorems Demos.LineRating.NetworkExamples \
-  Demos.LineRating.Module
+  Demos.LineRating.NetworkWscc Demos.LineRating.Module
 LEANRUN_LOCAL=1 tools/leanrun --timeout 20m lake env lean tests/linerating/Axioms.lean
 LEANRUN_LOCAL=1 tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
   Demos.LineRating.Verified Demos.LineRating.Verified.compiled.module build/verified/linerating.wasm
@@ -120,8 +133,14 @@ uv run tests/linerating/linerating.py short --conductor 60 --ambient 35 40 --win
   --irradiance 1000 --current 1300
 uv run tests/linerating/linerating.py check --bus 300 600 --bus -500 -200 --bus -300 0 \
   --rating 1307 --rating 1307 --rating 778 --rating 778 --rating 778 --kv 230
+uv run tests/linerating/linerating.py check --grid wscc --bus 360 380 --bus 265 285 --bus 0 0 \
+  --bus -336.6 -323.4 --bus -244.8 -235.2 --bus 0 0 --bus -280.5 -269.5 --bus 0 0 \
+  --rating 833 --rating 833 --rating 833 --rating 833 --rating 833 --rating 833 --kv 138 \
+  --limit 237.5 --limit 427.5 --limit 308.75
 uv run tests/linerating/linerating.py cases --random 500
 uv run tests/linerating/ieee738.py example
+uv run tests/linerating/ieee738.py network
+uv run tests/linerating/ieee738.py test
 uv run tests/linerating/ieee738.py table
 uv run tests/linerating/ieee738.py rate 33315 30815 31315 61 1000
 uv run tests/linerating/ieee738.py short 33315 30815 31315 61 1000 1300
@@ -129,7 +148,7 @@ uv run tests/linerating/ieee738.py check 300000 600000 -500000 -200000 -300000 0
   279714 279714 279714 279714 279714
 ```
 
-The build checks every theorem and example with the kernel and builds the verified compiler and the compilation, and the second command prints the axioms.  The next commands write the module, check its file theorems, and build the Wasmtime host.  The driver's `rate` prints the rating 778 A until t = 900 s, `short` allows 1,300 A for 286 s, and `check` accepts the third row of the network table.  `cases` compared 1,565 cases with the mirror, 546 for `rate`, 508 for `short`, and 511 for `check`, with no difference.  The example modules import the body of `Nat.fold`, through which `LeanExe.loop` runs, with `import all Init.Data.Nat.Fold`, because core does not expose it to other modules and the kernel cannot otherwise evaluate a loop.  `LEANRUN_LOCAL=1` applies where systemd user scopes are unavailable and the user has authorized it, as [the repository instructions](../../AGENTS.md) state.  [The journal](journal.md) records the decisions and failures of the run.
+The build checks every theorem and example with the kernel and builds the verified compiler and the compilation, and the second command prints the axioms.  The next commands write the module, check its file theorems, and build the Wasmtime host.  The driver's `rate` prints the rating 778 A until t = 900 s, `short` allows 1,300 A for 286 s, `check` accepts the third row of the network table, and `check --grid wscc` reports the overload of line 5–7 of the second row of the WSCC table.  `cases` compared 2,077 cases with the mirror, 546 for `rate`, 508 for `short`, 511 for `check`, and 512 for `checkWscc`, with no difference.  The example modules import the body of `Nat.fold`, through which `LeanExe.loop` runs, with `import all Init.Data.Nat.Fold`, because core does not expose it to other modules and the kernel cannot otherwise evaluate a loop.  `LEANRUN_LOCAL=1` applies where systemd user scopes are unavailable and the user has authorized it, as [the repository instructions](../../AGENTS.md) state.  [The journal](journal.md) records the decisions and failures of the run.
 
 ## References
 

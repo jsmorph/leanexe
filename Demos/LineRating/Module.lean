@@ -23,7 +23,8 @@ open Set
 theorem linerating_exports :
     ({ name := "rate", funcIdx := 21 } : Wasm.Export) ∈ compiled.module.exports ∧
       ({ name := "short", funcIdx := 22 } : Wasm.Export) ∈ compiled.module.exports ∧
-      ({ name := "check", funcIdx := 23 } : Wasm.Export) ∈ compiled.module.exports := by
+      ({ name := "check", funcIdx := 23 } : Wasm.Export) ∈ compiled.module.exports ∧
+      ({ name := "checkWscc", funcIdx := 24 } : Wasm.Export) ∈ compiled.module.exports := by
   decide +kernel
 
 theorem rate_call :
@@ -43,6 +44,12 @@ theorem check_call :
       (fun _ _ _ _ _ => True) :=
   _root_.Verified.ImplementsTables.call compiled.check.implements compiled.tables
     (fun _ ht => ⟨1, by decide, List.mem_singleton.mp ht⟩)
+
+theorem checkWscc_call :
+    _root_.Verified.Call compiled.module compiled.tables 24 Network.checkWscc (fun _ _ _ => True)
+      (fun _ _ _ _ _ => True) :=
+  _root_.Verified.ImplementsTables.call compiled.checkWscc.implements compiled.tables
+    (fun _ ht => ⟨2, by decide, List.mem_singleton.mp ht⟩)
 
 theorem linerating_ready :
     (∃ bytes, Wasm.Encoding.encode compiled.module = .ok bytes ∧
@@ -103,7 +110,7 @@ theorem linerating_check :
       ∀ xs : Array UInt64, (Network.check xs).status = .accepted →
         ∀ p : ℕ → ℝ, InBox (gridOf Network.grid) (boxOf Network.grid xs) p →
           ∀ l < 5, |flow (gridOf Network.grid) p l| ≤ (boxOf Network.grid xs).limit l :=
-  ⟨linerating_ready.1, linerating_exports.2.2, linerating_ready.2, check_call,
+  ⟨linerating_ready.1, linerating_exports.2.2.1, linerating_ready.2, check_call,
     fun _ h _ hp => Network.Theorems.check_sound h hp⟩
 
 end Demos.LineRating.Module
