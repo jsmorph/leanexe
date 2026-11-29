@@ -34,8 +34,10 @@ namespace TestSupport.A64.Isla
 
 open LeanExe.A64 LeanExe.A64.Isla
 
-/- The lemmas elaborate one after another, so that the peak of memory is that of one lemma's walk
-instead of that of all the lemmas that would elaborate at once. -/
+/- The lemmas elaborate one after another, so that one lemma's walk runs at a time instead of all
+the lemmas that would elaborate at once.  A module's memory still grows with the forms that it has
+elaborated: at one thread, one form took at most 3.0 GiB, and the 13 forms of the former
+FloatSSme.lean took 7.3 GiB. -/
 set_option Elab.async false
 
 attribute [local congr] run_congr runSome_congr
