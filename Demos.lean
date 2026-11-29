@@ -232,6 +232,8 @@ public import Demos.Scheme.Machine.State
 public import Demos.Scheme.Machine.Strings
 public import Demos.Scheme.Machine.Text
 public import Demos.Scheme.MachineResults
+public import Demos.Scheme.MachineSegments
+public import Demos.Scheme.MachineSteps
 public import Demos.Scheme.Report
 public import Demos.Scheme.ReportCheck
 public import Demos.Scheme.Semantics.CorpusCheck
