@@ -6,6 +6,8 @@ import Demos.LineRating.NetworkWscc
 import Demos.LineRating.NetworkRamp
 import Demos.LineRating.NetworkRampExamples
 import Demos.LineRating.Module
+import Demos.LineRating.AssessTheorems
+import Demos.LineRating.AssessExamples
 
 /-! The axioms of the line rating authorizer's and the network check's theorems, of the DC model's
 theorems, and of their module's theorems, which must be `propext`, `Classical.choice`, and
@@ -127,3 +129,25 @@ theorems, and of their module's theorems, which must be `propext`, `Classical.ch
 #print axioms Demos.LineRating.Module.linerating_short
 #print axioms Demos.LineRating.Module.linerating_check
 #print axioms Demos.LineRating.Module.linerating_checkWscc
+#print axioms Demos.LineRating.Assess.kappa_bound
+#print axioms Demos.LineRating.Assess.power_lt_iff
+#print axioms Demos.LineRating.Assess.assess_lines
+#print axioms Demos.LineRating.Assess.checkInput_box
+#print axioms Demos.LineRating.Assess.assess_iff
+#print axioms Demos.LineRating.Assess.assess_length
+#print axioms Demos.LineRating.Assess.assess_version
+#print axioms Demos.LineRating.Assess.assess_rating
+#print axioms Demos.LineRating.Assess.assess_index
+#print axioms Demos.LineRating.Assess.assess_saturated
+#print axioms Demos.LineRating.Assess.assess_check_rejected
+#print axioms Demos.LineRating.Assess.fault_limit
+#print axioms Demos.LineRating.Assess.assess_zero_limit
+#print axioms Demos.LineRating.Assess.assess_limit_premise
+#print axioms Demos.LineRating.Assess.assess_safe
+#print axioms Demos.LineRating.Assess.assess_ramp_safe
+#print axioms Demos.LineRating.AssessExamples.example_assess_cold
+#print axioms Demos.LineRating.AssessExamples.example_assess_summer
+#print axioms Demos.LineRating.AssessExamples.example_assess_length
+#print axioms Demos.LineRating.Module.assess_export
+#print axioms Demos.LineRating.Module.assess_callSpec
+#print axioms Demos.LineRating.Module.linerating_assess

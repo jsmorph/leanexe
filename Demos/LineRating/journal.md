@@ -145,3 +145,32 @@ Birch's maximum of 450 MW in the console's design cannot pass the check: the tra
 | `Demos.LineRating.NetworkRampExamples`, three kernel examples | 0.6 s | |
 | Build of the ramp modules and the `Demos` root on the azimuth branch, 6 threads | 33 s | 3.4 GiB |
 | `tests/verified/run.sh --no-cache --cases linerating`, 6 threads | 52 s | 6.2 GiB |
+
+## Combined assessment
+
+The coordinator decided to add the export `assess`, which the console's design describes, so that one call rates the six lines, converts the ratings to limits inside the proofs, and checks the box.  The conversion's voltage, power factor, and margin are a rule table stored with the WSCC grid's table, `wsccRule`, and not input words: the console runs at 138 kV, 0.95 per unit, and a power factor of 0.95, a fixed rule makes `kappa` a constant whose relation to the factor is one inequality, `215,718,267² ≤ 3 · 124,545,000²`, and input bounds would need a lower bound of `√3 V pf` in integer arithmetic.  The factor 215,718,267 mW per A reproduces `limit_kw` at 138 kV on the console's ratings, so the assessment's limits are those that the driver sent before, 281,875 kW for 1,307 A and 179,625 kW for 833 A.  The assessment builds the six lines' inputs and the check's input with `LeanExe.build`, so its call theorem has a premise on free memory, and it reuses `rateWith` and `checkWith` unchanged.
+
+The compiler numbers the listed definitions before the wrappers, so the assessment's nine functions moved the exports `rate`, `short`, `check`, and `checkWscc` from functions 22 to 25 to 31 to 34, and `assess` is function 35.  The coordinator chose this renumbering over a second compiled module.  Nine statements changed in their indices only: `linerating_exports`, `rate_call`, `short_call`, `check_call`, `checkWscc_call`, `linerating_rate`, `linerating_short`, `linerating_check`, and `linerating_checkWscc`.
+
+An independent review of the first statements found `assess_iff` false, since it stated `xs.size = 77` while the program tests `xs.size.toUInt64`, which an array of `2⁶⁴ + 77` words also meets.  It also proposed:
+- theorems for every status;
+- the expiry in each line's result;
+- a limit of 0 for a line whose input names another line;
+- a zero-flow theorem for every line with limit 0;
+- the equation of the returned limits with the check input's limits.
+
+The statements adopt all of them.  A second review found no defect and proposed `fault_limit` and corrections to four docstrings, which the statements adopt.  Under this rule a power below the margin means a rating of 0 A, since 1 A has a power of 215 kW, and a search over every coefficient of the test lines' table and every irradiance and ambient bound in the input's ranges found no snapshot whose rating is 0 A, so the status `saturated` does not occur under the test lines' table.
+
+Two proof steps cost a build each.  A `show` or `rfl` that compared a projection of `rateWith` or of the built check input with its unfolded form made the elaborator evaluate the program and reach its heartbeat limit.  `simp only` with the definitions on both sides, which leaves the terms equal in form, avoided the evaluation.  `split_ifs` split only one side of an equation whose two sides tested the same proposition under different `Decidable` instances, and `by_cases` on the proposition followed by `simp` closed both.
+
+| Step | Time | Peak |
+|---|---|---|
+| `Demos.LineRating.Verified` with the assessment, 10 threads | 61 s | 3.2 GiB |
+| `Demos.LineRating.AssessTheorems` | 3.9 s | |
+| `Demos.LineRating.AssessExamples`, three kernel examples | 9.3 s | 2.2 GiB |
+| Build of the `Demos` root and the module theorems | 13 s | 3.4 GiB |
+| `tests/verified/run.sh --no-cache --cases linerating`, 10 threads | 14 s | 6.2 GiB |
+| `linerating.py cases --random 500` | 79 s | 20 MB |
+
+`cases` compared 3,459 cases with the mirror, 523 of them for `assess`, with no difference, and the module file is 16,855 bytes.
+
