@@ -102,6 +102,7 @@ public import LeanExe.Encoding.Completeness.Basic
 public import LeanExe.Encoding.Completeness.Instructions
 public import LeanExe.Encoding.Completeness.Modules
 public import LeanExe.Encoding.Completeness.Writes
+public import LeanExe.Encoding.Completeness.Into
 public import LeanExe.Encoding.Containers
 public import LeanExe.Encoding.Correctness
 public import LeanExe.Encoding.Decode
