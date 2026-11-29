@@ -464,7 +464,7 @@ function renderOperator() {
 // Faults
 
 const FAULT_ROWS = [
-  { key: "direction", name: "Hollis WX direction offset", premise: "wind direction in the sent interval", theorem: "rate_sound", pending: true },
+  { key: "direction", name: "Hollis WX direction feed wrong", unit: "°", step: 5, premise: "wind direction in the sent interval", theorem: "rate_sound" },
   { key: "anemometer", name: "Hollis WX anemometer bias", unit: "m/s", step: 0.1, premise: "wind speed at least the sent bound", theorem: "rate_sound" },
   { key: "thermometer", name: "Hollis WX thermometer bias", unit: "°C", step: 0.5, premise: "ambient in the sent interval", theorem: "rate_sound" },
   { key: "monitor", name: "Line monitor bias", unit: "°C", step: 1, premise: "conductor at most the sent bound", theorem: "rate_sound" },
@@ -478,8 +478,7 @@ const FAULT_ROWS = [
 function buildFaults() {
   $("faults").innerHTML = `<thead><tr><th>Fault</th><th>Setting</th><th>Premise it breaks</th></tr></thead><tbody>${FAULT_ROWS.map(f => {
     let input;
-    if (f.pending) input = `<span class="pending small">pending: awaits the user's decision</span>`;
-    else if (f.bool) input = `<label class="check"><input type="checkbox" data-fault="${f.key}"><span>off</span></label>`;
+    if (f.bool) input = `<label class="check"><input type="checkbox" data-fault="${f.key}"><span>off</span></label>`;
     else if (f.options) input = `<select data-fault="${f.key}" aria-label="${esc(f.name)}">${f.options.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`;
     else input = `<input type="number" step="${f.step}" data-fault="${f.key}" aria-label="${esc(f.name)}, ${f.unit}"> <span class="small muted">${f.unit}</span>`;
     return `<tr data-row="${f.key}"><td id="fault-name-${f.key}">${esc(f.name)}</td><td>${input}</td><td>${esc(f.premise)}<div class="lean">${f.theorem}</div></td></tr>`;
@@ -504,7 +503,6 @@ function buildFaults() {
 function renderFaults() {
   const f = app.sim.s.faults;
   for (const row of FAULT_ROWS) {
-    if (row.pending) continue;
     const input = document.querySelector(`[data-fault="${row.key}"]`);
     const v = f[row.key];
     if (document.activeElement !== input) {

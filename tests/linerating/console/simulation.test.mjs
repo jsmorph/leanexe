@@ -156,6 +156,24 @@ const rating78 = (s, t) => s.records[4].findLast(r => r.window <= t).rating.rati
 
 test("the experiments of the design break their premises", async t => {
   const plain = run(0, [], h(17, 15));
+  await t.test("Hollis WX direction feed wrong, +90 degrees at 16:44 and at 19:44", () => {
+    const late = run(0, [{ t: h(16, 44) + 10, type: "fault", set: { direction: 90 }, text: "" }], h(17, 30));
+    assert.deepEqual(linesOf(failed(late, "direction")), ["7-8"]);
+    assert.equal(failed(late, "direction")[0].t, h(17));
+    assert.equal(rating78(late, h(17, 15)), rating78(run(0, [], h(17, 30)), h(17, 15)));
+    assert.ok(Number(late.records[4].find(r => r.window === h(17, 15)).rating.words[5]) < 50);
+    const day = run(0);
+    const s = run(0, [{ t: h(19, 44) + 10, type: "fault", set: { direction: 90 }, text: "" }]);
+    assert.equal(failed(s, "direction")[0].t, h(20));
+    assert.match(failed(s, "direction")[0].inputs, /^7-8: Wind direction in the interval$/);
+    const sent = r => Number(r.records[4].find(x => x.window === h(20)).rating.words[7]);
+    const shift = (((sent(s) - sent(day) - 900) % 3600) + 3600) % 3600;
+    assert.ok(shift <= 20 || shift >= 3580, `${sent(s)} ${sent(day)}`);
+    assert.ok(rating78(s, h(20)) > rating78(day, h(20)) + 200);
+    const current = Math.max(...s.history.current[4].slice(h(20) / 10, h(21) / 10));
+    assert.ok(current > Math.max(...day.records[4].filter(r => r.window >= h(20) && r.window < h(21)).map(r => r.rating.rating)));
+    assert.deepEqual(s.log.filter(e => e.kind === "monitor"), []);
+  });
   await t.test("anemometer bias +1.0 m/s at 16:00", () => {
     const s = run(0, [{ t: h(16), type: "fault", set: { anemometer: 1 }, text: "" }], h(17, 15));
     assert.deepEqual(linesOf(failed(s, "wind")), ["7-8"]);

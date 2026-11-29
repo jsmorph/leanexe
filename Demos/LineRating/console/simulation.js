@@ -338,7 +338,8 @@ export class Simulation {
 
   /** The forecast of station `i` over [a, b]: the scenario's ranges, shifted by the bias of a
   faulty sensor of the station, since the forecast service corrects the forecast with the
-  station's data. */
+  station's data.  The fault "Hollis WX direction feed wrong" thus turns both the vane's readings
+  and the forecast's directions. */
   forecast(i, a, b) {
     const f = this.s.faults;
     const knots = this.world.knots[STATIONS[i].id];
