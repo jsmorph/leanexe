@@ -118,14 +118,18 @@ WORK = 'build/check/work'
 
 
 def item(id, step, cmd, mem=4, cpus=1, tools=(), deps=(), inputs=(), outputs=(), exclusive=(),
-         timeout=7200, env=None, primary=False, scripts=(), targets=(), portable=False, peak=None, est=None):
+         timeout=7200, env=None, primary=False, scripts=(), targets=(), portable=False, peak=None, est=None,
+         processors=()):
     """An item.  cmd is a bash command; targets are Lake targets it reads, and scripts are the files
     whose text names the Lake executables it runs, which the build also includes.  An item runs on
     an AArch64 machine, where the tree's executables were built, unless it is portable: it then
-    reads only modules, which Lean reads on any machine.  peak is the expected peak memory in GiB,
-    which a machine's peak_max compares with the larger of it and the recorded peak."""
+    reads only modules, which Lean reads on any machine.  processors, when given, names the
+    processors, AArch64 or x86-64, of the machines that may run the item, for an item that runs on
+    any machine but would take too long on the others: it states no need of the item, which tools
+    and portable state.  peak is the expected peak memory in GiB, which a machine's peak_max
+    compares with the larger of it and the recorded peak."""
     return {
-        'peak': peak, 'est': est,
+        'peak': peak, 'est': est, 'processors': list(processors),
         'targets': list(targets),
         'id': id, 'step': step, 'cmd': cmd, 'mem': mem, 'cpus': cpus,
         'tools': sorted(set(tools) | {'lean'} | (set() if portable else {'aarch64'})), 'deps': list(deps), 'inputs': list(inputs),
@@ -446,7 +450,8 @@ def items(root):
     # ISLA_MEMORY_HIGH of 8G when its module has no peak or when the memory would exceed the 9 GiB
     # that the x86-64 machines admit.  The theorems of SVC #0 took 1,300 to 1,700 s on an AArch64
     # machine and 2,500 to 2,800 s on an x86-64 machine, where they would end the run, so their items
-    # run on AArch64, and their definitions and lemmas, which read no trace, are a Lake target.
+    # name AArch64 in processors, and their definitions and lemmas, which read no trace, are a Lake
+    # target.
     isla_peaks = {'Branch': 6.0, 'FloatCompare': 1.1, 'FloatToInt': 1.8, 'Immediate': 8.0,
                   'Ldr': 4.6, 'LdrW': 4.1, 'Ldrb': 2.5, 'Profiles': 0.8, 'Register': 3.5,
                   'Str': 4.8, 'Strb': 3.1, 'FloatKvmArith': 1.2, 'FloatKvmMoveConvert': 1.5,
@@ -468,7 +473,8 @@ def items(root):
             sized = mem <= 9
             svc = m.startswith('Svc')
             add(item(f'isla/{m}', 'isla', f'ISLA_CPUS=1 tests/isla/theorems.sh {m}', mem=mem if sized else 10,
-                     cpus=1, timeout=4 * 3600, portable=not svc, peak=peak if sized else 8.5,
+                     cpus=1, timeout=4 * 3600, portable=True, processors=['AArch64'] if svc else (),
+                     peak=peak if sized else 8.5,
                      env={'ISLA_MEMORY_HIGH': f'{mem}G'} if sized else None,
                      targets=['TestSupport.A64.IslaSvc'] if svc else (),
                      inputs=['tests/isla/theorems.sh', f'lean:tests/TestSupport/A64/Isla/{f}', 'tests/isla']))

@@ -10,16 +10,18 @@ option stays with the tree's configuration until the next `lake -R`, and a `lake
 removes it.  It copies the built tree with rsync over `tailscale ssh` to each other machine at the
 same path, with rsync's statistics in build/check/logs/copy-HOST.log and the seconds of the rsync,
 of the configuration's elaboration there, and of the probe in the run's log, and then runs the
-items, each where its tools are present, as many at once as each machine's budget allows.  A machine's budget is its memory and CPUs less a reserve, less the
-reserved work that the hosts file names, and less the limits of the other systemd scopes and
-services running there, read every few seconds: MemoryMax and CPUQuota, or the memory in use where
-a scope has no limit.  An item starts only when its memory and CPUs fit what the items running
-there leave of the budget, when the memory available leaves half the reserve after the item and the
-running items reach their memory, and when the load is below the CPUs.  An item counts its declared
-CPUs, its scope's quota, which the manifest sets from the use that build/check/cpus.json records,
-since items counted below their quotas reach them together.  Each item runs in a systemd
-user scope with its memory as MemoryMax and no swap, and its Lean commands run in the scopes of
-tools/leanrun, with a lock directory of their own.
+items, each where its tools are present, as many at once as each machine's budget allows.  An item
+whose manifest entry names processors runs only on machines with one of them: tests/items.py names
+them for an item that runs anywhere but would take too long on the other machines.  A machine's
+budget is its memory and CPUs less a reserve, less the reserved work that the hosts file names, and
+less the limits of the other systemd scopes and services running there, read every few seconds:
+MemoryMax and CPUQuota, or the memory in use where a scope has no limit.  An item starts only when
+its memory and CPUs fit what the items running there leave of the budget, when the memory available
+leaves half the reserve after the item and the running items reach their memory, and when the load
+is below the CPUs.  An item counts its declared CPUs, its scope's quota, which the manifest sets
+from the use that build/check/cpus.json records, since items counted below their quotas reach them
+together.  Each item runs in a systemd user scope with its memory as MemoryMax and no swap, and its
+Lean commands run in the scopes of tools/leanrun, with a lock directory of their own.
 
 An item whose dependency failed or did not run does not run, and a failure stops no other item.  The
 outputs of an item that another machine's item reads go to that machine through the primary.  An
@@ -283,10 +285,11 @@ class Host:
         return mem, cpus
 
     def admits(self, it, tools=None):
-        """Whether the machine runs item it at some budget: its tools, or the given ones, the
-        primary rule, and the item limits."""
+        """Whether the machine runs item it at some budget: its tools, or the given ones, its
+        processor, the primary rule, and the item limits."""
+        tools = self.tools if tools is None else tools
         return bool(self.items) and not self.failed and (self.primary or not it['primary']) and \
-            set(it['tools']) <= (self.tools if tools is None else tools) and \
+            set(it['tools']) <= tools and processor(tools) in (it['processors'] or [processor(tools)]) and \
             not (self.item_max and it['mem'] > self.item_max) and \
             not (self.peak_max and it['peak_est'] >= self.peak_max)
 
@@ -307,9 +310,14 @@ class Host:
         return r['load'] < r['cpus']
 
 
+def processor(tools):
+    """The processor of a machine with the given tools, as STATUS.md and the manifest name it."""
+    return 'AArch64' if 'aarch64' in tools else 'x86-64'
+
+
 def platform(h):
-    """The processor of machine h, as STATUS.md names it."""
-    return 'AArch64' if 'aarch64' in h.tools else 'x86-64'
+    """The processor of machine h."""
+    return processor(h.tools)
 
 
 def die(message):
@@ -827,6 +835,7 @@ class Check:
                     if any(s != 'passed' for s in deps):
                         continue
                     able = [h for h in self.hosts if h.items and not h.failed and set(it['tools']) <= h.tools
+                            and processor(h.tools) in (it['processors'] or [processor(h.tools)])
                             and (h.primary or not it['primary'])]
                     if not able and any(h.items and not h.failed and not h.ready.is_set() for h in self.hosts):
                         continue
