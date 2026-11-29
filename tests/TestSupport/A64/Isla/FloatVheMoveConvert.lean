@@ -44,9 +44,10 @@ namespace TestSupport.A64.Isla
 
 open LeanExe.A64 LeanExe.A64.Isla
 
-/- The lemmas elaborate one after another, so that the peak of memory is that of one lemma's walk.
-The traces compute masks of 2048 bits, whose powers of 2 `simp` evaluates only below the
-threshold. -/
+/- The lemmas elaborate one after another, so that one lemma's walk runs at a time.  A module's
+memory still grows with the forms that it has elaborated: at one thread, one form took at most
+3.0 GiB, and the 13 forms of the former FloatSSme.lean took 7.3 GiB.  The traces compute masks of
+2048 bits, whose powers of 2 `simp` evaluates only below the threshold. -/
 set_option Elab.async false
 set_option exponentiation.threshold 4096
 
@@ -112,7 +113,7 @@ set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 /-- The trace of `FMOV Xd, Dn` at EL0 under the host's kernel agrees with `exec` for every register
 number and every state. -/
-theorem fmovXd_vhe (P : Platform) 
+theorem fmovXd_vhe (P : Platform)
     (u : LinuxUnknown) (hu : u.Holds .vhe) (d n : Fin 32) (s : State) :
     Agrees P .el0 (linux u) ["SEE", "__BranchTaken"] fmovXdVhe
       (fpFields2 d n) (.fmovXD d n) s := by
@@ -191,7 +192,7 @@ set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 /-- The trace of `FMOV Dd, Xn` at EL0 under the host's kernel agrees with `exec` for every register
 number and every state. -/
-theorem fmovDx_vhe (P : Platform) 
+theorem fmovDx_vhe (P : Platform)
     (u : LinuxUnknown) (hu : u.Holds .vhe) (d n : Fin 32) (s : State) :
     AgreesAll P .el0 noAbstract (linux u) ["SEE", "__BranchTaken", "_Z"] fmovDxVhe
       (fpFields2 d n) (.fmovDX d n) s := by
