@@ -175,7 +175,21 @@ def all : List Case := [
     0, "(#t #t #t #t #t #t #t #t #t #t #t #t #t)"⟩,
   ⟨"extras-type", "(erf 'a)", 3, "wrong type of argument"⟩,
   ⟨"jn-arity", "(jn 1)", 3, "wrong number of arguments"⟩,
-  ⟨"sinh-arity", "(sinh 1 2)", 3, "wrong number of arguments"⟩]
+  ⟨"sinh-arity", "(sinh 1 2)", 3, "wrong number of arguments"⟩,
+  ⟨"extras-nan",
+    "(list (log10 +nan.0) (log1p +nan.0) (acosh +nan.0) (atanh +nan.0) (y0 +nan.0) (y1 +nan.0) (yn 2 +nan.0))",
+    0, "(+nan.0 +nan.0 +nan.0 +nan.0 +nan.0 +nan.0 +nan.0)"⟩,
+  ⟨"yn-order-type", "(yn 1.0 2)", 3, "wrong type of argument"⟩,
+  ⟨"extras-boundaries", "(list (acosh 1) (log2 -0.0) (y1 -0.0) (yn 2 -0.0))", 0,
+    "(0.0 -inf.0 -inf.0 -inf.0)"⟩,
+  ⟨"yn-argument-type", "(yn 1 'a)", 3, "wrong type of argument"⟩,
+  ⟨"extras-negative",
+    "(list (< 0.765 (j0 -1) 0.766) (< -0.441 (j1 -1) -0.44) (< 0.114 (jn 2 -1) 0.115) (< -0.0196 (jn 3 -1) -0.0195) (< -0.882 (asinh -1) -0.881) (< -0.588 (sinpi -0.2) -0.587) (< 0.809 (cospi -0.2) 0.81) (< -0.727 (tanpi -0.2) -0.726))",
+    0, "(#t #t #t #t #t #t #t #t)"⟩,
+  ⟨"jn-argument-before-range", "(jn 2147483648 'a)", 3, "wrong type of argument"⟩,
+  ⟨"extras-inexact",
+    "(list (inexact? (log2 8)) (inexact? (log10 1000)) (inexact? (exp10 2)) (inexact? (sinpi 0.5)) (inexact? (cospi 1)) (inexact? (tanpi 0.25)) (inexact? (cosh 0)) (inexact? (j0 0)))",
+    0, "(#t #t #t #t #t #t #t #t)"⟩]
 
 
 end Demos.Scheme.Corpus.Flonum

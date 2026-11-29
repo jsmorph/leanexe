@@ -39,8 +39,11 @@ for a number outside the profile: a negative argument of `sqrt`, `log`, `log2`, 
 `atanh` beyond 1 in magnitude, and a negative base of `expt` with an exponent that is no integer and
 no NaN.
 
-The extras are the library's functions of §6 of leanexe's index under their library names, each
-the wrapper that passes the library's tables: `Exp2.exp2`, `Exp2.exp10`, `Tanh.expm1`,
+The extras are 22 of the library's functions of §6 of leanexe's index, under their library names:
+`erfc`, `tgamma`, `lgamma`, and `lgammaR` are left out, since their helpers share the last
+components of their names with each other's and with `Bessel`'s, which one compile of the machine
+cannot list.  Each extra is the library's function of that name, for those that read tables the
+wrapper that passes them: `Exp2.exp2`, `Exp2.exp10`, `Tanh.expm1`,
 `Log2.log2`, `Log10.log10`, `Log1p.log1p`, `Sinpi.sinpi`, `Sinpi.cospi`, `Sinpi.tanpi`,
 `Sinh.sinh`, `Sinh.cosh`, `Tanh.tanh`, `Asinh.asinh`, `Asinh.acosh`, `Asinh.atanh`, `Erf.erf`,
 and `Bessel.j0`, `Bessel.j1`, `Bessel.y0`, `Bessel.y1`, `Bessel.jn`, and `Bessel.yn`.  The order of

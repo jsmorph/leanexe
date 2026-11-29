@@ -46,7 +46,7 @@ namespace Flonum
 
 /-- The procedures of binary64 floating point: the exactness conversions of §6.5.5 and its
 elementary functions, which R4RS marks as not essential, with `atan` of one or two arguments, and
-the extras, the functions of §6 of leanexe's index under their library names. -/
+the extras, 22 of the functions of §6 of leanexe's index under their library names. -/
 inductive Op where
   | exactToInexact | inexactToExact
   | exp | log | sin | cos | tan | asin | acos | atan | sqrt | expt

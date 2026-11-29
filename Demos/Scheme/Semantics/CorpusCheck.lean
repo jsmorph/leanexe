@@ -103,10 +103,10 @@ theorem strings_outcomes : ∀ c ∈ Corpus.Strings.all, meets 20000 c = true :=
 
 /-! ## Floating point
 
-The family's list has more than sixty programs, so its section checks ten chunks. -/
+The family's list has more than sixty programs, so its section checks eleven chunks. -/
 
 set_option maxRecDepth 20000 in
-theorem flonum_cover : Corpus.Flonum.all = (List.range 10).flatMap (chunk Corpus.Flonum.all) :=
+theorem flonum_cover : Corpus.Flonum.all = (List.range 11).flatMap (chunk Corpus.Flonum.all) :=
   rfl
 
 theorem flonum_0 : (chunk Corpus.Flonum.all 0).all (meets 20000) = true := by decide +kernel
@@ -119,9 +119,10 @@ theorem flonum_6 : (chunk Corpus.Flonum.all 6).all (meets 20000) = true := by de
 theorem flonum_7 : (chunk Corpus.Flonum.all 7).all (meets 20000) = true := by decide +kernel
 theorem flonum_8 : (chunk Corpus.Flonum.all 8).all (meets 20000) = true := by decide +kernel
 theorem flonum_9 : (chunk Corpus.Flonum.all 9).all (meets 20000) = true := by decide +kernel
+theorem flonum_10 : (chunk Corpus.Flonum.all 10).all (meets 20000) = true := by decide +kernel
 
 theorem flonum_outcomes : ∀ c ∈ Corpus.Flonum.all, meets 20000 c = true :=
-  meets_of_chunks _ 10 flonum_cover fun k hk =>
+  meets_of_chunks _ 11 flonum_cover fun k hk =>
     match k, hk with
     | 0, _ => flonum_0
     | 1, _ => flonum_1
@@ -133,7 +134,8 @@ theorem flonum_outcomes : ∀ c ∈ Corpus.Flonum.all, meets 20000 c = true :=
     | 7, _ => flonum_7
     | 8, _ => flonum_8
     | 9, _ => flonum_9
-    | _ + 10, h => by omega
+    | 10, _ => flonum_10
+    | _ + 11, h => by omega
 
 /-! ## Ports, input, and output -/
 
