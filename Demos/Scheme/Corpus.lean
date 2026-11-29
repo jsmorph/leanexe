@@ -1,30 +1,22 @@
 module
 
-public import Demos.Scheme.Acceptance
+public import Demos.Scheme.Corpus.Strings
+public import Demos.Scheme.Corpus.Float
+public import Demos.Scheme.Corpus.Ports
 
 @[expose] public section
 
 /-! The corpus of programs that tests the reference semantics and the executable interpreter, each
 with the outcome that the report and [the profile](profile.md) give it: a status byte and a text.
-The expected outcomes are written by hand, not computed.  The corpus holds the acceptance cases of
-the design's section 7 that milestones 1 and 2 cover, with cases for each form and procedure that
-the profile implements. -/
+The expected outcomes are written by hand, not computed.  `core` holds the acceptance cases of the
+design's section 7 that milestones 1 and 2 cover, with cases for each form and procedure that the
+profile implements, and each family of procedures of tracks B, C, and D adds its programs in its
+own module of `Demos/Scheme/Corpus/`. -/
 
 namespace Demos.Scheme.Corpus
 
-open Demos.Scheme.Semantics (bytes)
-
-/-- A program, its expected status, and its expected text. -/
-structure Case where
-  name : String
-  src : String
-  status : UInt8
-  text : String
-
-/-- The expected bytes of a case's outcome. -/
-def Case.expected (c : Case) : List UInt8 := c.status :: bytes c.text
-
-def all : List Case := [
+/-- The programs of milestones 1 and 2. -/
+def core : List Case := [
   ⟨"or-42", "(let ((_ 42)) (or #f _))", 0, "42"⟩,
   ⟨"or-temporaries", "(let ((x 1) (thunk 2)) (or #f x thunk))", 0, "1"⟩,
   ⟨"and-temporaries", "(let ((x 5) (thunk 6)) (and x thunk))", 0, "6"⟩,
@@ -178,5 +170,8 @@ def all : List Case := [
   ⟨"letrec-mutual", "(letrec ((ev? (lambda (n) (if (= n 0) #t (od? (- n 1))))) (od? (lambda (n) (if (= n 0) #f (ev? (- n 1)))))) (list (ev? 10) (od? 7)))",
     0, "(#t #t)"⟩
 ]
+
+/-- The corpus: the programs of milestones 1 and 2, then those of the families. -/
+def all : List Case := core ++ Strings.all ++ Flonum.all ++ Ports.all
 
 end Demos.Scheme.Corpus

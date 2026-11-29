@@ -211,6 +211,10 @@ public import Demos.RandomHistogram.Native
 public import Demos.RandomHistogram.NativeCounts
 public import Demos.Scheme.Acceptance
 public import Demos.Scheme.Corpus
+public import Demos.Scheme.Corpus.Case
+public import Demos.Scheme.Corpus.Float
+public import Demos.Scheme.Corpus.Ports
+public import Demos.Scheme.Corpus.Strings
 public import Demos.Scheme.Flat
 public import Demos.Scheme.Machine.Code
 public import Demos.Scheme.Machine.Codes

@@ -111,6 +111,8 @@ The codes start at 288, after the compositions of `car`s and `cdr`s, whose codes
 
 The first version reserved blocks of 80, 64, and 48 entries, names and texts together, so that no family's entries would move.  The kernel's evaluation of `Demos.Scheme.MachineResults` then took 106 s with a peak of 12.6 GiB, in a build with three other modules, where at the merge it had taken 70 s with a peak of 8.2 GiB in a build with the same modules.  `tableEntry` scans every entry for an identifier that names no keyword or procedure, so each free entry lengthens the scan of every such identifier of the three programs.  Built alone on the Spark, the module took 58 s with a peak of 8.2 GiB with the routing and no free entries, and 61 s with a peak of 8.6 GiB with the 24 free entries of the texts' blocks, which the reservation now keeps.  The names that the tracks add will raise this cost in the same way, and task A's measurements should include it.
 
+Task S3 gave each track files of its own for its programs.  `Demos/Scheme/Corpus/Case.lean` now holds the type of a case, the programs of milestones 1 and 2 form `Corpus.core`, and `Corpus.all` is `core` followed by the lists of `Demos/Scheme/Corpus/Strings.lean`, `Float.lean`, and `Ports.lean`.  `Semantics/CorpusCheck.lean` checks each list in chunks of ten programs, one declaration each: the eleven chunks of `core`, and six chunks for each family, whose cover theorem holds by `rfl` while the family's list has at most sixty programs, so that a family adds chunks in its own section only beyond that.  The case executable runs the programs and the resource cases of `tests/TestSupport/Scheme/Cases/Strings.lean`, `Float.lean`, and `Ports.lean` after its own lists.  A test with one corpus program in the strings family and one program and one resource case in the ports family gave 529 lines, with the seven new lines after the lists they extend, and the corpus check passed.  With the families' lists empty, the 522 lines kept their bytes, and the corpus check took 44 s with a peak of 3.0 GiB.
+
 ## Plan
 
 - [x] Stage 1: design report.
@@ -122,4 +124,4 @@ The first version reserved blocks of 80, 64, and 48 entries, names and texts tog
 - [x] Stage 6: export, call theorem with its allocation bound, and the compiled slice.
 - [x] Task S2 of the further plan: merge of leanexe main `159bfeda` as `scheme/base`.
 - [x] Task S1: the kinds, the end-of-file object, the codes, and the entries of the tracks, and the families' modules.
-- [ ] Task S3: the tracks' corpus programs and case lists in files of their own.
+- [x] Task S3: the tracks' corpus programs and case lists in files of their own.

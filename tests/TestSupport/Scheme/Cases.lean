@@ -4,6 +4,9 @@ public import Demos.Scheme.Corpus
 public import Demos.Scheme.Machine.Run
 public import Demos.Scheme.Machine.Names
 public import TestSupport.Scheme.Oracle
+public import TestSupport.Scheme.Cases.Strings
+public import TestSupport.Scheme.Cases.Float
+public import TestSupport.Scheme.Cases.Ports
 
 @[expose] public section
 
@@ -14,9 +17,11 @@ and writes the value.  Each result must equal the reference semantics's, from
 `TestSupport.Scheme.Oracle` and `Demos.Scheme.Semantics.outcome`, and in mode 2 a corpus program's
 result must also equal the outcome that the corpus states by hand.  `resourceCases` give the
 outcomes that the reference semantics does not have: fuel exhausted, out of space, and output
-limit.  The cases print one line for each program and mode, whose expected result is the native
-result, for the module in the Wasmtime host, with 2 blocks that stay allocated after the call: the
-host's buffer of the source and the result's buffer. -/
+limit.  Each family of procedures of tracks B, C, and D adds its programs and resource cases in its
+own module of `tests/TestSupport/Scheme/Cases/`, which the lists of this module precede.  The cases
+print one line for each program and mode, whose expected result is the native result, for the
+module in the Wasmtime host, with 2 blocks that stay allocated after the call: the host's buffer of
+the source and the result's buffer. -/
 
 namespace TestSupport.Scheme.Cases
 
@@ -86,7 +91,8 @@ def resourceCases : List (String × UInt64 × UInt64 × UInt64 × List UInt8) :=
 reference's. -/
 def cases : IO UInt32 := do
   let mut failures : UInt32 := 0
-  let programs := Corpus.all.map Corpus.Case.src ++ syntaxCases
+  let programs := Corpus.all.map Corpus.Case.src ++ syntaxCases ++ Strings.programs ++
+    Flonum.programs ++ Ports.programs
   for src in programs do
     let b := bytes src
     for mode in [(0 : UInt64), 1, 2] do
@@ -99,7 +105,8 @@ def cases : IO UInt32 := do
     if native 2 (bytes c.src) != c.expected then
       failures := failures + 1
       IO.eprintln s!"scheme: the case {c.name} differs from its expected outcome"
-  for (src, cap, outCap, fuel, expected) in resourceCases do
+  for (src, cap, outCap, fuel, expected) in resourceCases ++ Strings.resourceCases ++
+      Flonum.resourceCases ++ Ports.resourceCases do
     let b := bytes src
     let got := (Machine.runWith Machine.names 2 cap outCap fuel ⟨⟨b.toArray⟩⟩).data.toList
     if got != expected then
