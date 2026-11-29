@@ -167,6 +167,7 @@ def readString (src : LeanExe.Bytes) (m : Machine) (p : UInt64) : Machine :=
   else
     let n := scan.2.1
     let chunks := (n + 23) / 24
+    let flag := m.flags &&& MUTABLE
     -- the chunks from the first, each filled with 24 bytes of the string and linked from the
     -- previous one: (machine, source offset, first chunk, last chunk)
     let st := LeanExe.loop chunks (m, p, NONE, NONE) fun c st =>
@@ -180,11 +181,10 @@ def readString (src : LeanExe.Bytes) (m : Machine) (p : UInt64) : Machine :=
         if j == 0 then (b.1, acc.2.1, acc.2.2.1, b.2)
         else if j == 1 then (acc.1, b.1, acc.2.2.1, b.2)
         else (acc.1, acc.2.1, b.1, b.2)
-      let m := allocSlot st.1 (mkKind K_CHUNK CH_BYTES 0) NONE w.1 w.2.1 w.2.2.1
+      let m := allocSlot st.1 (mkKind K_CHUNK CH_BYTES 0 ||| flag) NONE w.1 w.2.1 w.2.2.1
       let r := m.val
       let m := if st.2.2.2 == NONE then m else setA m st.2.2.2 r
       (m, w.2.2.2, (if st.2.2.1 == NONE then r else st.2.2.1), r)
-    let flag := st.1.flags &&& MUTABLE
     let m := allocSlot st.1 (mkKind K_STRING 0 0 ||| flag) n st.2.2.1 0 0
     deliver { m with pos := scan.1 + 1 } m.val
 
