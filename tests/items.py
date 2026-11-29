@@ -332,8 +332,8 @@ def items(root):
         ' --rating 833 --rating 833 --rating 833 --rating 833 --kv 138 --limit 237.5 --limit 427.5'
         ' --limit 308.75',
         'ieee738.py example', 'ieee738.py table', 'ieee738.py network', 'ieee738.py test',
-        'ieee738.py rate 2 0 33315 30815 31315 61 1000 0 3600',
-        'ieee738.py short 2 0 33315 30815 31315 61 1000 0 3600 1300',
+        'ieee738.py rate 3 0 33315 30815 31315 61 1000 0 3600 4',
+        'ieee738.py short 3 0 33315 30815 31315 61 1000 0 3600 4 1300',
         'ieee738.py check 1 300000 600000 -500000 -200000 -300000 0 279714 279714 279714 279714'
         ' 279714']),
              mem=1, tools=['uv', 'wasmtime-host', 'aarch64'],

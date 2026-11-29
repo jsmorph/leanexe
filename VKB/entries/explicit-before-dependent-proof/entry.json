@@ -5,7 +5,7 @@
     "∀ t ∈ ts, ∃ i, ∃ hi : i < tables.length, t = (tableAddr tables i, tables[i])",
     "maximum recursion depth in the unification of ?p.prog_defs with the definitions of a program literal",
     "Invalid projection: Projection operates on types of the form C ... from a function argument elaborated before the argument that fixes an implicit host",
-    "maximum recursion depth in the comparison of a record's field, such as (profileOf line).ambMax, with tab[k]!.toNat on a table literal of hundreds of words"
+    "maximum recursion depth in the comparison of a record's field, such as (profileOf line k).ambMax, with tab[k]!.toNat on a table literal of hundreds of words"
   ],
   "modules": [
     "Verified.Call",

@@ -7,12 +7,13 @@
     uv run tests/linerating/figure.py OUT [--module PATH] [--host PATH]
 
 The left panel shows the steady-state rating that the module's export `rate` returns for the test
-line against the wind speed bound, at every 1 cm/s from 0 to 6 m/s, for three snapshots: the
+lines against the wind speed bound, at every 1 cm/s from 0 to 6 m/s, for three snapshots: the
 worked examples' summer afternoon, ambient 35 to 40 C and irradiance up to 1,000 W/m2, winter day,
 ambient 0 to 5 C and up to 300 W/m2, and winter night, ambient 0 to 5 C and no sun.  The conductor
-bound of each snapshot is 20 C above its ambient bound, its direction interval admits every
-direction, so that the rating takes no credit for the attack angle, and the marked points are the
-worked examples' ratings.  The right panel shows, for each line of the test grid, the range of its
+bound of each snapshot is 20 C above its ambient bound, and its direction interval admits every
+direction, so that the rating takes no credit for the attack angle and is the same for each of the
+six lines, of which the calls name line 4, 7-8.  The marked points are the worked examples'
+ratings.  The right panel shows, for each line of the test grid, the range of its
 DC flow over the worked examples' box of injections, from the PTDFs of `ieee738.grid_table`,
 against the limits of the ratings 778 A and 1,307 A at 230 kV, and colors each line by the limit
 of the accepted assignment that it carries.  The script requires each result of the module to
@@ -75,7 +76,7 @@ def ratings(args):
     for _, low, high, conductor, sun, _, _ in SNAPSHOTS:
         row = []
         for v in range(WIND_MAX + 1):
-            words = [2, 0, conductor, low, high, v, sun, 0, 3600]
+            words = [3, 0, conductor, low, high, v, sun, 0, 3600, 4]
             status, rating, _ = compare("rate", words, linerating.rate_call(args, words),
                                         ieee738.rate_words(words))
             if status != 0:
