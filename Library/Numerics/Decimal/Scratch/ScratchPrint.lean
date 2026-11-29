@@ -315,6 +315,8 @@ theorem digitsFrom_size (t nd s cnt : UInt64) : (digitsFrom t nd s cnt).size = c
 
 theorem zeros_size (n : UInt64) : (zeros n).size = n.toNat := by simp [zeros, build_size]
 
+theorem noBytes_size : noBytes.size = 0 := by simp [noBytes, build_size]
+
 theorem fixed_size (w len : UInt64) : (fixed w len).size = len.toNat := by
   simp [fixed, build_size]
 
@@ -595,18 +597,12 @@ theorem extract_of_holds {y a : Array UInt64} {o : Nat} (h : Holds y o a) :
     rw [getElem!_pos y (o + i) (by have := h.1; omega), getElem!_pos a i h2] at this
     exact this
 
-/-- The scratch that `print64EcmaWith` returns holds the text of `print64Ecma w` from `RX` on,
-the length that it returns is the text's, and the scratch keeps its size, whatever it held. -/
-theorem print64EcmaWith_eq (x : Array UInt64) (w : UInt64) (hx : SIZE.toNat ≤ x.size) :
-    (print64EcmaWith x w).2.extract RX.toNat (RX.toNat + (print64EcmaWith x w).1.toNat) =
-        print64Ecma w ∧
+/-- `print64EcmaWith_eq` with the text as a region of the scratch. -/
+theorem print64EcmaWith_holds (x : Array UInt64) (w : UInt64) (hx : SIZE.toNat ≤ x.size) :
+    (print64EcmaWith x w).1.toNat = (print64Ecma w).size ∧
+      Holds (print64EcmaWith x w).2 1160 (print64Ecma w) ∧
       (print64EcmaWith x w).2.size = x.size := by
   rw [SIZE_toNat] at hx
-  suffices h : (print64EcmaWith x w).1.toNat = (print64Ecma w).size ∧
-      Holds (print64EcmaWith x w).2 1160 (print64Ecma w) ∧
-      (print64EcmaWith x w).2.size = x.size by
-    rw [RX_toNat, h.1]
-    exact ⟨extract_of_holds h.2.1, h.2.2⟩
   unfold print64EcmaWith print64Ecma print64With
   dsimp only
   split
@@ -635,6 +631,75 @@ theorem print64EcmaWith_eq (x : Array UInt64) (w : UInt64) (hx : SIZE.toNat ≤ 
   obtain ⟨l1, l2, l3⟩ := ecmaLayoutAt_eq y _ t k (by omega)
   exact ⟨l1, l2, by rw [l3, s2]⟩
 
+/-- The length that `print64EcmaWith` returns is that of the text of `print64Ecma w`, the
+scratch it returns holds the text from `RX` on, and the scratch keeps its size, whatever it
+held. -/
+theorem print64EcmaWith_eq (x : Array UInt64) (w : UInt64) (hx : SIZE.toNat ≤ x.size) :
+    (print64EcmaWith x w).1.toNat = (print64Ecma w).size ∧
+      (print64EcmaWith x w).2.extract RX.toNat (RX.toNat + (print64EcmaWith x w).1.toNat) =
+        print64Ecma w ∧
+      (print64EcmaWith x w).2.size = x.size := by
+  obtain ⟨h1, h2, h3⟩ := print64EcmaWith_holds x w hx
+  rw [RX_toNat, h1]
+  exact ⟨rfl, extract_of_holds h2, h3⟩
+
+/-- A layout of ECMA-262 has at most 42 bytes. -/
+theorem ecmaLayoutW_size_le (neg : Bool) (t kb : UInt64) : (ecmaLayoutW neg t kb).size ≤ 42 := by
+  have hnd := numDigits_range t
+  unfold ecmaLayoutW
+  dsimp only
+  generalize numDigits t = nd at hnd ⊢
+  generalize kb + nd = nb
+  generalize (if decide (nb ≥ 0x4000000000000001) = true then nb - 0x4000000000000001
+    else 0x4000000000000001 - nb) = xa
+  have hnx := numDigits_range xa
+  generalize numDigits xa = nx at hnx ⊢
+  generalize (if decide (nb ≥ 0x4000000000000001) = true then (0x2B : UInt64) else 0x2D) = sg
+  have hpre : (if neg then byte1 0x2D else noBytes).size ≤ 1 := by
+    cases neg <;> simp [byte1_size, noBytes, build_size]
+  generalize (if neg then byte1 0x2D else noBytes) = pre at hpre ⊢
+  have h62 : (0x4000000000000000 + nd).toNat = 2 ^ 62 + nd.toNat :=
+    toNat_add _ _ (by simp; omega)
+  have c21 : (4611686018427387925 : UInt64).toNat = 2 ^ 62 + 21 := rfl
+  have c62 : (4611686018427387904 : UInt64).toNat = 2 ^ 62 := rfl
+  split_ifs with hA hB hC h1
+  · simp only [Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, UInt64.le_iff_toNat_le, h62, c21]
+      at hA
+    have e1 : (nb - 0x4000000000000000).toNat = nb.toNat - 2 ^ 62 :=
+      UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le, c62]; omega)
+    have hz : (nb - 0x4000000000000000 - nd).toNat = nb.toNat - 2 ^ 62 - nd.toNat := by
+      rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le, e1]; omega), e1]
+    simp only [Array.size_append, digitsFrom_size, zeros_size, hz]; omega
+  · simp only [Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, gt_iff_lt, UInt64.le_iff_toNat_le,
+      UInt64.lt_iff_toNat_lt, h62, c21, c62] at hA hB
+    have ha : (nb - 0x4000000000000000).toNat = nb.toNat - 2 ^ 62 :=
+      UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le, c62]; omega)
+    have hrest : (nd - (nb - 0x4000000000000000)).toNat = nd.toNat - (nb.toNat - 2 ^ 62) :=
+      by rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le, ha]; omega), ha]
+    simp only [Array.size_append, digitsFrom_size, byte1_size, ha, hrest]; omega
+  · simp only [Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, gt_iff_lt, UInt64.le_iff_toNat_le,
+      UInt64.lt_iff_toNat_lt, h62, c21, c62] at hA hB hC
+    have h6 : (nb + 6).toNat = nb.toNat + 6 := toNat_add _ _ (by simp; omega)
+    rw [h6] at hC
+    have hz : (0x4000000000000000 - nb).toNat = 2 ^ 62 - nb.toNat :=
+      UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le, c62]; omega)
+    simp only [Array.size_append, digitsFrom_size, byte1_size, zeros_size, hz]; omega
+  · simp only [Array.size_append, digitsFrom_size, byte1_size, noBytes_size]; simp; omega
+  · have hm : (nd - 1).toNat ≤ 18 := by
+      rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]; simp; omega
+    simp only [Array.size_append, digitsFrom_size, byte1_size]; simp; omega
+
+/-- The text of `print64Ecma` has at most 42 bytes. -/
+theorem print64Ecma_size_le (w : UInt64) : (print64Ecma w).size ≤ 42 := by
+  unfold print64Ecma print64With
+  dsimp only
+  split
+  · unfold special; split_ifs <;> simp [fixed_size, build_size]
+  split
+  · unfold special; split_ifs <;> simp [fixed_size]
+  · simp only [↓reduceIte]; exact ecmaLayoutW_size_le _ _ _
+
 #print axioms print64EcmaWith_eq
+#print axioms print64Ecma_size_le
 
 end Library.Numerics.Decimal.Scratch.ScratchPrint

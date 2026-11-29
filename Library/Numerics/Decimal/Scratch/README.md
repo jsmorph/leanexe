@@ -11,9 +11,11 @@ theorem parse64With_eq (general : Bool) (x s : Array UInt64) (hx : SIZE.toNat �
     (parse64With general x s).1 = parse64 general s ∧
       (parse64With general x s).2.size = x.size
 theorem print64EcmaWith_eq (x : Array UInt64) (w : UInt64) (hx : SIZE.toNat ≤ x.size) :
-    (print64EcmaWith x w).2.extract RX.toNat (RX.toNat + (print64EcmaWith x w).1.toNat) =
+    (print64EcmaWith x w).1.toNat = (print64Ecma w).size ∧
+      (print64EcmaWith x w).2.extract RX.toNat (RX.toNat + (print64EcmaWith x w).1.toNat) =
         print64Ecma w ∧
       (print64EcmaWith x w).2.size = x.size
+theorem print64Ecma_size_le (w : UInt64) : (print64Ecma w).size ≤ 42
 theorem parse64With_bound (general : Bool) (x s : Array UInt64) :
     compiled.parse64With.bound (general, { val := x }, s) = 0
 theorem print64EcmaWith_bound (x : Array UInt64) (w : UInt64) :
@@ -72,7 +74,8 @@ The bounds that size the regions follow from the definitions alone: `wordBits` i
 | `wordBits_le`, `bitLen_le` | `ScratchArith` | The bit lengths that bound the shifts. |
 | `digitsValAt_spec`, `decRoundAt_spec`, `decParseAt_spec`, `parse64With_eq` | `ScratchParse` | The parser's steps and `parse64With_eq` above. |
 | `quotAtW_eq`, `rangeW_eq`, `foundW_eq`, `searchW_eq`, `shortestW_eq` | `ScratchPrint` | The printer's search, for every exponent between `2 ^ 62 - 2330` and `2 ^ 62 + 330`. |
-| `ecmaLayoutAt_eq`, `specialAt_eq`, `print64EcmaWith_eq` | `ScratchPrint` | The texts of `ecmaLayoutW` and `special` for every significand and exponent, and `print64EcmaWith_eq` above. |
+| `ecmaLayoutAt_eq`, `specialAt_eq`, `print64EcmaWith_holds`, `print64EcmaWith_eq` | `ScratchPrint` | The texts of `ecmaLayoutW` and `special` for every significand and exponent, and `print64EcmaWith_eq` above. |
+| `ecmaLayoutW_size_le`, `print64Ecma_size_le` | `ScratchPrint` | A layout of ECMA-262 and the text of `print64Ecma` have at most 42 bytes, so a caller can write two more bytes after the text within the region `RX`. |
 | `parse64With_bound`, `print64EcmaWith_bound` | `Compiled` | The generated bounds are 0. |
 | `parse64With_master`, `print64EcmaWith_master` | `Master` | The exports `parse64With` and `print64EcmaWith` meet the properties of `parse64_master` and `print64Ecma_master` and allocate nothing. |
 
