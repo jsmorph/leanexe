@@ -96,6 +96,7 @@ Task S1 reserved the items of the table below and routed each family's codes to 
 | Kind 13 | A port, with its direction, identity, buffer, and state in fields that D fixes | `K_PORT` | D |
 | Kind 14 | The engine's session state, if task D1 needs an object for it | `K_ENGINE` | D |
 | Immediate 50 | The end-of-file object, with tag 2 like the other constants | `EOFV` | D |
+| Immediates 58 and 66 | The console's input port and output port, reserved in track D's round 3 | `CINV`, `COUTV` | D |
 | Codes 288 to 383 | Strings, characters, and symbols and the other milestone-4 data procedures | `P_STRINGS`, `Machine/Strings.lean` | B |
 | Codes 384 to 511 | Binary64 floating point | `P_FLONUM`, `Machine/Float.lean` | C |
 | Codes 512 to 575 | Ports, input, and output | `P_PORTS`, `P_FAMILIES_END`, `Machine/Ports.lean` | D |
@@ -176,6 +177,60 @@ The scratch compile reflected every function, and its bound equations are 0 for 
 
 `run` is no longer function 132.  The list now holds 149 functions before the wrappers `run` and `runFor`, against 130, and with the runtime's two functions `run` would be function 151; the integration round restates `run_export`, `run_export_unique`, `run_callSpec`, `run_call`, and `repeatedEscape_call` of `Demos/Scheme/Call.lean` with the index that the compile gives after tracks B and C add theirs.  `run_bound` should hold with its proof, since `initMachine`'s bound kept its form.
 
+## Track D, round 3: file ports, `load`, and the hosts
+
+Tasks D4, D5, D7, and D8 add the file ports and the console's ports as values, `load`, the native runner `scheme-run` and the mode `scheme` of the Wasmtime host, and the design's acceptance cases.  The coordinator approved each edit outside the family's modules before it was made, among them the form of the console's ports below.
+
+### Decisions
+
+| Question | Decision | Reason |
+|---|---|---|
+| What are the console's ports? | The immediates `CINV`, 58, and `COUTV`, 66, the next constants of tag 2 after `EOFV`, which are reservations of track D.  Their states are the flags `F_CIN_EOF`, `F_CIN_CLOSED`, and `F_COUT_CLOSED`, and the console input's unread bytes, while a file's bytes fill the input buffer, the string `cinSaved`. | Objects in fixed slots would move `top` from 1 to 3, which track R's arena invariant on `scheme/refine` forbids for arenas of fewer than 3 slots and which would move every program's out-of-space point.  Objects made at first use would need two fields and a second representation of the console before that use.  `initMachine`'s heap and `top` stay as they were. |
+| What is a file port? | An object of kind 13 whose subkind is its direction and whose fields are its identity, from `nextPort`, which starts at 3 and is never reused, its state, `P_CLOSED` and `P_EOF`, and the string of its unread bytes or `NONE`. | The design asks that a port keep its identity when a descriptor is reused, so the session, not the host, names ports. |
+| Where are the bytes of several input ports? | The input buffer holds the bytes of one port, `inPort`.  A call on another port passes through `SWITCH`, which `sessionStep` serves in `runForWith`: the unread bytes of `inPort` move to a new string of the arena, whose fields `c` and `d` hold their offset in the port's input and the line and the column of their first byte, and the other port's saved bytes fill the buffer. | The reader reads one contiguous buffer, so the bytes of a token must be in one buffer, and only one port is read at a time.  Each switch allocates a string and its chunks, which only a collector reclaims; a program that alternates between two files spends arena slots on every switch.  `run`, whose console input is empty and which can open no file, never switches, so `step` needs no access to the buffer's replacement. |
+| How does a host open and close files? | The requests `R_OPEN_IN`, `R_OPEN_OUT`, and `R_CLOSE`, with the file's name in the output buffer for the opens; `RP_FAIL` for an open is the error `cannot open file`, which §6.10.1 requires, and for a close a host failure. | The same span convention as a write, so the hosts read names as they read output. |
+| How does `call-with-input-file` close its port? | It calls its procedure with the port under an `E_FNV` and `E_ARG` pair whose operator is the hidden procedure `O_CLOSERET` and whose first argument is the port; when the procedure returns, `O_CLOSERET` closes the port and returns the value. | No new frame type and no edit of the evaluator.  A continuation captured in the procedure holds the same frames, so its re-entry after the return finds the port closed, and closing it again has no effect, as the design and §6.10.1 state; a nonlocal exit leaves the port open. |
+| How does `load` run? | It opens the file, reads every datum above a frame `R_BASE` with field `b` 2 into the program's data, closes the file in `LOADEND`, and runs the forms through a frame `E_TOP` above the caller's continuation; its value is the last form's. | The design's rule: read and parse, close, then evaluate in the top-level environment.  The reference runs the forms under its frame `top`, which `step` halts at when its forms are done, so `Console.stepIO` returns from an exhausted `top` to the frames below it; a program's frame `top` lies at the bottom, so no other outcome changes. |
+| What does `run` do with files? | It has no file system: every open signals `cannot open file`, and the reference's `Console.outcome` has none either. | The export `run` has no host. |
+| How do the hosts present a session? | Batch: the console output on the standard output, nothing more for a value, and for a fault `scheme: CLASS: TEXT at line L, column C` on the standard error, with the status byte as the exit status.  Interactive: the prompt `> ` before each read of the console that follows the end of a form, then each form's value or fault and a line feed. | One format for the native runner and the Wasmtime host, so one script, `tests/scheme/runner.sh`, checks both. |
+
+`cinSaved` and the saved string of each file port are references into the arena that no frame and no register of the stack holds, so track E's collector must take them as roots, with the file ports themselves while they are reachable, and track R's representation must relate them to the reference's unread input of each port.
+
+### Changes outside the family's modules
+
+| File | Change |
+|---|---|
+| `Semantics/Value.lean` | The value `port`, `eqv` of ports by identity, and the errors `openFailed` and `closedPort` |
+| `Semantics/Outcome.lean` | `#<port>`, `cannot open file`, and `closed port` |
+| `Machine/State.lean` | The fields `inPort`, `nextPort`, and `cinSaved`; `CINV`, `COUTV`, the flags, the phases `SWITCH`, `CWFCALL`, `LOADEND`, and `LOADSTART`, the requests of files, and the constants of file ports |
+| `Machine/Read.lean` | The reader's input check and `inputRequest` on the port `inPort`, the tests of ports, and `baseDeliver` and `baseEnd` for `load` |
+| `Machine/Print.lean` | `emitAtom` writes a port as `#<port>` |
+| `Flat.lean`, `Verified.lean` | The record's flattening and the listed functions |
+| `tools/wasmtime-host.c` | The mode `scheme` |
+| `lakefile.lean`, `Demos.lean` | The target `scheme-run` and the module `Demos.Scheme.Runner` |
+
+### Tests
+
+The case executable has 757 lines: the family's 40 corpus programs, 12 of them new in this round (the console's ports as values, opens without a file system, and closed console ports), and the same 36 programs in the three modes, then the 7 resource cases; the 522 lines in the order of the lists of S3 and the 7 resource cases keep their bytes.  The engine's checks run 41 programs with files and console input under 12 hosts each, the budgets 1, 2, 3, 5, 8, 13, and 10,000,000, reads of 1, 2, and 7 bytes, writes of 1 byte, and stale replies, and compare each with `Console.outcomeFiles` and with an outcome and final files written by hand.  They include the design's escape from a file callback, two open files with a close, the automatic close after a callback and its re-entry, failed opens, `load` of definitions with the console's position kept, a continuation re-entered in a loaded form with another file open, read and syntax errors of loaded files, port identities, truncation, and the programs of the review below; an interactive session loads a file and then reads the console.  `tests/scheme/runner.sh` runs ten cases on real files with the native runner, `ABBC`, the file callback, `load` with console input, a file written and read back, a file read back before its close, two files, a failed open, an incomplete datum, and two interactive sessions, and all pass.  The Wasmtime host's mode compiled with `-Werror`, and it ran a mock module of the four exports, the real `init`, `resume`, and `nextForm` and a `runFor` that writes, reads, and writes the input back, with the expected output and exit status, which checks the layout of the session's 42 words.
+
+An independent review of the new reference definitions found all 40 corpus expectations and the 25 file cases of the time correct, and three errors.  `World.openFile` gives an input port its file's contents at the open, while the hosts read the file as it is at each read request, so a program that writes a file while an input port on it is open sees other bytes; R4RS leaves this open, and the profile now states the reference's choice and that such programs get the host's behavior.  The docstring of `Ports.lean` claimed that plain `step` gives every program's outcome without its output, but `apply` starts each call in a fresh world, so a closed console port reads again; the docstring now limits the claim.  The native runner wrote file bytes without flushing them, so a program that read a file back before closing it saw nothing; it now flushes after each write, and the runners' cases and the file cases read a file back before its close.  The review's gaps became 16 file cases: a reused identity, truncation, the procedure check before the open, `load` reading the whole file before any form and expanding each form when it is reached, `load` in the top-level environment and keeping a file port's position, closing a closed port in a callback, closed checks of `peek-char`, `read`, `newline`, and `display`, two ports on one file, re-entry in a loaded form with another file open, and short writes to a file.  Two writers on one file and an output open that the host refuses stay outside the reference, as the profile states.
+
+### Measurements
+
+Measured on the Spark with `tools/leanrun` and `/usr/bin/time`, at one thread unless stated.
+
+| Item | Time | Peak | Round 2 |
+|---|---|---|---|
+| Case executable, 757 lines and the engine's checks | 5 s | 0.27 GiB | 4.3 s |
+| `lake build Demos.Scheme.Semantics.CorpusCheck`, 40 programs of the family | 67 s for the module | 3.2 GiB for the build | 59 s at 3.1 GiB |
+| `Demos.Scheme.MachineResults`, the module alone, with 19 names and 6 texts of the family and the record's 36 words | 72 s | 9.5 GiB | 77 s at 9.2 GiB |
+| A scratch `verified_compile` of 79 functions: the state, text, numeric, reader, and printer functions, the family's functions, `initMachine`, `replTop`, `cwfCall`, `loadStart`, `loadEnd`, `renderOutcome`, and the engine's functions but `sessionStep` and `runForWith` | 1,846 s | 9.8 GiB | 1,197 s at 8.6 GiB for 66 functions |
+| A scratch compile of `switchInput`, a session step and a `runForWith` with a step of `step`'s signature, and `settle` | 369 s | 4.8 GiB | |
+| The mock module of the four exports: compile, emission, and a run of the Wasmtime host's mode | 176 s, then seconds | 5.1 GiB | |
+
+The first scratch compile of this round stopped at `switchInput`, which exhausted the 10,000,000 heartbeats that the compile allows each definition; a body with the record bound to the `if` of `saveActive`, read by `portBytes`, and moved by `switchedState` in one definition exhausted 3,000,000, each part compiled alone within 1,000,000, and the form with the `if` in a listed function of its own compiled, which the VKB entry `conditional-record-binding` records.  Every step function's bound is 0; `switchInput` charges the buffer of the switched port's saved bytes, `loadBytes`'s `Verified.Bytes.allocationCost n`, and `runForWith`'s bound is a sum over its steps of that charge, through `Verified.loopCost`, since a switch replaces the input buffer.  `initMachine`'s bound kept its form, and `resume` charges the buffer of a read's bytes as before.  `MachineResults` rose by 0.3 GiB with the 11 names, the 3 texts, and the 3 fields of this round.
+
+
 ## Plan
 
 - [x] Stage 1: design report.
@@ -193,8 +248,9 @@ The scratch compile reflected every function, and its bound equations are 0 for 
 - [x] Task D3: `read`, `read-char`, `peek-char`, and `eof-object?` on the console input, with the reader's read requests.
 - [x] Task D6: the source locations of faults in a session.
 - [ ] Integration round: restate `run_call` and the call theorems for the new index of `run`, compile, and run the case lines on the emitted module.
-- [ ] Task D4: file ports, port values of kind 13, and the port arguments.
-- [ ] Task D5: `load`.
-- [ ] Task D7: the C Wasmtime host and a native runner with the request loop.
-- [ ] Task D8: the design's acceptance cases on both runners.
+- [x] Task D4: file ports of kind 13, the console's ports as immediates, and the port arguments.
+- [x] Task D5: `load`.
+- [x] Task D7: the native runner `scheme-run` and the Wasmtime host's mode `scheme`, tested natively and on a mock module.
+- [x] Task D8: the design's acceptance cases in the engine's checks and with the native runner.
+- [ ] Integration round: the Wasmtime host on the emitted module with `tests/scheme/runner.sh`.
 - [ ] Task D9: the call theorems of `init`, `runFor`, `resume`, and `nextForm`.

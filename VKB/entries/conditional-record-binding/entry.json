@@ -1,0 +1,20 @@
+{
+  "id": "conditional-record-binding",
+  "goals": [
+    "verified_compile: (deterministic) timeout at `whnf`, maximum number of heartbeats has been reached",
+    "let m := if c then m else f m x followed by g m and (h m, y) in a verified_compile definition",
+    "a record with array fields bound to an if and then both borrowed and moved"
+  ],
+  "modules": [
+    "Demos.Scheme.Machine.Engine"
+  ],
+  "declarations": [
+    "Demos.Scheme.Machine.saveActive",
+    "Demos.Scheme.Machine.portBytes",
+    "Demos.Scheme.Machine.switchedState",
+    "Demos.Scheme.Machine.switchInput"
+  ],
+  "examples": [
+    "Demos.Scheme.Machine.switchInput"
+  ]
+}
