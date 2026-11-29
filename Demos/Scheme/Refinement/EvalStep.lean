@@ -22,6 +22,7 @@ def SimpleSim (p : Prim) : Prop :=
     (args : List Val) (k : List Frame) (s : State), T.Stable → EvalOk φ T m s →
     KontRep φ m.heap m.top.toNat T m.k k →
     ArgList φ m.heap m.top.toNat T m.args args.reverse →
+    m.nargs = UInt64.ofNat args.length → args.length < 2 ^ 24 →
     p.arity.accepts args.length = true →
     StepEnd pc T φ m (applySimple m (primCodeOf p)) (.apply (.proc tag (.prim p)) args k s)
       (simpleRes p args k s)
@@ -103,11 +104,11 @@ theorem apply_prim_all (names : Array UInt64) (src : LeanExe.Bytes)
   | append =>
     exact apply_simple names src rfl (by intro h; cases h) (by intro h; cases h)
       (by intro h; cases h) (by intro h; cases h) hc
-      (fun hacc => happ pc T φ m tag args k s hT he hk ha hacc)
+      (fun hacc => happ pc T φ m tag args k s hT he hk ha hn hlen hacc)
   | listToVector =>
     exact apply_simple names src rfl (by intro h; cases h) (by intro h; cases h)
       (by intro h; cases h) (by intro h; cases h) hc
-      (fun hacc => hvec pc T φ m tag args k s hT he hk ha hacc)
+      (fun hacc => hvec pc T φ m tag args k s hT he hk ha hn hlen hacc)
 
 /-- `StepSpec` from the simulations of `append` and `list->vector`. -/
 theorem stepSpec_of {pc : Prim → List Val → State → Nat} (happ : SimpleSim .append)
