@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Line Rating Console</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="title">
+    <h1>Line Rating Console</h1>
+    <div class="muted small">WSCC 9-bus at 138 kV · simulated system</div>
+  </div>
+  <div class="transport">
+    <button id="back" aria-label="Step back one window"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 L5 8 L10 13"/></svg></button>
+    <button id="play" class="primary" aria-label="Play simulation"></button>
+    <button id="forward" aria-label="Step forward one window"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3 L11 8 L6 13"/></svg></button>
+    <label><span class="sr">Simulation speed</span>
+      <select id="speed"><option value="60">60×</option><option value="900">900×</option></select>
+    </label>
+    <div class="clock">
+      <div id="clock" class="mono"></div>
+      <div id="window" class="muted small"></div>
+    </div>
+  </div>
+  <button id="view" aria-pressed="false">Experiments<span id="fault-count" class="count"></span></button>
+  <div id="status" role="status" class="chip"></div>
+  <div id="shed-chip" class="chip fault" hidden></div>
+  <div id="alarm-chip" class="chip alarm" hidden></div>
+</header>
+<div class="provenance"><span id="provenance"></span><span id="module-info" class="mono"></span></div>
+<div id="notice" class="notice" hidden></div>
+<div id="banner" class="banner" role="alert" hidden></div>
+<main class="cols">
+  <div class="col">
+    <section id="map-panel" class="panel" aria-labelledby="map-title">
+      <div class="panel-head">
+        <h2 id="map-title">Network · loading against dynamic ratings</h2>
+        <div class="seg end" role="group" aria-label="Map or one-line diagram">
+          <button id="view-map" aria-pressed="true">Map</button>
+          <button id="view-oneline" aria-pressed="false">One-line</button>
+        </div>
+        <label class="check"><input type="checkbox" id="t-wind" checked>Wind</label>
+        <label class="check"><input type="checkbox" id="t-sensors" checked>Sensors</label>
+        <label class="check"><input type="checkbox" id="t-static">Static ratings</label>
+      </div>
+      <div class="map-wrap" id="map"></div>
+    </section>
+    <section id="weather-panel" class="panel console-only" aria-labelledby="weather-title">
+      <div class="panel-head">
+        <h2 id="weather-title">Weather · example, editable</h2>
+        <div class="seg" role="group" aria-label="Weather station" id="stations"></div>
+        <button id="reset-weather" class="end">Reset to example</button>
+      </div>
+      <div class="panel-head">
+        <label class="small muted">Scenario <select id="scenario"></select></label>
+        <span class="small muted">Sensor faults and grid faults are under <a href="#" id="to-experiments">Experiments</a>.</span>
+      </div>
+      <div class="weather-grid" id="weather"></div>
+      <div class="small muted" id="weather-note"></div>
+    </section>
+    <section id="call-panel" class="panel experiments-only" aria-labelledby="call-title">
+      <div class="panel-head">
+        <h2 id="call-title">Call the module directly</h2>
+        <div class="seg end" role="group" aria-label="Export" id="exports"></div>
+      </div>
+      <div class="small muted" id="call-note"></div>
+      <div class="direct">
+        <div>
+          <div class="scroll"><table id="words"></table></div>
+          <div class="actions" style="margin-top: 8px">
+            <button id="add-word">Add word</button>
+            <button id="remove-word">Remove word</button>
+            <button id="call" class="primary end">Call</button>
+          </div>
+          <div class="outcome" id="call-result" style="margin-top: 8px"></div>
+        </div>
+        <div>
+          <div class="small" style="margin-bottom: 6px"><b>Presets</b> <span class="muted">· results of the module</span></div>
+          <div class="presets" id="presets"></div>
+          <div style="margin-top: 10px"><button id="fuzz">Call with 1,000 random inputs</button></div>
+          <div class="small" id="fuzz-result" style="margin-top: 6px"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="col">
+    <section id="line-panel" class="panel console-only" aria-label="Selected line"></section>
+    <section id="premises-panel" class="panel console-only" aria-labelledby="premises-title">
+      <h2 id="premises-title"></h2>
+      <div id="premises"></div>
+      <div class="shortterm">
+        <label>Short-term current, A<input type="text" id="short-current" value="1000" inputmode="numeric"></label>
+        <button id="evaluate">Evaluate</button>
+        <div class="small" id="short-result"></div>
+      </div>
+    </section>
+    <section id="operator-panel" class="panel experiments-only" aria-labelledby="operator-title">
+      <div class="panel-head">
+        <h2 id="operator-title">Operator</h2>
+        <div class="seg end" role="group" aria-label="Dispatch mode">
+          <button id="mode-economic" aria-pressed="true">Economic dispatch</button>
+          <button id="mode-manual" aria-pressed="false">Manual</button>
+        </div>
+      </div>
+      <div class="operator">
+        <label for="birch">Birch GS</label><input type="range" id="birch" min="100" max="450" step="10"><span class="mono" id="birch-v"></span>
+        <label for="cedar">Cedar GS</label><input type="range" id="cedar" min="50" max="325" step="5"><span class="mono" id="cedar-v"></span>
+        <span>Alder GS, slack</span><div class="bar" aria-hidden="true"><span id="alder-bar"></span></div><span class="mono" id="alder-v"></span>
+        <label for="level">Load level</label><input type="range" id="level" min="90" max="110" step="1"><span class="mono" id="level-v"></span>
+        <span>Curtailment</span><span class="small" id="shed-v"></span><span class="mono" id="shed-n"></span>
+        <label for="spread">Load spread</label><select id="spread"><option value="0.01">± 1 % in check</option><option value="0.02">± 2 % in check</option><option value="0.03">± 3 % in check</option><option value="0.05">± 5 % in check</option></select><span></span>
+      </div>
+      <div class="small muted" id="operator-note"></div>
+    </section>
+    <section id="faults-panel" class="panel experiments-only" aria-labelledby="faults-title">
+      <div class="panel-head">
+        <h2 id="faults-title">Faults</h2><span class="small muted">each breaks one premise of a theorem</span>
+        <button id="clear-faults" class="end">Clear all</button>
+      </div>
+      <div class="scroll"><table class="faults" id="faults"></table></div>
+      <div class="small muted">A fault changes what the simulated sensors report or how the simulated grid behaves.  The module receives words of the usual form and cannot detect it.  The premise monitor compares each word with the simulation's true value.</div>
+    </section>
+    <section id="monitor-panel" class="panel experiments-only" aria-labelledby="monitor-title">
+      <h2 id="monitor-title"></h2>
+      <div class="small muted">words sent against the simulation's true values</div>
+      <div id="monitor"></div>
+    </section>
+  </div>
+  <section id="log-panel" class="panel wide log" aria-labelledby="log-title">
+    <div class="panel-head">
+      <h2 id="log-title">Module calls, operator actions, and experiments</h2>
+      <label class="check end"><input type="checkbox" id="f-rate" checked>Show rate calls</label>
+      <label class="check"><input type="checkbox" id="f-check" checked>Show check calls</label>
+      <label class="check"><input type="checkbox" id="f-exp" checked>Show experiments</label>
+    </div>
+    <div class="scroll" id="log"></div>
+  </section>
+</main>
+</body>
+</html>

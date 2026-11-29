@@ -343,6 +343,15 @@ def items(root):
              f'figure.py {WORK}/linerating/rating.svg && cmp {WORK}/linerating/rating.svg '
              'Demos/LineRating/rating.svg', mem=1, cpus=2, tools=['uv', 'wasmtime-host', 'aarch64'],
              deps=[emit_of['linerating']], inputs=['tests/linerating'] + tree))
+    # The console's tests under Node: the reference model against the Python mirror, the emitted
+    # module against the reference model, the simulation, and the map.  Measured on the workstation
+    # in fix/linerating-console: 11 s, a peak of 279 MiB, 1.5 CPUs on average, and 2 runnable
+    # threads at the 90th percentile.  The command names the spec reporter, whose summary
+    # count_linerating reads, since Node before 23.0.0 writes TAP when stdout is not a terminal.
+    add(item('linerating/console', 'linerating',
+             'node --test --test-reporter=spec tests/linerating/console/*.test.mjs', mem=1, cpus=2,
+             tools=['node', 'uv', 'aarch64'], deps=[emit_of['linerating']],
+             inputs=['tests/linerating', 'Demos/LineRating/console'] + tree))
 
     for key, flags in [('native-verified', ''), ('native-verified-aligned', ' --aligned')]:
         add(item(key, key, 'tests/native/verified.sh' + flags, mem=8, tools=native,
@@ -627,11 +636,16 @@ def count_verified(runs, root, passed):
 
 def count_linerating(runs, root, passed):
     ls = lines(runs)
+    text = '\n'.join(ls)
+    cells = []
     total = sum(int(m.group(1)) for line in ls if (m := re.match(r'^(?:rate|short|check|checkWscc): ([0-9]+) cases, ', line)))
-    differences = last(r'^([0-9]+) differences from the mirror$', '\n'.join(ls))
-    if not total or differences is None:
-        return ''
-    return pf(total - int(differences), differences, 'cases')
+    differences = last(r'^([0-9]+) differences from the mirror$', text)
+    if total and differences is not None:
+        cells.append(pf(total - int(differences), differences, 'cases'))
+    tests = [last(rf'^ℹ {k} ([0-9]+)$', text) for k in ('pass', 'fail')]
+    if None not in tests:
+        cells.append(pf(*tests, 'console tests'))
+    return '; '.join(cells)
 
 
 def count_native_verified(runs, root, passed):

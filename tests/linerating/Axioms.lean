@@ -3,6 +3,8 @@ import Demos.LineRating.Examples
 import Demos.LineRating.NetworkTheorems
 import Demos.LineRating.NetworkExamples
 import Demos.LineRating.NetworkWscc
+import Demos.LineRating.NetworkRamp
+import Demos.LineRating.NetworkRampExamples
 import Demos.LineRating.Module
 
 /-! The axioms of the line rating authorizer's and the network check's theorems, of the DC model's
@@ -95,6 +97,12 @@ theorems, and of their module's theorems, which must be `propext`, `Classical.ch
 #print axioms Demos.LineRating.Network.Wscc.wscc_margin_le
 #print axioms Demos.LineRating.Network.Wscc.checkWscc_sound_dc
 #print axioms Demos.LineRating.Network.Wscc.network_wscc_safe
+#print axioms Demos.LineRating.Network.Ramp.inRamp_left
+#print axioms Demos.LineRating.Network.Ramp.inRamp_right
+#print axioms Demos.LineRating.Network.Ramp.inRamp_iff
+#print axioms Demos.LineRating.Network.Ramp.ramp_flow_within_dc
+#print axioms Demos.LineRating.Network.Ramp.checkWscc_ramp_dc
+#print axioms Demos.LineRating.Network.Ramp.network_wscc_ramp_safe
 #print axioms Demos.LineRating.Network.Examples.example_summer
 #print axioms Demos.LineRating.Network.Examples.example_cold
 #print axioms Demos.LineRating.Network.Examples.example_mixed
@@ -107,6 +115,9 @@ theorems, and of their module's theorems, which must be `propext`, `Classical.ch
 #print axioms Demos.LineRating.Network.Examples.example_wscc_summer
 #print axioms Demos.LineRating.Network.Examples.example_wscc_transformer
 #print axioms Demos.LineRating.Network.Examples.example_wscc_length
+#print axioms Demos.LineRating.Network.RampExamples.example_ramp_before
+#print axioms Demos.LineRating.Network.RampExamples.example_ramp_after
+#print axioms Demos.LineRating.Network.RampExamples.example_ramp_cover
 #print axioms Demos.LineRating.Module.linerating_exports
 #print axioms Demos.LineRating.Module.rate_call
 #print axioms Demos.LineRating.Module.short_call

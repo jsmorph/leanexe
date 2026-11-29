@@ -8,8 +8,9 @@ jobs.  Before the build it configures the tree with `lake -R -K leanThreads=1`, 
 process that a `lake build` of the tree starts, in the build and in the items, runs `-j 1`.  The
 option stays with the tree's configuration until the next `lake -R`, and a `lake -R` without it
 removes it.  It copies the built tree with rsync over `tailscale ssh` to each other machine at the
-same path, and then runs the items, each where its tools are present, as many at once as each
-machine's budget allows.  A machine's budget is its memory and CPUs less a reserve, less the
+same path, with rsync's statistics in build/check/logs/copy-HOST.log and the seconds of the rsync,
+of the configuration's elaboration there, and of the probe in the run's log, and then runs the
+items, each where its tools are present, as many at once as each machine's budget allows.  A machine's budget is its memory and CPUs less a reserve, less the
 reserved work that the hosts file names, and less the limits of the other systemd scopes and
 services running there, read every few seconds: MemoryMax and CPUQuota, or the memory in use where
 a scope has no limit.  An item starts only when its memory and CPUs fit what the items running
@@ -574,13 +575,19 @@ class Check:
                 h.peak_max = spec.get('peak_max')
 
     def copy_tree(self, h):
-        """Copies the built tree to machine h."""
+        """Copies the built tree to machine h, with rsync's statistics in the copy's log, and reports
+        the seconds of the rsync, of the configuration's elaboration there, and of the probe, with the
+        bytes that rsync sent."""
         start = time.time()
         log = os.path.join(self.logs, f'copy-{h.name}.log')
         with open(log, 'w') as f:
-            r = subprocess.run(['rsync', '-a', '--delete', '--compress', '--compress-choice=zstd',
+            r = subprocess.run(['rsync', '-a', '--delete', '--compress', '--compress-choice=zstd', '--stats',
                                 '--exclude=/build/check/', '-e', 'tailscale ssh',
-                                self.root + '/', f'{h.name}:{self.root}/'], stdout=f, stderr=subprocess.STDOUT)
+                                self.root + '/', f'{h.name}:{self.root}/'],
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            f.write(r.stdout)
+            sent = re.search(r'^Total bytes sent: ([0-9,]+)$', r.stdout, re.M)
+            copied = prepared = time.time()
             if r.returncode == 0:
                 # Lake elaborates the configuration again on a machine of another platform, once,
                 # before items run there at once.
@@ -588,6 +595,7 @@ class Check:
                 f.flush()
                 p = subprocess.run(h.command(self.exports(env) + ' && tools/leanrun --timeout 30m lake env true'),
                                    stdout=f, stderr=subprocess.STDOUT)
+                prepared = time.time()
                 if p.returncode:
                     r = p
         if r.returncode != 0:
@@ -595,7 +603,11 @@ class Check:
             self.say(f'copy to {h.name} failed with exit {r.returncode}; see {log}')
         else:
             self.probe_all([h.name])
-            self.say(f'copy to {h.name} took {time.time() - start:.0f} s; tools {" ".join(sorted(h.tools))}')
+            probed = time.time()
+            size = f', {int(sent.group(1).replace(",", "")) / 1e6:.1f} MB sent' if sent else ''
+            self.say(f'copy to {h.name} took {probed - start:.0f} s: rsync {copied - start:.0f} s{size}, '
+                     f'configuration {prepared - copied:.0f} s, probe {probed - prepared:.0f} s; '
+                     f'tools {" ".join(sorted(h.tools))}')
         h.ready.set()
         with self.lock:
             self.lock.notify_all()
