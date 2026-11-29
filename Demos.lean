@@ -255,6 +255,8 @@ public import Demos.Scheme.Refinement.EvalSpec
 public import Demos.Scheme.Refinement.EvalStep
 public import Demos.Scheme.Refinement.EvalVector
 public import Demos.Scheme.Refinement.ExpandBase
+public import Demos.Scheme.Refinement.ExpandGen
+public import Demos.Scheme.Refinement.ExpandList
 public import Demos.Scheme.Refinement.ExpandSpec
 public import Demos.Scheme.Refinement.Keep
 public import Demos.Scheme.Refinement.Lookup

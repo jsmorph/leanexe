@@ -238,6 +238,19 @@ The dispatch rests on one kernel check, `prim_table`: for every name of `primNam
 
 Part R3 has 7,606 lines against the plan's estimate of 5,000.  The changes touch only the modules of `Demos/Scheme/Refinement/` and the root `Demos.lean`, which the case executable does not read.
 
+### R2: the induction and the walk of lists
+
+`ExpanderSpec` follows from `XSpec`, a statement of every datum proved by strong induction on `datumSize` (`xspec_all`, `expanderSpec_of`), in which each form's proof takes the statement for smaller data as its hypothesis `XBelow`.  `XSpec` generalizes `ExpStart` and `ExpEnd` in three ways, all internal to the proof.  The constants of the code are data below a bound `tc` that may lie below the start's allocation index: a subexpansion starts above its owner's nodes, and its constants must still be data that the owner's statement accepts, which they are since every datum lies below the owner's start.  In mode `EXP_QQ` the datum may be a list of fresh pairs whose cars are data below `tc` (`MixRep`), which is the list that `expandQQ` builds of a vector's elements before it expands them; without it, the constants of a quasiquoted vector would be stated against the arena above the vector's list.  The end `XEnd` also states that every slot that the expansion allocates is a code node, a frame, or a pair (`NewKind`), so that the symbols of the start keep their spellings and `SymsUnique` holds at every later start (`SymAt.lower`, `SymsUnique.ext`).  `ExpanderSpec` and `TopSpec` are unchanged, and `XSpec` is no main statement, so it had no independent review.
+
+`XExt m M` is the extension of an expansion's start `m` along successful steps, and `Spent` is the state after an allocation failed: the outcome is *out of space* and the index is at least the capacity, so every later allocation of the step fails again and leaves the machine unchanged, and the writes of the step's rest through stale words keep the shape and create no symbol (`Spent.setA` to `Spent.setCount`, `Spent.upd`).  `XEnd.bind` sequences a subexpansion: its outcome *out of space* and its errors end the owner, and its code continues the owner with the facts that `XExt` collects.
+
+`list_walk` (`ExpandList.lean`) states the walk of a list of expressions under a frame `X_LIST`, which the operands of a call, the arms of `if`, and every body share, against `expandList`, the reference's expansions of the elements in order with the first error and whether the list is proper.  The walk ends out of space within `32 (datumCost a + datumCost rest)` slots, with the first error, or with `LISTDONE` or `LISTIMPROPER` above the owner's frame and the chain of the codes from the current cell; every slot below the walk's start but that cell and the frame keeps its contents.  The proof is an induction on the list's tail (`walk_one` for one element, `listNext_pair` for the step that starts the next element in a fresh cell).
+
+| Module | Content | Lines | Time at one thread | Peak |
+|---|---|---|---|---|
+| `ExpandGen.lean` | `XSpec`, `XExt`, `Spent`, transfers, `XEnd.bind` | 499 | 2.4 s | 2.2 GB |
+| `ExpandList.lean` | `listNext`, `list_walk` | 437 | 8.7 s | 2.2 GB |
+
 ## Plan
 
 - [x] Stage 1: design report.
