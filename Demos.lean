@@ -240,6 +240,7 @@ public import Demos.Scheme.Refinement.EvalBind
 public import Demos.Scheme.Refinement.EvalBase
 public import Demos.Scheme.Refinement.EvalCall
 public import Demos.Scheme.Refinement.EvalClosure
+public import Demos.Scheme.Refinement.EvalCons
 public import Demos.Scheme.Refinement.EvalFind
 public import Demos.Scheme.Refinement.EvalIter
 public import Demos.Scheme.Refinement.EvalList
