@@ -28,8 +28,8 @@ of the WSCC grid, whose critical spans' azimuths the profile table holds, and it
 in MW, one `--bus` for each bus of the grid besides the slack bus, and a limit for each line:
 first the ratings in A, with a voltage in kV, which `ieee738.limit_kw` converts, and then the
 limits in MW, for the lines in order.  For the WSCC grid it reduces each limit converted from a
-rating by 68 kW, the bound of the rounding error of the table's PTDFs that
-`Demos.LineRating.Network.Wscc.wscc_margin_le` states, so that `network_wscc_safe`'s premise on the
+rating by 68 kW, which exceeds the bound of about 67.11 kW that
+`Demos.LineRating.Network.Wscc.wscc_margin_le` gives the rounding error of the table's PTDFs, so that `network_wscc_safe`'s premise on the
 limits follows from the conversion.  `assess` gives all six lines the same sensor bounds, each
 input naming its line, takes the eight injection intervals of the WSCC grid's buses in MW, and
 prints each line's rating and limit and the check's result, which the module's rule converts and
