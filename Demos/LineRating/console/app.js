@@ -1,12 +1,13 @@
 // The line rating console's interface: the console view and the experiments view of
 // Demos/LineRating/console.md.  The page loads the module from the query parameter `module`, or
 // from build/verified/linerating.wasm at the repository's root, and runs the simulation of
-// simulation.js with the module's calls.  The query parameter `t` sets the starting time, HH:MM.
+// simulation.js with the module's calls.  The query parameter `t` sets the starting time, HH:MM,
+// `view=experiments` opens the experiments view, and `map=oneline` the one-line diagram.
 
 import { chart, esc, hourTicks, niceTicks } from "./chart.js";
 import { compare, inputs } from "./fuzz.js";
 import { Calls, ModuleHost } from "./host.js";
-import { COLOURS, mapSvg } from "./map.js";
+import { COLOURS, mapSvg, oneLineSvg } from "./map.js";
 import { BRANCHES, BUSES, DESIGN_KW_PER_MVA, GENERATORS, GRID9, LINES, TRANSFORMER_KW_PER_MVA } from "./network.js";
 import { attack, CHECK_STATUS, checkWith, GRID4, LINE, RATE_STATUS, rateWith, shortWith } from "./reference.js";
 import { clock, DAY, KAPPA, KAPPA_VPF, NO_FAULTS, PREMISES, PROFILE_AZIMUTH, shortFailures, SHORT_CARRIES, Simulation, STATIC_RATING, STEP, WINDOW, WSCC_MARGIN_KW } from "./simulation.js";
@@ -29,7 +30,7 @@ const app = {
   sim: null, cf: null, forecast: null, forecastKey: "", version: 0,
   view: VIEW, selected: 4, station: 0,
   playing: false, speed: 60, last: 0, carry: 0, dirty: true,
-  toggles: { wind: true, sensors: true, static: false },
+  toggles: { wind: true, sensors: true, static: false }, oneLine: params.get("map") === "oneline",
   direct: { name: "rate", words: ["2", "0", "33315", "30815", "31315", "61", "1000", "0", "3600"], outcome: null },
   fuzzSeed: 1, directLog: [],
 };
@@ -192,7 +193,13 @@ function renderMap() {
     from: readingOf(i, "from") }));
   const description = "Map of the WSCC 9-bus network. " + LINES.map((line, l) =>
     `Line ${line.id}: ${n0(lines[l].current)} A of ${lines[l].rating ? `${n0(lines[l].rating)} A` : "no rating"}${lines[l].hot ? ", above T_max" : ""}.`).join(" ");
-  $("map").innerHTML = mapSvg({ lines, selected: app.selected, sites, stations, description, ...app.toggles });
+  const transformers = { T1: `T1 ${mw(plant.alder)}/250 MVA`, T2: `T2 ${mw(s.out.birch)}/450 MVA`,
+    T3: `T3 ${mw(s.out.cedar)}/325 MVA` };
+  const model = { lines, selected: app.selected, sites, stations, transformers, description, ...app.toggles };
+  $("map").innerHTML = app.oneLine ? oneLineSvg(model) : mapSvg(model);
+  $("view-map").setAttribute("aria-pressed", String(!app.oneLine));
+  $("view-oneline").setAttribute("aria-pressed", String(app.oneLine));
+  $("t-wind").disabled = app.oneLine;
 }
 
 // Selected line
@@ -856,6 +863,8 @@ function controls() {
   for (const [id, key] of [["t-wind", "wind"], ["t-sensors", "sensors"], ["t-static", "static"]]) {
     $(id).onchange = e => { app.toggles[key] = e.target.checked; app.dirty = true; };
   }
+  $("view-map").onclick = () => { app.oneLine = false; app.dirty = true; };
+  $("view-oneline").onclick = () => { app.oneLine = true; app.dirty = true; };
   $("map").onclick = e => {
     const hit = e.target.closest("[data-line]");
     if (hit) { app.selected = Number(hit.dataset.line); app.dirty = true; $("short-result").textContent = ""; }

@@ -75,7 +75,7 @@ label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 12
 .map-wrap { overflow-x: auto; }
 .map { display: block; width: 100%; max-width: 820px; margin: 0 auto; height: auto; }
 .map .hit { cursor: pointer; pointer-events: stroke; }
-.map-label { font-size: 11px; font-family: var(--sans); fill: var(--text); }
+.map-label { font-size: 11px; font-family: var(--sans); }
 .map-label.mono { font-family: var(--mono); }
 .chart { display: block; width: 100%; height: auto; }
 .chart-tick { font: 9px var(--mono); fill: var(--muted); }
