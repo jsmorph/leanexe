@@ -29,6 +29,7 @@ export const VPF = 0.97;
 export const KAPPA_VPF = 0.95 * 0.95;
 export const STATIC_RATING = 1025;
 export const BOX_MW = 10;
+export const MAX_SHED = 15;
 
 /** The faults and their settings without a fault. */
 export const NO_FAULTS = { direction: 0, anemometer: 0, thermometer: 0, monitor: 0,
@@ -252,6 +253,8 @@ export class Simulation {
       readings: STATIONS.map(() => ({ ambient: [], wind: [], from: [], irradiance: [] })),
       box: null,
       pending: null,
+      shed: 0,
+      nextShed: null,
       short: null,
       provisional: LINES.map(() => null),
       inForce: LINES.map(() => null),
@@ -309,7 +312,7 @@ export class Simulation {
   plant() {
     const s = this.s;
     const f = s.faults;
-    const loads = loadsAt(s.t, s.op.level);
+    const loads = loadsAt(s.t, this.level());
     const p = injections(s.out.birch, s.out.cedar, loads);
     const flow = flows(this.plantPtdf(f.open), p);
     const stationWeather = STATIONS.map(st =>
@@ -433,55 +436,84 @@ export class Simulation {
       if (sched.alder > GENERATORS.alder.max + 1e-9) break;
       if (sched.alder >= GENERATORS.alder.min - 1e-9) out.push(sched);
     }
+    for (let alder = GENERATORS.alder.min + 10; alder <= GENERATORS.alder.max; alder += 10) {
+      for (let birch = GENERATORS.birch.max; birch >= GENERATORS.birch.min; birch -= 10) {
+        const cedar = load - alder - birch;
+        if (cedar >= GENERATORS.cedar.min && cedar <= GENERATORS.cedar.max) out.push({ birch, cedar, alder });
+      }
+    }
     return out;
   }
 
-  /** The box of the schedule `sched` over the loads of [a, b]. */
-  boxFor(sched, a, b) {
-    return boxOf({ birch: [sched.birch], cedar: [sched.cedar] }, a, b, this.s.op.level, this.s.op.spread);
+  /** The load level in force: the operator's level less the curtailment. */
+  level() {
+    return this.s.op.level * (1 - this.s.shed);
   }
 
-  /** Economic dispatch.  `initial`, at midnight, puts in force the first schedule whose box the
-  check accepts.  `provisional`, five minutes before window W+1, prefers the first schedule whose
-  box passes both under W's limits in force with W's loads and under W+1's provisional limits
-  with W+1's loads, and ramps to it at once, between two boxes accepted under W's limits;
-  otherwise it takes the first schedule that passes W+1's check and ramps at W+1's start.
-  `immediate` ramps at once to the first schedule whose box for the rest of the window passes
-  under the limits in force. */
+  /** The box of the schedule `sched` over the loads of [a, b] at the load level `level`. */
+  boxFor(sched, a, b, level = this.level()) {
+    return boxOf({ birch: [sched.birch], cedar: [sched.cedar] }, a, b, level, this.s.op.spread);
+  }
+
+  /** Economic dispatch over the schedules of `candidates`, which hold Alder, the most expensive
+  unit, at its minimum and then raise it in steps of 10 MW.  `initial`, at midnight, puts in
+  force the first schedule whose box the check accepts.  `provisional`, five minutes before window
+  W+1, prefers the first schedule whose box passes both under W's limits in force with W's loads
+  and under W+1's provisional limits with W+1's loads, and ramps to it at once, between two boxes
+  accepted under W's limits; otherwise it takes the first schedule that passes W+1's check and
+  ramps at W+1's start.  When no schedule passes for W+1, it sheds every load in proportion, in
+  steps of 1 % up to 15 %, from W+1's start, and searches again at each step; when a schedule
+  passes with 1 % less curtailment than in force, it restores that 1 %.  `immediate` ramps at once
+  to the first schedule whose box for the rest of the window passes under the limits in force. */
   dispatch(kind) {
     const s = this.s;
     const t = s.t;
-    const w = kind === "provisional" ? t + LEAD : Math.floor(t / WINDOW) * WINDOW;
+    const provisional = kind === "provisional";
+    const w = provisional ? t + LEAD : Math.floor(t / WINDOW) * WINDOW;
     const end = w + WINDOW;
-    const samples = [0, 300, 600, 900].map(d => loadsAt(w + d, s.op.level).reduce((a, b) => a + b, 0));
-    const candidates = Simulation.candidates(samples.reduce((a, b) => a + b, 0) / samples.length);
     const limits = kind === "immediate" ? this.limits(s.inForce) : this.limits(s.provisional);
     const now = this.limits(s.inForce);
+    const percent = Math.round(s.shed * 100);
+    const sheds = provisional
+      ? Array.from({ length: MAX_SHED - Math.max(percent - 1, 0) + 1 }, (_, i) => (Math.max(percent - 1, 0) + i) / 100)
+      : [s.shed];
     let tried = 0;
     let last = null;
     let first = null;
     let both = null;
-    for (const sched of candidates) {
-      tried++;
-      last = this.check(this.boxFor(sched, w, end), limits);
-      if (last.result[0] !== 0n) continue;
-      first ??= { sched, c: last };
-      if (kind !== "provisional") break;
-      const inW = this.check(this.boxFor(sched, w - WINDOW, w), now);
-      if (inW.result[0] === 0n) {
-        both = { sched, c: last, inW };
-        break;
+    let shed = s.shed;
+    for (const x of sheds) {
+      const level = s.op.level * (1 - x);
+      const samples = [0, 300, 600, 900].map(d => loadsAt(w + d, level).reduce((a, b) => a + b, 0));
+      for (const sched of Simulation.candidates(samples.reduce((a, b) => a + b, 0) / samples.length)) {
+        tried++;
+        last = this.check(this.boxFor(sched, w, end, level), limits);
+        if (last.result[0] !== 0n) continue;
+        first ??= { sched, c: last };
+        if (!provisional) break;
+        const inW = this.check(this.boxFor(sched, w - WINDOW, w), now);
+        if (inW.result[0] === 0n) {
+          both = { sched, c: last, inW };
+          break;
+        }
       }
+      shed = x;
+      if (first) break;
     }
     const what = kind === "immediate" ? "Redispatch at once" : `Economic dispatch for ${clock(w)}–${clock(end)}`;
     if (!first) {
-      if (last) this.logCheck(last, `${what}: the check rejected all ${tried} candidates, and the dispatch stays`);
-      s.alarm = { t, text: `No secure dispatch for ${clock(w)}–${clock(end)}: the check rejected every candidate.` };
+      if (last) this.logCheck(last, `${what}: the check rejected all ${tried} candidates${provisional ? `, with up to ${MAX_SHED} % of the load shed` : ""}, and the dispatch stays`);
+      s.alarm = { t, text: `No secure dispatch for ${clock(w)}–${clock(end)}: the check rejected every candidate${provisional ? `, with up to ${MAX_SHED} % of the load shed` : ""}.` };
       return;
     }
     const sched = (both ?? first).sched;
-    const label = `${what}, ${tried} candidate${tried > 1 ? "s" : ""}: Birch ${fmt(sched.birch)} MW, Cedar ${fmt(sched.cedar)} MW, loads ± ${fmt(s.op.spread * 100)} %`;
+    const label = `${what}, ${tried} candidate${tried > 1 ? "s" : ""}: Birch ${fmt(sched.birch)} MW, Cedar ${fmt(sched.cedar)} MW, Alder ${fmt(sched.alder)} MW, loads ± ${fmt(s.op.spread * 100)} %${shed > 0 ? `, ${fmt(shed * 100)} % shed` : ""}`;
     s.alarm = null;
+    if (provisional && Math.round(shed * 100) !== percent) {
+      s.nextShed = shed;
+      this.log({ kind: "operator", call: "curtailment", inputs: `${shed > s.shed ? "Shed" : "Restore"} load: ${fmt(shed * 100)} % of every load shed from ${clock(w)}`,
+        result: shed > s.shed ? `no schedule passes the check for ${clock(w)}–${clock(end)} with less curtailment` : "a schedule passes with 1 % less curtailment", theorem: "" });
+    }
     if (kind === "initial") {
       this.logCheck(first.c, label);
       s.out = { birch: sched.birch, cedar: sched.cedar };
@@ -510,7 +542,7 @@ export class Simulation {
       s.pending = null;
       return;
     }
-    const p = injections(s.out.birch, s.out.cedar, loadsAt(s.t, s.op.level));
+    const p = injections(s.out.birch, s.out.cedar, loadsAt(s.t, this.level()));
     const inside = p.every((x, k) => x >= to.box.lo[k] - 1e-6 && x <= to.box.hi[k] + 1e-6);
     const covered = !inside && from && from.limits.every((x, i) => x === to.limits[i]);
     s.ramp = { from: { ...s.out }, to: { birch: sched.birch, cedar: sched.cedar }, t0: s.t };
@@ -569,6 +601,7 @@ export class Simulation {
     const s = this.s;
     const wasManual = s.op.mode === "manual";
     Object.assign(s.op, e.set);
+    if (s.op.mode === "manual") s.pending = null;
     this.log({ kind: "operator", call: "operator", inputs: e.text, result: "", theorem: "" });
     if (wasManual && s.op.mode === "economic") this.dispatch("immediate");
     if (e.short) this.applyShort(e.short.line, e.short.current);
@@ -748,6 +781,10 @@ export class Simulation {
   rating calls, the dispatch, the premise monitor, and the history. */
   process() {
     const s = this.s;
+    if (s.t % WINDOW === 0 && s.nextShed !== null) {
+      s.shed = s.nextShed;
+      s.nextShed = null;
+    }
     if (s.short && s.t + STEP > s.short.until) s.short = null;
     this.applyEvents();
     if (s.ramp) {

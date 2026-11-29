@@ -27,6 +27,7 @@
   </div>
   <button id="view" aria-pressed="false">Experiments<span id="fault-count" class="count"></span></button>
   <div id="status" role="status" class="chip"></div>
+  <div id="shed-chip" class="chip fault" hidden></div>
   <div id="alarm-chip" class="chip alarm" hidden></div>
 </header>
 <div class="provenance"><span id="provenance"></span><span id="module-info" class="mono"></span></div>
@@ -109,6 +110,7 @@
         <label for="cedar">Cedar GS</label><input type="range" id="cedar" min="50" max="325" step="5"><span class="mono" id="cedar-v"></span>
         <span>Alder GS, slack</span><div class="bar" aria-hidden="true"><span id="alder-bar"></span></div><span class="mono" id="alder-v"></span>
         <label for="level">Load level</label><input type="range" id="level" min="90" max="110" step="1"><span class="mono" id="level-v"></span>
+        <span>Curtailment</span><span class="small" id="shed-v"></span><span class="mono" id="shed-n"></span>
         <label for="spread">Load spread</label><select id="spread"><option value="0.01">± 1 % in check</option><option value="0.02">± 2 % in check</option><option value="0.03">± 3 % in check</option><option value="0.05">± 5 % in check</option></select><span></span>
       </div>
       <div class="small muted" id="operator-note"></div>

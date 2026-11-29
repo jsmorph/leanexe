@@ -142,8 +142,9 @@ for (const [i, scenario] of SCENARIOS.entries()) {
         e.lines.some(l => s.records[l].findLast(r => r.window <= e.t).secure));
       assert.deepEqual(bad.map(e => e.t), []);
     });
-    await t.test("no premise fails", { todo: "no dispatch passes the check at the afternoon's peak, "
-      + "where 4-5 and 5-7 cannot carry Elm Grove's load with the box's margins" }, () => {
+    await t.test("no premise fails", { todo: "at a window's start the ratings in force, rated with fresh "
+      + "readings, can come out below the provisional ones and reject the planned schedule; the redispatch "
+      + "at once then finds no schedule at the curtailment in force, or ramps from the rejected box" }, () => {
       assert.deepEqual(PREMISES.filter(p => failed(s, p.id).length).map(p => p.id), []);
     });
   });
@@ -199,7 +200,7 @@ test("the experiments of the design break their premises", async t => {
     assert.equal(check.status, 5);
     assert.ok(worst(check, "7-8") > check.limits[4] / 1000);
     assert.ok(linesOf(failed(s, "carries")).includes("7-8"));
-    assert.ok(s.history.current[4][h(17, 10) / 10] > 950);
+    assert.ok(s.history.current[4][h(17, 10) / 10] > rating78(s, h(17)) + 50);
   });
   await t.test("voltage sag 0.90 per unit at Hollis", () => {
     const s = run(0, [{ t: h(16), type: "fault", set: { sag: 0.9 }, text: "" }], h(17, 15));
@@ -268,7 +269,7 @@ test("under the redispatch rule, the box premise fails only without an accepted 
   assert.ok(covered.length > 20);
   for (const e of covered) {
     const checks = s.log.filter(x => x.kind === "check" && x.t === e.t);
-    assert.match(checks.at(-1).inputs, /which it passes as well, so it ramps now$/);
+    assert.match(checks.at(-1).inputs, /which it passes as well, so it ramps now$|^Redispatch chosen at /);
     assert.ok(checks.slice(-2).every(x => x.status === 0));
   }
   const pending = new Set(s.records.flat().filter(r => r.boxRamp !== undefined).map(r => r.window));
@@ -332,7 +333,7 @@ test("a monitor bias of -10 C lets a short-term current run the conductor past T
     { t: h(16, 44), type: "fault", set: { pastCheck: true }, text: "" },
     { t: h(16, 45), type: "operator", set: { mode: "manual", birch: 450, cedar: 195 }, dispatch: true, text: "" },
     { t: h(17, 10), type: "fault", set: { monitor: -10, monitorLine: "7-8" }, text: "" },
-    shortEvent(h(17, 15), "7-8", 1300)], h(17, 30));
+    shortEvent(h(17, 15), "7-8", 1500)], h(17, 30));
   const rec = s.records[4].find(r => r.window === h(17, 15));
   assert.ok(rec.tStart > 90 && rec.tStart < 100, `${rec.tStart}`);
   assert.ok(rec.tStart * 100 + 27315 > Number(rec.rating.words[2]));
@@ -376,4 +377,29 @@ test("a second ramp in one window fails the box premise", () => {
   assert.ok(one.boxRamp > h(3, 2) && one.boxRamp <= h(3, 3), `${one.boxRamp}`);
   assert.equal(one.boxLeft, undefined);
   assert.equal(one.fail.box, undefined);
+});
+
+test("the dispatcher raises Alder and sheds load when no schedule passes", () => {
+  const world = { knots: stationKnots(SCENARIOS[0]), seed: 738, calls: new Calls(null, GRID9), events: [], exact: false };
+  const sim = new Simulation(world).advanceTo(DAY);
+  const s = sim.s;
+  assert.ok(s.log.some(e => e.kind === "check" && e.status === 0 && /Alder 2[1-5]0 MW/.test(e.inputs)));
+  const changes = s.log.filter(e => e.call === "curtailment").map(e => ({ t: e.t, shed: Number(/: (\d+) %/.exec(e.inputs)[1]), up: /^Shed/.test(e.inputs) }));
+  assert.ok(changes.length > 0);
+  assert.ok(changes.every(c => c.shed <= 15));
+  let level = 0;
+  for (const c of changes) {
+    if (!c.up) assert.equal(c.shed, level - 1);
+    else assert.ok(c.shed > level);
+    level = c.shed;
+  }
+  assert.equal(level, 0);
+  assert.equal(s.shed, 0);
+  const first = changes[0];
+  const at = new Simulation(world).advanceTo(first.t + 300);
+  assert.equal(Math.round(at.s.shed * 100), first.shed);
+  assert.deepEqual(at.plant().loads.map(x => x.toFixed(6)),
+    loadsAt(first.t + 300, 1 - first.shed / 100).map(x => x.toFixed(6)));
+  const before = new Simulation(world).advanceTo(first.t + 290);
+  assert.equal(before.s.shed, 0);
 });
