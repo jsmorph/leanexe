@@ -496,19 +496,20 @@ export class Simulation {
       const samples = [0, 300, 600, 900].map(d => loadsAt(w + d, level).reduce((a, b) => a + b, 0));
       for (const sched of Simulation.candidates(samples.reduce((a, b) => a + b, 0) / samples.length)) {
         tried++;
-        last = this.check(this.boxFor(sched, w, end, level), limits);
-        if (last.result[0] !== 0n) continue;
-        first ??= { sched, c: last };
+        const c = this.check(this.boxFor(sched, w, end, level), limits);
+        if (!first) last = c;
+        if (c.result[0] !== 0n) continue;
+        first ??= { sched, c, shed: x };
         if (!provisional) break;
         const inW = this.check(this.boxFor(sched, w - WINDOW, w), now);
         if (inW.result[0] === 0n) {
-          both = { sched, c: last, inW };
+          both = { sched, c, inW, shed: x };
           break;
         }
       }
-      shed = x;
-      if (first) break;
+      if (both || (first && !provisional)) break;
     }
+    shed = both ? both.shed : first ? first.shed : s.shed;
     const what = kind === "immediate" ? "Redispatch at once" : `Economic dispatch for ${clock(w)}–${clock(end)}`;
     if (!first) {
       if (last) this.logCheck(last, `${what}: the check rejected all ${tried} candidates${provisional ? `, with up to ${MAX_SHED} % of the load shed` : ""}, and the dispatch stays`);
@@ -521,7 +522,9 @@ export class Simulation {
     if (provisional && Math.round(shed * 100) !== percent) {
       s.nextShed = shed;
       this.log({ kind: "operator", call: "curtailment", inputs: `${shed > s.shed ? "Shed" : "Restore"} load: ${fmt(shed * 100)} % of every load shed from ${clock(w)}`,
-        result: shed > s.shed ? `no schedule passes the check for ${clock(w)}–${clock(end)} with less curtailment` : "a schedule passes with 1 % less curtailment", theorem: "" });
+        result: shed <= s.shed ? "a schedule passes with 1 % less curtailment"
+          : both && first.shed < both.shed ? `a schedule passes both the check of ${clock(w - WINDOW)}–${clock(w)} and that of ${clock(w)}–${clock(end)} only with this curtailment`
+          : `no schedule passes the check for ${clock(w)}–${clock(end)} with less curtailment`, theorem: "" });
     }
     if (kind === "initial") {
       this.logCheck(first.c, label);

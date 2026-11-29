@@ -128,8 +128,10 @@ test("the premise monitor names each failed premise on constructed values", () =
 
 const DESIGN = PREMISES.filter(p => !["carries", "box"].includes(p.id)).map(p => p.id);
 
-const DEFERRED = "two redispatches deferred to a window's start ramp from the old schedule, whose box "
-  + "fails under the new window's limits, so the box premise fails during those ramps";
+const DEFERRED = "at 12:45 and 13:30 the next window needs curtailment, and its schedules, with less "
+  + "generation, fail the present window's check with the present window's unshed loads at every curtailment "
+  + "up to 15 %; the redispatch waits for the next window's start, where the old schedule's box fails, so "
+  + "the ramp leaves every accepted box";
 
 /** The scenarios whose strict check still fails, with the cause; the others must pass. */
 const STRICT_TODO = [DEFERRED, false, DEFERRED];
@@ -406,4 +408,20 @@ test("the dispatcher raises Alder and sheds load when no schedule passes", () =>
     loadsAt(first.t + 300, 1 - first.shed / 100).map(x => x.toFixed(6)));
   const before = new Simulation(world).advanceTo(first.t + 290);
   assert.equal(before.s.shed, 0);
+});
+
+test("before deferring, the dispatcher searches every curtailment up to 15 %", () => {
+  const s = run(0, [], h(12, 40));
+  const plan = s.log.find(e => e.kind === "check" && e.t === h(12, 40) && e.inputs.startsWith("Economic dispatch for 12:45"));
+  assert.match(plan.inputs, /so it ramps at 12:45$/);
+  const tried = Number(/(\d+) candidates/.exec(plan.inputs)[1]);
+  const shedAt = Number(/(\d+) % shed/.exec(plan.inputs)[1]);
+  const perLevel = [...Array(16).keys()].map(x => {
+    const level = 1 - x / 100;
+    const load = [0, 300, 600, 900].map(d => loadsAt(h(12, 45) + d, level).reduce((a, b) => a + b, 0)).reduce((a, b) => a + b) / 4;
+    return Simulation.candidates(load).length;
+  });
+  assert.equal(tried, perLevel.reduce((a, b) => a + b));
+  assert.equal(Math.round(s.nextShed * 100), shedAt);
+  assert.ok(shedAt < 15);
 });
