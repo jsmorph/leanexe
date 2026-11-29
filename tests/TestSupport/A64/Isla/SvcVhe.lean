@@ -1,0 +1,134 @@
+module
+
+public import LeanExe.A64.Isla.Float
+public import LeanExe.A64.Isla.Linux
+public import LeanExe.A64.Linux
+public import LeanExe.A64.Isla.TraceElab
+public import TestSupport.A64.IslaSvc
+
+@[expose] public section
+
+/-!
+The theorem `svc_vhe` of `SVC #0` of a Linux process at EL0 under the host's kernel at EL2 with
+FEAT_VHE, from the trace `tests/isla/linux-vhe/svc`, which the former
+`tests/TestSupport/A64/Isla/Svc.lean` held with `svc_el1`.  `tests/TestSupport/A64/IslaSvc.lean`
+gives `SvcAgrees`, which the theorem states, and describes the theorems and their proofs, and
+`SvcEl1.lean` holds `svc_el1`, which the check elaborates at the same time.
+`tests/isla/theorems.sh` elaborates the module and prints the axioms of its theorem.
+-/
+
+namespace TestSupport.A64.Isla
+
+/- `LeanExe.A64.Linux`, which gives `svcWord`, imports the boot model, whose `Sys` would make the
+name of the semantics' registers ambiguous. -/
+open LeanExe.A64 hiding Sys
+open LeanExe.A64.Isla
+
+/- The lemmas elaborate one after another, so that the peak of memory is that of one lemma's
+walk. -/
+set_option Elab.async false
+
+attribute [local congr] run_congr runSome_congr
+
+/-- The registers outside the model that `SVC #0` writes under the host's kernel. -/
+def svcVheW : List String :=
+  ["SEE", "__BranchTaken", "Branchtypetaken", "ESR_EL2", "FAR_EL2", "HPFAR_EL2", "PSTATE",
+    "SPSR_EL2", "ELR_EL2"]
+
+set_option maxRecDepth 100000 in
+/-- The footprint of `SVC #0` of a Linux process at EL0 under the host's kernel. -/
+def svcVhe : Footprint := isla_trace% "tests/isla/linux-vhe/svc"
+
+isla_nodes svcVhe
+
+set_option maxRecDepth 100000 in
+theorem svcVhe_n0 : svcVhe.trace = svcVhe.n0 := rfl
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+isla_ctx svcVhe .el0 linux [linux_get, linux]
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+/-- Every path of `svcVhe` ends in the exception's entry at EL2. -/
+theorem svcVhe_fwd {P : Platform} {A : Abstract} {u : LinuxUnknown} {s : State} {σ : Sys}
+    {o : Outcome} (hA : A "MaybeZeroSVEUppers" [.bits 2 2] = some (.bits 0 0))
+    (hσ : svcVhe.ctx σ u) (hps : σ "PSTATE" = linux u "PSTATE") (hu : u.Holds .vhe)
+    (hv : u.vbar2.toNat / 2 ^ 55 = 511) (h : svcVhe.Run P .el0 [] s σ o A) :
+    ∃ σ', o = .done { s with pc := lowerSync u.vbar2 } σ' ∧
+      SvcEntry 2 "ELR_EL2" "ESR_EL2" "SPSR_EL2" s σ' ∧
+      ∀ r, r ∉ svcVheW → σ' r = σ r := by
+  obtain ⟨h1, h2, h3, h4⟩ := holds_vhe hu
+  have h5 : u.mdcr.toNat / 256 % 2 = 0 := hu.tde
+  have h6 : u.mdscr.toNat % 2 = 0 := hu.ss
+  have h7 : u.hfgitr.toNat / 4503599627370496 % 2 = 0 := hu.svc
+  have hv' : u.vbar2.toNat / 36028797018963968 = 511 := hv
+  have hps' : σ "PSTATE" = some (.struct [("EL", .bits 2 0), ("SP", .bits 1 0),
+      ("nRW", .bits 1 0), ("A", bv u.a), ("D", bv u.d), ("F", bv u.f), ("I", bv u.i),
+      ("IL", bv u.il), ("SS", bv u.ss), ("BTYPE", bv u.btype), ("DIT", bv u.dit),
+      ("SSBS", bv u.ssbs), ("UAO", bv u.uao), ("PAN", bv u.pan)]) := by rw [hps]; rfl
+  without_info
+    unfold Footprint.Run at h
+    rw [svcVhe_n0, show svcVhe.vars [] = fun _ => none from rfl] at h
+    mem_fwd h using mem_omega with [Opaque.out hσ, hps', RVal.evalAll, hA, h1, h2, h3, h4, h5, h6,
+      h7]
+    all_goals
+      simp only [finish, Sys.set_apply, String.reduceEq, ↓reduceIte]
+      refine ⟨_, done_eq ?_, ⟨?_, ?_, ?_, ?_⟩, by unfold svcVheW; frame_end⟩
+    all_goals try simp only [List.lookup, String.reduceBEq, Option.some.injEq,
+      Val.struct.injEq, Val.bits.injEq, List.cons.injEq, Prod.mk.injEq, exists_eq_left',
+      Nat.reducePow, and_true, true_and, Sys.set_apply, String.reduceEq, ↓reduceIte]
+    all_goals try (guard_target = And _ _; refine ⟨?_, ?_⟩)
+    all_goals svc_end hv'
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+/-- `svcVhe` has a path that ends. -/
+theorem svcVhe_bwd {P : Platform} {A : Abstract} {u : LinuxUnknown} {s : State} {σ : Sys}
+    (hA : A "MaybeZeroSVEUppers" [.bits 2 2] = some (.bits 0 0))
+    (hσ : svcVhe.ctx σ u) (hps : σ "PSTATE" = linux u "PSTATE") (hu : u.Holds .vhe)
+    (hv : u.vbar2.toNat / 2 ^ 55 = 511) :
+    ∃ o, svcVhe.Run P .el0 [] s σ o A := by
+  obtain ⟨h1, h2, h3, h4⟩ := holds_vhe hu
+  have h5 : u.mdcr.toNat / 256 % 2 = 0 := hu.tde
+  have h6 : u.mdscr.toNat % 2 = 0 := hu.ss
+  have h7 : u.hfgitr.toNat / 4503599627370496 % 2 = 0 := hu.svc
+  have hv' : u.vbar2.toNat / 36028797018963968 = 511 := hv
+  have hps' : σ "PSTATE" = some (.struct [("EL", .bits 2 0), ("SP", .bits 1 0),
+      ("nRW", .bits 1 0), ("A", bv u.a), ("D", bv u.d), ("F", bv u.f), ("I", bv u.i),
+      ("IL", bv u.il), ("SS", bv u.ss), ("BTYPE", bv u.btype), ("DIT", bv u.dit),
+      ("SSBS", bv u.ssbs), ("UAO", bv u.uao), ("PAN", bv u.pan)]) := by rw [hps]; rfl
+  without_info
+    unfold Footprint.Run
+    rw [svcVhe_n0, show svcVhe.vars [] = fun _ => none from rfl]
+    by_cases b21 : u.sctlr2.toNat / 2097152 % 2 = 1
+    all_goals first
+      | (guard_hyp b21 : ¬u.sctlr2.toNat / 2097152 % 2 = 1
+         by_cases bea : u.scr.toNat / 8 % 2 * 2 + u.scr.toNat / 1048576 % 2 = 3)
+      | skip
+    all_goals
+      by_cases b23 : u.sctlr2.toNat / 8388608 % 2 = 0 <;>
+      by_cases b38 : u.tcr2.toNat / 274877906944 % 2 = 1 <;>
+      by_cases b52 : u.tcr2.toNat / 4503599627370496 % 2 = 0
+    all_goals
+      apply Exists.intro
+      mem_bwd using mem_omega with [Opaque.out hσ, hps', RVal.evalAll, hA, h1, h2, h3, h4, h5,
+        h6, h7]
+    all_goals try rfl
+    all_goals try (mem_side hσ [hps', RVal.evalAll, hA, h1, h2, h3, h4, h5, h6, h7])
+
+/-- The trace of `SVC #0` at EL0 under the host's kernel takes the exception to EL2 from every
+state, where `A` gives `MaybeZeroSVEUppers` the unit result, for every `u` with Linux's values
+of the bits that the reset constraints fix and whose `VBAR_EL2` has bits 63 to 55 set. -/
+theorem svc_vhe (P : Platform) (A : Abstract)
+    (hA : A "MaybeZeroSVEUppers" [.bits 2 2] = some (.bits 0 0)) (u : LinuxUnknown)
+    (hu : u.Holds .vhe) (hv : u.vbar2.toNat / 2 ^ 55 = 511) (s : State) :
+    SvcAgrees P A (linux u) svcVheW svcVhe 2 "ELR_EL2" "ESR_EL2" "SPSR_EL2"
+      (lowerSync u.vbar2) s := by
+  refine ⟨by decide, fun σ hσ hps => ?_⟩
+  have hc := svcVhe.ctx_of σ u hσ
+  exact ⟨svcVhe_bwd hA hc hps hu hv, fun o h => svcVhe_fwd hA hc hps hu hv h⟩
+
+end TestSupport.A64.Isla
+
+#print axioms TestSupport.A64.Isla.svc_vhe
