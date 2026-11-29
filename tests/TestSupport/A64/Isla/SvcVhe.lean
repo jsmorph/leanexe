@@ -24,8 +24,9 @@ name of the semantics' registers ambiguous. -/
 open LeanExe.A64 hiding Sys
 open LeanExe.A64.Isla
 
-/- The lemmas elaborate one after another, so that the peak of memory is that of one lemma's
-walk. -/
+/- The lemmas elaborate one after another, so that one lemma's walk runs at a time.  A module's
+memory still grows with the forms that it has elaborated: at one thread, one form took at most
+3.0 GiB, and the 13 forms of the former FloatSSme.lean took 7.3 GiB. -/
 set_option Elab.async false
 
 attribute [local congr] run_congr runSome_congr
