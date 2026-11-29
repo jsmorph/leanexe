@@ -6,7 +6,8 @@ public import Demos.Scheme.Semantics.Machine
 
 /-! The outcomes of a run of the reference semantics: the datum and the written form of a final
 value, the text of each fault, and the bytes of an outcome, a status byte followed by text, as
-[the profile](../profile.md) states them.  The executable interpreter writes the same bytes. -/
+[the profile](../profile.md) states them.  The executable interpreter writes the same bytes for a
+program without output; `Demos/Scheme/Semantics/Console.lean` gives the bytes with the output. -/
 
 namespace Demos.Scheme.Semantics
 
@@ -46,7 +47,8 @@ end
 mutual
 
 /-- The written form of a value (§6.10.3), through at most `fuel` pairs on any path, with
-`#<procedure>` and `#<unspecified>` for the objects without a standard representation (§3.3). -/
+`#<procedure>`, `#<unspecified>`, and `#<eof>` for the objects without a standard representation
+(§3.3). -/
 def writeVal (s : State) : Nat → Val → Option (List UInt8)
   | 0, _ => none
   | fuel + 1, v =>
@@ -58,6 +60,7 @@ def writeVal (s : State) : Nat → Val → Option (List UInt8)
     | .nil => some (bytes "()")
     | .unspecified => some (bytes "#<unspecified>")
     | .undefined => some (bytes "#<undefined>")
+    | .eof => some (bytes "#<eof>")
     | .proc .. => some (bytes "#<procedure>")
     | .str _ ls _ => some (writeStr (ls.map fun l => match s.read l with | .char c => c | _ => 0))
     | .pair a d _ =>

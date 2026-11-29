@@ -7,7 +7,9 @@ public import Demos.Scheme.Machine.Text
 /-! The printer of the executable interpreter: the written form of a value (§6.10.3) in the output
 buffer, one atom or one step through a list or a vector at each step of the machine, with the
 pending work in frames.  The forms are those of the reference semantics's `writeVal`, with
-`#<procedure>` and `#<unspecified>` for the objects without a standard representation.  The
+`#<procedure>`, `#<unspecified>`, and `#<eof>` for the objects without a standard representation,
+and with the flag `F_DISPLAY` those of `Console.displayVal`, in which a string's characters and a
+character appear as themselves (§6.10.3).  The
 printer writes nothing past the output buffer's capacity and reports the outcome *output limit*
 instead, so a circular structure ends the run there. -/
 
@@ -50,23 +52,28 @@ def emitString (m : Machine) (s : UInt64) (quoted : Bool) : Machine :=
     let m := if quoted && (b == 34 || b == 92) then emit m 92 else m
     emit m b
 
-/-- The written form of an atom: a value that holds no other value to write. -/
+/-- The written form of an atom: a value that holds no other value to write, or its displayed form
+under the flag `F_DISPLAY`. -/
 def emitAtom (names : Array UInt64) (m : Machine) (v : UInt64) : Machine :=
+  let display := m.flags &&& F_DISPLAY != 0
   if isFix v then emitInt m (fixVal v)
   else if v == FALSE then emit (emit m 35) 102
   else if v == TRUE then emit (emit m 35) 116
   else if v == NILV then emit (emit m 40) 41
   else if v == UNSPEC then emitEntry names m M_T_UNSPEC
   else if v == UNDEF then emitEntry names m M_T_UNDEF
+  else if v == EOFV then emitEntry names m M_T_EOF
   else if isChar v then
-    if charCode v == 32 then emitEntry names m M_T_SPACE
+    if display then emit m (charCode v)
+    else if charCode v == 32 then emitEntry names m M_T_SPACE
     else if charCode v == 10 then emitEntry names m M_T_NEWLINE
     else emit (emit (emit m 35) 92) (charCode v)
   else if isPrim v then emitEntry names m M_T_PROC
   else
     let kind := kindAt m.heap v
     if kind == K_SYMBOL then emitString m (fa m.heap v) false
-    else if kind == K_STRING then emit (emitString (emit m 34) v true) 34
+    else if kind == K_STRING then
+      if display then emitString m v false else emit (emitString (emit m 34) v true) 34
     else emitEntry names m M_T_PROC
 
 /-- One step of the printer on the value `x`: an atom, or the start of a list or a vector. -/

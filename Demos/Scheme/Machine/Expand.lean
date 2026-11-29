@@ -60,11 +60,6 @@ def F_OR : UInt64 := 0
 def F_AND : UInt64 := 1
 def F_COND : UInt64 := 2
 
-/-- A frame with a count. -/
-def pushFrameN (m : Machine) (sub n b c d : UInt64) : Machine :=
-  let m := allocSlot m (mkKind K_FRAME sub n) m.k b c d
-  { m with k := m.val }
-
 /-- The machine with the top frame removed. -/
 def popFrame (m : Machine) : Machine :=
   let next := fa m.heap m.k
@@ -246,6 +241,7 @@ def formalAt (heap : Array Slot) (f n i : UInt64) : UInt64 :=
 /-- `lambda` (§4.1.4): the formals, then the body in the scope that binds them. -/
 def expandLambda (m : Machine) (form : UInt64) : Machine :=
   let rest := fb m.heap form
+  let l := countOf (slotAt m.heap form).kind
   if !isPair m.heap rest then syntaxError m M_BADFORM KW_LAMBDA
   else
     let formals := fa m.heap rest
@@ -258,7 +254,7 @@ def expandLambda (m : Machine) (form : UInt64) : Machine :=
         let m := scopeWith st.1 st.2 (formalAt st.1.heap formals n (total - 1 - j))
         let v := m.val
         (m, v)
-      let m := node st.1 C_LAMBDA n (if p.2.1 then 1 else 0) NONE
+      let m := nodeAt st.1 C_LAMBDA l n (if p.2.1 then 1 else 0) NONE
       let lam := m.val
       let m := pushFrame { m with env := st.2 } X_LAMBDA lam formals 0
       startBody m lam (fb m.heap rest) KW_LAMBDA
@@ -286,9 +282,10 @@ def expandIf (m : Machine) (form : UInt64) : Machine :=
   let rest := fb h form
   if isPair h rest && isPair h (fb h rest) && isPair h (fb h (fb h rest)) &&
       fb h (fb h (fb h rest)) == NILV then
+    let l := countOf (slotAt h form).kind
     let m := node m C_CHAIN 0 NONE 0
     let cell := m.val
-    let m := node m C_IF cell 0 0
+    let m := nodeAt m C_IF l cell 0 0
     let m := pushFrame m X_IF m.val 0 0
     startList m cell rest
   else if isPair h rest && isPair h (fb h rest) && fb h (fb h rest) == NILV then
@@ -305,7 +302,8 @@ def expandSet (m : Machine) (form : UInt64) : Machine :=
     if keywordOf h v != 0 then syntaxError m M_KEYWORD (keywordOf h v)
     else
       let r := lookupScope h m.env v
-      let m := if r.2 then node m C_LSET r.1 0 0 else node m C_GSET v 0 0
+      let l := countOf (slotAt h form).kind
+      let m := if r.2 then nodeAt m C_LSET l r.1 0 0 else nodeAt m C_GSET l v 0 0
       let m := pushFrame m X_SET m.val 0 0
       let e := fa m.heap (fb m.heap rest)
       { m with x := e, mode := EXPAND }
@@ -397,7 +395,7 @@ def expandForm (m : Machine) (kw form : UInt64) : Machine :=
   else if kw == KW_IF then expandIf m form
   else if kw == KW_SET then expandSet m form
   else if kw == KW_BEGIN then
-    let m := node m C_LAMBDA 0 0 NONE
+    let m := nodeAt m C_LAMBDA (countOf (slotAt h form).kind) 0 0 NONE
     let lam := m.val
     let m := pushFrame m X_BEGIN lam KW_BEGIN 0
     startBody m lam rest KW_BEGIN
@@ -417,10 +415,13 @@ def expandForm (m : Machine) (kw form : UInt64) : Machine :=
   else if kw == KW_DELAY || kw == KW_DO || kw == KW_LETSTAR then syntaxError m M_UNSUPPORTED kw
   else syntaxError m M_MISPLACED kw
 
-/-- One step of `EXPAND`: the datum `x` in the scope `env` (§7.1.3). -/
+/-- One step of `EXPAND`: the datum `x` in the scope `env` (§7.1.3).  A list's location becomes the
+location `loc` of the form under expansion. -/
 def expandStep (m : Machine) : Machine :=
   let h := m.heap
   let d := m.x
+  let l := if isPair h d then countOf (slotAt h d).kind else 0
+  let m := if l != 0 then { m with loc := l } else m
   if isKind h d K_SYMBOL then
     if keywordOf h d != 0 then syntaxError m M_KEYWORD (keywordOf h d)
     else
@@ -432,7 +433,7 @@ def expandStep (m : Machine) : Machine :=
       if keywordOf h f != 0 then expandForm m (keywordOf h f) d
       else
         let m := varCode m f
-        let m := node m C_APP m.val NONE 0
+        let m := nodeAt m C_APP l m.val NONE 0
         let app := m.val
         if fb m.heap d == NILV then expanded m app
         else
@@ -442,7 +443,7 @@ def expandStep (m : Machine) : Machine :=
           let m := pushFrame m X_ARGS app 0 0
           startList m cell (fb m.heap d)
     else
-      let m := node m C_APP 0 NONE 0
+      let m := nodeAt m C_APP l 0 NONE 0
       let m := pushFrame m X_APPOP m.val (fb m.heap d) m.env
       { m with x := f }
   else if d == NILV then syntaxError m M_EMPTY 0
@@ -778,18 +779,23 @@ def retTopDef (m : Machine) : Machine :=
   let next := s.a
   let walk := next != NONE && subAt m.heap next == X_TOPWALK
   let last := if walk then fc m.heap next else NONE
-  let m := node { m with k := next } C_GDEF s.b m.val 0
+  let m := nodeAt { m with k := next } C_GDEF (countOf s.kind) s.b m.val 0
   let m := node m C_CHAIN m.val NONE 0
   let cell := m.val
   if walk then { (setC (setB m last cell) next cell) with mode := TOPWALK }
   else { m with mode := TOPCODE }
 
-/-- `EXPANDED`: the frame on top receives the code or token `val`. -/
+/-- `EXPANDED`: the frame on top receives the code or token `val`.  The frame of a combination, a
+`lambda`, a `begin`, a `let`, or a `letrec`, whose checks follow the expansion of its parts, makes
+the location of its form, from its node or its form in field `b`, the location `loc` again. -/
 def expandReturn (m : Machine) : Machine :=
   let fr := m.k
   let s := slotAt m.heap fr
   let sub := subOf s.kind
   let v := m.val
+  let floc := if sub == X_ARGS || sub == X_LAMBDA || sub == X_BEGIN || sub == X_LET ||
+      sub == X_LETREC then countOf (slotAt m.heap s.b).kind else 0
+  let m := if floc != 0 then { m with loc := floc } else m
   if sub == X_LIST then listNext m
   else if sub == X_BIND then bindNext m
   else if sub == X_APPOP then retAppOp m
@@ -888,7 +894,8 @@ def topExpand (m : Machine) (d : UInt64) : Machine :=
     if shaped then
       if vkw != 0 then syntaxError m M_KEYWORD vkw
       else
-        let m := pushFrame m X_TOPDEF v 0 0
+        let l := countOf (slotAt h d).kind
+        let m := pushFrameN m X_TOPDEF l v 0 0
         { m with x := e, env := NONE, mode := EXPAND }
     else if shorthand then syntaxError m M_UNSUPPORTED KW_DEFINE
     else syntaxError m M_BADFORM KW_DEFINE
@@ -933,11 +940,12 @@ def topWalk (m : Machine) : Machine :=
       let m := allocSlot m (mkKind K_PAIR 0 0) more pending 0 0
       setB (setC m first m.val) fr rest
     else
-      let m := setB m fr more
+      let l := if isPair h e then countOf (slotAt h e).kind else 0
+      let m := setB { m with loc := if l != 0 then l else m.loc } fr more
       if shaped then
         if vkw != 0 then syntaxError m M_KEYWORD vkw
         else
-          let m := pushFrame m X_TOPDEF v 0 0
+          let m := pushFrameN m X_TOPDEF l v 0 0
           { m with x := init, env := NONE, mode := EXPAND }
       else if shorthand then syntaxError m M_UNSUPPORTED KW_DEFINE
       else syntaxError m M_BADFORM KW_DEFINE
