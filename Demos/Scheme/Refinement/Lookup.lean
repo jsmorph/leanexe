@@ -151,12 +151,12 @@ theorem scopeIndex_lt {x : Var} : ∀ {σ : List Var} {n : Nat}, scopeIndex σ x
 /-- The cell at a variable's lexical address is the place of the location that the
 reference's lookup finds. -/
 theorem EnvRep.cellAt {φ : LocMap} {h : Array Slot} {t : Nat} {x : Var} :
-    ∀ {ρ : Env} {w : UInt64} {n : Nat}, EnvRep φ h t w ρ → ρ.length < 2 ^ 24 →
+    ∀ {ρ : Env} {w : UInt64} {n : Nat}, EnvRep φ h t w ρ → n < 2 ^ 24 →
       scopeIndex (ρ.map Prod.fst) x = some n →
       ∃ i l, Machine.cellAt h w (UInt64.ofNat n) = ref i ∧ ρ.lookup x = some l ∧
         φ l = some (.field i 0) ∧ (h[i]!).kind = mkKind K_CELL 0 0 ∧ i < t ∧ i < 2 ^ 24
   | [], _, _, _, _, hn => by simp [scopeIndex] at hn
-  | (y, l) :: ρ, w, n, @EnvRep.cons _ _ _ _ j _ _ _ ho hkind hl hrest, hlen, hn => by
+  | (y, l) :: ρ, w, n, @EnvRep.cons _ _ _ _ j _ _ _ ho hkind hl hrest, hn24, hn => by
     simp only [List.map_cons, scopeIndex] at hn
     by_cases e : y = x
     · subst e
@@ -169,9 +169,7 @@ theorem EnvRep.cellAt {φ : LocMap} {h : Array Slot} {t : Nat} {x : Var} :
       | none => rw [h1] at hn; cases hn
       | some n' =>
         rw [h1] at hn; cases hn
-        have hlt := scopeIndex_lt h1
-        simp only [List.length_map] at hlt
-        simp only [List.length_cons] at hlen
+        have hn' : n' + 1 < 2 ^ 24 := hn24
         obtain ⟨i, l', hc, hlk, hpl, hk, hit, hi24⟩ := EnvRep.cellAt hrest (by omega) h1
         refine ⟨i, l', ?_, ?_, hpl, hk, hit, hi24⟩
         · rw [cellAt_succ h w n' (by omega)]

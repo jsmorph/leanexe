@@ -174,11 +174,11 @@ inductive CodeRep (h : Array Slot) (lo hi : Nat) (K : Nat → UInt64 → Const �
     List Var → UInt64 → Expr → Prop
   | const {σ w i k} : CodeAt h lo hi w i C_CONST → K i (h[i]!).a k →
       CodeRep h lo hi K σ w (.const k)
-  | lref {σ w i x n} : CodeAt h lo hi w i C_LREF → (h[i]!).a = UInt64.ofNat n →
+  | lref {σ w i x n} : CodeAt h lo hi w i C_LREF → (h[i]!).a = UInt64.ofNat n → n < 2 ^ 24 →
       scopeIndex σ x = some n → CodeRep h lo hi K σ w (.var x)
   | gref {σ w i s} : CodeAt h lo hi w i C_GREF → SymObj h lo (h[i]!).a s →
       scopeIndex σ (.id s) = none → CodeRep h lo hi K σ w (.var (.id s))
-  | lset {σ w i x n e} : CodeAt h lo hi w i C_LSET → (h[i]!).a = UInt64.ofNat n →
+  | lset {σ w i x n e} : CodeAt h lo hi w i C_LSET → (h[i]!).a = UInt64.ofNat n → n < 2 ^ 24 →
       scopeIndex σ x = some n → CodeRep h lo hi K σ (h[i]!).b e → CodeRep h lo hi K σ w (.set x e)
   | gset {σ w i s e} : CodeAt h lo hi w i C_GSET → SymObj h lo (h[i]!).a s →
       scopeIndex σ (.id s) = none → CodeRep h lo hi K σ (h[i]!).b e →
@@ -389,7 +389,7 @@ inductive KontRep (φ : LocMap) (h : Array Slot) (t : Nat) (T : TopRel) : UInt64
   | seq {w i cmds last ρ k} : FrameAt h t w i E_SEQ 0 →
       RunChain φ h t (ρ.map Prod.fst) (h[i]!).b (cmds ++ [last]) → EnvRep φ h t (h[i]!).c ρ →
       KontRep φ h t T (h[i]!).a k → KontRep φ h t T w (.seq cmds last ρ :: k)
-  | assignL {w i x n ρ k} : FrameAt h t w i E_LSET 0 → (h[i]!).b = UInt64.ofNat n →
+  | assignL {w i x n ρ k} : FrameAt h t w i E_LSET 0 → (h[i]!).b = UInt64.ofNat n → n < 2 ^ 24 →
       scopeIndex (ρ.map Prod.fst) x = some n → EnvRep φ h t (h[i]!).c ρ →
       KontRep φ h t T (h[i]!).a k → KontRep φ h t T w (.assign x ρ :: k)
   | assignG {w i s ρ k} : FrameAt h t w i E_GSET 0 → SymObj h t (h[i]!).b s →

@@ -222,8 +222,10 @@ theorem expand_sym (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {m : 
       simp only [ite_true]
       refine expEnd_node hs _ _ _ _ (by decide) (by unfold expCost datumCost; omega) fun h => ?_
       obtain ⟨_, _, _, hslot, _⟩ := node_end hs.inv h C_LREF (UInt64.ofNat n) 0 0
+      have hn24 : n < 2 ^ 24 := by
+        have := scopeIndex_lt hsi; have := hs.len; omega
       exact .lref ⟨rfl, hs.inv.top_pos, le_rfl, Nat.lt_succ_self _, hlt h, by rw [hslot]⟩
-        (by rw [hslot]) hsi
+        (by rw [hslot]) hn24 hsi
     | none =>
       have hr : scopeResult σ (.id s) = (σ.length, false) := by unfold scopeResult; rw [hsi]
       rw [hr]

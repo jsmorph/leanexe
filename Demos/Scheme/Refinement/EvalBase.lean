@@ -91,7 +91,7 @@ theorem eval_const (names : Array UInt64) (src : LeanExe.Bytes)
       StepEnd pc T φ m m' (.eval (.const c) ρ k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.eval (.const c) ρ k s)) := by
-  obtain ⟨hmode, ⟨lo, hi, _, hhi, hcode⟩, _, _, hk, he⟩ := hc
+  obtain ⟨hmode, ⟨lo, hi, _, hhi, hcode⟩, _, hk, he⟩ := hc
   cases hcode with
   | @const _ _ i _ hat hK =>
     have hi24 : i < 2 ^ 61 := by have := hat.2.2.2.2.1; omega
@@ -218,7 +218,7 @@ theorem eval_lam (names : Array UInt64) (src : LeanExe.Bytes)
       StepEnd pc T φ m m' (.eval (.lam fs r body last) ρ k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.eval (.lam fs r body last) ρ k s)) := by
-  obtain ⟨hmode, hcode, henv, hlen, hk, he⟩ := hc
+  obtain ⟨hmode, hcode, henv, hk, he⟩ := hc
   have hcode0 := hcode
   obtain ⟨lo, hi, _, hhi, hcr⟩ := hcode0
   cases hcr with
@@ -372,16 +372,16 @@ theorem eval_var (names : Array UInt64) (src : LeanExe.Bytes)
       StepEnd pc T φ m m' (.eval (.var x) ρ k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.eval (.var x) ρ k s)) := by
-  obtain ⟨hmode, ⟨lo, hi, hlohi, hhi, hcode⟩, henv, hlen, hk, he⟩ := hc
+  obtain ⟨hmode, ⟨lo, hi, hlohi, hhi, hcode⟩, henv, hk, he⟩ := hc
   refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_EVAL names src hmode, step_var]
   cases hcode with
-  | @lref _ _ i _ n hat ha hsi =>
+  | @lref _ _ i _ n hat ha hn24 hsi =>
     have hi24 : i < 2 ^ 61 := by have := hat.2.2.2.2.1; omega
     have hslot : slotAt m.heap m.x = m.heap[i]! := by rw [hat.1]; exact slotAt_ref _ hi24
     have hsub : subOf (m.heap[i]!).kind = C_LREF := by
       rw [hat.2.2.2.2.2]; exact subOf_mkKind (by decide) (by decide) (by decide)
-    obtain ⟨j, l, hcell, hlk, hpl, _, hjt, hj24⟩ := henv.cellAt hlen hsi
+    obtain ⟨j, l, hcell, hlk, hpl, _, hjt, hj24⟩ := henv.cellAt hn24 hsi
     have hfa : fa m.heap (cellAt m.heap m.env (m.heap[i]!).a) = (m.heap[j]!).a := by
       rw [ha, hcell]; unfold fa; rw [slotAt_ref _ (by omega)]
     have hstep : evalStep m = if (m.heap[j]!).a == UNDEF then runError m M_UNDEFINED 0

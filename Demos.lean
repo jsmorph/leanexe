@@ -233,7 +233,10 @@ public import Demos.Scheme.Machine.Strings
 public import Demos.Scheme.Machine.Text
 public import Demos.Scheme.MachineResults
 public import Demos.Scheme.Refinement.Arena
+public import Demos.Scheme.Refinement.EvalAssign
 public import Demos.Scheme.Refinement.EvalBase
+public import Demos.Scheme.Refinement.EvalPush
+public import Demos.Scheme.Refinement.EvalReturn
 public import Demos.Scheme.Refinement.EvalSpec
 public import Demos.Scheme.Refinement.ExpandBase
 public import Demos.Scheme.Refinement.ExpandSpec

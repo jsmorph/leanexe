@@ -64,7 +64,7 @@ def FaultRep (m : Machine) : Fault → Prop
 /-- The machine represents the configuration. -/
 def ConfigRep (φ : LocMap) (T : TopRel) (m : Machine) : Config → Prop
   | .eval e ρ k s => m.mode = EVAL ∧ RunCode φ m.heap m.top.toNat (ρ.map Prod.fst) m.x e ∧
-      EnvRep φ m.heap m.top.toNat m.env ρ ∧ ρ.length < 2 ^ 24 ∧
+      EnvRep φ m.heap m.top.toNat m.env ρ ∧
       KontRep φ m.heap m.top.toNat T m.k k ∧ EvalOk φ T m s
   | .ret v k s => m.mode = RETURN ∧ ValRep φ m.heap m.top.toNat T m.val v ∧
       KontRep φ m.heap m.top.toNat T m.k k ∧ EvalOk φ T m s

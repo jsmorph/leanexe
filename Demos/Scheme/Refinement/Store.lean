@@ -106,6 +106,19 @@ theorem Keep.symm {φ : LocMap} {h h' : Array Slot} {t : Nat} (hk : Keep φ h t 
   · exact Or.inl e.symm
   · rw [k1]; exact Or.inr e
 
+/-- A slot whose kind byte is not 0 lies in the arena: a read beyond it gives the default slot. -/
+theorem lt_size_of_kind {h : Array Slot} {i : Nat} (hk : kindByte (h[i]!).kind ≠ 0) :
+    i < h.size := by
+  by_contra hn
+  rw [getElem!_neg h i (by omega)] at hk
+  exact hk rfl
+
+theorem lt_size_of_storeField {h : Array Slot} {i : Nat} {f : Fin 4}
+    (hf : storeField (h[i]!).kind f) : i < h.size := by
+  by_contra hn
+  rw [getElem!_neg h i (by omega)] at hf
+  revert hf; revert f; decide
+
 theorem State.read_write (s : State) {l l' : Loc} (hl : l < s.store.length) (v : Val) :
     (s.write l v).read l' = if l' = l then v else s.read l' := by
   unfold State.read State.write
@@ -121,14 +134,14 @@ theorem State.write_length (s : State) (l : Loc) (v : Val) :
 /-- A store write at the place of a location: the arena's write of `w` in field `f` of slot `i`
 and the reference's write of `v` at `l`, where `w` represents `v`. -/
 theorem StoreRep.write {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {s : State}
-    (hT : T.Stable) (hs : StoreRep φ h t T s) (hφ : MapOk φ t) (hsize : t ≤ h.size)
+    (hT : T.Stable) (hs : StoreRep φ h t T s) (hφ : MapOk φ t)
     {l : Loc} {i : Nat} {f : Fin 4} (hl : φ l = some (.field i f))
     (hf : storeField (h[i]!).kind f) {w : UInt64} {v : Val} (hw : ValRep φ h t T w v) :
     StoreRep φ (h.set! i ((h[i]!).set f w)) t T (s.write l v) := by
   have hit : i < t := hφ.below l _ i hl rfl
   have hk : Keep φ h t (h.set! i ((h[i]!).set f w)) := keep_set_place hf ⟨l, Or.inl hl⟩
   have hget : ∀ j, (h.set! i ((h[i]!).set f w))[j]! = if j = i then (h[i]!).set f w else h[j]! :=
-    fun j => set_get (by omega) _ j
+    fun j => set_get (lt_size_of_storeField hf) _ j
   have hlt := (hs l _ hl).1
   intro l' p hl'
   refine ⟨by rw [State.write_length]; exact (hs l' p hl').1, ?_⟩
@@ -168,7 +181,7 @@ theorem StoreRep.write {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {s 
 
 /-- The top-level environment after a store write at a place. -/
 theorem GlobalsRep.write {φ : LocMap} {h : Array Slot} {t : Nat} {s : State}
-    (hgl : GlobalsRep φ h t s) (hφ : MapOk φ t) (hsize : t ≤ h.size) {l : Loc} {i : Nat}
+    (hgl : GlobalsRep φ h t s) (hφ : MapOk φ t) {l : Loc} {i : Nat}
     {f : Fin 4} (hl : φ l = some (.field i f)) (hf : storeField (h[i]!).kind f) {w : UInt64}
     {v : Val} : GlobalsRep φ (h.set! i ((h[i]!).set f w)) t (s.write l v) := by
   have hit : i < t := hφ.below l _ i hl rfl
@@ -180,7 +193,7 @@ theorem GlobalsRep.write {φ : LocMap} {h : Array Slot} {t : Nat} {s : State}
   have hjt : j < t := hx'.1.2.2.1
   rcases hgl j x hx' with ⟨hb, hn, hno⟩ | ⟨l', hl', hp⟩
   · refine Or.inl ⟨?_, hn, hno⟩
-    rw [set_get (by omega) _ j]
+    rw [set_get (lt_size_of_storeField hf) _ j]
     by_cases hj : j = i
     · subst hj
       rw [if_pos rfl]
@@ -281,7 +294,7 @@ theorem Grows.trans {φ φ' φ'' : LocMap} {h h' : Array Slot} {t t' : Nat} (g1 
 location holds the value, and the symbol's field `b` becomes its place. -/
 theorem define_new {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {s : State}
     (hT : T.Stable) (hs : StoreRep φ h t T s) (hgl : GlobalsRep φ h t s) (hφ : MapOk φ t)
-    (hu : SymsUnique h t) (hsize : t ≤ h.size) {i : Nat} {x : Sym} (hx : SymAt h t (ref i) i x)
+    (hu : SymsUnique h t) {i : Nat} {x : Sym} (hx : SymAt h t (ref i) i x)
     (hnone : s.global x = none) {w : UInt64} {v : Val} (hw : ValRep φ h t T w v) :
     let φ' := φ.set s.store.length (.field i 1)
     let h' := h.set! i ((h[i]!).set 1 w)
@@ -315,7 +328,7 @@ theorem define_new {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {s : St
     · rw [if_pos h1] at e; cases e; cases hj; exact Or.inr ⟨hkb, rfl⟩
     · rw [if_neg h1] at e; rw [e] at e'; cases e'
   have hget : ∀ j, h'[j]! = if j = i then (h[i]!).set 1 w else h[j]! :=
-    fun j => set_get (by omega) _ j
+    fun j => set_get (lt_size_of_storeField hsf) _ j
   have hval : ∀ {u : UInt64} {y : Val}, ValRep φ h t T u y → ValRep φ' h' t T u y := fun hy =>
     ValRep.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hk hg le_rfl hr) hk hg le_rfl hy
   have hφ' : MapOk φ' t := by

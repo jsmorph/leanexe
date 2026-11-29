@@ -345,15 +345,16 @@ theorem CodeRep.frame {h h' : Array Slot} {lo hi : Nat} {K K' : Nat → UInt64 �
   | .const ha hk => by
     obtain ⟨ha', e⟩ := ha.frame hcode
     exact .const ha' (by rw [e]; exact hK _ _ _ ha.2.2.1 ha.2.2.2.1 hk)
-  | .lref ha hn hx => by
+  | .lref ha hn hn24 hx => by
     obtain ⟨ha', e⟩ := ha.frame hcode
-    exact .lref ha' (by rw [e]; exact hn) hx
+    exact .lref ha' (by rw [e]; exact hn) hn24 hx
   | .gref ha hs hx => by
     obtain ⟨ha', e⟩ := ha.frame hcode
     exact .gref ha' (by rw [e]; exact hsym _ _ hs) hx
-  | .lset ha hn hx he => by
+  | .lset ha hn hn24 hx he => by
     obtain ⟨ha', e⟩ := ha.frame hcode
-    exact .lset ha' (by rw [e]; exact hn) hx (by rw [e]; exact CodeRep.frame hcode hsym hK he)
+    exact .lset ha' (by rw [e]; exact hn) hn24 hx
+      (by rw [e]; exact CodeRep.frame hcode hsym hK he)
   | .gset ha hs hx he => by
     obtain ⟨ha', e⟩ := ha.frame hcode
     exact .gset ha' (by rw [e]; exact hsym _ _ hs) hx
@@ -406,9 +407,10 @@ theorem CodeRep.widen {h : Array Slot} {lo hi lo' hi' : Nat} {K : Nat → UInt64
     (hsym : ∀ w s, SymObj h lo w s → SymObj h lo' w s)
     {σ : List Var} {w : UInt64} {e : Expr} : CodeRep h lo hi K σ w e → CodeRep h lo' hi' K σ w e
   | .const ha hk => .const (CodeAt.widen ha hlo hlo' hhi) hk
-  | .lref ha hn hx => .lref (CodeAt.widen ha hlo hlo' hhi) hn hx
+  | .lref ha hn hn24 hx => .lref (CodeAt.widen ha hlo hlo' hhi) hn hn24 hx
   | .gref ha hs hx => .gref (CodeAt.widen ha hlo hlo' hhi) (hsym _ _ hs) hx
-  | .lset ha hn hx he => .lset (CodeAt.widen ha hlo hlo' hhi) hn hx (CodeRep.widen hlo hlo' hhi hsym he)
+  | .lset ha hn hn24 hx he =>
+    .lset (CodeAt.widen ha hlo hlo' hhi) hn hn24 hx (CodeRep.widen hlo hlo' hhi hsym he)
   | .gset ha hs hx he =>
     .gset (CodeAt.widen ha hlo hlo' hhi) (hsym _ _ hs) hx (CodeRep.widen hlo hlo' hhi hsym he)
   | .ite ha hch => .ite (CodeAt.widen ha hlo hlo' hhi) (ChainRep.widen hlo hlo' hhi hsym hch)
@@ -595,9 +597,9 @@ theorem KontRep.keep {φ φ' : LocMap} {h h' : Array Slot} {t t' : Nat} {T : Top
     obtain ⟨hf', e⟩ := hf.keep hk ht (by decide) (by decide)
     exact .seq hf' (by rw [e]; exact hc.keep hk hg.1 ht)
       (by rw [e]; exact he.keep hk hg.1 ht) (by rw [e]; exact KontRep.keep hT hk hg ht hk')
-  | .assignL hf hn hx he hk' => by
+  | .assignL hf hn hn24 hx he hk' => by
     obtain ⟨hf', e⟩ := hf.keep hk ht (by decide) (by decide)
-    exact .assignL hf' (by rw [e]; exact hn) hx (by rw [e]; exact he.keep hk hg.1 ht)
+    exact .assignL hf' (by rw [e]; exact hn) hn24 hx (by rw [e]; exact he.keep hk hg.1 ht)
       (by rw [e]; exact KontRep.keep hT hk hg ht hk')
   | .assignG hf hs hx hk' => by
     obtain ⟨hf', e⟩ := hf.keep hk ht (by decide) (by decide)

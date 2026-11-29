@@ -154,12 +154,21 @@ Part R7 needs three results that these parts do not give.  A lemma must turn the
 
 The cost of an expansion is 32 slots for each constructor of the datum, and a vector's elements count once more (`datumCost`), since the expansion of a quasiquoted vector first builds a fresh list of the elements and then expands that list; with 32 slots for each constructor alone, a vector of more than 28 elements would exceed its bound.  The first cases of both parts are proved.  `expand_const`, `expand_nil_vec`, and `expand_sym` cover the atoms, strings, the empty combination, vectors, keywords, and variables, which end in one step; `expEnd_node` and `expEnd_error` state the end of any expansion whose last step allocates one node or signals an error.  `eval_const` covers every constant, with `PrimRep.unique`, which rests on the kernel's check `prim_codes_agree` that two names of one procedure have one code in the table, `eval_lam` covers the creation of a closure through `EvalOk.alloc`, the lemma that an allocation with one fresh location keeps the invariants of evaluation, and `eval_var` covers variables: a variable of a `lambda` through the cell that `cellAt` reaches at its lexical address (`EnvRep.cellAt`), and a top-level variable through its symbol's field `b`, with the errors for an unbound and an undefined variable (`ValRep.eq_undef`, `ValRep.ne_unbound`).
 
+### R3: the rules of one frame and of the store
+
+The second round proves the rules that push one frame and those that return to a frame without a call.  `eval_app`, `eval_ite`, and `eval_set` evaluate a subexpression above the frames `E_FN`, `E_IF`, `E_LSET`, and `E_GSET` through `stepEnd_push`, which states the end of a step that allocates one frame and keeps the map.  `ret_branch` chooses an arm of `if` through `ValRep.eq_false`, `ret_seq` continues a body through `enterBody_end`, which the application of a closure will share, `ret_assign` writes a variable's location through `EvalOk.write`, the lemma that a store write at a place keeps the invariants of evaluation, and `ret_define` writes an existing top-level location or binds a fresh one through `define_new`.
+
+Two statements of part R1 changed in this round.  `ConfigRep` of an evaluation required the environment's length to be below `2^24`, which no frame records, so a branch's or a body's environment could not meet it; the bound is needed only by the lexical address of `cellAt`, so `CodeRep.lref`, `CodeRep.lset`, and `KontRep.assignL` now require their address to be below `2^24`, which the expander's `lookupScope` gives, and `ConfigRep` drops the length.  `StoreRep.write`, `GlobalsRep.write`, and `define_new` assumed `top` slots in the arena, which an arena of 0 slots lacks; they now take the bound of the written slot from its own store field (`lt_size_of_storeField`).
+
 | Module | Content | Lines | Time at one thread | Peak |
 |---|---|---|---|---|
 | `ExpandSpec.lean` | statements of R2 | 160 | 1.9 s | 2.2 GB |
 | `ExpandBase.lean` | the expander's one-step cases | 238 | 3.7 s | 2.2 GB |
 | `EvalSpec.lean` | statements of R3 and the families | 181 | 1.7 s | 2.2 GB |
 | `EvalBase.lean` | constants, closures, variables, and allocation | 433 | 5.2 s | 2.8 GB |
+| `EvalPush.lean` | calls, `if`, and `set!` up to their frames | 245 | 2.8 s | 2.2 GB |
+| `EvalReturn.lean` | branches, sequences, and bodies | 257 | 2.6 s | 2.2 GB |
+| `EvalAssign.lean` | store writes, `set!`, and definitions | 221 | 2.7 s | 2.2 GB |
 
 The plan estimates 6,000 lines for the expander and 5,000 for the evaluator, so the 1,012 lines of statements and first cases are a small part of each.  The native case executable gives its 522 lines with exit status 0 after these changes, which touch no file that it reads.
 
