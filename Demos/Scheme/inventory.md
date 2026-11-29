@@ -94,10 +94,16 @@ The forms below are not essential, and the profile omits them.
 | `map`, `for-each` | 2 or more | §6.9 | Implemented and tested | `mapNext`, `forEachNext` | `applyPrim`, `mapNext`, `carsAndCdrs` | `map-reentry`, `map-order`, `map-lists`, `map-unequal`, `for-each` |
 | `call-with-current-continuation`, with the alias `call/cc` | 1 | §6.9 | Implemented and tested | `applyPrim`, `Proc.escape` | `applyPrim`, `applyStep` | `repeated-escape`, `letrec-reentry`, `toplevel-reentry`, `escape-arity` |
 | `call-with-input-file`, `call-with-output-file` | 2 | §6.10.1 | Milestone 4 | | | |
-| `input-port?`, `output-port?`, `open-input-file`, `open-output-file`, `close-input-port`, `close-output-port`, `eof-object?` | 1 | §6.10.1, §6.10.2 | Milestone 4 | | | |
+| `input-port?`, `output-port?`, `open-input-file`, `open-output-file`, `close-input-port`, `close-output-port` | 1 | §6.10.1 | Milestone 4 | | | |
+| `eof-object?` | 1 | §6.10.2 | Implemented and tested | `Ports.applyIO` | `Ports.apply` | `eof-objects` |
 | `current-input-port`, `current-output-port` | 0 | §6.10.1 | Milestone 4 | | | |
-| `read`, `read-char`, `peek-char`, `newline` | 0 or 1 | §6.10.2, §6.10.3 | Milestone 4 | | | |
-| `write`, `display`, `write-char` | 1 or 2 | §6.10.3 | Milestone 4 | | | |
+| `read`, `read-char`, `peek-char` | 0 | §6.10.2 | Implemented and tested on the console input | `Ports.applyIO`, `readDatum` | `Ports.portCall`, `Ports.readCharStep`, `readStep`, `tokenReady` | `read-char-eof`, `eof-objects` |
+| `read`, `read-char`, `peek-char` with a port | 1 | §6.10.2 | Milestone 4: a port argument signals *wrong type* until ports are values | `Ports.applyIO` | `Ports.portCall` | `input-port-argument` |
+| `newline` | 0 | §6.10.3 | Implemented and tested on the console output | `Ports.applyIO` | `Ports.portCall`, `Ports.writeOut` | `newline` |
+| `write`, `display`, `write-char` | 1 | §6.10.3 | Implemented and tested on the console output | `Ports.applyIO`, `writeVal`, `Console.displayVal` | `Ports.portCall`, `Ports.writeOut`, `emitAtom` | `write-string`, `display-string`, `write-chars`, `write-list`, `display-list`, `abbc`, `output-before-error`, `write-char-type`, `write-arity` |
+| `newline`, `write`, `display`, `write-char` with a port | 1 or 2 | §6.10.3 | Milestone 4: a port argument signals *wrong type* until ports are values | `Ports.applyIO` | `Ports.portCall` | `output-port-argument` |
 | `load` | 1 | §6.10.4 | Milestone 4 | | | |
+
+The rows of §6.10 that name the console's ports are tested by the ports family's corpus programs, by the case executable's programs of that family in `tests/TestSupport/Scheme/Cases/Ports.lean`, and by its checks of the engine's sessions, `TestSupport.Scheme.Cases.Ports.engineChecks`, which run `read`, `read-char`, and `peek-char` on given console inputs.  The compiled module has not yet run them: the next integration round compiles the machine with the family and runs the case lines on the emitted module.
 
 The alias `call/cc` is no R4RS name.  The design asks for it, and it is an ordinary top-level binding to the same procedure value as `call-with-current-continuation`.  The non-essential arities and procedures that the profile omits include `(- z1 z2 z3 …)`, `(/ z1 z2 z3 …)`, `(apply proc arg1 … args)`, `(make-vector k fill)`, `list-tail`, `string-copy`, `string-fill!`, `vector-fill!`, `force`, `char-ready?`, `with-input-from-file`, `with-output-to-file`, `transcript-on`, `transcript-off`, and the inexact and complex procedures of §6.5.5.

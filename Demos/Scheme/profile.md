@@ -56,6 +56,21 @@ The profile implements exact integers and no other numbers.  §6.5.3 permits an 
 | `length`, `reverse`, `append`, `list-ref`, `memq`, `memv`, `assq`, `assv`, `list->vector`, and `apply` signal an error for an argument that must be a list and is no proper list, a circular list included, and `assq` and `assv` for an element of the list that is no pair.  `map`, `for-each`, `apply`, and `call-with-current-continuation` signal an error for a first argument that is no procedure before any call. | §6.3, §6.9, §1.3.2 |
 | `eq?` and `eqv?` agree on every value of this profile. | §6.2 |
 
+## Input and output
+
+| Choice | Clause |
+|---|---|
+| The current input port and the current output port are the console's, and no other port exists yet; a call of an input or output procedure with a port argument signals an error, since no value is a port. | §6.10.1 |
+| The export `run` has an empty console input, so `read`, `read-char`, and `peek-char` return the end-of-file object, and its result holds the program's output after the status byte and before the outcome's text. | §6.10.2, §6.10.3 |
+| A session of the engine sends each call of an output procedure to its host as one write request, and the call returns when the host has written every byte of it, so the bytes of a call that fails are the prefix that the host reports. | §6.10.3 |
+| The bytes of one call of an output procedure must fit the output buffer, and for `run` the output and the outcome's text together; otherwise the outcome is *output limit*. | §6.10.3, §1.3.2 |
+| A byte above 127 in the console input is a read error at its offset, for `read-char` and `peek-char` as for `read`. | §6.6, §6.10.2 |
+| `read` gives the data that it reads fresh mutable storage. | §6.10.2, §3.5 |
+| The end-of-file object is one object, so `eqv?` of two of them is `#t`, and its written form is `#<eof>`. | §6.10.2, §3.3 |
+| A write of a circular structure does not end in the reference semantics, and the executable reports *output limit* when the buffer is full. | §6.10.3 |
+| An interactive session reads its forms from the console input, at the offset where the last form's reading or the last input procedure left it, and its result echo is the outcome of each form.  An error ends the form, and the next form runs in the same top-level environment; after a read error, reading goes on after the line of the error; *out of space* ends the session. | §6.10.2 |
+| A fault of a session names the line and the column of its form: the innermost call, `if`, assignment, or definition under evaluation, the innermost list under expansion, or the token under reading, each counted from 1. | §1.3.2 |
+
 ## Errors and outcomes
 
 Every error situation that the interpreter can detect is signalled, including those that the report calls only "an error", which §1.3.2 permits.  The report's required signals are a subset of these.  A run ends with one of the outcomes below, and the executable's result is a status byte followed by text.  The text of a value is its external representation as `write` produces it, with `#<procedure>` for a procedure and `#<unspecified>` for the unspecified value, which have no standard representation (§3.3).
@@ -70,5 +85,6 @@ Every error situation that the interpreter can detect is signalled, including th
 | 5 | Out of space | None |
 | 6 | Fuel exhausted | None |
 | 7 | Output limit | None |
+| 8 | Host failure | `output failure` or `input failure`: the host of a session reported that a write or a read failed |
 
-The reference semantics has no bound on its store and no fuel in its rules, so its outcomes are those of statuses 0 to 4, and a run that reaches none of them diverges.  The executable adds statuses 5 to 7 for its arena, its step budget, and its output buffer.  The output buffer holds at least the status byte, so a size of 0 bytes counts as 1, and an outcome whose bytes do not fit the buffer, a value's text or an error's, gives status 7 alone, so that every result starts with its status byte.
+The reference semantics has no bound on its store and no fuel in its rules, so its outcomes are those of statuses 0 to 4, and a run that reaches none of them diverges.  The executable adds statuses 5 to 7 for its arena, its step budget, and its output buffer, and a session of the engine adds status 8 for its host.  A session's budget is no outcome: `runFor` returns when its budget ends, and the next call continues.  The output buffer holds at least the status byte, so a size of 0 bytes counts as 1, and an outcome whose bytes do not fit the buffer, a value's text or an error's, gives status 7 alone, so that every result starts with its status byte.
