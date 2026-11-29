@@ -54,6 +54,23 @@ export const PREMISES = [
   { id: "ptdf", name: "Flows follow the PTDF table", lean: "the grid table", theorem: "network_safe" },
 ];
 
+/** The premise of `short_sound` beyond those of `ModelUntil` that the plant can break: the
+current stays at most the proposed short-term current.  `ShortUntil`'s other premises, cooling at
+least 0 above ambient and a heat capacity of at least 1,300 J/(m K), hold in the plant. */
+export const SHORT_CARRIES = { id: "shortCarries", name: "Current at most the short-term current",
+  lean: "Carries, of ShortUntil", theorem: "short_sound" };
+
+/** The premises of `ModelUntil`, which `short_sound` shares with `rate_sound`. */
+export const MODEL_PREMISES = ["start", "ambient", "wind", "direction", "irradiance", "cooling"];
+
+/** The failed premises of `short_sound` in the record `rec` up to time `t`. */
+export function shortFailures(rec, t) {
+  const sh = rec.short;
+  const failed = MODEL_PREMISES.filter(id => rec.fail[id] !== undefined && rec.fail[id] <= Math.min(t, sh.until));
+  if (sh.fail.carries !== undefined && sh.fail.carries <= t) failed.push("carries");
+  return failed;
+}
+
 const LOADS = SITES.filter(s => s.kind === "load");
 const HOLLIS_BUS = 8;
 const STATION_INDEX = Object.fromEntries(STATIONS.map((s, i) => [s.id, i]));
@@ -203,6 +220,7 @@ export class Simulation {
       reading: LINES.map(() => 0),
       readings: STATIONS.map(() => ({ ambient: [], wind: [], from: [], irradiance: [] })),
       box: null,
+      short: null,
       provisional: LINES.map(() => null),
       inForce: LINES.map(() => null),
       check: null,
@@ -253,7 +271,9 @@ export class Simulation {
     }
   }
 
-  /** The plant at the present time: outputs, loads, flows, currents, and each line's weather. */
+  /** The plant at the present time: outputs, loads, flows, currents, and each line's weather.  A
+  short-term current in force replaces its line's current from the DC flow for every step of 10 s
+  that ends by the duration's end; the DC model does not say how the operator routes it. */
   plant() {
     const s = this.s;
     const f = s.faults;
@@ -263,10 +283,12 @@ export class Simulation {
     const stationWeather = STATIONS.map(st =>
       trueWeather(this.world.knots, st.id, s.t, this.world.seed, this.world.exact));
     const vpf = LINES.map(line => VPF * (line.from === HOLLIS_BUS || line.to === HOLLIS_BUS ? f.sag : 1));
+    const currents = LINES.map((_, l) => currentOf(flow[l], vpf[l]));
+    const sh = s.short;
+    if (sh && s.t >= sh.from && s.t + STEP <= sh.until) currents[sh.line] = sh.current;
     return {
-      loads, p, flow, vpf, stationWeather,
+      loads, p, flow, vpf, stationWeather, currents,
       alder: loads.reduce((a, b) => a + b, 0) - s.out.birch - s.out.cedar,
-      currents: LINES.map((_, l) => currentOf(flow[l], vpf[l])),
       weather: LINES.map(line => lineWeather(stationWeather, line, f.elevation ? 2000 : 0)),
     };
   }
@@ -441,6 +463,7 @@ export class Simulation {
     Object.assign(s.op, e.set);
     this.log({ kind: "operator", call: "operator", inputs: e.text, result: "", theorem: "" });
     if (wasManual && s.op.mode === "economic") this.dispatch("immediate");
+    if (e.short) this.applyShort(e.short.line, e.short.current);
     if (e.dispatch && s.op.mode === "manual") {
       const sched = { birch: s.op.birch, cedar: s.op.cedar };
       const end = Math.floor(s.t / WINDOW) * WINDOW + WINDOW;
@@ -455,6 +478,41 @@ export class Simulation {
         this.log({ kind: "operator", call: "operator", inputs: "Dispatch past the check",
           result: "the rejected schedule takes effect", theorem: "" });
       }
+    }
+  }
+
+  /** Calls `short` with the words of the rating in force on the line `id` and the current
+  `current`, and puts an accepted current on the plant from the present time until the result's
+  end, the snapshot time plus the duration, over which `short_sound` bounds the conductor. */
+  applyShort(id, current) {
+    const s = this.s;
+    const l = LINES.findIndex(x => x.id === id);
+    const r = s.inForce[l];
+    if (!r || r.rating === null) {
+      this.log({ kind: "short", call: "short", inputs: `${fmt(current)} A on ${id}`,
+        result: "no rating in force, so no words to send", theorem: "" });
+      return;
+    }
+    const words = [...r.words, BigInt(current)];
+    const res = this.world.calls.short(words);
+    const status = Number(res.words[0]);
+    const until = Number(res.words[2]);
+    this.log({ kind: "short", call: "short", source: res.source, words, resultWords: res.words,
+      inputs: `${fmt(current)} A on ${id} with the words of the rating for ${clock(r.window)}–${clock(r.window + WINDOW)}`,
+      result: status !== 0 ? RATE_STATUS[status] : until > s.t
+        ? `accepted · ${fmt(Number(res.words[1]))} s, on the plant until ${clock(until, true)}`
+        : `accepted · ${fmt(Number(res.words[1]))} s, which ended at ${clock(until, true)}`,
+      theorem: status === 0 ? "short_sound" : "shortWith_iff" });
+    if (status !== 0 || until <= s.t) return;
+    s.short = { line: l, current, words, result: res.words, source: res.source, from: s.t, until,
+      window: r.window };
+    if (s.done === s.t && s.plant) {
+      s.plant = { ...s.plant, currents: this.plant().currents };
+      s.history.current[l][s.t / STEP] = s.plant.currents[l];
+    }
+    const rec = s.records[l].at(-1);
+    if (rec && rec.window === r.window) {
+      rec.short = { current, from: s.t, until, fail: rec.curMax > current ? { carries: s.t } : {} };
     }
   }
 
@@ -522,9 +580,14 @@ export class Simulation {
         rec.fail[id] = s.t;
         (fresh[id] ??= []).push(l);
       }
+      const sh = rec.short;
+      if (sh && s.t < sh.until && plant.currents[l] > sh.current && sh.fail.carries === undefined) {
+        sh.fail.carries = s.t;
+        (fresh.shortCarries ??= []).push(l);
+      }
     });
     for (const [id, lines] of Object.entries(fresh)) {
-      const p = PREMISES.find(x => x.id === id);
+      const p = id === SHORT_CARRIES.id ? SHORT_CARRIES : PREMISES.find(x => x.id === id);
       this.log({ kind: "premise", call: "monitor", inputs: `${lines.map(l => LINES[l].id).join(", ")}: ${p.name}`,
         result: "premise failed", theorem: `${p.theorem} · premise failed`, lines, premise: id });
     }
@@ -534,6 +597,7 @@ export class Simulation {
   rating calls, the dispatch, the premise monitor, and the history. */
   process() {
     const s = this.s;
+    if (s.short && s.t + STEP > s.short.until) s.short = null;
     this.applyEvents();
     if (s.ramp) {
       const f = Math.min((s.t - s.ramp.t0) / RAMP, 1);
@@ -571,10 +635,14 @@ export class Simulation {
         const rec = s.records[l][s.records[l].length - 1];
         const failed = rec ? Object.keys(rec.fail) : [];
         const status = rec ? Number(rec.rating.result[0]) : 1;
-        this.log({ kind: "monitor", call: "monitor", line: l, t: s.t + STEP,
+        const t = s.t + STEP;
+        const short = rec?.short && t >= rec.short.from && t <= rec.short.until ? shortFailures(rec, t) : null;
+        this.log({ kind: "monitor", call: "monitor", line: l, t,
           inputs: `Conductor of ${line.id} in the simulated plant`,
           result: `${fmt(s.temps[l], 1)} °C, above T_max`,
-          theorem: status !== 0 ? `no theorem applies: no rating in force (${RATE_STATUS[status]})`
+          theorem: short ? (short.length ? `no theorem applies: ${short.join(", ")} of short_sound failed`
+            : "inconsistency: no premise of short_sound failed")
+            : status !== 0 ? `no theorem applies: no rating in force (${RATE_STATUS[status]})`
             : failed.length ? `no theorem applies: ${failed.join(", ")} failed`
             : "inconsistency: no premise failed" });
       } else if (s.temps[l] <= T_MAX && s.hot[l]) {

@@ -12,7 +12,7 @@ import { Calls } from "../../../Demos/LineRating/console/host.js";
 import { BRANCHES, BUSES, DESIGN_KW_PER_MVA, flows, GRID9, limitKw, LINES, PTDF, PTDF_PPM } from "../../../Demos/LineRating/console/network.js";
 import { steadyRating } from "../../../Demos/LineRating/console/physics.js";
 import { generator } from "../../../Demos/LineRating/console/random.js";
-import { coolingRatio, DAY, failures, loadsAt, PREMISES, Simulation, worstFlows } from "../../../Demos/LineRating/console/simulation.js";
+import { coolingRatio, DAY, failures, loadsAt, PREMISES, shortFailures, Simulation, worstFlows } from "../../../Demos/LineRating/console/simulation.js";
 import { SCENARIOS, stationKnots } from "../../../Demos/LineRating/console/weather.js";
 import { celsius, ck, cms, rateWords, SPREAD, stationBounds, wm2 } from "../../../Demos/LineRating/console/words.js";
 
@@ -245,4 +245,43 @@ test("the box premise fails at provisional redispatches, without a check, and at
   const w = s.records[4].find(r => r.window === h(7));
   assert.deepEqual([w.boxLeft.bus, w.boxLeft.t], [3, h(7, 10) + 50]);
   assert.ok(w.boxLeft.value > w.boxLeft.hi);
+});
+
+const shortEvent = (t, line, current) => ({ t, after: true, type: "operator", short: { line, current }, text: "" });
+
+test("a short-term current without a fault keeps the conductor at or below T_max", () => {
+  const s = run(0, [shortEvent(h(16, 45), "7-8", 1500)], h(17));
+  const rec = s.records[4].find(r => r.window === h(16, 45));
+  const entry = s.log.find(e => e.kind === "short");
+  assert.equal(entry.resultWords[0], 0n);
+  const until = Number(entry.resultWords[2]);
+  assert.equal(rec.short.until, until);
+  const steps = [];
+  for (let t = h(16, 45); t + 10 <= until; t += 10) steps.push(s.history.current[4][t / 10]);
+  assert.ok(steps.length > 10 && steps.every(x => x === 1500));
+  assert.notEqual(s.history.current[4][Math.ceil(until / 10) + 1], 1500);
+  const temps = Array.from(s.history.temp[4].slice(h(16, 45) / 10, until / 10 + 1));
+  assert.ok(Math.max(...temps) <= 100, `${Math.max(...temps)}`);
+  assert.ok(Math.max(...temps) > temps[0] + 5);
+  assert.deepEqual(shortFailures(rec, until), []);
+  assert.notEqual(rec.fail.carries, undefined);
+  assert.deepEqual(s.log.filter(e => e.kind === "monitor"), []);
+});
+
+test("a monitor bias of -10 C lets a short-term current run the conductor past T_max", () => {
+  const s = run(0, [
+    { t: h(16, 44), type: "fault", set: { pastCheck: true }, text: "" },
+    { t: h(16, 45), type: "operator", set: { mode: "manual", birch: 450, cedar: 195 }, dispatch: true, text: "" },
+    { t: h(17, 10), type: "fault", set: { monitor: -10, monitorLine: "7-8" }, text: "" },
+    shortEvent(h(17, 15), "7-8", 1300)], h(17, 30));
+  const rec = s.records[4].find(r => r.window === h(17, 15));
+  assert.ok(rec.tStart > 90 && rec.tStart < 100, `${rec.tStart}`);
+  assert.ok(rec.tStart * 100 + 27315 > Number(rec.rating.words[2]));
+  const entry = s.log.find(e => e.kind === "short");
+  assert.equal(entry.resultWords[0], 0n);
+  const until = Number(entry.resultWords[2]);
+  const passed = s.log.find(e => e.kind === "monitor" && e.line === 4 && e.t > h(17, 15));
+  assert.ok(passed && passed.t <= until, `${passed?.t} ${until}`);
+  assert.match(passed.theorem, /start.* of short_sound failed/);
+  assert.deepEqual(shortFailures(rec, until), ["start"]);
 });

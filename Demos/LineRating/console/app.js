@@ -9,7 +9,7 @@ import { Calls, ModuleHost } from "./host.js";
 import { COLOURS, mapSvg } from "./map.js";
 import { DESIGN_KW_PER_MVA, GENERATORS, GRID9, LINES, TRANSFORMER_KW_PER_MVA } from "./network.js";
 import { CHECK_STATUS, checkWith, GRID4, LINE, RATE_STATUS, rateWith, shortWith } from "./reference.js";
-import { clock, DAY, KAPPA_VPF, NO_FAULTS, PREMISES, Simulation, STATIC_RATING, STEP, WINDOW } from "./simulation.js";
+import { clock, DAY, KAPPA_VPF, NO_FAULTS, PREMISES, shortFailures, SHORT_CARRIES, Simulation, STATIC_RATING, STEP, WINDOW } from "./simulation.js";
 import { SCENARIOS, STATIONS, stationKnots, valueAt } from "./weather.js";
 import { celsius, directionWords, MARGIN, SENSOR_ERROR } from "./words.js";
 
@@ -280,7 +280,7 @@ function renderLine() {
     <div class="tiles">
       ${tile("Dynamic rating", r?.rating ? `${n0(r.rating)} A` : "none", r?.rating ? `until ${clock(Number(r.result[2]))}${source}` : `rate: ${RATE_STATUS[Number(r?.result[0] ?? 1)]}`)}
       ${tile("Seasonal static", "1,025 A", "40 °C · 0.61 m/s, perpendicular")}
-      ${tile("Current", `${n0(current)} A`, Number.isFinite(share) ? `${Math.round(100 * share)} % of rating` : "no rating", share > 0.95 ? "over" : share >= 0.8 ? "warn" : "")}
+      ${tile("Current", `${n0(current)} A`, s.short?.line === l ? `short-term until ${clock(s.short.until, true)}` : Number.isFinite(share) ? `${Math.round(100 * share)} % of rating` : "no rating", share > 0.95 ? "over" : share >= 0.8 ? "warn" : "")}
       ${tile("Conductor", `${n1(s.temps[l])} °C`, "limit 100 °C", s.temps[l] > 100 ? "over" : "")}
     </div>
     <div class="note">${esc(explain(l))}</div>
@@ -338,9 +338,22 @@ function evaluateShort() {
   const out = app.calls.short(words);
   const status = Number(out.words[0]);
   const by = out.source === "module" ? "" : " · reference model";
+  const until = Number(out.words[2]);
+  const apply = status === 0 && until > s.t
+    ? `<br><button id="apply-short">Apply ${n0(Number(text))} A to ${LINES[app.selected].id} until ${clock(until, true)}</button>`
+    : status === 0 ? `<br><span class="muted">The duration counts from the snapshot at ${clock(r.window)} and ended at ${clock(until, true)}.</span>` : "";
   $("short-result").innerHTML = status === 0
-    ? `<b class="mono">${n0(Number(out.words[1]))} s</b> from ${n2(Math.max(celsius(r.words[2]), celsius(r.words[4])))} °C with no cooling credit, until ${clock(Number(out.words[2]), true)}<br><span class="muted">short → accepted · short_sound${by}</span>`
+    ? `<b class="mono">${n0(Number(out.words[1]))} s</b> from ${n2(Math.max(celsius(r.words[2]), celsius(r.words[4])))} °C at ${clock(r.window)} with no cooling credit, until ${clock(until, true)}<br><span class="muted">short → accepted · short_sound${by}</span>${apply}`
     : `<b class="mono">${RATE_STATUS[status]}</b><br><span class="muted">short → rejected · shortWith_iff${by}</span>`;
+  const button = $("apply-short");
+  if (button) {
+    const line = LINES[app.selected].id;
+    const current = Number(text);
+    button.onclick = () => {
+      addEvent({ type: "operator", short: { line, current }, text: `Short-term current ${n0(current)} A on ${line}` });
+      $("short-result").textContent = "";
+    };
+  }
 }
 
 // Weather
@@ -541,12 +554,19 @@ function renderMonitor() {
     const failedAt = rec.fail[p.id];
     const state = !accepted ? "" : failedAt !== undefined ? `fails since ${clock(failedAt, true)}` : "holds";
     return `<tr class="${failedAt !== undefined ? "fails" : ""}"><td>${p.name}<div class="small muted mono">${p.lean} · ${p.theorem}</div></td><td class="mono">${esc(sent)}</td><td class="mono">${esc(truth)}</td><td class="state ${failedAt === undefined && accepted ? "holds" : ""}">${state}</td></tr>`;
-  }).join("");
+  }).join("") + (rec.short ? (() => {
+    const at = rec.short.fail.carries;
+    return `<tr class="${at !== undefined ? "fails" : ""}"><td>${SHORT_CARRIES.name}<div class="small muted mono">${SHORT_CARRIES.lean} · ${SHORT_CARRIES.theorem}</div></td><td class="mono">≤ ${n0(rec.short.current)} A until ${clock(rec.short.until, true)}</td><td class="mono">≤ ${n0(rec.curMax)} A</td><td class="state ${at === undefined ? "holds" : ""}">${at === undefined ? "holds" : `fails since ${clock(at, true)}`}</td></tr>`;
+  })() : "");
   const failed = PREMISES.filter(p => rec.fail[p.id] !== undefined);
   let sentence;
   if (!accepted) sentence = `rate rejected the input for this window with the status ${RATE_STATUS[Number(rec.rating.result[0])]}, so no rating is in force and no theorem bounds the conductor.`;
   else if (failed.length) sentence = `The premise${failed.length > 1 ? "s" : ""} ${failed.map(p => p.name.toLowerCase()).join(", ")} failed, so ${[...new Set(failed.map(p => p.theorem))].join(" and ")} gives no bound for ${line.id} in this window.  The module answered correctly for the words it received.`;
   else sentence = `Every premise holds since ${clock(rec.window)}, so rate_sound bounds the conductor of ${line.id} at 100 °C until ${clock(rec.window + WINDOW)}.`;
+  if (rec.short) {
+    const sf = shortFailures(rec, s.t);
+    sentence += `  From ${clock(rec.short.from, true)} to ${clock(rec.short.until, true)} the line carries a short-term current of ${n0(rec.short.current)} A, above its rating, so rate_sound's premise on the current fails, and short_sound covers that interval ${sf.length ? `only if its premises hold, but ${sf.join(", ")} failed` : "with every premise holding"}.`;
+  }
   if (network) sentence += "  network_safe concerns the module's check, and this window's network check came from the reference model, so the network rows report the plant without a theorem behind them.";
   const t1 = Math.min(rec.window + WINDOW, DAY);
   const t0 = Math.max(0, rec.window - 1800);
@@ -583,7 +603,7 @@ function renderLog() {
   const all = [...s.log, ...app.directLog.filter(e => e.t <= s.t)].sort((a, b) => a.t - b.t);
   for (let i = all.length - 1; i >= 0 && entries.length < 250; i--) {
     const e = all[i];
-    if (e.kind === "rate" && !show.rate) continue;
+    if ((e.kind === "rate" || e.kind === "short") && !show.rate) continue;
     if (e.kind === "check" && !show.check) continue;
     if (["experiment", "premise", "monitor"].includes(e.kind) && !show.experiments) continue;
     entries.push(e);
