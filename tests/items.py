@@ -316,7 +316,8 @@ def items(root):
     add(item('chunks', 'chunks', 'uv run tests/modules/chunks.py', mem=2, tools=['uv', 'aarch64'],
              deps=[emit_of['insert']], inputs=['tests/modules'] + tree))
     # The line rating module's cases against the Python mirror, and the other commands of the
-    # demo's README.
+    # demo's README.  Each item takes the larger of its CPU use and its runnable threads at the
+    # 90th percentile, measured in fix/linerating-demo.
     lr = 'uv run tests/linerating/'
     add(item('linerating/cases', 'linerating', lr + 'linerating.py cases --random 500', mem=1,
              tools=['uv', 'wasmtime-host', 'aarch64'], deps=[emit_of['linerating']],
@@ -332,6 +333,11 @@ def items(root):
         'ieee738.py check 1 300000 600000 -500000 -200000 -300000 0 279714 279714 279714 279714'
         ' 279714']),
              mem=1, tools=['uv', 'wasmtime-host', 'aarch64'],
+             deps=[emit_of['linerating']], inputs=['tests/linerating'] + tree))
+    # The figure of the demo's README, drawn again from the module and compared with the file.
+    add(item('linerating/figure', 'linerating', f'mkdir -p {WORK}/linerating && ' + lr +
+             f'figure.py {WORK}/linerating/rating.svg && cmp {WORK}/linerating/rating.svg '
+             'Demos/LineRating/rating.svg', mem=1, cpus=2, tools=['uv', 'wasmtime-host', 'aarch64'],
              deps=[emit_of['linerating']], inputs=['tests/linerating'] + tree))
 
     for key, flags in [('native-verified', ''), ('native-verified-aligned', ' --aligned')]:
