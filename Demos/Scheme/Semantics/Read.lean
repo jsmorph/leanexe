@@ -7,7 +7,9 @@ public import Demos.Scheme.Semantics.Numeric
 
 /-! The reference reader: the bytes of a program to the data of §7.1.2, by the lexical syntax of
 §7.1.1 and the numerals of §6.5.4, under the profile's choices.  The reader is a recursive
-descent with a fuel that the input's length bounds, since each call consumes a byte.  An error
+descent with a fuel.  `readDatum` and `readList` spend two units on each opening parenthesis,
+which they read in two calls, so `readProgram` gives twice the input's length and two more, which
+no input exhausts.  An error
 names its kind and the byte offset at which the reader detects it, and the offset of an
 incomplete datum is the input's length.
 
@@ -306,6 +308,6 @@ def readAll : Nat → Profile → Nat → List UInt8 → List Datum → Except R
 
 /-- The data of the program whose bytes are `src` (§5.1, §7.1.2). -/
 def readProgram (P : Profile) (src : List UInt8) : Except ReadFault (List Datum) :=
-  readAll (src.length + 1) P 0 src []
+  readAll (2 * src.length + 2) P 0 src []
 
 end Demos.Scheme.Semantics

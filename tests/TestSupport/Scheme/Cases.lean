@@ -49,7 +49,7 @@ def syntaxCases : List String :=
     "(unquote 1)", "(case 1 ((1 2) 3) ((2) 4))",
     "(case 1 ((a b) 3) ((\"s\") 4) ((\"s\") 5) (((1)) 6) (((1)) 7))",
     "(let ((cons 1)) `(a ,cons))", "(lambda (x) (lambda (y) (set! x y) x))",
-    "(letrec ((f (lambda () g)) (g 1)) (f))", "(define x 1) (begin (define y 2)) x y"]
+    "(letrec ((f (lambda () g)) (g 1)) (f))", "(define x 1) (begin (define y 2)) x y", "(("]
 
 def cap : UInt64 := 65536
 def outCap : UInt64 := 65536
