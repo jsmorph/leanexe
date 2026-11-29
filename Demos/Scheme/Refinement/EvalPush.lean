@@ -143,7 +143,7 @@ theorem eval_app (names : Array UInt64) (src : LeanExe.Bytes)
           (.eval (.app f args) ρ k s)) := by
   obtain ⟨hmode, ⟨lo, hi, hlohi, hhi, hcode⟩, henv, hkr, he⟩ := hc
   cases hcode with
-  | @app _ _ i _ _ hat hf hargs =>
+  | @app _ _ i _ _ hat hf hargs hlen =>
     obtain ⟨hslot, hsub⟩ := evalStep_slot hat (by decide)
     have hstep : evalStep m = { pushFrame m E_FN (m.heap[i]!).b m.env 0 with x := (m.heap[i]!).a } := by
       unfold evalStep; simp only [hslot, hsub]; simp [C_CONST, C_LREF, C_GREF, C_APP]
@@ -153,7 +153,7 @@ theorem eval_app (names : Array UInt64) (src : LeanExe.Bytes)
       fun h1 hka hslot1 hlt => ?_
     exact .fn (frameAt_new hslot1 he.inv.top_pos hlt)
       (by rw [hslot1]; exact (show RunChain φ m.heap m.top.toNat _ _ _ from
-        ⟨lo, hi, hlohi, hhi, hargs⟩).keep hka (fun _ _ e => e) (by omega))
+        ⟨lo, hi, hlohi, hhi, hargs⟩).keep hka (fun _ _ e => e) (by omega)) hlen
       (by rw [hslot1]; exact henv.keep hka (fun _ _ e => e) (by omega))
       (by rw [hslot1]; exact hkr.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hka
         (Grows.refl φ m.heap _) (by omega) hr) hka (Grows.refl φ m.heap _) (by omega))

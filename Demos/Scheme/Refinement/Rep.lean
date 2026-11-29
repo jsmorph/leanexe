@@ -191,7 +191,8 @@ inductive CodeRep (h : Array Slot) (lo hi : Nat) (K : Nat → UInt64 → Const �
       ChainRep h lo hi K (fs ++ r.toList ++ σ) (h[i]!).c (body ++ [last]) →
       CodeRep h lo hi K σ w (.lam fs r body last)
   | app {σ w i f args} : CodeAt h lo hi w i C_APP → CodeRep h lo hi K σ (h[i]!).a f →
-      ChainRep h lo hi K σ (h[i]!).b args → CodeRep h lo hi K σ w (.app f args)
+      ChainRep h lo hi K σ (h[i]!).b args → args.length < 2 ^ 24 →
+      CodeRep h lo hi K σ w (.app f args)
 
 /-- A chain of code cells: `NONE` for no expression, and otherwise a cell whose field `a` holds the
 first expression and field `b` the rest. -/
@@ -376,10 +377,11 @@ value; the frames of the top level are `T`'s. -/
 inductive KontRep (φ : LocMap) (h : Array Slot) (t : Nat) (T : TopRel) : UInt64 → List Frame → Prop
   | nil : KontRep φ h t T NONE []
   | fn {w i args ρ k} : FrameAt h t w i E_FN 0 →
-      RunChain φ h t (ρ.map Prod.fst) (h[i]!).b args → EnvRep φ h t (h[i]!).c ρ →
+      RunChain φ h t (ρ.map Prod.fst) (h[i]!).b args → args.length < 2 ^ 24 →
+      EnvRep φ h t (h[i]!).c ρ →
       KontRep φ h t T (h[i]!).a k → KontRep φ h t T w (.fn args ρ :: k)
   | arg {w i j f done rest ρ k} : FrameAt h t w i E_ARG (UInt64.ofNat done.length) →
-      done.length < 2 ^ 24 → RunChain φ h t (ρ.map Prod.fst) (h[i]!).b rest →
+      done.length + rest.length + 1 < 2 ^ 24 → RunChain φ h t (ρ.map Prod.fst) (h[i]!).b rest →
       EnvRep φ h t (h[i]!).c ρ → ArgList φ h t T (h[i]!).d done.reverse →
       FrameAt h t (h[i]!).a j E_FNV 0 → ValRep φ h t T (h[j]!).b f →
       KontRep φ h t T (h[j]!).a k → KontRep φ h t T w (.arg f done rest ρ :: k)

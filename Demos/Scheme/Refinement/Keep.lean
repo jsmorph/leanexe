@@ -366,10 +366,10 @@ theorem CodeRep.frame {h h' : Array Slot} {lo hi : Nat} {K K' : Nat → UInt64 �
     obtain ⟨ha', e⟩ := ha.frame hcode
     exact .lam ha' (by rw [e]; exact hn) hlen (by rw [e]; exact hr)
       (by rw [e]; exact ChainRep.frame hcode hsym hK hch)
-  | .app ha hf hch => by
+  | .app ha hf hch hlen => by
     obtain ⟨ha', e⟩ := ha.frame hcode
     exact .app ha' (by rw [e]; exact CodeRep.frame hcode hsym hK hf)
-      (by rw [e]; exact ChainRep.frame hcode hsym hK hch)
+      (by rw [e]; exact ChainRep.frame hcode hsym hK hch) hlen
 
 theorem ChainRep.frame {h h' : Array Slot} {lo hi : Nat} {K K' : Nat → UInt64 → Const → Prop}
     (hcode : CodeSame h h' lo hi)
@@ -416,9 +416,9 @@ theorem CodeRep.widen {h : Array Slot} {lo hi lo' hi' : Nat} {K : Nat → UInt64
   | .ite ha hch => .ite (CodeAt.widen ha hlo hlo' hhi) (ChainRep.widen hlo hlo' hhi hsym hch)
   | .lam ha hn hlen hr hch =>
     .lam (CodeAt.widen ha hlo hlo' hhi) hn hlen hr (ChainRep.widen hlo hlo' hhi hsym hch)
-  | .app ha hf hch =>
+  | .app ha hf hch hlen =>
     .app (CodeAt.widen ha hlo hlo' hhi) (CodeRep.widen hlo hlo' hhi hsym hf)
-      (ChainRep.widen hlo hlo' hhi hsym hch)
+      (ChainRep.widen hlo hlo' hhi hsym hch) hlen
 
 theorem ChainRep.widen {h : Array Slot} {lo hi lo' hi' : Nat} {K : Nat → UInt64 → Const → Prop}
     (hlo : lo' ≤ lo) (hlo' : 1 ≤ lo') (hhi : hi ≤ hi')
@@ -575,9 +575,9 @@ theorem KontRep.keep {φ φ' : LocMap} {h h' : Array Slot} {t t' : Nat} {T : Top
     (hk : Keep φ' h t h') (hg : Grows φ φ' h t) (ht : t ≤ t') {w : UInt64}
     {k : List Frame} : KontRep φ h t T w k → KontRep φ' h' t' T w k
   | .nil => .nil
-  | .fn hf hc he hk' => by
+  | .fn hf hc hlen he hk' => by
     obtain ⟨hf', e⟩ := hf.keep hk ht (by decide) (by decide)
-    exact .fn hf' (by rw [e]; exact hc.keep hk hg.1 ht) (by rw [e]; exact he.keep hk hg.1 ht)
+    exact .fn hf' (by rw [e]; exact hc.keep hk hg.1 ht) hlen (by rw [e]; exact he.keep hk hg.1 ht)
       (by rw [e]; exact KontRep.keep hT hk hg ht hk')
   | @KontRep.arg _ _ _ _ w i j f done rest ρ k hf hlen hc he hd hfv hv hk' => by
     obtain ⟨hf', e⟩ := hf.keep hk ht (by decide) (by

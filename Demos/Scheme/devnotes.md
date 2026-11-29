@@ -158,7 +158,9 @@ The cost of an expansion is 32 slots for each constructor of the datum, and a ve
 
 The second round proves the rules that push one frame and those that return to a frame without a call.  `eval_app`, `eval_ite`, and `eval_set` evaluate a subexpression above the frames `E_FN`, `E_IF`, `E_LSET`, and `E_GSET` through `stepEnd_push`, which states the end of a step that allocates one frame and keeps the map.  `ret_branch` chooses an arm of `if` through `ValRep.eq_false`, `ret_seq` continues a body through `enterBody_end`, which the application of a closure will share, `ret_assign` writes a variable's location through `EvalOk.write`, the lemma that a store write at a place keeps the invariants of evaluation, and `ret_define` writes an existing top-level location or binds a fresh one through `define_new`.
 
-Two statements of part R1 changed in this round.  `ConfigRep` of an evaluation required the environment's length to be below `2^24`, which no frame records, so a branch's or a body's environment could not meet it; the bound is needed only by the lexical address of `cellAt`, so `CodeRep.lref`, `CodeRep.lset`, and `KontRep.assignL` now require their address to be below `2^24`, which the expander's `lookupScope` gives, and `ConfigRep` drops the length.  `StoreRep.write`, `GlobalsRep.write`, and `define_new` assumed `top` slots in the arena, which an arena of 0 slots lacks; they now take the bound of the written slot from its own store field (`lt_size_of_storeField`).
+`apply_escape` delivers an escape's one argument to the continuation that it holds and signals the error of arity otherwise, and `ret_fn` sends the operator's value to the call when there are no operands, or to the first operand under the frames `E_FNV` and `E_ARG`; its two allocations go through `EvalOk.extend`, the lemma that a machine whose arena agrees below the old index and holds no new symbol keeps the invariants of evaluation.
+
+Three statements of part R1 changed in this round.  `ConfigRep` of an evaluation required the environment's length to be below `2^24`, which no frame records, so a branch's or a body's environment could not meet it; the bound is needed only by the lexical address of `cellAt`, so `CodeRep.lref`, `CodeRep.lset`, and `KontRep.assignL` now require their address to be below `2^24`, which the expander's `lookupScope` gives, and `ConfigRep` drops the length.  `StoreRep.write`, `GlobalsRep.write`, and `define_new` assumed `top` slots in the arena, which an arena of 0 slots lacks; they now take the bound of the written slot from its own store field (`lt_size_of_storeField`).  `KontRep.arg` bounded only the values so far, so the next value could reach `2^24` arguments; `CodeRep.app` and `KontRep.fn` now bound the number of operands of a call, and `KontRep.arg` bounds the values so far, the operands left, and the next value together.
 
 | Module | Content | Lines | Time at one thread | Peak |
 |---|---|---|---|---|
@@ -169,6 +171,7 @@ Two statements of part R1 changed in this round.  `ConfigRep` of an evaluation r
 | `EvalPush.lean` | calls, `if`, and `set!` up to their frames | 245 | 2.8 s | 2.2 GB |
 | `EvalReturn.lean` | branches, sequences, and bodies | 257 | 2.6 s | 2.2 GB |
 | `EvalAssign.lean` | store writes, `set!`, and definitions | 221 | 2.7 s | 2.2 GB |
+| `EvalCall.lean` | escapes and the operator's return | 310 | 3.0 s | 2.2 GB |
 
 The plan estimates 6,000 lines for the expander and 5,000 for the evaluator, so the 1,012 lines of statements and first cases are a small part of each.  The native case executable gives its 522 lines with exit status 0 after these changes, which touch no file that it reads.
 
