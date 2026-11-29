@@ -1,14 +1,15 @@
 // The programs `rateWith` and `shortWith` of Demos/LineRating/Program.lean, input layout version
-// 3, and `checkWith` of Demos/LineRating/NetworkProgram.lean, restated over BigInt words with the
-// programs' arithmetic:
+// 3, `checkWith` of Demos/LineRating/NetworkProgram.lean, and `assessWith` of
+// Demos/LineRating/AssessProgram.lean, restated over BigInt words with the programs' arithmetic:
 // UInt64 operations wrap modulo 2^64, and the check's Int64 operations wrap to signed 64-bit
 // values.  Each function returns the result tuple that the module's export returns, as BigInt
 // words.  tests/linerating/console/reference.test.mjs compares them with `rate_words`,
-// `short_words`, `check_words`, and `attack` of tests/linerating/ieee738.py.
+// `short_words`, `check_words`, `assess_words`, and `attack` of tests/linerating/ieee738.py.
 
 export const RATE_STATUS = ["accepted", "length", "version", "range", "order", "ambient", "hot",
   "noRating", "line"];
 export const CHECK_STATUS = ["accepted", "length", "version", "range", "order", "overload"];
+export const ASSESS_STATUS = ["accepted", "length", "version", "rating", "index", "saturated", "check"];
 
 /** The profile table of the test lines, `line` of Demos/LineRating/Line.lean, layout version 3:
 the header with the number of entries in word 8 and the number of lines in word 9, 182 entries of
@@ -70,6 +71,11 @@ export const GRID4 = [1n, 5n, 3n,
   125000n, 250000n, 18446744073709176616n,
   125000n, 250000n, 625000n,
   18446744073709301616n, 18446744073709051616n, 18446744073709301616n];
+
+/** The WSCC grid's conversion rule, `wsccRule` of Demos/LineRating/AssessRule.lean: the layout
+version 1, the factor in mW per A, the margin in kW, and the limits in kW of the transformers 1–4,
+2–7, and 3–9, the grid's lines 6, 7, and 8. */
+export const RULE = [1n, 215718267n, 68n, 261182n, 451182n, 332432n];
 
 const u64 = x => BigInt.asUintN(64, x);
 const i64 = x => BigInt.asIntN(64, x);
@@ -205,4 +211,35 @@ export function checkWith(grid, xs) {
     if (!lineOk(grid, xs, l)) return [5n, l];
   }
   return [0n, 0n];
+}
+
+/** The power in kW of a rating of `r` A at the rule's factor, rounded down. */
+const ratedPower = (rule, r) => u64(r * word(rule, 1)) / 1000000n;
+
+/** The limit in kW of a rating of `r` A: its power less the rule's margin, or 0 below the margin. */
+const convertLimit = (rule, r) => (ratedPower(rule, r) < word(rule, 2) ? 0n : ratedPower(rule, r) - word(rule, 2));
+
+/** `assessWith line grid rule xs`: the status and a line, each line's rating status, rating,
+expiry, and limit, and the network check's status and line, 28 words.  A line's fault is a
+rejected rating, status `rating`, an input that names another line, `index`, or a power below the
+margin, `saturated`, and the status names the least line with a fault, or else the check's result. */
+export function assessWith(line, grid, rule, xs) {
+  const reject = s => [s, 0n, ...Array(6).fill([s, 0n, 0n, 0n]).flat(), s, 0n];
+  if (xs.length !== 77) return reject(1n);
+  if (word(xs, 0) !== 1n) return reject(2n);
+  const named = l => word(xs, 10 + 10 * l) === BigInt(l);
+  const lines = [0, 1, 2, 3, 4, 5].map(l => {
+    const [status, rating, expiry] = rateWith(line, xs.slice(1 + 10 * l, 11 + 10 * l));
+    return [status, rating, expiry, named(l) ? convertLimit(rule, rating) : 0n];
+  });
+  const check = checkWith(grid, [1n, ...xs.slice(61, 77), ...lines.map(r => r[3]),
+    word(rule, 3), word(rule, 4), word(rule, 5)]);
+  let head = check[0] === 0n ? [0n, 0n] : [6n, check[1]];
+  for (let l = 5; l >= 0; l--) {
+    const [status, rating] = lines[l];
+    if (status !== 0n) head = [3n, BigInt(l)];
+    else if (!named(l)) head = [4n, BigInt(l)];
+    else if (ratedPower(rule, rating) < word(rule, 2)) head = [5n, BigInt(l)];
+  }
+  return [...head, ...lines.flat(), ...check];
 }

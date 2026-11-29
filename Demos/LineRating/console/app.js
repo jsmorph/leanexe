@@ -9,8 +9,8 @@ import { compare, inputs } from "./fuzz.js";
 import { Calls, ModuleHost } from "./host.js";
 import { COLOURS, mapSvg, oneLineSvg } from "./map.js";
 import { BRANCHES, BUSES, GENERATORS, GRID9, LINES } from "./network.js";
-import { attack, CHECK_STATUS, checkWith, GRID4, LINE, RATE_STATUS, rateWith, shortWith } from "./reference.js";
-import { clock, DAY, KAPPA, KAPPA_VPF, NO_FAULTS, PREMISES, shortFailures, SHORT_CARRIES, Simulation, STATIC_RATING, STEP, WINDOW, WSCC_MARGIN_KW } from "./simulation.js";
+import { ASSESS_STATUS, attack, CHECK_STATUS, checkWith, GRID4, LINE, RATE_STATUS, rateWith, shortWith } from "./reference.js";
+import { clock, DAY, KAPPA_VPF, NO_FAULTS, PREMISES, shortFailures, SHORT_CARRIES, Simulation, STATIC_RATING, STEP, WINDOW } from "./simulation.js";
 import { SCENARIOS, STATIONS, stationKnots, valueAt } from "./weather.js";
 import { celsius, MARGIN, SENSOR_ERROR } from "./words.js";
 
@@ -93,11 +93,11 @@ function provenance() {
   const sources = app.calls.sources();
   let text;
   if (!app.host) {
-    text = `The module did not load (${app.loadError}).  Every rating, short-term duration, and network check on this page is a result of the page's JavaScript reference model of the programs.  The grid, weather and sensors are simulated in this page.`;
-  } else if (sources.wscc === "module") {
-    text = `Ratings, short-term durations and network checks are return values of the verified WebAssembly module.  The conversion of ratings to limits, and the reduction of every line's and transformer's limit by 68 kW for the check's rounding margin, run in this page, and the grid, weather and sensors are simulated in this page.  Each line's words name the line, whose profile in the module holds the azimuth of its critical span.`;
+    text = `The module did not load (${app.loadError}).  Every rating, limit, short-term duration, and network check on this page is a result of the page's JavaScript reference model of the programs.  The grid, weather and sensors are simulated in this page.`;
+  } else if (sources.assess === "module") {
+    text = "Ratings, limits, network checks and short-term durations are return values of the verified WebAssembly module, which decides each window with one call of assess.  The grid, weather and sensors are simulated in this page.";
   } else {
-    text = "Ratings and short-term durations are return values of the verified WebAssembly module.  The module has no 9-bus network check yet, so the network checks are results of this page's JavaScript reference model of checkWith, marked as such.  The conversion of ratings to limits runs in this page, and the grid, weather and sensors are simulated in this page.";
+    text = "Short-term durations are return values of the verified WebAssembly module.  The module has no export assess, so each window's ratings, limits, and network check are results of this page's JavaScript reference model of assessWith, marked as such.  The grid, weather and sensors are simulated in this page.";
   }
   $("provenance").textContent = text;
   const info = app.host?.info;
@@ -133,8 +133,11 @@ function renderHeader() {
     status.className = "chip secure";
     status.textContent = `Check: secure${by}`;
   } else if (c) {
+    const code = Number(c.result[0]);
+    const line = Number(c.result[1]);
     status.className = "chip alarm";
-    status.textContent = `Check: ${CHECK_STATUS[Number(c.result[0])]}${c.result[0] === 5n ? ` ${LINES[Number(c.result[1])]?.id ?? `branch ${c.result[1]}`}` : ""}${by}`;
+    status.textContent = `Check: ${code === 6 ? `${CHECK_STATUS[Number(c.result[26])]} ${BRANCHES[line].id}`
+      : `${ASSESS_STATUS[code]}${[3, 4, 5].includes(code) ? ` ${LINES[line].id}` : ""}`}${by}`;
   }
   $("shed-chip").hidden = s.shed === 0 && !s.shedRamp;
   $("shed-chip").textContent = s.shedRamp ? `Curtailment rising to ${Math.round(s.shedRamp.to * 100)} %`
@@ -153,7 +156,7 @@ function renderBanner() {
       const rec = s.records[l].at(-1);
       const failed = rec && rec.rating.rating !== null ? PREMISES.filter(p => rec.fail[p.id] !== undefined) : [];
       const why = !rec || rec.rating.rating === null
-        ? `No rating is in force for ${clock(rec?.window ?? 0)}–${clock((rec?.window ?? 0) + WINDOW)}: rate returned ${RATE_STATUS[Number(rec?.rating.result[0] ?? 1)]}, and no theorem applies.`
+        ? `No rating is in force for ${clock(rec?.window ?? 0)}–${clock((rec?.window ?? 0) + WINDOW)}: the assessment rated the line ${RATE_STATUS[Number(rec?.rating.result[0] ?? 1)]}, and no theorem applies.`
         : failed.length
           ? `The premises ${failed.map(p => `${p.name.toLowerCase()} (${sentTrue(p.id, rec)})`).join("; ")} failed, so ${[...new Set(failed.map(p => p.theorem))].join(" and ")} gives no bound for this window.`
           : "No premise failed, which the theorems exclude: the simulation is inconsistent.";
@@ -164,7 +167,7 @@ function renderBanner() {
   }
   const notice = $("notice");
   notice.hidden = !s.alarm;
-  if (s.alarm) notice.textContent = `${s.alarm.text}  The dispatch stays as it was, and the network check reports the schedule's worst case in the log.`;
+  if (s.alarm) notice.textContent = `${s.alarm.text}  The dispatch stays as it was, and the assessment reports the schedule's worst case in the log.`;
 }
 
 // Map
@@ -217,7 +220,7 @@ function explain(l) {
   if (!cur) return "";
   const span = `${clock(cur.window)}–${clock(cur.window + WINDOW)}`;
   if (cur.rating.rating === null) {
-    return `rate rejected the input for ${span} with the status ${RATE_STATUS[Number(cur.rating.result[0])]}.  No rating is in force, and the dispatcher gives the line a limit of 0 kW.`;
+    return `The assessment rated the line's input for ${span} with the status ${RATE_STATUS[Number(cur.rating.result[0])]}.  No rating is in force, the line's limit is 0 kW, and the assessment rejects the window.`;
   }
   const w = cur.rating.words;
   const now = `ambient at most ${n2(celsius(w[4]))} °C, wind at least ${n2(Number(w[5]) / 100)} m/s, and irradiance at most ${n0(Number(w[6]))} W/m²`;
@@ -332,15 +335,15 @@ function renderPremises() {
     ["Irradiance", `≤ ${n0(Number(w[6]))} W/m²`, `pyranometer and forecast + ${MARGIN.irradiance * 100} % and the spread`],
   ];
   const status = Number(r.result[0]);
-  const result = status === 0 ? `rate → accepted · ${n0(r.rating)} A · until ${clock(Number(r.result[2]), true)}` : `rate → ${RATE_STATUS[status]}`;
+  const result = status === 0 ? `assess → ${line.id} accepted · ${n0(r.rating)} A · until ${clock(Number(r.result[2]), true)} · limit ${n0(r.limit)} kW` : `assess → ${line.id} ${RATE_STATUS[status]}`;
   $("premises").innerHTML = `
     <table><tbody>${rows.map(([a, b, c]) => `<tr><td>${a}</td><td class="mono">${b}</td><td class="muted">${c}</td></tr>`).join("")}</tbody></table>
     <div class="panel-head small" style="margin-top: 8px">
       <span class="result">${esc(result)}</span>
-      <span class="muted">${status === 0 ? "rate_sound" : "rateWith_iff"} · ${r.source === "module" ? "module" : "reference model"}</span>
+      <span class="muted">assess_lines, ${status === 0 ? "rate_sound" : "rateWith_iff"} · ${r.source === "module" ? "module" : "reference model"}</span>
     </div>
-    <details class="words"><summary>Input and output words</summary><pre>rate [${w.join(", ")}]
-→ [${r.result.join(", ")}]</pre></details>`;
+    <details class="words"><summary>Input and output words</summary><pre>assess, words ${1 + 10 * l} to ${10 + 10 * l}: [${w.join(", ")}]
+→ words ${2 + 4 * l} to ${5 + 4 * l}: [${[...r.result, BigInt(r.limit)].join(", ")}]</pre></details>`;
 }
 
 function evaluateShort() {
@@ -464,8 +467,8 @@ function renderOperator() {
     : s.shed > 0 ? "of every load, shed by the dispatcher" : "none";
   $("operator-note").textContent = manual
     ? "Manual mode: moving a slider proposes the schedule, which the check of the box around it must accept before it takes effect, unless the fault Dispatch past the check is on."
-    : "Economic dispatch tries Birch, the cheapest unit, from 450 MW downward in steps of 10 MW, holds Alder at 200 MW, gives Cedar the rest, and takes the first schedule whose box the check accepts; when none passes, it raises Alder in steps of 10 MW to 250 MW, and then sheds every load in proportion in steps of 1 % up to 15 % from the next window's start, restoring 1 % a window when a schedule passes with less.  When the next window's schedule passes both windows' checks only with more curtailment, the simulation sheds that load at once, linearly over the 60 s of the generators' ramp and together with the generators, since network_wscc_ramp_safe covers a ramp in which loads and generators move together; a step in the loads during a ramp would leave it.";
-  $("operator-note").textContent += "  A transformer's limit is its MVA rating times 0.95.  Every limit sent is 68 kW below the branch's limit, so that checkWscc_sound_dc, which bounds each flow by its limit plus a rounding margin of at most 67.1 kW, keeps the flow within the branch's limit.";
+    : "Economic dispatch tries Birch, the cheapest unit, from 450 MW downward in steps of 10 MW, holds Alder at 200 MW, gives Cedar the rest, and takes the first schedule whose box the assessment accepts with every line's worst case at most 98 % of its limit, the planning margin; when none passes, it raises Alder in steps of 10 MW to 250 MW, and then sheds every load in proportion in steps of 1 % up to 15 % from the next window's start, restoring 1 % a window when a schedule passes with less.  When the next window's schedule passes both windows' assessments only with more curtailment, the simulation sheds that load at once, linearly over the 60 s of the generators' ramp and together with the generators, since assess_ramp_safe covers a ramp in which loads and generators move together; a step in the loads during a ramp would leave it.";
+  $("operator-note").textContent += "  The module's assess converts each line's rating of r A to a limit of ⌊215,718,267 r / 10⁶⌋ kW less 68 kW and takes the transformers' limits from its rule, so that assess_safe needs no premise on the limits.";
 }
 
 // Faults
@@ -477,9 +480,9 @@ const FAULT_ROWS = [
   { key: "monitor", name: "Line monitor bias", unit: "°C", step: 1, premise: "conductor at most the sent bound", theorem: "rate_sound" },
   { key: "spread", name: "Forecast spread", options: [["normal", "normal"], ["none", "none"]], premise: "weather in the interval all window", theorem: "rate_sound" },
   { key: "pastCheck", name: "Dispatch past the check", bool: true, premise: "current at most the rating", theorem: "rate_sound" },
-  { key: "sag", name: "Voltage sag at Hollis", unit: "pu", step: 0.01, premise: "current at most κ times the flow", theorem: "network_safe" },
+  { key: "sag", name: "Voltage sag at Hollis", unit: "pu", step: 0.01, premise: "current at most κ times the flow", theorem: "assess_safe" },
   { key: "elevation", name: "Lines at 2,000 m elevation", bool: true, premise: "cooling at least the table", theorem: "rate_sound" },
-  { key: "open", name: "Open a line", options: [["", "none"], ...LINES.map(l => [l.id, l.id])], premise: "flows follow the PTDF table", theorem: "network_safe" },
+  { key: "open", name: "Open a line", options: [["", "none"], ...LINES.map(l => [l.id, l.id])], premise: "flows follow the DC model of the reactances", theorem: "assess_safe" },
 ];
 
 function buildFaults() {
@@ -558,10 +561,9 @@ function sentTrue(id, rec) {
     kappa: `${n2(rec.vpfMin)}`,
     box: !rec.boxLeft && rec.boxRamp !== undefined ? `ramp between two accepted boxes from ${clock(rec.boxRamp, true)}` : boxText(rec.boxLeft), ptdf: rec.opens ? `${rec.opens} open` : "intact",
     direction: rec.from ? `${deg(rec.from[0])}–${deg(rec.from[1])}°` : "",
-    hlim: `κ (${n0(rec.limit)} + ${WSCC_MARGIN_KW.toFixed(1)}) kW = ${n2(KAPPA * (rec.limit + WSCC_MARGIN_KW))} A`,
   }[id];
   const sent = { cooling: "≥ 1 × the table", carries: `≤ ${n0(rec.rating.rating)} A`, kappa: `≥ ${KAPPA_VPF.toFixed(4)}`,
-    box: "the window's box", ptdf: "intact", hlim: `≤ ${n0(rec.rating.rating)} A` }[id] ?? fmtSent(id, w);
+    box: "the window's box", ptdf: "intact" }[id] ?? fmtSent(id, w);
   return `sent ${sent}, true ${truth}`;
 }
 
@@ -581,7 +583,7 @@ function renderMonitor() {
     const state = !accepted ? "" : failedAt !== undefined ? `fails since ${clock(failedAt, true)}`
       : ramp ? "holds on the ramp between two accepted boxes" : "holds";
     const cls = failedAt === undefined && accepted ? "holds" : "";
-    const lean = ramp ? "InRamp, hramp · network_wscc_ramp_safe" : `${p.lean} · ${p.theorem}`;
+    const lean = ramp ? "InRamp, hramp · assess_ramp_safe" : `${p.lean} · ${p.theorem}`;
     return `<tr class="${failedAt !== undefined ? "fails" : ""}"><td>${p.name}<div class="small muted mono">${lean}</div></td><td class="mono">${esc(sent)}</td><td class="mono">${esc(truth)}</td><td class="state ${cls}">${state}</td></tr>`;
   }).join("") + (rec.short ? (() => {
     const at = rec.short.fail.carries;
@@ -589,14 +591,14 @@ function renderMonitor() {
   })() : "");
   const failed = PREMISES.filter(p => rec.fail[p.id] !== undefined);
   let sentence;
-  if (!accepted) sentence = `rate rejected the input for this window with the status ${RATE_STATUS[Number(rec.rating.result[0])]}, so no rating is in force and no theorem bounds the conductor.`;
+  if (!accepted) sentence = `The assessment rated the line's input for this window with the status ${RATE_STATUS[Number(rec.rating.result[0])]}, so no rating is in force and no theorem bounds the conductor.`;
   else if (failed.length) sentence = `The premise${failed.length > 1 ? "s" : ""} ${failed.map(p => p.name.toLowerCase()).join(", ")} failed, so ${[...new Set(failed.map(p => p.theorem))].join(" and ")} gives no bound for ${line.id} in this window.  The module answered correctly for the words it received.`;
   else sentence = `Every premise holds since ${clock(rec.window)}, so rate_sound bounds the conductor of ${line.id} at 100 °C until ${clock(rec.window + WINDOW)}.`;
   if (rec.short) {
     const sf = shortFailures(rec, s.t);
     sentence += `  From ${clock(rec.short.from, true)} to ${clock(rec.short.until, true)} the line carries a short-term current of ${n0(rec.short.current)} A, above its rating, so rate_sound's premise on the current fails, and short_sound covers that interval ${sf.length ? `only if its premises hold, but ${sf.join(", ")} failed` : "with every premise holding"}.`;
   }
-  if (network) sentence += "  network_wscc_safe concerns the module's check, and this window's network check came from the reference model, so the network rows report the plant without a theorem behind them.";
+  if (network) sentence += "  assess_safe concerns the module's assessment, and this window's assessment came from the reference model, so the network rows report the plant without a theorem behind them.";
   const t1 = Math.min(rec.window + WINDOW, DAY);
   const t0 = Math.max(0, rec.window - 1800);
   const temps = [];
