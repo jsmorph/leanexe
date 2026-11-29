@@ -128,13 +128,6 @@ test("the premise monitor names each failed premise on constructed values", () =
 
 const DESIGN = PREMISES.filter(p => !["carries", "box"].includes(p.id)).map(p => p.id);
 
-const DEFERRED = "at 12:45 and 13:30 the next window needs curtailment, and its schedules, with less "
-  + "generation, fail the present window's check with the present window's unshed loads at every curtailment "
-  + "up to 15 %; the redispatch waits for the next window's start, where the old schedule's box fails, so "
-  + "the ramp leaves every accepted box";
-
-/** The scenarios whose strict check still fails, with the cause; the others must pass. */
-const STRICT_TODO = [DEFERRED, false, DEFERRED];
 
 for (const [i, scenario] of SCENARIOS.entries()) {
   test(`${scenario.name}: a day without a fault`, async t => {
@@ -150,7 +143,7 @@ for (const [i, scenario] of SCENARIOS.entries()) {
         e.lines.some(l => s.records[l].findLast(r => r.window <= e.t).secure));
       assert.deepEqual(bad.map(e => e.t), []);
     });
-    await t.test("no premise fails", { todo: STRICT_TODO[i] }, () => {
+    await t.test("no premise fails", () => {
       assert.deepEqual(PREMISES.filter(p => failed(s, p.id).length).map(p => p.id), []);
     });
   });
@@ -288,9 +281,15 @@ test("a redispatch that passes only the next window's check ramps at that window
   const sim = new Simulation(world);
   while (sim.s.t < h(18, 40)) sim.step();
   sim.s.inForce = sim.s.inForce.map(r => ({ ...r, rating: Math.round(r.rating / 2) }));
+  const start = Math.max(Math.round(sim.s.shed * 100) - 1, 0);
   sim.advanceTo(h(18, 40));
   const s = sim.s;
-  assert.match(s.log.filter(e => e.kind === "check" && e.t === h(18, 40)).at(-1).inputs, /so it ramps at 18:45$/);
+  const plan = s.log.filter(e => e.kind === "check" && e.t === h(18, 40)).at(-1);
+  assert.match(plan.inputs, /so it ramps at 18:45$/);
+  const levels = [...Array(16 - start).keys()].map(i => start + i);
+  const tried = levels.map(x => Simulation.candidates([0, 300, 600, 900]
+    .map(d => loadsAt(h(18, 45) + d, 1 - x / 100).reduce((a, b) => a + b, 0)).reduce((a, b) => a + b) / 4).length);
+  assert.equal(Number(/(\d+) candidates/.exec(plan.inputs)[1]), tried.reduce((a, b) => a + b));
   assert.ok(s.pending);
   const target = { ...s.pending };
   sim.advanceTo(h(18, 45));
@@ -401,27 +400,27 @@ test("the dispatcher raises Alder and sheds load when no schedule passes", () =>
   }
   assert.equal(level, 0);
   assert.equal(s.shed, 0);
-  const first = changes[0];
-  const at = new Simulation(world).advanceTo(first.t + 300);
-  assert.equal(Math.round(at.s.shed * 100), first.shed);
-  assert.deepEqual(at.plant().loads.map(x => x.toFixed(6)),
-    loadsAt(first.t + 300, 1 - first.shed / 100).map(x => x.toFixed(6)));
-  const before = new Simulation(world).advanceTo(first.t + 290);
-  assert.equal(before.s.shed, 0);
+  const early = s.log.find(e => e.call === "curtailment" && /linearly over 60 s/.test(e.inputs));
+  const to = Number(/: (\d+) %/.exec(early.inputs)[1]) / 100;
+  const from = new Simulation(world).advanceTo(early.t - 10).s.shed;
+  const half = new Simulation(world).advanceTo(early.t + 30);
+  assert.deepEqual(half.plant().loads.map(x => x.toFixed(6)),
+    loadsAt(early.t + 30, 1 - (from + to) / 2).map(x => x.toFixed(6)));
+  assert.equal(new Simulation(world).advanceTo(early.t + 60).s.shed, to);
+  const restore = s.log.find(e => e.call === "curtailment" && /^Restore/.test(e.inputs));
+  const w = restore.t + 300;
+  const value = Number(/: (\d+) %/.exec(restore.inputs)[1]);
+  assert.equal(Math.round(new Simulation(world).advanceTo(w).s.shed * 100), value);
+  assert.equal(Math.round(new Simulation(world).advanceTo(w - 10).s.shed * 100), value + 1);
 });
 
-test("before deferring, the dispatcher searches every curtailment up to 15 %", () => {
-  const s = run(0, [], h(12, 40));
-  const plan = s.log.find(e => e.kind === "check" && e.t === h(12, 40) && e.inputs.startsWith("Economic dispatch for 12:45"));
-  assert.match(plan.inputs, /so it ramps at 12:45$/);
-  const tried = Number(/(\d+) candidates/.exec(plan.inputs)[1]);
-  const shedAt = Number(/(\d+) % shed/.exec(plan.inputs)[1]);
-  const perLevel = [...Array(16).keys()].map(x => {
-    const level = 1 - x / 100;
-    const load = [0, 300, 600, 900].map(d => loadsAt(h(12, 45) + d, level).reduce((a, b) => a + b, 0)).reduce((a, b) => a + b) / 4;
-    return Simulation.candidates(load).length;
-  });
-  assert.equal(tried, perLevel.reduce((a, b) => a + b));
-  assert.equal(Math.round(s.nextShed * 100), shedAt);
-  assert.ok(shedAt < 15);
+test("a schedule that needs curtailment at once sheds it over the generators' ramp", () => {
+  const s = run(0, [], h(12, 45));
+  const plan = s.log.find(e => e.kind === "check" && e.t === h(12, 40) && e.inputs.startsWith("The same schedule"));
+  assert.match(plan.inputs, /so it ramps now$/);
+  assert.equal(plan.status, 0);
+  const shed = s.log.find(e => e.call === "curtailment" && e.t === h(12, 40));
+  assert.match(shed.inputs, /shed from 12:40:00, linearly over 60 s with the generators' ramp$/);
+  const rec = s.records[4].find(r => r.window === h(12, 30));
+  assert.ok(rec.boxRamp !== undefined && rec.boxLeft === undefined);
 });

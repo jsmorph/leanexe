@@ -136,8 +136,9 @@ function renderHeader() {
     status.className = "chip alarm";
     status.textContent = `Check: ${CHECK_STATUS[Number(c.result[0])]}${c.result[0] === 5n ? ` ${LINES[Number(c.result[1])]?.id ?? `branch ${c.result[1]}`}` : ""}${by}`;
   }
-  $("shed-chip").hidden = s.shed === 0;
-  $("shed-chip").textContent = `Curtailment ${Math.round(s.shed * 100)} %`;
+  $("shed-chip").hidden = s.shed === 0 && !s.shedRamp;
+  $("shed-chip").textContent = s.shedRamp ? `Curtailment rising to ${Math.round(s.shedRamp.to * 100)} %`
+    : `Curtailment ${Math.round(s.shed * 100)} %`;
   const hot = LINES.filter((_, l) => s.temps[l] > 100);
   $("alarm-chip").hidden = hot.length === 0;
   $("alarm-chip").textContent = hot.map(l => l.id).join(", ") + " above T_max";
@@ -456,12 +457,14 @@ function renderOperator() {
   $("level-v").textContent = `${Math.round(s.op.level * 100)} %`;
   $("spread").value = String(s.op.spread);
   $("shed-n").textContent = `${Math.round(s.shed * 100)} %`;
-  $("shed-v").textContent = s.nextShed !== null
+  $("shed-v").textContent = s.shedRamp
+    ? `rising linearly to ${Math.round(s.shedRamp.to * 100)} % by ${clock(s.shedRamp.t0 + 60, true)}, with the generators' ramp`
+    : s.nextShed !== null
     ? `${Math.round(s.nextShed * 100)} % of every load from ${clock(s.t - (s.t % WINDOW) + WINDOW)}`
     : s.shed > 0 ? "of every load, shed by the dispatcher" : "none";
   $("operator-note").textContent = manual
     ? "Manual mode: moving a slider proposes the schedule, which the check of the box around it must accept before it takes effect, unless the fault Dispatch past the check is on."
-    : "Economic dispatch tries Birch, the cheapest unit, from 450 MW downward in steps of 10 MW, holds Alder at 200 MW, gives Cedar the rest, and takes the first schedule whose box the check accepts; when none passes, it raises Alder in steps of 10 MW to 250 MW, and then sheds every load in proportion in steps of 1 % up to 15 % from the next window's start, restoring 1 % a window when a schedule passes with less.";
+    : "Economic dispatch tries Birch, the cheapest unit, from 450 MW downward in steps of 10 MW, holds Alder at 200 MW, gives Cedar the rest, and takes the first schedule whose box the check accepts; when none passes, it raises Alder in steps of 10 MW to 250 MW, and then sheds every load in proportion in steps of 1 % up to 15 % from the next window's start, restoring 1 % a window when a schedule passes with less.  When the next window's schedule passes both windows' checks only with more curtailment, the simulation sheds that load at once, linearly over the 60 s of the generators' ramp and together with the generators, since network_wscc_ramp_safe covers a ramp in which loads and generators move together; a step in the loads during a ramp would leave it.";
   $("operator-note").textContent += "  A transformer's limit is its MVA rating times 0.95.  Every limit sent is 68 kW below the branch's limit, so that checkWscc_sound_dc, which bounds each flow by its limit plus a rounding margin of at most 67.1 kW, keeps the flow within the branch's limit.";
 }
 

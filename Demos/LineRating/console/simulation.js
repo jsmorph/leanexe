@@ -255,6 +255,7 @@ export class Simulation {
       box: null,
       pending: null,
       shed: 0,
+      shedRamp: null,
       nextShed: null,
       short: null,
       provisional: LINES.map(() => null),
@@ -446,9 +447,13 @@ export class Simulation {
     return out;
   }
 
-  /** The load level in force: the operator's level less the curtailment. */
+  /** The load level in force: the operator's level less the curtailment, which rises linearly over
+  60 s while it starts together with a ramp of the generators. */
   level() {
-    return this.s.op.level * (1 - this.s.shed);
+    const s = this.s;
+    const r = s.shedRamp;
+    const shed = r ? r.from + (r.to - r.from) * Math.min((s.t - r.t0) / RAMP, 1) : s.shed;
+    return s.op.level * (1 - shed);
   }
 
   /** The limits against which the dispatcher plans a window from its provisional ratings: each
@@ -471,8 +476,11 @@ export class Simulation {
   and under W+1's provisional limits with W+1's loads, and ramps to it at once, between two boxes
   accepted under W's limits; otherwise it takes the first schedule that passes W+1's check and
   ramps at W+1's start.  When no schedule passes for W+1, it sheds every load in proportion, in
-  steps of 1 % up to 15 %, from W+1's start, and searches again at each step; when a schedule
-  passes with 1 % less curtailment than in force, it restores that 1 %.  `immediate` ramps at once
+  steps of 1 % up to 15 %, and searches again at each step.  A schedule that passes both checks
+  only with more curtailment than in force takes that curtailment at once, linearly over the 60 s
+  of the generators' ramp, which is what `network_wscc_ramp_safe` covers, and W's check uses W's
+  loads less it; otherwise the curtailment starts at W+1's start.  When a schedule passes with 1 %
+  less curtailment than in force, the dispatcher restores that 1 % at W+1's start.  `immediate` ramps at once
   to the first schedule whose box for the rest of the window passes under the limits in force. */
   dispatch(kind) {
     const s = this.s;
@@ -501,7 +509,7 @@ export class Simulation {
         if (c.result[0] !== 0n) continue;
         first ??= { sched, c, shed: x };
         if (!provisional) break;
-        const inW = this.check(this.boxFor(sched, w - WINDOW, w), now);
+        const inW = this.check(this.boxFor(sched, w - WINDOW, w, s.op.level * (1 - Math.max(x, s.shed))), now);
         if (inW.result[0] === 0n) {
           both = { sched, c, inW, shed: x };
           break;
@@ -519,9 +527,10 @@ export class Simulation {
     const sched = (both ?? first).sched;
     const label = `${what}, ${tried} candidate${tried > 1 ? "s" : ""}: Birch ${fmt(sched.birch)} MW, Cedar ${fmt(sched.cedar)} MW, Alder ${fmt(sched.alder)} MW, loads ± ${fmt(s.op.spread * 100)} %${shed > 0 ? `, ${fmt(shed * 100)} % shed` : ""}`;
     s.alarm = null;
+    const early = Boolean(both) && shed > s.shed;
     if (provisional && Math.round(shed * 100) !== percent) {
-      s.nextShed = shed;
-      this.log({ kind: "operator", call: "curtailment", inputs: `${shed > s.shed ? "Shed" : "Restore"} load: ${fmt(shed * 100)} % of every load shed from ${clock(w)}`,
+      s.nextShed = early ? null : shed;
+      this.log({ kind: "operator", call: "curtailment", inputs: `${shed > s.shed ? "Shed" : "Restore"} load: ${fmt(shed * 100)} % of every load shed from ${early ? `${clock(t, true)}, linearly over 60 s with the generators' ramp` : clock(w)}`,
         result: shed <= s.shed ? "a schedule passes with 1 % less curtailment"
           : both && first.shed < both.shed ? `a schedule passes both the check of ${clock(w - WINDOW)}–${clock(w)} and that of ${clock(w)}–${clock(end)} only with this curtailment`
           : `no schedule passes the check for ${clock(w)}–${clock(end)} with less curtailment`, theorem: "" });
@@ -534,6 +543,7 @@ export class Simulation {
       this.logCheck(first.c, label);
       this.startRamp(sched, first.c, s.box);
     } else if (both) {
+      if (early) s.shedRamp = { from: s.shed, to: shed, t0: t };
       this.logCheck(both.c, label);
       this.logCheck(both.inW, `The same schedule with the loads and the limits in force of ${clock(w - WINDOW)}–${clock(w)}, which it passes as well, so it ramps now`);
       this.startRamp(sched, both.inW, s.box);
@@ -793,6 +803,10 @@ export class Simulation {
   rating calls, the dispatch, the premise monitor, and the history. */
   process() {
     const s = this.s;
+    if (s.shedRamp && s.t >= s.shedRamp.t0 + RAMP) {
+      s.shed = s.shedRamp.to;
+      s.shedRamp = null;
+    }
     if (s.t % WINDOW === 0 && s.nextShed !== null) {
       s.shed = s.nextShed;
       s.nextShed = null;
