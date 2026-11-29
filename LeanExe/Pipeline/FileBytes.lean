@@ -2,6 +2,7 @@ module
 
 public import Lean
 public import LeanExe.Encoding.RoundTrip
+public import LeanExe.Encoding.Completeness.Writes
 
 @[expose] public section
 
@@ -9,8 +10,8 @@ public import LeanExe.Encoding.RoundTrip
 directory of the source file, as a `ByteArray` term.  Lean's `include_str` reads a text
 file the same way.  `encode_eq_of_toList` states that a module's encoding is such a file
 from a comparison of byte lists, which the kernel decides, since it reads an array element
-by recursion on the list that represents the array, and `encode_eq_of_encoding` from the literal
-bytes that `verified_compile` states.  `file_theorems` states the theorems of a file module with
+by recursion on the list that represents the array, and `encode_eq_of_encoding` and
+`encode_eq_of_encoding_eq` from the literal bytes that `verified_compile` states.  `file_theorems` states the theorems of a file module with
 these lemmas and `decode_eq_of_file`: the file holds a module's encoding, and it decodes to the
 module. -/
 
@@ -50,6 +51,58 @@ theorem encode_eq_of_encoding {m : Wasm.Module} {L : List UInt8} {file : ByteArr
   apply Array.toList_inj.mp
   simpa using hL
 
+/-- `encode_eq_of_encoding` from an equation of the literal bytes with the file's. -/
+theorem encode_eq_of_encoding_eq {m : Wasm.Module} {L : List UInt8} {file : ByteArray}
+    (h : Wasm.Encoding.encode m = .ok ⟨L.toArray⟩) (hL : L = file.data.toList) :
+    Wasm.Encoding.encode m = .ok file :=
+  encode_eq_of_encoding h (by rw [hL]; exact beq_self_eq_true _)
+
+/-! The file theorem in parts.  The kernel keeps every term of a declaration's reduction until the
+declaration ends, so the comparison of a module's bytes with a file of 533,391 bytes in one
+declaration peaked at 15.4 GiB.  `file_theorems` compares the file in parts instead: the part
+before the code section's bodies, groups of consecutive bodies, and the data section, each in a
+declaration of its own, and joins them with the lemmas below.  A part's declaration states the
+file's suffix from the part's offset on as the subterm of the file's literal list, so the kernel
+compares only the part's bytes and finds the rest of the suffix the same term. -/
+
+/-- The bytes of `assemble s bodies d` before the bodies, for a code payload of `payload` bytes
+and `count` bodies. -/
+def assembleHead (s : List (List UInt8)) (payload count : Nat) : List UInt8 :=
+  [0, 97, 115, 109, 1, 0, 0, 0] ++ s.getD 0 [] ++ s.getD 1 [] ++ s.getD 2 [] ++ s.getD 6 [] ++
+    s.getD 3 [] ++ s.getD 4 [] ++ s.getD 5 [] ++
+    (10 :: (Wasm.Encoding.unsigned 32 payload ++ Wasm.Encoding.unsigned 32 count))
+
+theorem assemble_eq_head (s bodies : List (List UInt8)) (d : List UInt8) :
+    Wasm.Encoding.assemble s bodies d =
+      assembleHead s (Wasm.Encoding.codePayload bodies).length bodies.length ++
+        (bodies.flatten ++ d) := by
+  simp only [Wasm.Encoding.assemble, assembleHead, Wasm.Encoding.codePayload, List.append_assoc,
+    List.cons_append]
+
+theorem codePayload_length (bodies : List (List UInt8)) :
+    (Wasm.Encoding.codePayload bodies).length =
+      (Wasm.Encoding.unsigned 32 bodies.length).length + ((bodies.drop 0).map List.length).sum := by
+  simp [Wasm.Encoding.codePayload]
+
+theorem flatten_drop_append (L : List (List UInt8)) (i j : Nat) (d : List UInt8) :
+    (L.drop i).flatten ++ d = ((L.drop i).take j).flatten ++ ((L.drop (i + j)).flatten ++ d) := by
+  rw [← List.append_assoc, ← List.flatten_append, ← List.drop_drop, List.take_append_drop]
+
+theorem sum_drop_split (L : List (List UInt8)) (i j : Nat) :
+    ((L.drop i).map List.length).sum =
+      (((L.drop i).take j).map List.length).sum + ((L.drop (i + j)).map List.length).sum := by
+  rw [← List.sum_append, ← List.map_append, ← List.drop_drop, List.take_append_drop]
+
+theorem add_eq_add {a b c d : Nat} (h₁ : a = c) (h₂ : b = d) : a + b = c + d := h₁ ▸ h₂ ▸ rfl
+
+/-- `assemble s bodies d` is the literal list `lit` that holds the bytes before the bodies and
+then `rest`, the bodies' bytes followed by `d`. -/
+theorem assemble_of_parts {s bodies : List (List UInt8)} {d lit rest : List UInt8} {N nb : Nat}
+    (hN : (Wasm.Encoding.codePayload bodies).length = N) (hnb : bodies.length = nb)
+    (hrest : (bodies.drop 0).flatten ++ d = rest) (hhead : lit = assembleHead s N nb ++ rest) :
+    Wasm.Encoding.assemble s bodies d = lit := by
+  rw [hhead, ← hrest, List.drop_zero, assemble_eq_head, hN, hnb]
+
 /-- The file that holds `encode m` decodes to `m` when the bytes of `encode m` decode to `m`. -/
 theorem decode_eq_of_file {m : Wasm.Module} {file bytes : ByteArray}
     (hfile : Wasm.Encoding.encode m = .ok file) (henc : Wasm.Encoding.encode m = .ok bytes)
@@ -74,6 +127,134 @@ private meta partial def bytesShape (type : Expr) : MetaM (Nat × Bool) := do
     let some (_, decoded) := (← whnf (predicate.beta #[bytes])).and? | throwError unexpected
     return (0, (← whnf decoded).isAppOf ``And)
 
+/-- The elements of the literal list `e`. -/
+private meta def listElems (e : Expr) : Array Expr := Id.run do
+  let mut e := e
+  let mut out := #[]
+  while e.isAppOfArity ``List.cons 3 do
+    out := out.push e.appFn!.appArg!
+    e := e.appArg!
+  return out
+
+/-- The suffix of the literal list `e` after `n` elements, a subterm of `e`. -/
+private meta def listDrop (e : Expr) (n : Nat) : Expr := Id.run do
+  let mut e := e
+  for _ in [0:n] do
+    e := e.appArg!
+  return e
+
+/-- The number of bytes of `Wasm.Encoding.unsigned 32 v`. -/
+private meta def unsignedLength (v : Nat) : Nat :=
+  if v < 128 then 1 else 1 + unsignedLength (v / 128)
+decreasing_by omega
+
+open Meta in
+/-- Adds the theorem `name : type` with the proof `Eq.refl` of its right side, which the kernel
+checks by reduction. -/
+private meta def addRefl (name : Name) (type : Expr) : MetaM Expr := do
+  let some (α, _, rhs) := type.eq? | throwError "file_theorems: {type} is not an equation"
+  let proof ← mkExpectedTypeHint (← mkEqRefl rhs) type
+  withCurrHeartbeats <| addDecl (.thmDecl { name, levelParams := [], type, value := proof })
+  discard <| pure α
+  return mkConst name
+
+open Meta in
+/-- The proof of `claim`, `encode p.module = .ok file` for the file's literal in `claim`, from the
+literal bytes `p.sections`, `p.bodies`, and `p.data` that `verified_compile` states and
+`p.encoded`, in parts: `name_head` for the bytes before the bodies, `name_part_g` and
+`name_sum_g` for the bytes and the lengths of the `g`-th group of consecutive bodies of at least
+`chunk` bytes, and `name_tail` for the data section. -/
+private meta def fileInParts (name : Name) (sections bodies data encoded encoding : Name)
+    (claim : Expr) (chunk : Nat) : MetaM Expr := do
+  let some (_, _, okFile) := claim.eq? | throwError "file_theorems: the statement {claim}"
+  let fileE := okFile.appArg!
+  let lit := fileE.appArg!.appArg!
+  let n := (listElems lit).size
+  let bodyLens := (listElems (← getConstInfoDefn bodies).value).map fun b => (listElems b).size
+  let dataLen := (listElems (← getConstInfoDefn data).value).size
+  let nb := bodyLens.size
+  let total := bodyLens.foldl (· + ·) 0
+  unless total + dataLen ≤ n do
+    throwError "file_theorems: the file has {n} bytes, fewer than the module's bodies and data"
+  let headLen := n - total - dataLen
+  let payload := unsignedLength nb + total
+  -- The groups: the first body, the count, and the offset in the file of each.
+  let mut groups : Array (Nat × Nat × Nat × Nat) := #[]
+  let mut i := 0
+  let mut offset := headLen
+  while i < nb do
+    let mut j := 0
+    let mut bytes := 0
+    while i + j < nb && (j == 0 || bytes < chunk) do
+      bytes := bytes + bodyLens[i + j]!
+      j := j + 1
+    groups := groups.push (i, j, offset, bytes)
+    i := i + j
+    offset := offset + bytes
+  let B := Lean.mkConst bodies
+  let S := Lean.mkConst sections
+  let D := Lean.mkConst data
+  let listTy := mkApp (Lean.mkConst ``List [.zero]) (Lean.mkConst ``UInt8)
+  let group (i j : Nat) : MetaM Expr := do
+    mkAppM ``List.take #[mkNatLit j, ← mkAppM ``List.drop #[mkNatLit i, B]]
+  let lengthFn := mkApp (Lean.mkConst ``List.length [.zero]) (Lean.mkConst ``UInt8)
+  let sumOf (l : Expr) : MetaM Expr := do mkAppM ``List.sum #[← mkAppM ``List.map #[lengthFn, l]]
+  -- The parts' declarations.
+  let head ← addRefl (name.appendAfter "_head") (← mkEq lit (← mkAppM ``HAppend.hAppend
+    #[← mkAppM ``assembleHead #[S, mkNatLit payload, mkNatLit nb], listDrop lit headLen]))
+  let mut parts := #[]
+  for g in [0:groups.size] do
+    let (first, count, o, bytes) := groups[g]!
+    let G ← mkAppM ``List.flatten #[← group first count]
+    let part ← addRefl (name.appendAfter s!"_part_{g}") (← mkEq (listDrop lit o)
+      (← mkAppM ``HAppend.hAppend #[G, listDrop lit (o + bytes)]))
+    let sum ← addRefl (name.appendAfter s!"_sum_{g}") (← mkEq (← sumOf (← group first count))
+      (mkNatLit bytes))
+    parts := parts.push (part, sum)
+  let tail ← addRefl (name.appendAfter "_tail") (← mkEq (listDrop lit (n - dataLen)) D)
+  withCurrHeartbeats do
+    -- `sumFrom i : ((bodies.drop i).map List.length).sum = the bytes of the bodies from i on`.
+    let sumDrop (i : Nat) : MetaM Expr := do sumOf (← mkAppM ``List.drop #[mkNatLit i, B])
+    let mut sumAcc ← mkExpectedTypeHint (← mkEqRefl (mkNatLit 0))
+      (← mkEq (← sumDrop nb) (mkNatLit 0))
+    let mut rest := 0
+    -- `bytesAcc : (bodies.drop i).flatten ++ data = the file's suffix from the body i on`.
+    let flatDrop (i : Nat) : MetaM Expr := do
+      mkAppM ``HAppend.hAppend #[← mkAppM ``List.flatten #[← mkAppM ``List.drop #[mkNatLit i, B]], D]
+    let mut bytesAcc ← mkExpectedTypeHint (← mkEqSymm tail)
+      (← mkEq (← flatDrop nb) (listDrop lit (n - dataLen)))
+    for g' in [0:groups.size] do
+      let g := groups.size - 1 - g'
+      let (first, count, o, bytes) := groups[g]!
+      let (part, sum) := parts[g]!
+      rest := rest + bytes
+      let split ← mkAppM ``sum_drop_split #[B, mkNatLit first, mkNatLit count]
+      sumAcc ← mkExpectedTypeHint (← mkEqTrans split (← mkAppM ``add_eq_add #[sum, sumAcc]))
+        (← mkEq (← sumDrop first) (mkNatLit rest))
+      let G ← mkAppM ``List.flatten #[← group first count]
+      let append ← withLocalDeclD `x listTy fun x => do
+        mkLambdaFVars #[x] (← mkAppM ``HAppend.hAppend #[G, x])
+      let unfold ← mkAppM ``flatten_drop_append #[B, mkNatLit first, mkNatLit count, D]
+      bytesAcc ← mkExpectedTypeHint
+        (← mkEqTrans unfold (← mkEqTrans (← mkCongrArg append bytesAcc) (← mkEqSymm part)))
+        (← mkEq (← flatDrop first) (listDrop lit o))
+    let codeLength ← mkAppM ``Wasm.Encoding.codePayload #[B]
+    let hN ← mkExpectedTypeHint
+      (← mkEqTrans (← mkAppM ``codePayload_length #[B])
+        (← mkCongrArg (mkApp (mkApp4 (Lean.mkConst ``HAdd.hAdd [.zero, .zero, .zero]) (Lean.mkConst ``Nat)
+            (Lean.mkConst ``Nat) (Lean.mkConst ``Nat) (← synthInstance (← mkAppM ``HAdd #[Lean.mkConst ``Nat,
+              Lean.mkConst ``Nat, Lean.mkConst ``Nat])))
+          (mkNatLit (unsignedLength nb))) sumAcc))
+      (← mkEq (← mkAppM ``List.length #[codeLength]) (mkNatLit payload))
+    let hnb ← mkExpectedTypeHint (← mkEqRefl (mkNatLit nb))
+      (← mkEq (← mkAppM ``List.length #[B]) (mkNatLit nb))
+    let assembled ← mkAppM ``assemble_of_parts #[hN, hnb, bytesAcc, head]
+    let encodedE := Lean.mkConst encoded
+    let fileList ← mkAppM ``Array.toList #[← mkAppM ``ByteArray.data #[fileE]]
+    let hL ← mkExpectedTypeHint assembled (← mkEq (Lean.mkConst encoding) fileList)
+    mkAppOptM ``encode_eq_of_encoding_eq
+      #[none, none, some fileE, some (← mkAppM ``And.left #[encodedE]), some hL]
+
 /-- `file_theorems name p "path" from b₁, …, bₙ` states the theorems of a file module, for the
 module `p.module` and the file at `path`, relative to the directory of the source file, and prints
 the axioms of each:
@@ -83,8 +264,11 @@ theorem name_file : Wasm.Encoding.encode p.module = .ok (binary_file% "path")
 theorem name_file_decode : Wasm.Encoding.decode (binary_file% "path") = .ok p.module
 ```
 
-The kernel compares the file with the literal bytes of `p.encoded` when `verified_compile` states
-them, and otherwise with the bytes of `encode p.module`, which it evaluates.  The second proof takes
+When `verified_compile` states the literal bytes of `p.encoded`, the kernel compares them with the
+file in parts (`fileInParts`): the bytes before the bodies in `name_file_head`, each group of
+consecutive bodies of at least 32,768 bytes in `name_file_part_g` with its length in
+`name_file_sum_g`, and the data section in `name_file_tail`, each in a declaration of its own.
+Otherwise it compares the file with the bytes of `encode p.module`, which it evaluates.  The second proof takes
 the bytes of `encode p.module` and their decoding from the byte theorem `b₁`, whose statement is
 `∃ bytes, encode p.module = .ok bytes ∧ decode bytes = .ok p.module ∧ …` or a conjunction whose
 first part leads to such a statement.  That proof contains every `bᵢ`, so its axiom report covers
@@ -99,10 +283,8 @@ open Meta Command in
   let decodeId := mkIdent (name.getId.appendAfter "_file_decode")
   let moduleId := mkIdent (p.getId ++ `module)
   let encodedId := mkIdent (p.getId ++ `encoded)
-  let fileProof ← if (← resolveGlobalName encodedId.getId).any (·.2.isEmpty) then
-      `(encode_eq_of_encoding (And.left $encodedId) (by decide +kernel))
-    else
-      `(encode_eq_of_toList (by decide +kernel))
+  let byParts := (← resolveGlobalName encodedId.getId).any (·.2.isEmpty)
+  let fileProof ← `(encode_eq_of_toList (by decide +kernel))
   let decodeProof ← match bytes with
     | none => `(Wasm.Encoding.decode_encode $moduleId _ (by decide +kernel) $fileId)
     | some bytes =>
@@ -117,8 +299,24 @@ open Meta Command in
         `(by obtain ⟨_, henc, hdec, _⟩ := $source; exact decode_eq_of_file $fileId henc hdec)
       else
         `(by obtain ⟨_, henc, hdec⟩ := $source; exact decode_eq_of_file $fileId henc hdec)
-  elabCommand (← `(set_option maxRecDepth 100000 in
-    theorem $fileId : Wasm.Encoding.encode $moduleId = .ok (binary_file% $path) := $fileProof))
+  if byParts then
+    -- The comparison in parts of the literal bytes that `verified_compile` states with the file.
+    let constant (suffix : Name) : CommandElabM Name :=
+      liftCoreM <| realizeGlobalConstNoOverload (mkIdent (p.getId ++ suffix))
+    let names ← [`sections, `bodies, `data, `encoded, `encoding].mapM constant
+    let fileName := (← getCurrNamespace) ++ fileId.getId
+    let claimStx ← `(Wasm.Encoding.encode $moduleId = .ok (binary_file% $path))
+    withScope (fun scope => { scope with opts := maxRecDepth.set scope.opts 100000 }) <|
+      liftTermElabM do
+        let claim ← instantiateMVars (← Term.elabType claimStx)
+        Term.synthesizeSyntheticMVarsNoPostponing
+        let claim ← instantiateMVars claim
+        let proof ← fileInParts fileName names[0]! names[1]! names[2]! names[3]! names[4]! claim
+          32768
+        addDecl (.thmDecl { name := fileName, levelParams := [], type := claim, value := proof })
+  else
+    elabCommand (← `(set_option maxRecDepth 100000 in
+      theorem $fileId : Wasm.Encoding.encode $moduleId = .ok (binary_file% $path) := $fileProof))
   elabCommand (← `(set_option maxRecDepth 100000 in
     theorem $decodeId : Wasm.Encoding.decode (binary_file% $path) = .ok $moduleId :=
       $decodeProof))
