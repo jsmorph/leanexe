@@ -32,6 +32,17 @@ Two proof steps failed once.  `Finset.sum_div` lives in `Mathlib.Algebra.BigOper
 
 The work ran on a 20-core host whose clones of leanexe had lost their main repository, so the branch's tree is a clone of a bundle of `fix/linerating-demo`, with `.lake` copied from a built tree at the same toolchain and manifest.  Lake rebuilt only the demo's modules, and the build of the changed modules took 47 s with a peak resident set of 2.8 GB.
 
+## Measurements of the VKB reproductions
+
+The runs below took place on spark2, an AArch64 host with 20 cores and 121 GiB of memory, with Lean v4.36.0, each as `tools/leanrun --timeout 10m --threads 1 --memory-high 12G lake env lean FILE` under GNU `/usr/bin/time`, whose maximum resident set is that of the job's largest process.  The kernel times come from `set_option trace.profiler true` with a threshold of 5 ms under `set_option Elab.async false`.  The files are the reproduction of [the entry on inverse certificates](../../VKB/entries/inverse-certificates/README.md), with and without the module header, and a probe that restates the WSCC grid's three checks after `import Demos.LineRating.NetworkWscc`.  The kernel time of `left_ok` comes from a run of the same theorems with the profiler's options.
+
+| File | Elapsed | Peak resident set | Kernel |
+|---|---|---|---|
+| Probe of the WSCC checks | 2.94 s | 3.57 GiB | `LeftInverse` 0.44 s, `RightInverse` 0.42 s, rounding 0.24 s |
+| `import Demos.LineRating.NetworkWscc` alone | 1.68 s | 3.47 GiB | |
+| Inverse reproduction, with the module header | 1.42 s | 1.37 GiB | `left_ok` 0.010 s |
+| Inverse reproduction, without the module header | 1.60 s | 2.41 GiB | |
+
 ## Proposal for the VKB
 
 The VKB check imports every entry's modules, which this container could not build, so the lesson stays a proposal.  Its `entry.json` would be:
