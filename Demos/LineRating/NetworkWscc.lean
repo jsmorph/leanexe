@@ -165,35 +165,43 @@ theorem checkWscc_sound_dc {xs : Array UInt64} (h : (checkWscc xs).status = .acc
       (boxOf wscc xs).limit l + margin (gridOf wscc) (boxOf wscc xs) := fun l hl =>
   flow_within_dc wscc_approximates hl ((checkWscc_iff.mp h).2.2 l hl) hp hθ
 
-/-- Every line 0 to 5 of the WSCC grid, 4–5, 4–6, 5–7, 6–9, 7–8, and 8–9, stays at or below the
-test line's `T_max` at every time up to `t`, when the check accepted the box `xs`, each such line
-`l` has a rating that `rate` accepted for its snapshot `ys l`, its limit plus the margin, times
-`κ`, is at most that rating, at each time of its window the injections lie in the box and have
-angles that solve the model under which its current is at most `κ` times its flow in magnitude,
-and its trajectory meets `ModelUntil`. -/
+/-- Every line 0 to 5 of the WSCC grid, 4–5, 4–6, 5–7, 6–9, 7–8, and 8–9, stays at or below its
+`T_max` at every time up to `t`, when the check accepted the box `xs`, each such line `l` has a
+rating that `rate` accepted for its snapshot `ys l`, which names line `l`, its limit plus the
+margin, times `κ`, is at most that rating, at each time of its window the injections lie in the
+box and have angles that solve the model under which its current is at most `κ` times its flow in
+magnitude, and its trajectory meets `ModelUntil` under line `l`'s profile, whose cooling premise
+uses the azimuth of line `l`'s critical span. -/
 theorem network_wscc_safe {xs : Array UInt64} (h : (checkWscc xs).status = .accepted)
     {ys : ℕ → Array UInt64} (hr : ∀ l < 6, (rate (ys l)).status = .accepted)
+    (hidx : ∀ l < 6, LineRating.Words.lineOf (ys l) = l)
     {κ : ℝ} (hκ : 0 ≤ κ)
     (hlim : ∀ l < 6, κ * ((boxOf wscc xs).limit l + margin (gridOf wscc) (boxOf wscc xs)) ≤
       (rate (ys l)).rating.toNat)
     {X : ℕ → Trajectory} {inj : ℝ → ℕ → ℝ} {t : ℝ}
     (hx : ∀ l < 6,
-      (X l).ModelUntil (LineRating.Words.profileOf line) (LineRating.Words.snapshotOf (ys l)) t)
+      (X l).ModelUntil (LineRating.Theorems.lineProfile l) (LineRating.Words.snapshotOf (ys l)) t)
     (hcur : ∀ l < 6, ∀ u ∈ Icc ((LineRating.Words.snapshotOf (ys l)).time : ℝ) t,
       ∃ θ, model.Solves (inj u) θ ∧ |(X l).current u| ≤ κ * |model.flow θ l|)
     (hinj : ∀ l < 6, ∀ u ∈ Icc ((LineRating.Words.snapshotOf (ys l)).time : ℝ) t,
       InBox (gridOf wscc) (boxOf wscc xs) (inj u)) :
     ∀ l < 6, ∀ u ∈ Icc ((LineRating.Words.snapshotOf (ys l)).time : ℝ) t,
-      (X l).temp u ≤ (LineRating.Words.profileOf line).tMax := by
+      (X l).temp u ≤ (LineRating.Theorems.lineProfile l).tMax := by
   have hsec := (checkWscc_iff.mp h).2.2
   have h6 : 6 ≤ (gridOf wscc).lines := by rw [wscc_lines]; omega
   exact secure_lines_safe_dc (g := gridOf wscc) wscc_approximates h6
-    (fun l hl => hsec l (lt_of_lt_of_le hl h6)) (P := fun _ => LineRating.Words.profileOf line)
+    (fun l hl => hsec l (lt_of_lt_of_le hl h6)) (P := fun l => LineRating.Theorems.lineProfile l)
     (Q := fun l => LineRating.Words.snapshotOf (ys l)) (r := fun l => (rate (ys l)).rating.toNat)
     (κ := fun _ => κ) (X := X) (inj := inj)
-    (fun l hl => (LineRating.Theorems.rate_rating (hr l hl)).1)
-    (fun l hl => (LineRating.Theorems.rate_iff.mp (hr l hl)).2.2.1)
-    (fun l hl => (LineRating.Theorems.rate_iff.mp (hr l hl)).2.1.ambRange)
+    (fun l hl => by
+      have := (LineRating.Theorems.rate_rating (hr l hl)).1
+      rwa [hidx l hl] at this)
+    (fun l hl => by
+      have := (LineRating.Theorems.rate_iff.mp (hr l hl)).2.2.1
+      rwa [hidx l hl] at this)
+    (fun l hl => by
+      have := (LineRating.Theorems.rate_iff.mp (hr l hl)).2.1.ambRange
+      rwa [hidx l hl] at this)
     hx (fun l hl => ⟨hκ, hlim l hl⟩) hcur hinj
 
 end Demos.LineRating.Network.Wscc

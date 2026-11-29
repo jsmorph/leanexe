@@ -16,7 +16,9 @@ theorems, and of their module's theorems, which must be `propext`, `Classical.ch
 #print axioms Demos.LineRating.Spec.steady_safe
 #print axioms Demos.LineRating.Spec.short_safe
 #print axioms Demos.LineRating.Spec.admitted_exists
+#print axioms Demos.LineRating.Rate.lineAzimuth_eq
 #print axioms Demos.LineRating.Rate.attack_eq
+#print axioms Demos.LineRating.Rate.lowWind_of
 #print axioms Demos.LineRating.Rate.inputValid_admits
 #print axioms Demos.LineRating.Rate.rateWith_iff
 #print axioms Demos.LineRating.Rate.rateWith_rating
@@ -25,6 +27,10 @@ theorems, and of their module's theorems, which must be `propext`, `Classical.ch
 #print axioms Demos.LineRating.Rate.shortWith_duration
 #print axioms Demos.LineRating.Rate.shortWith_sound
 #print axioms Demos.LineRating.Theorems.line_valid
+#print axioms Demos.LineRating.Words.profileOf_eq
+#print axioms Demos.LineRating.Theorems.lineProfile_eq
+#print axioms Demos.LineRating.Theorems.line_count
+#print axioms Demos.LineRating.Theorems.line_azimuths
 #print axioms Demos.LineRating.Theorems.line_low_wind
 #print axioms Demos.LineRating.Theorems.rate_sound
 #print axioms Demos.LineRating.Theorems.rate_rating
@@ -46,6 +52,10 @@ theorems, and of their module's theorems, which must be `propext`, `Classical.ch
 #print axioms Demos.LineRating.Examples.example_direction_range
 #print axioms Demos.LineRating.Examples.example_cross
 #print axioms Demos.LineRating.Examples.example_axis
+#print axioms Demos.LineRating.Examples.example_line_range
+#print axioms Demos.LineRating.Examples.example_lines
+#print axioms Demos.LineRating.Examples.example_lines_rest
+#print axioms Demos.LineRating.Examples.example_line_order
 #print axioms Demos.LineRating.Examples.example_attack_zero
 #print axioms Demos.LineRating.Examples.example_attack_wrap
 #print axioms Demos.LineRating.Examples.example_attack_reverse
