@@ -79,6 +79,59 @@ def readNumeral (src : LeanExe.Bytes) (p e : UInt64) : UInt64 × UInt64 :=
       else if allNumeral src r q e then (S_RESTRICTION + M_NUMBER, 0)
       else invalid
 
+/-- `readNumeral src p e` and the scratch `x`, in which `Flonum.decimalBitsWith` reads the decimal
+numerals: the reader's steps call this form, which allocates nothing.  It tests the range with
+`&&` and `||`, since the reflector reads no condition that is an `if` of propositions. -/
+def readNumeralWith (x : Array UInt64) (src : LeanExe.Bytes) (p e : UInt64) :
+    (UInt64 × UInt64) × Array UInt64 :=
+  -- prefixes: (offset, radix or 0, exactness: 0 none, 1 #e, 2 #i, bad)
+  let pre := LeanExe.repeatWhile 4 (p, (0 : UInt64), (0 : UInt64), false)
+    (fun s => !s.2.2.2 && s.1 + 1 < e && src.get s.1 == 35)
+    fun s =>
+      let k := foldByte (src.get (s.1 + 1))
+      if k == 98 || k == 111 || k == 100 || k == 120 then
+        if s.2.1 != 0 then (s.1, s.2.1, s.2.2.1, true)
+        else (s.1 + 2, (if k == 98 then 2 else if k == 111 then 8 else if k == 100 then 10
+          else 16), s.2.2.1, false)
+      else if k == 101 || k == 105 then
+        if s.2.2.1 != 0 then (s.1, s.2.1, s.2.2.1, true)
+        else (s.1 + 2, s.2.1, (if k == 101 then 1 else 2), false)
+      else (s.1, s.2.1, s.2.2.1, true)
+  let q := pre.1
+  let r := if pre.2.1 == 0 then 10 else pre.2.1
+  let ex := pre.2.2.1
+  let invalid : UInt64 × UInt64 := (S_READ + M_TOKEN, p)
+  if pre.2.2.2 || q ≥ e then (invalid, x)
+  else
+    let c := src.get q
+    let neg := c == 45
+    let s := if c == 43 || c == 45 then q + 1 else q
+    let digits := s < e && LeanExe.repeatWhile src.size s
+      (fun i => i < e && digitValueB (src.get i) < r) (fun i => i + 1) == e
+    if digits then
+      let mag := LeanExe.repeatWhile src.size (s, (0 : UInt64)) (fun st => st.1 < e)
+        (fun st =>
+          (st.1 + 1, if st.2 > LIMIT / r then LIMIT + LIMIT
+            else st.2 * r + digitValueB (src.get st.1))) |>.2
+      let n : Int64 := if neg then 0 - mag.toInt64 else mag.toInt64
+      if ex == 2 && r == 10 then
+        let d := Flonum.decimalBitsWith x src q e
+        ((Flonum.R_FLONUM, d.1), d.2)
+      else if neg && mag > LIMIT || !neg && mag ≥ LIMIT then ((S_RESTRICTION + M_RANGE, 0), x)
+      else if ex == 2 then ((Flonum.R_FLONUM, n.toFloat.toBits), x)
+      else ((0, mkFix n), x)
+    else
+      let special := Flonum.infNan src q e
+      if special.1 then
+        if ex == 1 then ((S_RESTRICTION + M_NUMBER, 0), x) else ((Flonum.R_FLONUM, special.2), x)
+      else if r == 10 && Flonum.isDecimalB src q e then
+        if ex == 1 then (Flonum.exactDecimalB src q e, x)
+        else
+          let d := Flonum.decimalBitsWith x src q e
+          ((Flonum.R_FLONUM, d.1), d.2)
+      else if allNumeral src r q e then ((S_RESTRICTION + M_NUMBER, 0), x)
+      else (invalid, x)
+
 end Demos.Scheme.Machine.Numeric
 
 namespace Demos.Scheme.Machine.Numeric

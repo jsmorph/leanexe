@@ -3,6 +3,7 @@ module
 public import Demos.Scheme.Machine.Text
 public import Library.Numerics.Decimal.ParseFloat.Program
 public import Library.Numerics.Decimal.PrintFloat.Program
+public import Library.Numerics.Decimal.Scratch.Program
 
 @[expose] public section
 
@@ -10,7 +11,16 @@ public import Library.Numerics.Decimal.PrintFloat.Program
 numerals of radix 10, which `Library.Numerics.Decimal.ParseFloat.parse64` reads, the names
 `+inf.0`, `-inf.0`, `+nan.0`, and `-nan.0`, and the written form, which
 `Library.Numerics.Decimal.PrintFloat.print64Ecma` gives.  The functions follow
-`Demos.Scheme.Semantics.Binary64`'s `isDecimal`, `decimalValue`, `infNan`, and `write`. -/
+`Demos.Scheme.Semantics.Binary64`'s `isDecimal`, `decimalValue`, `infNan`, and `write`.
+
+The machine's steps call `decimalBitsWith` and `finiteTextWith`, which compute `decimalBits` and
+`finiteText` in the machine's scratch with `Library.Numerics.Decimal.Scratch`, so that they
+allocate nothing.  `decimalBitsWith` reads the normalized bytes of the numeral from the source
+through `tokB` in place of the array that `decimalBits` builds: `spanB` through `parse64B` are
+`Library.Numerics.Decimal.ParseFloat`'s scanner and `Scratch.parse64With` with that read and the
+numeral's length in place of the array's, and
+`Demos.Scheme.Machine.FloatScratch.decimalBitsWith_eq` and `finiteTextWith_eq` state that the
+results are those of `decimalBits` and `finiteText`. -/
 
 namespace Demos.Scheme.Machine.Flonum
 
@@ -64,6 +74,133 @@ exponent marker. -/
 def decimalBits (src : LeanExe.Bytes) (q e : UInt64) : UInt64 :=
   let s := LeanExe.build (e - q) fun i => normalizeB (src.get (q + i))
   (Library.Numerics.Decimal.ParseFloat.parse64 true s).2
+
+/-! ### The numeral read in place -/
+
+section
+open Library.Numerics.Arithmetic.Uscale (wordBits pow10Word)
+open Library.Numerics.Decimal.ParseFloat (isDigitW isHexW hexValW lowerW digitPos roundUnits)
+open Library.Numerics.Decimal.Scratch (RA mulSmallTo bitLenAt fastPathAt decRoundAt)
+
+/-- Byte `j` of the normalized numeral from `q` to `e`, 0 past its end: `limb` of the array that
+`decimalBits` builds. -/
+def tokB (src : LeanExe.Bytes) (q e j : UInt64) : UInt64 :=
+  if j < e - q then normalizeB (src.get (q + j)) else 0
+
+/-- `ParseFloat.span` of the normalized numeral. -/
+def spanB (src : LeanExe.Bytes) (q e : UInt64) (hex : Bool) (i : UInt64) : UInt64 :=
+  LeanExe.repeatWhile (e - q) i
+    (fun j => j < e - q && (if hex then isHexW (tokB src q e j) else isDigitW (tokB src q e j)))
+    (fun j => j + 1)
+
+/-- `ParseFloat.matchLower` of the normalized numeral. -/
+def matchLowerB (src : LeanExe.Bytes) (q e i len w : UInt64) : Bool :=
+  (e - q) - i == len &&
+    LeanExe.loop len true fun k ok => ok && lowerW (tokB src q e (i + k)) == ((w >>> (8 * k)) &&& 0xFF)
+
+/-- `ParseFloat.expDigits` of the normalized numeral. -/
+def expDigitsB (src : LeanExe.Bytes) (q e j k : UInt64) : UInt64 :=
+  LeanExe.loop (k - j) 0 fun t acc => min (10 * acc + (tokB src q e (j + t) - 0x30)) 100000000000
+
+/-- `ParseFloat.expPart` of the normalized numeral. -/
+def expPartB (src : LeanExe.Bytes) (q e i : UInt64) : Bool × Bool × UInt64 :=
+  let c := tokB src q e i
+  let j := if c == 0x2D || c == 0x2B then i + 1 else i
+  let k := spanB src q e false j
+  (j < k && k == e - q, c == 0x2D, expDigitsB src q e j k)
+
+/-- `ParseFloat.leadingZeros` of the normalized numeral. -/
+def leadingZerosB (src : LeanExe.Bytes) (q e i0 ni total : UInt64) : UInt64 :=
+  LeanExe.repeatWhile total 0 (fun z => z < total && tokB src q e (digitPos i0 ni z) == 0x30)
+    (fun z => z + 1)
+
+/-- `ParseFloat.anyNonzero` of the normalized numeral. -/
+def anyNonzeroB (src : LeanExe.Bytes) (q e i0 ni a b : UInt64) : Bool :=
+  LeanExe.loop (b - a) false fun t x => x || tokB src q e (digitPos i0 ni (a + t)) != 0x30
+
+/-- `ParseFloat.chunkVal` of the normalized numeral. -/
+def chunkValB (src : LeanExe.Bytes) (q e i0 ni k len : UInt64) : UInt64 :=
+  LeanExe.loop len 0 fun t acc => 10 * acc + (tokB src q e (digitPos i0 ni (k + t)) - 0x30)
+
+/-- `Scratch.digitsValAt` of the normalized numeral. -/
+def digitsValAtB (src : LeanExe.Bytes) (q e i0 ni z kept : UInt64) (x : Array UInt64) :
+    Array UInt64 :=
+  LeanExe.loop ((kept + 8) / 9) x fun c x =>
+    mulSmallTo x RA c RA (pow10Word (min 9 (kept - 9 * c)))
+      (chunkValB src q e i0 ni (z + 9 * c) (min 9 (kept - 9 * c)))
+
+/-- `ParseFloat.hexVal` of the normalized numeral. -/
+def hexValB (src : LeanExe.Bytes) (q e i0 ni k len : UInt64) : UInt64 :=
+  LeanExe.loop len 0 fun t acc => 16 * acc + hexValW (tokB src q e (digitPos i0 ni (k + t)))
+
+/-- `Scratch.decParseAt` of the normalized numeral. -/
+def decParseAtB (general : Bool) (K : UInt64) (src : LeanExe.Bytes) (q e i0 : UInt64)
+    (x : Array UInt64) : (Bool × UInt64 × UInt64 × Bool) × Array UInt64 :=
+  let i1 := spanB src q e false i0
+  let pt := tokB src q e i1 == 0x2E
+  let i2 := if pt then spanB src q e false (i1 + 1) else i1
+  let ni := i1 - i0
+  let nf := if pt then i2 - i1 - 1 else 0
+  let ex := expPartB src q e (i2 + 1)
+  let z := leadingZerosB src q e i0 ni (ni + nf)
+  let kept := min (ni + nf - z) K
+  (((if general then ni + nf != 0
+      else (ni == 1 || (1 < ni && tokB src q e i0 != 0x30)) && (!pt || nf != 0)) &&
+    (i2 == e - q || ((tokB src q e i2 ||| 0x20) == 0x65 && ex.1)),
+   kept,
+   (if i2 != e - q && ex.2.1 then 0x4000000000000000 - ex.2.2
+    else if i2 == e - q then 0x4000000000000000 else 0x4000000000000000 + ex.2.2) -
+     nf + (ni + nf - z - kept),
+   anyNonzeroB src q e i0 ni (z + kept) (ni + nf)),
+   digitsValAtB src q e i0 ni z kept x)
+
+/-- `ParseFloat.hexParse` of the normalized numeral. -/
+def hexParseB (nu : UInt64) (src : LeanExe.Bytes) (q e i : UInt64) :
+    Bool × UInt64 × Bool × UInt64 :=
+  let i1 := spanB src q e true i
+  let pt := tokB src q e i1 == 0x2E
+  let i2 := if pt then spanB src q e true (i1 + 1) else i1
+  let ni := i1 - i
+  let nf := if pt then i2 - i1 - 1 else 0
+  let ex := expPartB src q e (i2 + 1)
+  let z := leadingZerosB src q e i ni (ni + nf)
+  let kept := min (ni + nf - z) 15
+  (ni + nf != 0 && (tokB src q e i2 ||| 0x20) == 0x70 && ex.1,
+   hexValB src q e i ni z kept,
+   anyNonzeroB src q e i ni (z + kept) (ni + nf),
+   (if ex.2.1 then 0x4000000000000000 - ex.2.2 else 0x4000000000000000 + ex.2.2) - 4 * nf +
+     4 * (ni + nf - z - kept) + nu)
+
+/-- `Scratch.parse64With` of the normalized numeral. -/
+def parse64B (general : Bool) (x : Array UInt64) (src : LeanExe.Bytes) (q e : UInt64) :
+    (Bool × UInt64) × Array UInt64 :=
+  let neg := tokB src q e 0 == 0x2D
+  let i0 := if neg || (general && tokB src q e 0 == 0x2B) then 1 else 0
+  let sign := if neg then 0x8000000000000000 else 0
+  if general && (matchLowerB src q e i0 3 0x666E69 || matchLowerB src q e i0 8 0x7974696E69666E69)
+  then ((true, sign ||| 0x7FF0000000000000), x)
+  else if general && matchLowerB src q e i0 3 0x6E616E then ((true, 0x7FF8000000000000), x)
+  else if general && tokB src q e i0 == 0x30 && (tokB src q e (i0 + 1) ||| 0x20) == 0x78 then
+    let h := hexParseB 1074 src q e (i0 + 2)
+    if h.1 then ((true, sign ||| roundUnits 53 2047 h.2.1 h.2.2.1 h.2.2.2), x)
+    else ((false, 0), x)
+  else
+    let d := decParseAtB general 768 src q e i0 x
+    if !d.1.1 then ((false, 0), d.2)
+    else if !d.1.2.2.2 && bitLenAt d.2 RA ((d.1.2.1 + 8) / 9) ≤ 53 &&
+        0x3FFFFFFFFFFFFFEA ≤ d.1.2.2.1 && d.1.2.2.1 ≤ 0x4000000000000016 then
+      ((true, sign ||| fastPathAt d.2 ((d.1.2.1 + 8) / 9) d.1.2.2.1), d.2)
+    else
+      let r := decRoundAt 53 2047 1074 309 325 d.2 d.1.2.1 d.1.2.2.1 d.1.2.2.2
+      ((true, sign ||| r.1), r.2)
+
+/-- `decimalBits src q e` and the scratch. -/
+def decimalBitsWith (x : Array UInt64) (src : LeanExe.Bytes) (q e : UInt64) :
+    UInt64 × Array UInt64 :=
+  let r := parse64B true x src q e
+  (r.1.2, r.2)
+
+end
 
 /-- The exact integer of the decimal numeral from `q` to `e`, as
 `Demos.Scheme.Semantics.Binary64.exactDecimal` gives it: the status 0 and its fixnum, or the
@@ -141,6 +278,20 @@ neither a point nor an exponent, `.0`. -/
 def finiteText (b : UInt64) : Array UInt64 :=
   let t := Library.Numerics.Decimal.PrintFloat.print64Ecma b
   if hasPointOrExp t then t else (t.push 46).push 48
+
+/-- Whether the `n` words of the scratch from `Scratch.RX` on have a point or an exponent
+marker. -/
+def hasPointOrExpAt (x : Array UInt64) (n : UInt64) : Bool :=
+  LeanExe.repeatWhile n (0 : UInt64)
+    (fun i => i < n && x[(Library.Numerics.Decimal.Scratch.RX + i).toNat]! != 46 &&
+      x[(Library.Numerics.Decimal.Scratch.RX + i).toNat]! != 101) (fun i => i + 1) < n
+
+/-- The length of `finiteText b` and the scratch, which holds the text from `Scratch.RX` on. -/
+def finiteTextWith (x : Array UInt64) (b : UInt64) : UInt64 × Array UInt64 :=
+  let r := Library.Numerics.Decimal.Scratch.print64EcmaWith x b
+  if hasPointOrExpAt r.2 r.1 then r
+  else (r.1 + 2, (r.2.set! (Library.Numerics.Decimal.Scratch.RX + r.1).toNat 46).set!
+    (Library.Numerics.Decimal.Scratch.RX + r.1 + 1).toNat 48)
 
 end Demos.Scheme.Machine.Flonum
 

@@ -222,6 +222,7 @@ public import Demos.Scheme.Machine.Convert
 public import Demos.Scheme.Machine.Eval
 public import Demos.Scheme.Machine.Expand
 public import Demos.Scheme.Machine.Float
+public import Demos.Scheme.Machine.FloatScratch
 public import Demos.Scheme.Machine.FloatText
 public import Demos.Scheme.Machine.Names
 public import Demos.Scheme.Machine.Numeric

@@ -52,14 +52,18 @@ def emitString (m : Machine) (s : UInt64) (quoted : Bool) : Machine :=
     emit m b
 
 /-- The machine with the written form of the binary64 value with the bits `b`: the texts
-`+inf.0`, `-inf.0`, and `+nan.0` of the table, or `Flonum.finiteText`. -/
+`+inf.0`, `-inf.0`, and `+nan.0` of the table, or `Flonum.finiteText`, which
+`Flonum.finiteTextWith` writes in the machine's scratch. -/
 def emitFlonum (names : Array UInt64) (m : Machine) (b : UInt64) : Machine :=
   if Flonum.nanBits b then emitEntry names m (FLONUM_TEXT + 2)
   else if b == 0x7FF0000000000000 then emitEntry names m FLONUM_TEXT
   else if b == 0xFFF0000000000000 then emitEntry names m (FLONUM_TEXT + 1)
   else
-    let t := Flonum.finiteText b
-    LeanExe.loop t.size.toUInt64 m fun i m => emit m t[i.toNat]!
+    let t := Flonum.finiteTextWith m.scr b
+    let m := { m with scr := t.2 }
+    LeanExe.loop t.1 m fun i m =>
+      let c := m.scr[(Library.Numerics.Decimal.Scratch.RX + i).toNat]!
+      emit m c
 
 /-- The written form of an atom: a value that holds no other value to write. -/
 def emitAtom (names : Array UInt64) (m : Machine) (v : UInt64) : Machine :=

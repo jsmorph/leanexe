@@ -16,9 +16,10 @@ procedures where its listed functions go, and the wrapper `run` passes the table
 `runWith`, so the export `run mode cap outCap fuel src` takes the arguments of the profile's ABI.
 The limit of heartbeats, which the reflector allows each definition afresh, stops the command at a
 definition whose reflection takes about five minutes, and the trace lists the heartbeats of each
-definition.  The library's limb arithmetic, `parse64`, and `print64Ecma` precede the reader and the
-printer, which call them, and the library's elementary functions precede the floating-point
-family's functions.  `run` also passes the tables of `exp`, `log`, `pow`, and the reduction of
+definition.  The library's forms of `parse64` and `print64Ecma` in a scratch,
+`Library.Numerics.Decimal.Scratch`, precede the reader and the printer, which call them with the
+machine's scratch, and the library's elementary functions precede the floating-point family's
+functions.  `run` also passes the tables of `exp`, `log`, `pow`, and the reduction of
 sine, cosine, and tangent, which the modules of the library define and the compile evaluates
 through their `public meta import`s. -/
 
@@ -39,28 +40,25 @@ open Numeric Library.Numerics Library.Numerics.Float64 in
 verified_compile compiled := [fail, allocSlot, pushFrame, setA, setB, setC, setD, tokenEnd,
   firstBadByte, skipAtmosphere, allSubsequent, allNumeral, stringByte, stringWord, sourceWord,
   spellingString, spellingMatches, tableEntry, intern, listToVector, vectorRef,
-  -- the library's limb arithmetic, parse64, and print64Ecma, and the texts of binary64 values
-  Arithmetic.Uscale.limb, Arithmetic.Uscale.mulSmall, Arithmetic.Uscale.shl,
-  Arithmetic.Uscale.cmpStep, Arithmetic.Uscale.le, Arithmetic.Uscale.sub,
-  Arithmetic.Uscale.wordBits, Arithmetic.Uscale.bitLen, Arithmetic.Uscale.divStep,
-  Arithmetic.Uscale.divBits, Arithmetic.Uscale.scaledQuot, Arithmetic.Uscale.pow10Word,
-  Arithmetic.Uscale.mulPow10, Decimal.ParseFloat.isDigitW, Decimal.ParseFloat.isHexW,
-  Decimal.ParseFloat.hexValW, Decimal.ParseFloat.lowerW, Decimal.ParseFloat.span,
-  Decimal.ParseFloat.matchLower, Decimal.ParseFloat.expDigits, Decimal.ParseFloat.expPart,
-  Decimal.ParseFloat.digitPos, Decimal.ParseFloat.leadingZeros, Decimal.ParseFloat.anyNonzero,
-  Decimal.ParseFloat.chunkVal, Decimal.ParseFloat.digitsVal, Decimal.ParseFloat.hexVal,
-  Decimal.ParseFloat.roundUnits, Decimal.ParseFloat.decRound, Decimal.ParseFloat.decParse,
-  Decimal.ParseFloat.hexParse, Decimal.ParseFloat.pow10Float, Decimal.ParseFloat.fastPath,
-  Decimal.ParseFloat.parse64, Decimal.PrintFloat.limbsOf, Decimal.PrintFloat.quotAt,
-  Decimal.PrintFloat.range, Decimal.PrintFloat.found, Decimal.PrintFloat.nearest,
-  Decimal.PrintFloat.clamp, Decimal.PrintFloat.startExp, Decimal.PrintFloat.shortest,
-  Decimal.PrintFloat.numDigits, Decimal.PrintFloat.digitAt, Decimal.PrintFloat.digitsFrom,
-  Decimal.PrintFloat.byte1, Decimal.PrintFloat.noBytes, Decimal.PrintFloat.zeros,
-  Decimal.PrintFloat.sciLayoutW, Decimal.PrintFloat.ecmaLayoutW, Decimal.PrintFloat.fixed,
-  Decimal.PrintFloat.special, Decimal.PrintFloat.print64With, Decimal.PrintFloat.print64Ecma,
-  Flonum.isDecimalB, Flonum.decimalBits, Flonum.exactDecimalB, Flonum.infNan,
-  Flonum.hasPointOrExp, Flonum.finiteText,
-  readNumeral,
+  -- the library's parse64 and print64Ecma in a scratch, and the texts of binary64 values
+  Arithmetic.Uscale.wordBits, Arithmetic.Uscale.pow10Word, Decimal.Scratch.limbAt,
+  Decimal.Scratch.mulSmallTo, Decimal.Scratch.shlTo, Decimal.Scratch.cmpStepAt,
+  Decimal.Scratch.leAt, Decimal.Scratch.subAt, Decimal.Scratch.bitLenAt,
+  Decimal.Scratch.divStepAt, Decimal.Scratch.divBitsAt, Decimal.Scratch.scaledQuotAt,
+  Decimal.Scratch.mulPow10At, Decimal.ParseFloat.isDigitW, Decimal.ParseFloat.isHexW,
+  Decimal.ParseFloat.hexValW, Decimal.ParseFloat.lowerW, Decimal.ParseFloat.digitPos,
+  Decimal.ParseFloat.roundUnits, Decimal.ParseFloat.pow10Float, Decimal.Scratch.decRoundAt,
+  Decimal.Scratch.fastPathAt, Decimal.PrintFloat.nearest, Decimal.PrintFloat.clamp,
+  Decimal.PrintFloat.startExp, Decimal.PrintFloat.numDigits, Decimal.PrintFloat.digitAt,
+  Decimal.Scratch.quotAtW, Decimal.Scratch.rangeW, Decimal.Scratch.foundW, Decimal.Scratch.searchW,
+  Decimal.Scratch.shortestW, Decimal.Scratch.putDigits, Decimal.Scratch.putZeros,
+  Decimal.Scratch.putFixed, Decimal.Scratch.ecmaLayoutAt, Decimal.Scratch.specialAt,
+  Decimal.Scratch.print64EcmaWith, Flonum.isDecimalB, Flonum.tokB, Flonum.spanB,
+  Flonum.matchLowerB, Flonum.expDigitsB, Flonum.expPartB, Flonum.leadingZerosB,
+  Flonum.anyNonzeroB, Flonum.chunkValB, Flonum.digitsValAtB, Flonum.hexValB, Flonum.decParseAtB,
+  Flonum.hexParseB, Flonum.parse64B, Flonum.decimalBitsWith, Flonum.exactDecimalB, Flonum.infNan,
+  Flonum.hasPointOrExpAt, Flonum.finiteTextWith,
+  readNumeralWith,
   allNumbers, chainHolds, gcdWord, sum, product, divide, compute, Numeric.apply, appendElem,
   deliver, readString, readHash, readChar, readAtom, readClose, readStep, emit, emitEntry, emitInt,
   emitString, emitFlonum, emitAtom, printStep, printFrame, chain2, callPrim2, callPrim1, beginCore, twoTempLet,

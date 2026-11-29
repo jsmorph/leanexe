@@ -57,8 +57,10 @@ structure Slot where
 with `outLen` written, `mode` the phase, `status` the outcome once it is decided, with `detail` its
 irritant, `pos` the reader's offset, `x`, `env`, `val`, `args`, `nargs`, and `k` the registers of
 the reader, the expander, and the evaluator, `forms` the program's remaining data, `syms` the list
-of interned symbols, `aux` a further register, and `runMode` the export's mode: 0 to read and
-write the data, 1 to expand and write the code, 2 to evaluate. -/
+of interned symbols, `aux` a further register, `runMode` the export's mode: 0 to read and
+write the data, 1 to expand and write the code, 2 to evaluate, and `scr` the scratch of
+`Library.Numerics.Decimal.Scratch`, which the reader's decimal numerals and the printer's binary64
+values use, so that neither allocates. -/
 structure Machine where
   heap : Array Slot
   out : Array UInt64
@@ -80,6 +82,7 @@ structure Machine where
   syms : UInt64
   aux : UInt64
   runMode : UInt64
+  scr : Array UInt64
   deriving Inhabited
 
 /-! ## Tags and constants -/

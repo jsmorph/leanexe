@@ -23,13 +23,14 @@ def MAXCAP : UInt64 := 16777216
 byte, and at most `MAXCAP`. -/
 @[inline] def outSize (outCap : UInt64) : UInt64 := if outCap == 0 then 1 else min outCap MAXCAP
 
-/-- The initial machine, with the status byte 0 in the output buffer. -/
+/-- The initial machine, with the status byte 0 in the output buffer and a scratch of
+`Library.Numerics.Decimal.Scratch.SIZE` words. -/
 def initMachine (cap outCap runMode : UInt64) : Machine :=
   let cap := min cap MAXCAP
   let outCap := outSize outCap
   let m : Machine := ⟨LeanExe.build cap fun _ => ⟨0, 0, 0, 0, 0⟩,
     LeanExe.build outCap fun _ => 0, 1, cap, 0, outCap, READ, 0, 0, 0, 0, NONE, 0, NILV, 0, NONE,
-    NONE, NONE, NONE, runMode⟩
+    NONE, NONE, NONE, runMode, LeanExe.build Library.Numerics.Decimal.Scratch.SIZE fun _ => 0⟩
   emit m 0
 
 /-- The next top-level datum: in mode 0, the datum to write. -/
