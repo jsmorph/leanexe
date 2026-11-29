@@ -7,7 +7,7 @@ import { chart, esc, hourTicks, niceTicks } from "./chart.js";
 import { compare, inputs } from "./fuzz.js";
 import { Calls, ModuleHost } from "./host.js";
 import { COLOURS, mapSvg } from "./map.js";
-import { GENERATORS, GRID9, LINES } from "./network.js";
+import { DESIGN_KW_PER_MVA, GENERATORS, GRID9, LINES, TRANSFORMER_KW_PER_MVA } from "./network.js";
 import { CHECK_STATUS, checkWith, GRID4, LINE, RATE_STATUS, rateWith, shortWith } from "./reference.js";
 import { clock, DAY, KAPPA_VPF, NO_FAULTS, PREMISES, Simulation, STATIC_RATING, STEP, WINDOW } from "./simulation.js";
 import { SCENARIOS, STATIONS, stationKnots, valueAt } from "./weather.js";
@@ -429,6 +429,7 @@ function renderOperator() {
   $("operator-note").textContent = manual
     ? "Manual mode: moving a slider proposes the schedule, which the check of the box around it must accept before it takes effect, unless the fault Dispatch past the check is on."
     : "Economic dispatch tries Birch, the cheapest unit, from 450 MW downward in steps of 10 MW, holds Alder at 200 MW, gives Cedar the rest, and takes the first schedule whose box the check accepts.";
+  $("operator-note").textContent += `  The check limits each transformer to ${TRANSFORMER_KW_PER_MVA / 1000} MW per MVA of its rating, a provisional rule: the design's ${DESIGN_KW_PER_MVA / 1000} MW per MVA leaves T1 no room for Alder's 200 MW and the box.`;
 }
 
 // Faults

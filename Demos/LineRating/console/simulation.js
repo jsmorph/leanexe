@@ -9,7 +9,9 @@
 //
 // A run is deterministic given its world: the stations' knots, the seed of the noise, and the
 // events, each a fault or an operator action with its time.  `world.exact` runs the plant on the
-// scenario's values with exact sensors, which the forecast after the present uses.
+// scenario's values with exact sensors, which the forecast after the present uses, and
+// `world.transformerKwPerMva` sets the transformers' limits, by default the page's provisional
+// rule of network.js.
 
 import { BRANCHES, BUSES, currentOf, flows, GENERATORS, KV, limitKw, LINES, PTDF, PTDF_PPM,
   ptdfWithout, SITES, transformerKw } from "./network.js";
@@ -340,9 +342,12 @@ export class Simulation {
     this.logRatings(this.s.provisional, "Provisional ratings from the forecast");
   }
 
+  /** The limits in kW of the check: each line's rating converted by `limit_kw`, 0 for a line
+  without a rating, and each transformer's at `world.transformerKwPerMva`, by default the page's
+  provisional rule. */
   limits(ratings) {
     return [...ratings.map(r => (r && r.rating !== null ? limitKw(r.rating, KV) : 0)),
-      ...BRANCHES.filter(b => b.mva).map(b => transformerKw(b.mva))];
+      ...BRANCHES.filter(b => b.mva).map(b => transformerKw(b.mva, this.world.transformerKwPerMva))];
   }
 
   check(box, limits) {

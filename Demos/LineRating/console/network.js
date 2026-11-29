@@ -145,14 +145,15 @@ export function limitKw(rating, kv) {
   return Math.floor(rating * Math.sqrt(3) * 0.95 * kv * 1000 * 0.95 / 1000);
 }
 
-/** The limit in kW of a transformer per MVA of its rating.  The design gives 950, which puts T1's
-limit at 237.5 MW, below Alder's minimum of 200 MW plus the check's box, so that the economic
-dispatch finds no secure schedule from 05:55 in the default scenario, and T2's at 427.5 MW, below
-Birch's maximum of 450 MW.  The page uses 1,000, the MVA rating as a bound of the real power. */
+/** The limits in kW of a transformer per MVA of its rating: the design's rule, 950, and the
+page's provisional rule, 1,000, which the page uses until the user decides.  Under the design's
+rule, T1's limit is 237.5 MW, below the worst case of T1 over the check's box when Alder, the slack,
+is scheduled at its minimum of 200 MW, and T2's is 427.5 MW, below Birch's maximum of 450 MW. */
+export const DESIGN_KW_PER_MVA = 950;
 export const TRANSFORMER_KW_PER_MVA = 1000;
 
-/** The limit in kW of a transformer of `mva` MVA. */
-export const transformerKw = mva => mva * TRANSFORMER_KW_PER_MVA;
+/** The limit in kW of a transformer of `mva` MVA at `perMva` kW per MVA. */
+export const transformerKw = (mva, perMva = TRANSFORMER_KW_PER_MVA) => mva * perMva;
 
 /** The current in A of a flow of `mw` MW at `KV` kV with the voltage-and-power-factor product
 `vpf`. */

@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Calls } from "../../../Demos/LineRating/console/host.js";
-import { BRANCHES, BUSES, flows, GRID9, limitKw, LINES, PTDF, PTDF_PPM } from "../../../Demos/LineRating/console/network.js";
+import { BRANCHES, BUSES, DESIGN_KW_PER_MVA, flows, GRID9, limitKw, LINES, PTDF, PTDF_PPM } from "../../../Demos/LineRating/console/network.js";
 import { steadyRating } from "../../../Demos/LineRating/console/physics.js";
 import { generator } from "../../../Demos/LineRating/console/random.js";
 import { coolingRatio, DAY, failures, loadsAt, PREMISES, Simulation, worstFlows } from "../../../Demos/LineRating/console/simulation.js";
@@ -18,9 +18,9 @@ import { celsius, ck, cms, rateWords, SPREAD, stationBounds, wm2 } from "../../.
 
 const h = (hh, mm = 0) => hh * 3600 + mm * 60;
 
-function run(scenario, events = [], until = DAY) {
+function run(scenario, events = [], until = DAY, extra = {}) {
   const world = { knots: stationKnots(SCENARIOS[scenario]), seed: 738, calls: new Calls(null, GRID9),
-    events, exact: false };
+    events, exact: false, ...extra };
   return new Simulation(world).advanceTo(until).s;
 }
 
@@ -194,4 +194,34 @@ test("the experiments of the design break their premises", async t => {
 
 test("the loads at the peak are the design's", () => {
   assert.deepEqual(loadsAt(h(16), 1), [330, 240, 275]);
+});
+
+test("under the design's transformer rule, T1 alone rejects every dispatch at 05:55", () => {
+  const s = run(0, [], h(6), { transformerKwPerMva: DESIGN_KW_PER_MVA });
+  const at = s.log.filter(e => e.kind === "check" && e.t === h(5, 55));
+  assert.equal(at.length, 1);
+  assert.match(at[0].inputs, /rejected all 22 candidates/);
+  const words = at[0].words.map(w => BigInt.asIntN(64, w));
+  assert.deepEqual(at[0].resultWords, [5n, 6n]);
+  const lo = BUSES.map((_, k) => words[1 + 2 * k]);
+  const hi = BUSES.map((_, k) => words[2 + 2 * k]);
+  const limits = words.slice(17);
+  const t1 = -lo.reduce((a, b) => a + b, 0n);
+  assert.equal(t1, 237747n);
+  assert.equal(limits[6], 237500n);
+  const worst = PTDF_PPM.map(row => row.reduce((acc, p, k) => {
+    const [a, b] = [p * lo[k], p * hi[k]];
+    return [acc[0] + (a < b ? a : b), acc[1] + (a > b ? a : b)];
+  }, [0n, 0n]));
+  const over = worst.map(([a, b], i) => (-a > limits[i] * 1000000n || b > limits[i] * 1000000n ? BRANCHES[i].id : null))
+    .filter(Boolean);
+  assert.deepEqual(over, ["1-4"]);
+  const mean = [0, 300, 600, 900].map(d => loadsAt(h(6) + d, 1).reduce((a, b) => a + b, 0)).reduce((a, b) => a + b) / 4;
+  const peak = loadsAt(h(6, 15), 1).reduce((a, b) => a + b, 0);
+  const alder = mean - Number(hi[0] + lo[0]) / 2000 - Number(hi[1] + lo[1]) / 2000;
+  assert.ok(Math.abs(alder - 200) < 0.01, `${alder}`);
+  const terms = 200 + 2 * 10 + 0.02 * peak + (peak - mean);
+  assert.ok(Math.abs(terms * 1000 - Number(t1)) <= 4, `${terms}`);
+  const page = run(0, [], h(6));
+  assert.match(page.log.find(e => e.kind === "check" && e.t === h(5, 55)).inputs, /^Economic dispatch, \d+ candidate/);
 });
