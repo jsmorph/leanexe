@@ -160,13 +160,6 @@ function lineWeather(stationWeather, line, elevation) {
     phi: attackAngle(from, line.azimuth), elevation };
 }
 
-/** The faults in force from the events of `world` up to and including time `t`. */
-export function faultsAt(events, t) {
-  const f = { ...NO_FAULTS };
-  for (const e of events) if (e.type === "fault" && e.t <= t) Object.assign(f, e.set);
-  return f;
-}
-
 export class Simulation {
   constructor(world) {
     this.world = world;
@@ -219,7 +212,6 @@ export class Simulation {
         temp: LINES.map(() => new Float64Array(STEPS + 1).fill(NaN)),
         current: LINES.map(() => new Float64Array(STEPS + 1).fill(NaN)),
         reading: LINES.map(() => new Float64Array(STEPS + 1).fill(NaN)),
-        alder: new Float64Array(STEPS + 1).fill(NaN),
       },
       plant: null,
     };
@@ -551,7 +543,6 @@ export class Simulation {
       s.history.current[l][i] = s.plant.currents[l];
       s.history.reading[l][i] = s.reading[l];
     });
-    s.history.alder[i] = s.plant.alder;
     s.done = s.t;
     this.applyEvents();
   }
