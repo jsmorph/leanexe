@@ -13,6 +13,7 @@ public import Verified.ProgramStatic
 public import Verified.AlignedProgram
 public import Verified.AlignedNative
 public import Verified.Exports
+public import Verified.CompileStated
 public meta import Verified.Reflect.Definitions
 public meta import Verified.Reflect.TailDefinition
 public meta import Verified.Reflect.TailOptions
@@ -645,11 +646,52 @@ meta def elabVerifiedCompile : CommandElab
         Term.synthesizeSyntheticMVarsNoPostponing
         addTheorem noLiteralsName proposition (← instantiateMVars proof)
     let noLiterals := mkIdent noLiteralsName
+    -- The literal pool as a literal, `p.literalPoolStated`, and the module of `compileWithStated`
+    -- at it, `p.moduleStated`, with `p.module_eq_stated : p.module = p.moduleStated`.  The checks
+    -- by evaluation below rewrite `p.module` to `p.moduleStated` before `decide +kernel`, so that
+    -- the kernel neither evaluates the pool again nor computes a function's flag `depth` from its
+    -- body (`Verified.CompileStated`).
+    let poolEqId := mkIdent (base ++ `literalPool_eq)
+    let moduleEqId := mkIdent (base ++ `module_eq_stated)
+    let pool ← try liftTermElabM (evalPool (base ++ `literalPool)) catch e =>
+      throwError "verified_compile: cannot evaluate the literal pool: {e.toMessageData}"
+    let poolOptions := maxRecDepth.set (← getOptions) 100000
+    liftCoreM <| withReader (fun ctx => { ctx.setOptions poolOptions with maxRecDepth := 100000 }) do
+      addLiteral (base ++ `literalPoolStated) (Lean.mkConst ``Bytes.LiteralPool)
+        (mkApp2 (Lean.mkConst ``Bytes.LiteralPool.mk) (mkNatLit pool.base) (toExpr pool.values))
+    let valuesProof ← if hasLiterals then `(by decide +kernel) else
+      `(congrArg Verified.Bytes.LiteralPool.values (Verified.Prog.literalPool_of_literals_nil
+        $noLiterals (Verified.tablesEnd $(mkIdent (base ++ `tables)))))
+    elabCommand (← `(set_option maxRecDepth 100000 in
+      theorem $(mkIdent (target.getId ++ `literalPool_eq)) :
+          $(mkIdent (base ++ `literalPool)) = $(mkIdent (base ++ `literalPoolStated)) :=
+        Verified.Bytes.LiteralPool.eq_mk (by decide +kernel) $valuesProof))
+    liftTermElabM do
+      let progE := Lean.mkConst (base ++ `program)
+      let sigsE := (← inferType progE).appArg!
+      let args := #[sigsE, progE, Lean.mkConst (base ++ `tables), Lean.mkConst (base ++ `wrappers)]
+      let stated := mkAppN (Lean.mkConst ``compileWithStated)
+        (args ++ #[Lean.mkConst (base ++ `literalPoolStated), mkNatLit minPages])
+      let eq ← mkAppOptM ``compileWith_eq_stated ((args ++ #[Lean.mkConst (base ++ `literalPool),
+        Lean.mkConst (base ++ `literalPoolStated), Lean.mkConst (base ++ `literalPool_eq),
+        mkNatLit minPages]).map some)
+      let (stated, eq) ← match names? with
+        | none => pure (stated, eq)
+        | some names => do
+          let select := mkApp (Lean.mkConst ``selectExports) names
+          pure (mkApp select stated, ← mkCongrArg select eq)
+      addLiteral (base ++ `moduleStated) (Lean.mkConst ``Wasm.Module) stated
+      let claim ← mkEq (Lean.mkConst (base ++ `module)) (Lean.mkConst (base ++ `moduleStated))
+      addTheorem (base ++ `module_eq_stated) claim (← mkExpectedTypeHint eq claim)
+    -- The proofs by evaluation of a statement about `p.module` and of one about the program's
+    -- entries, `p.program.depthFuns`.
+    let moduleDecide ← `(by rw [$moduleEqId:ident]; decide +kernel)
+    let depthDecide ← `(by rw [Verified.Prog.depthFuns_eq_stated]; decide +kernel)
     -- The store in which the module starts.
     let initialProof ← if hasLiterals then
         `(Verified.compileWith_initialStaticStore (minPages := $pagesLit)
           $(mkIdent (base ++ `program)) $(mkIdent (base ++ `tables)) $(mkIdent (base ++ `wrappers))
-          $(mkIdent (base ++ `literalPool)) rfl (by decide +kernel))
+          $(mkIdent (base ++ `literalPool)) rfl (by rw [$poolEqId:ident]; decide +kernel))
       else
         `(Verified.compileWith_initialStore (minPages := $pagesLit) $(mkIdent (base ++ `program))
           $(mkIdent (base ++ `tables)) $(mkIdent (base ++ `wrappers))
@@ -694,7 +736,7 @@ meta def elabVerifiedCompile : CommandElab
       let fvar ← fvarStx (n - 1 - k)
       if hasLiterals then
         let index := if r.depth then 2 + n + entries else 2 + k
-        let hEntry ← `(by decide +kernel)
+        let hEntry := depthDecide
         let (hImpl, hFree) ← if r.depth then
             let j := entries
             entries := entries + 1
@@ -738,7 +780,7 @@ meta def elabVerifiedCompile : CommandElab
           entries := entries + 1
           pure (← `(Verified.Prog.correct_entryWith (minPages := $pagesLit)
             $progId $funsId $meaningId $tablesId $wrappersId $fvar rfl (j := $(Lean.quote j))
-            (by decide +kernel) $noLiterals), 2 + n + j)
+            $depthDecide $noLiterals), 2 + n + j)
         else if r.paid then
           pure (← `(Verified.ImplementsB.implementsA (Verified.FunSpec.implementsB
             (Verified.Prog.correctWith (minPages := $pagesLit) $progId $funsId $meaningId
@@ -772,7 +814,7 @@ meta def elabVerifiedCompile : CommandElab
       let alignedStx ← if r.depth then
           `(Verified.Prog.entry_alignedWith (minPages := $pagesLit)
             $progId $funsId $meaningId $tablesId $wrappersId
-            $fvar rfl (j := $(Lean.quote (index - 2 - n))) (by decide +kernel) $noLiterals)
+            $fvar rfl (j := $(Lean.quote (index - 2 - n))) $depthDecide $noLiterals)
         else
           `(Verified.Prog.implementsAlignedWith (minPages := $pagesLit)
             $progId $funsId $meaningId $tablesId $wrappersId $noLiterals $fvar rfl)
@@ -807,11 +849,11 @@ meta def elabVerifiedCompile : CommandElab
             let h0 ← Term.elabTerm (← if r.paid then
                 `(Verified.Prog.entry_trapFreeWith (minPages := $pagesLit) $progId $funsId
                   $meaningId $tablesId $wrappersId $fvar rfl (hNoLiterals := $noLiterals) (j := $(Lean.quote (index - 2 - n)))
-                  (by decide +kernel))
+                  $depthDecide)
               else
                 `(Verified.Prog.entry_trapFreeWith_unpaid (minPages := $pagesLit) $progId $funsId
                   $meaningId $tablesId $wrappersId $fvar rfl (hNoLiterals := $noLiterals) (j := $(Lean.quote (index - 2 - n)))
-                  (by decide +kernel) (by decide +kernel))) none
+                  $depthDecide (by decide +kernel))) none
             Term.synthesizeSyntheticMVarsNoPostponing
             let h0 ← instantiateMVars h0
             -- The precondition
@@ -1024,15 +1066,13 @@ meta def elabVerifiedCompile : CommandElab
     let nb := bodies.length
     -- The kernel processes lists of bytes recursively, as the file theorems' comparisons do.
     elabCommand (← `(set_option maxRecDepth 100000 in
-      theorem $restId : Wasm.Encoding.restOk $moduleId $sectionsId = true := by
-        decide +kernel))
+      theorem $restId : Wasm.Encoding.restOk $moduleId $sectionsId = true := $moduleDecide))
     elabCommand (← `(set_option maxRecDepth 100000 in
-      theorem $dataOkId : Wasm.Encoding.dataOk $moduleId $dataId = true := by
-        decide +kernel))
-    elabCommand (← `(theorem $countId : ($moduleId).funcs.length = $(Lean.quote nb) := by
-      decide +kernel))
-    elabCommand (← `(theorem $lengthId : ($moduleId).funcs.length = ($bodiesId).length := by
-      decide +kernel))
+      theorem $dataOkId : Wasm.Encoding.dataOk $moduleId $dataId = true := $moduleDecide))
+    elabCommand (← `(theorem $countId : ($moduleId).funcs.length = $(Lean.quote nb) :=
+      $moduleDecide))
+    elabCommand (← `(theorem $lengthId : ($moduleId).funcs.length = ($bodiesId).length :=
+      $moduleDecide))
     elabCommand (← `(set_option maxRecDepth 100000 in
       theorem $codesId : Wasm.Encoding.codesOk $bodiesId = true := by
         decide +kernel))
@@ -1044,8 +1084,7 @@ meta def elabVerifiedCompile : CommandElab
       elabCommand (← `(set_option maxRecDepth 100000 in
         theorem $funcId :
           Wasm.Encoding.funcOk ($moduleId).funcs[$(Lean.quote k)]! ($bodiesId)[$(Lean.quote k)]! =
-            true := by
-          decide +kernel))
+            true := $moduleDecide))
       chain ← `(Wasm.Encoding.forall_lt_succ (P := $P) (n := $(Lean.quote k)) $chain $funcId)
     let encodingId := mkIdent (target.getId ++ `encoding)
     let encodedId := mkIdent (target.getId ++ `encoded)
@@ -1087,8 +1126,7 @@ meta def elabVerifiedCompile : CommandElab
             theorem $partId :
                 LeanExe.Native.functionViolation $kq ($moduleId).funcs[$kq]! = none ∧
                   LeanExe.Native.callInfo $capTerm $moduleId $kq =
-                    ($infosId)[$kq]?.join := by
-              decide +kernel))
+                    ($infosId)[$kq]?.join := $moduleDecide))
           nativeChain ← `(Wasm.Encoding.forall_lt_succ (P := $P) (n := $kq) $nativeChain $partId)
         let partsId := mkIdent (target.getId ++ `native_parts)
         elabCommand (← `(theorem $partsId : ∀ k < $(Lean.quote nb),
@@ -1098,7 +1136,7 @@ meta def elabVerifiedCompile : CommandElab
         let inSubsetId := mkIdent (target.getId ++ `inSubset)
         elabCommand (← `(set_option maxRecDepth 100000 in
           theorem $inSubsetId : LeanExe.Native.InSubset $moduleId :=
-            LeanExe.Native.inSubset_of_parts (by decide +kernel) (by decide +kernel) $countId
+            LeanExe.Native.inSubset_of_parts $moduleDecide $moduleDecide $countId
               fun k hk => ($partsId k hk).1))
         -- The translation to C.  The native translator gives the list of the functions that it
         -- contains, which follows from the parts; each function's theorem then follows from the
@@ -1115,7 +1153,7 @@ meta def elabVerifiedCompile : CommandElab
               theorem $funcsId : (LeanExe.Native.translate $capTerm $moduleId).map
                   LeanExe.Native.Translation.funcs = some $(Lean.quote t.funcs) :=
                 LeanExe.Native.translate_funcs_of_parts (infos := $infosId) $inSubsetId
-                  (by decide +kernel) (by decide +kernel) $countId (by decide +kernel)
+                  $moduleDecide $moduleDecide $countId (by decide +kernel)
                   (fun k hk => ($partsId k hk).2) (by decide +kernel) (by decide +kernel)))
             elabCommand (← `(noncomputable def $translationId : LeanExe.Native.Translation :=
               (LeanExe.Native.translate $capTerm $moduleId).get
@@ -1172,8 +1210,7 @@ meta def elabVerifiedCompile : CommandElab
                 elabCommand (← `(set_option maxRecDepth 100000 in
                   theorem $partId :
                       LeanExe.Native.callInfo $capTerm $moduleId $kq true =
-                        ($infosAId)[$kq]?.join := by
-                    decide +kernel))
+                        ($infosAId)[$kq]?.join := $moduleDecide))
                 chainA ← `(Wasm.Encoding.forall_lt_succ (P := $PA) (n := $kq) $chainA $partId)
               let partsAId := mkIdent (target.getId ++ `translationAligned_parts)
               elabCommand (← `(theorem $partsAId : ∀ k < $(Lean.quote nb),
@@ -1187,7 +1224,7 @@ meta def elabVerifiedCompile : CommandElab
                 theorem $funcsAId : (LeanExe.Native.translate $capTerm $moduleId
                     true).map LeanExe.Native.Translation.funcs = some $(Lean.quote t.funcs) :=
                   LeanExe.Native.translate_funcs_of_parts (infos := $infosAId) $inSubsetId
-                    (by decide +kernel) (by decide +kernel) $countId (by decide +kernel)
+                    $moduleDecide $moduleDecide $countId (by decide +kernel)
                     $partsAId (by decide +kernel) (by decide +kernel)))
               elabCommand (← `(noncomputable def $translationAId : LeanExe.Native.Translation :=
                 (LeanExe.Native.translate $capTerm $moduleId true).get
