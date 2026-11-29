@@ -219,7 +219,7 @@ The four functions of the other three modules need one of two changes outside tr
 
 ### Allocation bounds of the extras
 
-Each group below was compiled by `verified_compile` in a file of its own that imports `Demos.Scheme.Machine.Float`, as C6's groups were, at one thread through `tools/leanrun`, three files at a time, on minideb3.  Each file printed the `bound_eq` of its top functions, and every one states the bound 0.  G19 and G20 compile the family's two changed step functions with all their callees: `applyFlonum` is part of the step of the phase `APPLY`, and `callStep` is the step of `FLOCALL`.  G21 ran alone; C6's group of the same 63 functions without C8's took 570 s with a peak of 6,991,588 KB, 6.67 GiB, so C8's 56 functions more than double the family's compile, as the growth with the square of the number of functions that A1 found predicts.
+Each group below was compiled by `verified_compile` in a file of its own that imports `Demos.Scheme.Machine.Float`, as C6's groups were, at one thread through `tools/leanrun`, three files at a time, on minideb3.  Each file printed the `bound_eq` of its top functions, and every one states the bound 0.  G19 and G20 compile the family's two changed step functions with all their callees: `applyFlonum` is part of the step of the phase `APPLY`, and `callStep` is the step of `FLOCALL`.  G21 ran alone; C6's group of the same 63 functions without C8's took 570 s with a peak of 6,991,588 KB, 6.67 GiB, so 1.9 times the functions took 2.3 times as long, between the linear and the quadratic growth in the number of functions that A1 found for parts of the compile.
 
 | Group | Functions | Time | Peak | Bounds |
 |---|---|---|---|---|
