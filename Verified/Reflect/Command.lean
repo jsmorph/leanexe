@@ -14,6 +14,7 @@ public import Verified.AlignedProgram
 public import Verified.AlignedNative
 public import Verified.Exports
 public import Verified.CompileStated
+public import LeanExe.Encoding.Completeness.Into
 public meta import Verified.Reflect.Definitions
 public meta import Verified.Reflect.TailDefinition
 public meta import Verified.Reflect.TailOptions
@@ -686,6 +687,9 @@ meta def elabVerifiedCompile : CommandElab
     -- The proofs by evaluation of a statement about `p.module` and of one about the program's
     -- entries, `p.program.depthFuns`.
     let moduleDecide ← `(by rw [$moduleEqId:ident]; decide +kernel)
+    -- A function's encoding through `Wasm.Encoding.funcOkInto`, which the kernel evaluates in time
+    -- linear in the bytes (`LeanExe.Encoding.Completeness.Into`).
+    let funcDecide ← `(by rw [$moduleEqId:ident, Wasm.Encoding.funcOk_eq_into]; decide +kernel)
     let depthDecide ← `(by rw [Verified.Prog.depthFuns_eq_stated]; decide +kernel)
     -- The store in which the module starts.
     let initialProof ← if hasLiterals then
@@ -1084,7 +1088,7 @@ meta def elabVerifiedCompile : CommandElab
       elabCommand (← `(set_option maxRecDepth 100000 in
         theorem $funcId :
           Wasm.Encoding.funcOk ($moduleId).funcs[$(Lean.quote k)]! ($bodiesId)[$(Lean.quote k)]! =
-            true := $moduleDecide))
+            true := $funcDecide))
       chain ← `(Wasm.Encoding.forall_lt_succ (P := $P) (n := $(Lean.quote k)) $chain $funcId)
     let encodingId := mkIdent (target.getId ++ `encoding)
     let encodedId := mkIdent (target.getId ++ `encoded)
