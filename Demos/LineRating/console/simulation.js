@@ -386,14 +386,17 @@ export class Simulation {
     this.logRatings(this.s.provisional, "Provisional ratings from the forecast");
   }
 
-  /** The limits in kW of the check: each line's rating converted by `limit_kw` and reduced by
-  68 kW, so that κ times the limit plus `checkWscc`'s margin is at most the rating, which is
-  `network_wscc_safe`'s premise `hlim`; 0 for a line without a rating or with a converted limit
-  below 68 kW, which no theorem covers and on which the check reports any flow as an overload; and
-  each transformer's at `world.transformerKwPerMva`, by default the page's provisional rule. */
+  /** The limits in kW of the check, each reduced by 68 kW, since `checkWscc_sound_dc` bounds every
+  branch's flow in the DC model by its limit plus the margin: each line's rating converted by
+  `limit_kw`, so that κ times the limit plus the margin is at most the rating, which is
+  `network_wscc_safe`'s premise `hlim`, and 0 for a line without a rating or with a converted
+  limit below 68 kW, which no theorem covers and on which the check reports any flow as an
+  overload; and each transformer's rating at `world.transformerKwPerMva`, by default the page's
+  provisional rule. */
   limits(ratings) {
-    return [...ratings.map(r => (r && r.rating !== null ? Math.max(limitKw(r.rating, KV) - LIMIT_REDUCTION_KW, 0) : 0)),
-      ...BRANCHES.filter(b => b.mva).map(b => transformerKw(b.mva, this.world.transformerKwPerMva))];
+    const reduce = kw => Math.max(kw - LIMIT_REDUCTION_KW, 0);
+    return [...ratings.map(r => (r && r.rating !== null ? reduce(limitKw(r.rating, KV)) : 0)),
+      ...BRANCHES.filter(b => b.mva).map(b => reduce(transformerKw(b.mva, this.world.transformerKwPerMva)))];
   }
 
   check(box, limits) {

@@ -94,7 +94,7 @@ function provenance() {
   if (!app.host) {
     text = `The module did not load (${app.loadError}).  Every rating, short-term duration, and network check on this page is a result of the page's JavaScript reference model of the programs.  The grid, weather and sensors are simulated in this page.`;
   } else if (sources.wscc === "module") {
-    text = `Ratings, short-term durations and network checks are return values of the verified WebAssembly module.  The conversion of ratings to limits, less 68 kW for the check's rounding margin, runs in this page, and the grid, weather and sensors are simulated in this page.  The module's profile has the azimuth of line 7–8, ${deg(PROFILE_AZIMUTH)}°, so the page sends the full circle as the other lines' direction interval, and their ratings have no direction credit.`;
+    text = `Ratings, short-term durations and network checks are return values of the verified WebAssembly module.  The conversion of ratings to limits, and the reduction of every line's and transformer's limit by 68 kW for the check's rounding margin, run in this page, and the grid, weather and sensors are simulated in this page.  The module's profile has the azimuth of line 7–8, ${deg(PROFILE_AZIMUTH)}°, so the page sends the full circle as the other lines' direction interval, and their ratings have no direction credit.`;
   } else {
     text = "Ratings and short-term durations are return values of the verified WebAssembly module.  The module has no 9-bus network check yet, so the network checks are results of this page's JavaScript reference model of checkWith, marked as such.  The conversion of ratings to limits runs in this page, and the grid, weather and sensors are simulated in this page.";
   }
@@ -451,7 +451,7 @@ function renderOperator() {
   $("operator-note").textContent = manual
     ? "Manual mode: moving a slider proposes the schedule, which the check of the box around it must accept before it takes effect, unless the fault Dispatch past the check is on."
     : "Economic dispatch tries Birch, the cheapest unit, from 450 MW downward in steps of 10 MW, holds Alder at 200 MW, gives Cedar the rest, and takes the first schedule whose box the check accepts.";
-  $("operator-note").textContent += `  The check limits each transformer to ${TRANSFORMER_KW_PER_MVA / 1000} MW per MVA of its rating, a provisional rule: the design's ${DESIGN_KW_PER_MVA / 1000} MW per MVA leaves T1 no room for Alder's 200 MW and the box.`;
+  $("operator-note").textContent += `  The check limits each transformer to ${TRANSFORMER_KW_PER_MVA / 1000} MW per MVA of its rating less 68 kW, a provisional rule: the design's ${DESIGN_KW_PER_MVA / 1000} MW per MVA leaves T1 no room for Alder's 200 MW and the box.  Every limit sent is 68 kW below the branch's limit, so that checkWscc_sound_dc, which bounds each flow by its limit plus a rounding margin of at most 67.1 kW, keeps the flow within the branch's limit.`;
 }
 
 // Faults
@@ -687,9 +687,9 @@ const PRESETS = {
     ["Lines 0–1, 1–2 at 469,906 kW", "1,300000,600000,-500000,-200000,-300000,0,469906,469906,279714,279714,279714"],
     ["Line 0–1 at 469,906 kW", "1,300000,600000,-500000,-200000,-300000,0,469906,279714,279714,279714,279714"],
     ["Bus 1 low above high", "1,600000,300000,-500000,-200000,-300000,0,469906,469906,469906,469906,469906"]],
-  checkWscc: [["Loads 90 %, Birch 300, Cedar 280, lines at 1,000 A", `${WSCC_BOX},215650,215650,215650,215650,215650,215650,250000,450000,325000`],
-    ["The same, lines at 833 A", `${WSCC_BOX},179625,179625,179625,179625,179625,179625,250000,450000,325000`],
-    ["The same at 1,000 A, line 7–8 without a rating", `${WSCC_BOX},215650,215650,215650,215650,0,215650,250000,450000,325000`]],
+  checkWscc: [["Loads 90 %, Birch 300, Cedar 280, lines at 1,000 A", `${WSCC_BOX},215650,215650,215650,215650,215650,215650,249932,449932,324932`],
+    ["The same, lines at 833 A", `${WSCC_BOX},179625,179625,179625,179625,179625,179625,249932,449932,324932`],
+    ["The same at 1,000 A, line 7–8 without a rating", `${WSCC_BOX},215650,215650,215650,215650,0,215650,249932,449932,324932`]],
 };
 
 /** The word of a field's text: a decimal from 0 to 2^64 − 1, or from −2^63 for `check`. */

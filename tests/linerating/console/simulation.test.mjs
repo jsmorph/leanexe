@@ -221,7 +221,12 @@ test("under the design's transformer rule, T1 alone rejects every dispatch at 05
   const limits = words.slice(17);
   const t1 = -lo.reduce((a, b) => a + b, 0n);
   assert.equal(t1, 237747n);
-  assert.equal(limits[6], 237500n);
+  assert.deepEqual(limits.slice(6), [237432n, 427432n, 308682n]);
+  const rated = when => s.log.find(e => e.kind === "rate" && e.inputs.startsWith(when)).ratings
+    .map(r => limitKw(r.rating, 138) - 68);
+  const inForce = rated("Ratings in force for 05:45");
+  const provisional = rated("Provisional ratings from the forecast for 06:00");
+  assert.deepEqual(limits.slice(0, 6), inForce.map((x, i) => BigInt(Math.min(x, provisional[i]))));
   const worst = PTDF_PPM.map(row => row.reduce((acc, p, k) => {
     const [a, b] = [p * lo[k], p * hi[k]];
     return [acc[0] + (a < b ? a : b), acc[1] + (a > b ? a : b)];
