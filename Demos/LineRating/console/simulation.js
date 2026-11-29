@@ -30,6 +30,7 @@ export const KAPPA_VPF = 0.95 * 0.95;
 export const STATIC_RATING = 1025;
 export const BOX_MW = 10;
 export const MAX_SHED = 15;
+export const PLAN_MARGIN = 0.02;
 
 /** The faults and their settings without a fault. */
 export const NO_FAULTS = { direction: 0, anemometer: 0, thermometer: 0, monitor: 0,
@@ -450,6 +451,14 @@ export class Simulation {
     return this.s.op.level * (1 - this.s.shed);
   }
 
+  /** The limits against which the dispatcher plans a window from its provisional ratings: each
+  line's limit less 2 %, rounded down, since the ratings in force at the window's start bound the
+  weather by the readings of the last 10 minutes as well as by the forecast and can come out
+  lower; the transformers' limits stay. */
+  planned(limits) {
+    return limits.map((x, i) => (i < LINES.length ? Math.floor(x * (1 - PLAN_MARGIN)) : x));
+  }
+
   /** The box of the schedule `sched` over the loads of [a, b] at the load level `level`. */
   boxFor(sched, a, b, level = this.level()) {
     return boxOf({ birch: [sched.birch], cedar: [sched.cedar] }, a, b, level, this.s.op.spread);
@@ -471,7 +480,7 @@ export class Simulation {
     const provisional = kind === "provisional";
     const w = provisional ? t + LEAD : Math.floor(t / WINDOW) * WINDOW;
     const end = w + WINDOW;
-    const limits = kind === "immediate" ? this.limits(s.inForce) : this.limits(s.provisional);
+    const limits = kind === "immediate" ? this.limits(s.inForce) : this.planned(this.limits(s.provisional));
     const now = this.limits(s.inForce);
     const percent = Math.round(s.shed * 100);
     const sheds = provisional
