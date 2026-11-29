@@ -1,4 +1,4 @@
-"""The items of leanexe's check, which tools/check runs.
+"""The items of leanexe's full check.
 
 An item is one command run in the root of a copy of the built tree, with its memory in GiB and its
 CPUs, the tools it needs, the items whose outputs it reads, the files whose hashes decide whether a
@@ -9,7 +9,7 @@ step's log.  The commands and their pass criteria are the drivers' own: an item 
 driver's part, or a driver on some of its modules.
 
 The memory of an item is the peak that the full check of 2026-11-27 measured for its step, with a
-margin.  tools/check sets LEANRUN_MEMORY_HIGH to 2G less, and at least 4G, for the Lean commands
+margin.  A run sets LEANRUN_MEMORY_HIGH to 2G less, and at least 4G, for the Lean commands
 whose drivers name no limit of their own, and ISLA_MEMORY_HIGH, the limit of the Isla drivers, to the
 same value.
 """
@@ -171,7 +171,7 @@ def baremetal_seconds(root):
 
 
 def recorded_peaks(root):
-    """The peak memory in GiB of each item in its last run, which tools/check records."""
+    """The peak memory in GiB of each item in its last run, from build/check/peaks.json."""
     try:
         with open(os.path.join(root, 'build/check/peaks.json')) as f:
             return json.load(f)

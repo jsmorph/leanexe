@@ -11,7 +11,7 @@ def fast : Bool := get_config? fast == some "true"
 
 /-- The thread count `-j N` of the `lean` processes that `lake build` starts for this package's
 modules, from `-K leanThreads=N`, and Lean's default, the processor count, without it.  The option
-stays with the cached configuration until the next `lake -R`, and `tools/check` sets it to 1
+stays with the cached configuration until the next `lake -R`
 (`docs/verified-manual.md#toolsleanrun-and-the-shared-lock`).  Lake leaves weak arguments out of a
 module's trace, so the option rebuilds nothing. -/
 def leanThreads : Array String :=
