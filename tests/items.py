@@ -328,8 +328,8 @@ def items(root):
         'linerating.py check --bus 300 600 --bus -500 -200 --bus -300 0 --rating 1307 --rating 1307'
         ' --rating 778 --rating 778 --rating 778 --kv 230',
         'ieee738.py example', 'ieee738.py table', 'ieee738.py network',
-        'ieee738.py rate 1 0 33315 30815 31315 61 1000',
-        'ieee738.py short 1 0 33315 30815 31315 61 1000 1300',
+        'ieee738.py rate 2 0 33315 30815 31315 61 1000 0 3600',
+        'ieee738.py short 2 0 33315 30815 31315 61 1000 0 3600 1300',
         'ieee738.py check 1 300000 600000 -500000 -200000 -300000 0 279714 279714 279714 279714'
         ' 279714']),
              mem=1, tools=['uv', 'wasmtime-host', 'aarch64'],

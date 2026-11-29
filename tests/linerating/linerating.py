@@ -240,15 +240,16 @@ def check_cases(rng, n):
 
 def cases_command(args):
     rng = random.Random(args.seed)
-    failures = 0
+    scans = 0
     attacks = attack_cases(rng, args.random)
     for azimuth, start, width in attacks:
         got = ieee738.attack(azimuth, start, width)
         want = ieee738.attack_scan(azimuth, start, width)
         if got != want:
-            failures += 1
+            scans += 1
             print(f"attack {azimuth} {start} {width}: attack {got}, scan {want}")
-    print(f"attack: {len(attacks)} cases")
+    print(f"attack: {len(attacks)} cases, {scans} differences from the scan")
+    failures = 0
     for name, cases, call, mirror in [
             ("rate", rate_cases(rng, args.random), rate_call, ieee738.rate_words),
             ("short", short_cases(rng, args.random), short_call, ieee738.short_words),
@@ -263,8 +264,8 @@ def cases_command(args):
         names = ieee738.CHECK_STATUS if name == "check" else ieee738.RATE_STATUS
         summary = ", ".join(f"{names[k]} {v}" for k, v in sorted(counts.items()))
         print(f"{name}: {len(cases)} cases, {summary}")
-    print(f"{failures} differences")
-    sys.exit(1 if failures else 0)
+    print(f"{failures} differences from the mirror")
+    sys.exit(1 if failures or scans else 0)
 
 
 def main():
