@@ -43,9 +43,9 @@ test("the host's SHA-256 equals node:crypto's", () => {
   assert.equal(host.info.sha256, createHash("sha256").update(bytes).digest("hex"));
 });
 
-test("the module has the exports of e867dd224 and the input layout of version 2", () => {
+test("the module has the exports of fc6c199e5 and the input layout of version 3", () => {
   for (const name of ["alloc", "release", "rate", "short", "check", WSCC_EXPORT]) assert.ok(host.has(name), name);
-  assert.equal(host.rateLayout, 2);
+  assert.equal(host.rateLayout, 3);
 });
 
 const data = cases();

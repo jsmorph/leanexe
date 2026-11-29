@@ -10,7 +10,7 @@ import { Calls, ModuleHost } from "./host.js";
 import { COLOURS, mapSvg, oneLineSvg } from "./map.js";
 import { BRANCHES, BUSES, GENERATORS, GRID9, LINES } from "./network.js";
 import { attack, CHECK_STATUS, checkWith, GRID4, LINE, RATE_STATUS, rateWith, shortWith } from "./reference.js";
-import { clock, DAY, KAPPA, KAPPA_VPF, NO_FAULTS, PREMISES, PROFILE_AZIMUTH, shortFailures, SHORT_CARRIES, Simulation, STATIC_RATING, STEP, WINDOW, WSCC_MARGIN_KW } from "./simulation.js";
+import { clock, DAY, KAPPA, KAPPA_VPF, NO_FAULTS, PREMISES, shortFailures, SHORT_CARRIES, Simulation, STATIC_RATING, STEP, WINDOW, WSCC_MARGIN_KW } from "./simulation.js";
 import { SCENARIOS, STATIONS, stationKnots, valueAt } from "./weather.js";
 import { celsius, MARGIN, SENSOR_ERROR } from "./words.js";
 
@@ -31,7 +31,7 @@ const app = {
   view: VIEW, selected: 4, station: 0,
   playing: false, speed: 60, last: 0, carry: 0, dirty: true,
   toggles: { wind: true, sensors: true, static: false }, oneLine: params.get("map") === "oneline",
-  direct: { name: "rate", words: ["2", "0", "33315", "30815", "31315", "61", "1000", "0", "3600"], outcome: null },
+  direct: { name: "rate", words: ["3", "0", "33315", "30815", "31315", "61", "1000", "0", "3600", "4"], outcome: null },
   fuzzSeed: 1, directLog: [],
 };
 
@@ -95,7 +95,7 @@ function provenance() {
   if (!app.host) {
     text = `The module did not load (${app.loadError}).  Every rating, short-term duration, and network check on this page is a result of the page's JavaScript reference model of the programs.  The grid, weather and sensors are simulated in this page.`;
   } else if (sources.wscc === "module") {
-    text = `Ratings, short-term durations and network checks are return values of the verified WebAssembly module.  The conversion of ratings to limits, and the reduction of every line's and transformer's limit by 68 kW for the check's rounding margin, run in this page, and the grid, weather and sensors are simulated in this page.  The module's profile has the azimuth of line 7–8, ${deg(PROFILE_AZIMUTH)}°, so the page sends the full circle as the other lines' direction interval, and their ratings have no direction credit.`;
+    text = `Ratings, short-term durations and network checks are return values of the verified WebAssembly module.  The conversion of ratings to limits, and the reduction of every line's and transformer's limit by 68 kW for the check's rounding margin, run in this page, and the grid, weather and sensors are simulated in this page.  Each line's words name the line, whose profile in the module holds the azimuth of its critical span.`;
   } else {
     text = "Ratings and short-term durations are return values of the verified WebAssembly module.  The module has no 9-bus network check yet, so the network checks are results of this page's JavaScript reference model of checkWith, marked as such.  The conversion of ratings to limits runs in this page, and the grid, weather and sensors are simulated in this page.";
   }
@@ -228,9 +228,8 @@ function explain(l) {
 /** What the direction words of the rating `r` of line `line` credit. */
 function directionText(r, line) {
   const w = r.words;
-  if (!r.credit) return `The page sends the full circle for this line, so its rating has no direction credit: the module's profile has azimuth ${deg(PROFILE_AZIMUTH)}°, and this line's is ${deg(line.azimuth)}°.`;
   const phi = Number(attack(LINE, w)) / 10;
-  return `The direction interval ${deg(Number(w[7]) / 10)}–${deg((Number(w[7]) + Number(w[8])) / 10)}° has a least attack angle of ${phi.toFixed(1)}° to the line's axis.`;
+  return `The direction interval ${deg(Number(w[7]) / 10)}–${deg((Number(w[7]) + Number(w[8])) / 10)}° has a least attack angle of ${phi.toFixed(1)}° to the axis of ${line.id}, ${deg(line.azimuth)}°.`;
 }
 
 const perMinute = (arr, from, to) => {
@@ -294,7 +293,7 @@ function renderLine() {
       <label class="end small"><span class="sr">Selected line</span><select id="line-select">${LINES.map((x, i) => `<option value="${i}"${i === l ? " selected" : ""}>${x.id} ${esc(x.name)}</option>`).join("")}</select></label>
     </div>
     <div class="tiles">
-      ${tile("Dynamic rating", r?.rating ? `${n0(r.rating)} A` : "none", r?.rating ? `until ${clock(Number(r.result[2]))}${source}${r.credit ? "" : " · no direction credit"}` : `rate: ${RATE_STATUS[Number(r?.result[0] ?? 1)]}`)}
+      ${tile("Dynamic rating", r?.rating ? `${n0(r.rating)} A` : "none", r?.rating ? `until ${clock(Number(r.result[2]))}${source}` : `rate: ${RATE_STATUS[Number(r?.result[0] ?? 1)]}`)}
       ${tile("Seasonal static", "1,025 A", "40 °C · 0.61 m/s, perpendicular")}
       ${tile("Current", `${n0(current)} A`, s.short?.line === l ? `short-term until ${clock(s.short.until, true)}` : Number.isFinite(share) ? `${Math.round(100 * share)} % of rating` : "no rating", share > 0.95 ? "over" : share >= 0.8 ? "warn" : "")}
       ${tile("Conductor", `${n1(s.temps[l])} °C`, "limit 100 °C", s.temps[l] > 100 ? "over" : "")}
@@ -326,9 +325,7 @@ function renderPremises() {
     [`Conductor at ${clock(r.window)}`, `≤ ${n2(celsius(w[2]))} °C`, `line monitor of ${line.id}, reading ${n1(r.reading)} °C + ${MARGIN.conductor}`],
     ["Ambient", `${n2(celsius(w[3]))}–${n2(celsius(w[4]))} °C`, `${sourceText(l)}, readings and forecast ± ${MARGIN.ambient} and the spread`],
     ["Wind speed", `≥ ${n2(Number(w[5]) / 100)} m/s`, `10-minute minimum and forecast − ${MARGIN.wind} and the spread`],
-    r.credit
-      ? ["Wind direction", `${deg(from)}–${deg(from + Number(w[8]) / 10)}°`, `vane and forecast ± ${MARGIN.from}° and the spread · least attack angle ${(Number(attack(LINE, w)) / 10).toFixed(1)}° to ${deg(PROFILE_AZIMUTH)}°`]
-      : ["Wind direction", "full circle", `no direction credit: the module's profile has azimuth ${deg(PROFILE_AZIMUTH)}°, this line's ${deg(line.azimuth)}°`],
+    ["Wind direction", `${deg(from)}–${deg(from + Number(w[8]) / 10)}°`, `vane and forecast ± ${MARGIN.from}° and the spread · least attack angle ${(Number(attack(LINE, w)) / 10).toFixed(1)}° to the line's axis, ${deg(line.azimuth)}°`],
     ["Irradiance", `≤ ${n0(Number(w[6]))} W/m²`, `pyranometer and forecast + ${MARGIN.irradiance * 100} % and the spread`],
   ];
   const status = Number(r.result[0]);
@@ -337,7 +334,7 @@ function renderPremises() {
     <table><tbody>${rows.map(([a, b, c]) => `<tr><td>${a}</td><td class="mono">${b}</td><td class="muted">${c}</td></tr>`).join("")}</tbody></table>
     <div class="panel-head small" style="margin-top: 8px">
       <span class="result">${esc(result)}</span>
-      <span class="muted">${status === 0 ? "rate_sound" : "rateWith_iff"} · ${r.source === "module" ? "module" : "reference model"}${r.credit ? "" : ` · no direction credit: the module's profile has azimuth ${deg(PROFILE_AZIMUTH)}°`}</span>
+      <span class="muted">${status === 0 ? "rate_sound" : "rateWith_iff"} · ${r.source === "module" ? "module" : "reference model"}</span>
     </div>
     <details class="words"><summary>Input and output words</summary><pre>rate [${w.join(", ")}]
 → [${r.result.join(", ")}]</pre></details>`;
@@ -551,7 +548,7 @@ function sentTrue(id, rec) {
     irradiance: `≤ ${n0(rec.irrMax)} W/m²`, cooling: `${n2(rec.coolMin)} × the table`, carries: `≤ ${n0(rec.curMax)} A`,
     kappa: `${n2(rec.vpfMin)}`,
     box: !rec.boxLeft && rec.boxRamp !== undefined ? `ramp between two accepted boxes from ${clock(rec.boxRamp, true)}` : boxText(rec.boxLeft), ptdf: rec.opens ? `${rec.opens} open` : "intact",
-    direction: rec.rating.credit ? (rec.from ? `${deg(rec.from[0])}–${deg(rec.from[1])}°` : "") : "any, through the trajectory at the profile's axis",
+    direction: rec.from ? `${deg(rec.from[0])}–${deg(rec.from[1])}°` : "",
     hlim: `κ (${n0(rec.limit)} + ${WSCC_MARGIN_KW.toFixed(1)}) kW = ${n2(KAPPA * (rec.limit + WSCC_MARGIN_KW))} A`,
   }[id];
   const sent = { cooling: "≥ 1 × the table", carries: `≤ ${n0(rec.rating.rating)} A`, kappa: `≥ ${KAPPA_VPF.toFixed(4)}`,
@@ -590,7 +587,6 @@ function renderMonitor() {
     sentence += `  From ${clock(rec.short.from, true)} to ${clock(rec.short.until, true)} the line carries a short-term current of ${n0(rec.short.current)} A, above its rating, so rate_sound's premise on the current fails, and short_sound covers that interval ${sf.length ? `only if its premises hold, but ${sf.join(", ")} failed` : "with every premise holding"}.`;
   }
   if (network) sentence += "  network_wscc_safe concerns the module's check, and this window's network check came from the reference model, so the network rows report the plant without a theorem behind them.";
-  if (!rec.rating.credit) sentence += `  The rating has no direction credit, since the page sends the full circle for ${line.id}: the module's profile has azimuth ${deg(PROFILE_AZIMUTH)}°.`;
   const t1 = Math.min(rec.window + WINDOW, DAY);
   const t0 = Math.max(0, rec.window - 1800);
   const temps = [];
@@ -653,7 +649,7 @@ function renderLog() {
 // Call the module directly
 
 const RATE_FIELDS = ["Version", "Time", "Conductor bound", "Ambient low", "Ambient high", "Wind lower bound",
-  "Irradiance bound", "Direction start", "Direction width"];
+  "Irradiance bound", "Direction start", "Direction width", "Line index"];
 const FIELDS = {
   rate: RATE_FIELDS,
   short: [...RATE_FIELDS, "Proposed current"],
@@ -670,9 +666,9 @@ const REFERENCE = {
 };
 
 const STATEMENTS = {
-  rate: "rateWith_iff: rate accepts exactly when the input has 9 words, version 2, every other word in range, the direction start below 3,600 and the width at most 3,600 among them, the ambient interval ordered and inside the table's range, the conductor bound at most T_max, and 0 A passing the steady-state test.",
+  rate: "rateWith_iff: rate accepts exactly when the input has 10 words, version 3, words 1 to 8 in range, the direction start below 3,600 and the width at most 3,600 among them, a line index below the table's 6 lines, the ambient interval ordered and inside the table's range, the conductor bound at most T_max, and 0 A passing the steady-state test at the least attack angle against the named line's azimuth.",
   rateAccepted: "rateWith_rating: the rating passes the steady-state test, lies below 2^14 A, is at least every current below 2^14 A that passes, and expires at t_m + 900 s.  rate_sound: under ModelUntil and a current at most the rating, the conductor stays at or below T_max until the expiry.",
-  short: "shortWith_iff: short accepts exactly when the input has 10 words, version 2, the first nine words in range, the current below 2^14 A, the ambient interval ordered and inside the table's range, and the conductor bound at most T_max.",
+  short: "shortWith_iff: short accepts exactly when the input has 11 words, version 3, words 1 to 8 in range, the current in word 10 below 2^14 A, a line index below the table's 6 lines, the ambient interval ordered and inside the table's range, and the conductor bound at most T_max.",
   shortAccepted: "shortWith_duration: the duration passes the short-term test, lies within the window, and is at least every duration within the window that passes.  short_sound: under ShortUntil and a current at most the proposed one, the conductor stays at or below T_max for the duration.",
   check: "checkWith_iff: check accepts exactly when the input has 1 + 2K + L words, version 1, every injection interval within 2^24 kW of 0 and ordered, every limit at most 2^24 kW, and every line secure over the box.",
   checkOverload: "checkWith_overload: the second word names the least line whose worst-case DC flow over the box exceeds its limit.",
@@ -684,15 +680,17 @@ const STATEMENTS = {
 
 const WSCC_BOX = "1,290000,310000,270000,290000,0,0,-302940,-291060,-220320,-211680,0,0,-252451,-242549,0,0";
 const PRESETS = {
-  rate: [["Worked example", "2,0,33315,30815,31315,61,1000,0,3600"], ["Ambient low above high", "2,0,33315,31315,30815,61,1000,0,3600"],
-    ["Ambient 35–55 °C", "2,0,33315,30815,32815,61,1000,0,3600"], ["Conductor 101 °C", "2,0,37415,30815,31315,61,1000,0,3600"],
-    ["Version 1", "1,0,33315,30815,31315,61,1000,0,3600"], ["Eight words", "2,0,33315,30815,31315,61,1000,0"],
-    ["Conductor word 2^64 − 1", "2,0,18446744073709551615,30815,31315,61,1000,0,3600"],
-    ["Time 2^40 s", "2,1099511627776,33315,30815,31315,61,1000,0,3600"],
-    ["Direction start 360°", "2,0,33315,30815,31315,61,1000,3600,0"], ["Direction width 360.1°", "2,0,33315,30815,31315,61,1000,0,3601"],
-    ["Cross-wind at 16:45", "2,60300,34315,30875,31055,60,709,3110,500"], ["Wind near the axis at 16:45", "2,60300,34315,30875,31055,60,709,2210,500"]],
-  short: [["Short at 1,300 A", "2,0,33315,30815,31315,61,1000,0,3600,1300"], ["Short at 16,384 A", "2,0,33315,30815,31315,61,1000,0,3600,16384"],
-    ["Short from 100 °C", "2,0,37315,30815,31315,61,1000,0,3600,1300"], ["Short from 90 °C", "2,0,36315,30815,31315,61,1000,0,3600,1300"]],
+  rate: [["Worked example", "3,0,33315,30815,31315,61,1000,0,3600,4"], ["Ambient low above high", "3,0,33315,31315,30815,61,1000,0,3600,4"],
+    ["Ambient 35–55 °C", "3,0,33315,30815,32815,61,1000,0,3600,4"], ["Conductor 101 °C", "3,0,37415,30815,31315,61,1000,0,3600,4"],
+    ["Version 2", "2,0,33315,30815,31315,61,1000,0,3600,4"], ["Nine words", "3,0,33315,30815,31315,61,1000,0,3600"],
+    ["Conductor word 2^64 − 1", "3,0,18446744073709551615,30815,31315,61,1000,0,3600,4"],
+    ["Time 2^40 s", "3,1099511627776,33315,30815,31315,61,1000,0,3600,4"],
+    ["Direction start 360°", "3,0,33315,30815,31315,61,1000,3600,0,4"], ["Direction width 360.1°", "3,0,33315,30815,31315,61,1000,0,3601,4"],
+    ["Line index 6", "3,60300,34315,30875,31055,60,709,3110,500,6"],
+    ["Cross-wind at 16:45 on 7–8", "3,60300,34315,30875,31055,60,709,3110,500,4"], ["Wind near the axis at 16:45 on 7–8", "3,60300,34315,30875,31055,60,709,2210,500,4"],
+    ["Cross-wind at 16:45 on 4–6", "3,60300,34315,30875,31055,60,709,3110,500,1"]],
+  short: [["Short at 1,300 A", "3,0,33315,30815,31315,61,1000,0,3600,4,1300"], ["Short at 16,384 A", "3,0,33315,30815,31315,61,1000,0,3600,4,16384"],
+    ["Short from 100 °C", "3,0,37315,30815,31315,61,1000,0,3600,4,1300"], ["Short from 90 °C", "3,0,36315,30815,31315,61,1000,0,3600,4,1300"]],
   check: [["Every line at 279,714 kW", "1,300000,600000,-500000,-200000,-300000,0,279714,279714,279714,279714,279714"],
     ["Every line at 469,906 kW", "1,300000,600000,-500000,-200000,-300000,0,469906,469906,469906,469906,469906"],
     ["Lines 0–1, 1–2 at 469,906 kW", "1,300000,600000,-500000,-200000,-300000,0,469906,469906,279714,279714,279714"],
@@ -735,7 +733,7 @@ function readings(name, words) {
   words.forEach((w, i) => {
     if (w === null) { out[i] = { text: "not a word", bad: true }; return; }
     switch (i) {
-      case 0: out[i] = { text: String(w), bad: w !== 2n }; break;
+      case 0: out[i] = { text: String(w), bad: w !== 3n }; break;
       case 1: out[i] = { text: `${w.toLocaleString("en-US")} s`, bad: w >= 2n ** 40n }; break;
       case 2: out[i] = { text: temp(w), bad: w > 2n ** 16n || w > LINE[1] }; if (w > LINE[1] && w <= 2n ** 16n) out[i].text += ", above T_max"; break;
       case 3: case 4: out[i] = { text: temp(w), bad: w > 2n ** 16n || (i === 3 ? w < LINE[4] : w > LINE[5]) }; break;
@@ -743,7 +741,8 @@ function readings(name, words) {
       case 6: out[i] = { text: `${n0(Number(w))} W/m²`, bad: w > 2n ** 11n }; break;
       case 7: out[i] = { text: w < 3600n ? `${(Number(w) / 10).toFixed(1)}°` : `${w.toLocaleString("en-US")} tenths of a degree`, bad: w >= 3600n }; break;
       case 8: out[i] = { text: w <= 3600n ? `${(Number(w) / 10).toFixed(1)}° clockwise` : `${w.toLocaleString("en-US")} tenths of a degree`, bad: w > 3600n }; break;
-      case 9: if (name === "short") { out[i] = { text: `${w.toLocaleString("en-US")} A`, bad: w >= 2n ** 14n }; break; }
+      case 9: out[i] = { text: w < 6n ? `line ${LINES[Number(w)].id}, ${deg(LINES[Number(w)].azimuth)}°` : "no such line", bad: w >= 6n }; break;
+      case 10: if (name === "short") { out[i] = { text: `${w.toLocaleString("en-US")} A`, bad: w >= 2n ** 14n }; break; }
       // falls through
       default: out[i] = { text: "extra word", bad: true };
     }

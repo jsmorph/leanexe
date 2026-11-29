@@ -54,19 +54,17 @@ export function worseBounds(list) {
   }));
 }
 
-/** The input words of `rate`, layout version 2, for the snapshot time `time` in s, the line
-monitor's reading `reading` in C, the line's bounds, and the direction interval `direction`, its
-start and width in tenths of a degree. */
-export function rateWords(time, reading, bounds, direction) {
-  return [2, time, ck(reading + MARGIN.conductor, true), ck(bounds.ambient[0], false),
-    ck(bounds.ambient[1], true), cms(bounds.wind), wm2(bounds.irradiance), ...direction].map(BigInt);
+/** The input words of `rate`, layout version 3, for the snapshot time `time` in s, the line
+monitor's reading `reading` in C, the line's bounds with their direction interval, and the line's
+index `index` in the profile table, 0 to 5 for 4–5, 4–6, 5–7, 6–9, 7–8, and 8–9. */
+export function rateWords(time, reading, bounds, index) {
+  return [3, time, ck(reading + MARGIN.conductor, true), ck(bounds.ambient[0], false),
+    ck(bounds.ambient[1], true), cms(bounds.wind), wm2(bounds.irradiance), ...directionWords(bounds),
+    index].map(BigInt);
 }
 
-/** The full circle, start 0 and width 3,600, whose least attack angle is 0 against every axis. */
-export const FULL_CIRCLE = [0, 3600];
-
-/** The direction interval of `bounds` in the words of layout version 2: its start below 3,600
-and its width at most 3,600, in tenths of a degree, rounded outward. */
+/** The direction interval of `bounds` in the words of layout versions 2 and 3: its start below
+3,600 and its width at most 3,600, in tenths of a degree, rounded outward. */
 export function directionWords(bounds) {
   const start = Math.floor(bounds.from[0] * 10);
   const end = Math.ceil(bounds.from[1] * 10);

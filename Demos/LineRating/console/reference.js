@@ -1,5 +1,5 @@
 // The programs `rateWith` and `shortWith` of Demos/LineRating/Program.lean, input layout version
-// 2, and `checkWith` of Demos/LineRating/NetworkProgram.lean, restated over BigInt words with the
+// 3, and `checkWith` of Demos/LineRating/NetworkProgram.lean, restated over BigInt words with the
 // programs' arithmetic:
 // UInt64 operations wrap modulo 2^64, and the check's Int64 operations wrap to signed 64-bit
 // values.  Each function returns the result tuple that the module's export returns, as BigInt
@@ -7,13 +7,14 @@
 // `short_words`, `check_words`, and `attack` of tests/linerating/ieee738.py.
 
 export const RATE_STATUS = ["accepted", "length", "version", "range", "order", "ambient", "hot",
-  "noRating"];
+  "noRating", "line"];
 export const CHECK_STATUS = ["accepted", "length", "version", "range", "order", "overload"];
 
-/** The profile table of the test line, `line` of Demos/LineRating/Line.lean, layout version 2:
-the header, the azimuth of the critical span, 77°, in word 9, and 182 entries of wind speed, least
-attack angle, and cooling coefficient. */
-export const LINE = [2n, 37315n, 93905n, 22512n, 23315n, 32315n, 900n, 13000000000n, 182n, 770n,
+/** The profile table of the test lines, `line` of Demos/LineRating/Line.lean, layout version 3:
+the header with the number of entries in word 8 and the number of lines in word 9, 182 entries of
+wind speed, least attack angle, and cooling coefficient, and the azimuths of the six lines'
+critical spans, 4–5, 4–6, 5–7, 6–9, 7–8, and 8–9, in tenths of a degree. */
+export const LINE = [3n, 37315n, 93905n, 22512n, 23315n, 32315n, 900n, 13000000000n, 182n, 6n,
   0n, 0n, 13225606n,  30n, 0n, 13225606n,  50n, 0n, 13225606n,  50n, 100n, 13225606n,
   50n, 200n, 13474156n,  50n, 300n, 13700771n,  50n, 400n, 14631993n,  50n, 500n, 15312096n,
   50n, 600n, 15747354n,  50n, 700n, 16042071n,  50n, 800n, 16334185n,  50n, 900n, 16773358n,
@@ -59,7 +60,8 @@ export const LINE = [2n, 37315n, 93905n, 22512n, 23315n, 32315n, 900n, 130000000
   300n, 600n, 35302402n,  300n, 700n, 36114254n,  300n, 800n, 36918935n,  300n, 900n, 38128719n,
   500n, 0n, 22276301n,  500n, 100n, 28168475n,  500n, 200n, 33730584n,  500n, 300n, 38477178n,
   500n, 400n, 42138519n,  500n, 500n, 44683917n,  500n, 600n, 46312945n,  500n, 700n, 47415972n,
-  500n, 800n, 48509255n,  500n, 900n, 50152935n];
+  500n, 800n, 48509255n,  500n, 900n, 50152935n,
+  1170n, 670n, 1640n, 130n, 770n, 1050n];
 
 /** The grid table of the four-bus test network, `grid` of Demos/LineRating/NetworkGrid.lean. */
 export const GRID4 = [1n, 5n, 3n,
@@ -94,10 +96,13 @@ function ambientOk(line, xs) {
   return word(line, 4) <= word(xs, 3) && word(xs, 4) <= word(line, 5);
 }
 
+/** The azimuth of the critical span of the line that input word 9 names. */
+const lineAzimuth = (line, xs) => word(line, 10n + 3n * word(line, 8) + word(xs, 9));
+
 /** The least attack angle, in tenths of a degree, of the direction interval of `xs` against the
-axis of the profile's critical span. */
+axis of the critical span of the line that word 9 names. */
 export function attack(line, xs) {
-  const d = u64(word(line, 9) + 3600n - word(xs, 7)) % 1800n;
+  const d = u64(lineAzimuth(line, xs) + 3600n - word(xs, 7)) % 1800n;
   return d <= word(xs, 8) ? 0n : min(1800n - d, d - word(xs, 8));
 }
 
@@ -129,9 +134,10 @@ function search(line, solar, out) {
 
 /** `rateWith line xs`: status, rating in A, and expiry in s. */
 export function rateWith(line, xs) {
-  if (xs.length !== 9) return [1n, 0n, 0n];
-  if (word(xs, 0) !== 2n) return [2n, 0n, 0n];
+  if (xs.length !== 10) return [1n, 0n, 0n];
+  if (word(xs, 0) !== 3n) return [2n, 0n, 0n];
   if (!rangeOk(xs)) return [3n, 0n, 0n];
+  if (!(word(xs, 9) < word(line, 9))) return [8n, 0n, 0n];
   if (!(word(xs, 3) <= word(xs, 4))) return [4n, 0n, 0n];
   if (!ambientOk(line, xs)) return [5n, 0n, 0n];
   if (!(word(xs, 2) <= word(line, 1))) return [6n, 0n, 0n];
@@ -151,13 +157,14 @@ function duration(line, xs, i) {
 
 /** `shortWith line xs`: status, duration in s, and end in s. */
 export function shortWith(line, xs) {
-  if (xs.length !== 10) return [1n, 0n, 0n];
-  if (word(xs, 0) !== 2n) return [2n, 0n, 0n];
-  if (!(rangeOk(xs) && word(xs, 9) < CURRENT_BOUND)) return [3n, 0n, 0n];
+  if (xs.length !== 11) return [1n, 0n, 0n];
+  if (word(xs, 0) !== 3n) return [2n, 0n, 0n];
+  if (!(rangeOk(xs) && word(xs, 10) < CURRENT_BOUND)) return [3n, 0n, 0n];
+  if (!(word(xs, 9) < word(line, 9))) return [8n, 0n, 0n];
   if (!(word(xs, 3) <= word(xs, 4))) return [4n, 0n, 0n];
   if (!ambientOk(line, xs)) return [5n, 0n, 0n];
   if (!(word(xs, 2) <= word(line, 1))) return [6n, 0n, 0n];
-  const d = duration(line, xs, word(xs, 9));
+  const d = duration(line, xs, word(xs, 10));
   return [0n, d, u64(word(xs, 1) + d)];
 }
 

@@ -17,7 +17,7 @@ import { attackAngle, advance, cooling, steadyTemperature, T_MAX } from "./physi
 import { noise } from "./random.js";
 import { coolCoeff, LINE, RATE_STATUS } from "./reference.js";
 import { arcOf, forecastRange, loadFactor, STATIONS, trueWeather, turn, unionArc } from "./weather.js";
-import { directionWords, FULL_CIRCLE, rateWords, SENSOR_ERROR, SPREAD, stationBounds, worseBounds } from "./words.js";
+import { rateWords, SENSOR_ERROR, SPREAD, stationBounds, worseBounds } from "./words.js";
 
 export const STEP = 10;
 export const WINDOW = 900;
@@ -61,14 +61,6 @@ export const LIMIT_REDUCTION_KW = 68;
 0.95. */
 export const KAPPA = 1 / (Math.sqrt(3) * 0.95 * KV * 0.95);
 
-/** The azimuth of the profile's critical span in degrees, 77°, that of line 7–8.  The page sends
-that line's direction interval and the full circle for the other lines, which then get ratings
-without direction credit.  The theorem covers those lines through the trajectory whose wind
-direction is fixed at the profile's axis: that direction lies in the full circle, its attack
-angle is 0, so only the angle-0 entries' cooling clauses apply, and those hold for a Drake line of
-any azimuth, since wind along the conductor gives the least forced convection. */
-export const PROFILE_AZIMUTH = Number(LINE[9]) / 10;
-export const creditsDirection = line => line.azimuth === PROFILE_AZIMUTH;
 
 /** The premise of `short_sound` beyond those of `ModelUntil` that the plant can break: the
 current stays at most the proposed short-term current.  `ShortUntil`'s other premises, cooling at
@@ -361,11 +353,10 @@ export class Simulation {
       stationBounds(this.s.readings[i], this.forecast(i, w, w + WINDOW), spread));
     return LINES.map((line, l) => {
       const bounds = worseBounds(line.stations.map(id => station[STATION_INDEX[id]]));
-      const credit = creditsDirection(line);
-      const words = rateWords(w, this.s.reading[l], bounds, credit ? directionWords(bounds) : FULL_CIRCLE);
+      const words = rateWords(w, this.s.reading[l], bounds, l);
       const r = this.world.calls.rate(words);
       const accepted = r.words[0] === 0n;
-      return { t: this.s.t, window: w, words, result: r.words, source: r.source, bounds, credit,
+      return { t: this.s.t, window: w, words, result: r.words, source: r.source, bounds,
         rating: accepted ? Number(r.words[1]) : null, reading: this.s.reading[l] };
     });
   }
@@ -664,7 +655,7 @@ export class Simulation {
       const rec = s.records[l][s.records[l].length - 1];
       if (!rec || rec.rating.rating === null) return;
       const w = plant.weather[l];
-      const ratio = coolingRatio(w, rec.rating.credit ? w.phi : 0);
+      const ratio = coolingRatio(w, w.phi);
       rec.ambMin = Math.min(rec.ambMin, w.ambient);
       rec.ambMax = Math.max(rec.ambMax, w.ambient);
       rec.windMin = Math.min(rec.windMin, w.wind);
@@ -682,7 +673,7 @@ export class Simulation {
       const fails = failures(rec.rating.words, rec.rating.rating, {
         start: s.t === rec.window ? s.temps[l] : null, ambient: w.ambient, wind: w.wind,
         irradiance: w.irradiance, current: plant.currents[l], vpf: plant.vpf[l], cooling: ratio,
-        direction: rec.rating.credit ? w.from : null, hlim: rec.hlim, inBox: inBox || onRamp, open: s.faults.open });
+        direction: w.from, hlim: rec.hlim, inBox: inBox || onRamp, open: s.faults.open });
       for (const [id, failed] of Object.entries(fails)) {
         if (!failed || rec.fail[id] !== undefined) continue;
         rec.fail[id] = s.t;

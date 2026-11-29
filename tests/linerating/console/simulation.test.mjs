@@ -12,9 +12,9 @@ import { Calls } from "../../../Demos/LineRating/console/host.js";
 import { BRANCHES, BUSES, flows, GRID9, limitKw, LINES, PTDF, PTDF_PPM } from "../../../Demos/LineRating/console/network.js";
 import { steadyRating } from "../../../Demos/LineRating/console/physics.js";
 import { generator } from "../../../Demos/LineRating/console/random.js";
-import { coolingRatio, DAY, failures, loadsAt, PREMISES, shortFailures, Simulation, worstFlows } from "../../../Demos/LineRating/console/simulation.js";
+import { coolingRatio, DAY, failures, loadsAt, PREMISES, shortFailures, Simulation, WINDOW, worstFlows } from "../../../Demos/LineRating/console/simulation.js";
 import { SCENARIOS, stationKnots } from "../../../Demos/LineRating/console/weather.js";
-import { celsius, ck, cms, directionWords, FULL_CIRCLE, rateWords, SPREAD, stationBounds, wm2 } from "../../../Demos/LineRating/console/words.js";
+import { celsius, ck, cms, directionWords, rateWords, SPREAD, stationBounds, wm2 } from "../../../Demos/LineRating/console/words.js";
 
 const h = (hh, mm = 0) => hh * 3600 + mm * 60;
 
@@ -85,9 +85,7 @@ test("each conversion rounds in the direction that keeps the bound", () => {
   assert.ok(Math.abs(b.irradiance - 760 * 1.03 * 1.05) < 1e-9);
   assert.deepEqual(b.from, [226, 321]);
   assert.deepEqual(directionWords(b), [2260, 950]);
-  assert.deepEqual(rateWords(900, 59.25, b, directionWords(b)),
-    [2n, 900n, 33310n, 30845n, 31075n, 60n, 822n, 2260n, 950n]);
-  assert.deepEqual(rateWords(900, 59.25, b, FULL_CIRCLE).slice(7), [0n, 3600n]);
+  assert.deepEqual(rateWords(900, 59.25, b, 4), [3n, 900n, 33310n, 30845n, 31075n, 60n, 822n, 2260n, 950n, 4n]);
 });
 
 test("the heat balance gives the standard's rating of 1,025 A", () => {
@@ -96,7 +94,7 @@ test("the heat balance gives the standard's rating of 1,025 A", () => {
 });
 
 test("the premise monitor names each failed premise on constructed values", () => {
-  const words = [2n, 0n, 33315n, 30815n, 31315n, 61n, 1000n, 3500n, 400n];
+  const words = [3n, 0n, 33315n, 30815n, 31315n, 61n, 1000n, 3500n, 400n, 4n];
   const base = { start: 59.99, ambient: 36, wind: 0.62, irradiance: 999, current: 778, vpf: 0.97,
     cooling: 1.01, direction: 10, hlim: true, inBox: true, open: null };
   const fails = v => Object.entries(failures(words, 778, { ...base, ...v }))
@@ -144,8 +142,8 @@ for (const [i, scenario] of SCENARIOS.entries()) {
         e.lines.some(l => s.records[l].findLast(r => r.window <= e.t).secure));
       assert.deepEqual(bad.map(e => e.t), []);
     });
-    await t.test("no premise fails", { todo: "the ratings of the five lines without direction credit "
-      + "admit no secure dispatch at the afternoon's peak" }, () => {
+    await t.test("no premise fails", { todo: "no dispatch passes the check at the afternoon's peak, "
+      + "where 4-5 and 5-7 cannot carry Elm Grove's load with the box's margins" }, () => {
       assert.deepEqual(PREMISES.filter(p => failed(s, p.id).length).map(p => p.id), []);
     });
   });
@@ -254,10 +252,17 @@ test("with T1 at 275 MVA, the check accepts the first dispatch candidate at 05:5
   assert.ok(Math.abs(terms * 1000 - Number(t1)) <= 4, `${terms}`);
 });
 
-test("under the redispatch rule, the box premise fails only in windows without an accepted check", () => {
+test("under the redispatch rule, the box premise fails only without an accepted check or for a ramp at a window's start", () => {
   const s = run(0);
-  const reasons = new Set(s.records.flat().filter(r => r.boxLeft).map(r => r.boxLeft.reason));
-  assert.deepEqual([...reasons], ["no accepted check"]);
+  const failing = s.records.flat().filter(r => r.boxLeft);
+  const reasons = new Set(failing.map(r => r.boxLeft.reason));
+  assert.deepEqual([...reasons].sort(), ["a ramp that leaves every accepted box", "no accepted check"]);
+  for (const r of failing.filter(x => x.boxLeft.reason !== "no accepted check")) {
+    assert.equal(r.boxLeft.t, r.window);
+    assert.ok(r.boxOut <= 6, `${r.boxOut}`);
+    const old = s.log.find(e => e.kind === "check" && e.t === r.window && e.inputs.startsWith("Schedule"));
+    assert.equal(old.status, 5);
+  }
   assert.ok(s.records[0].filter(r => r.boxLeft).every(r => r.window >= h(11) && r.window < h(19)));
   const covered = s.log.filter(e => e.call === "dispatch" && /between two accepted boxes/.test(e.result));
   assert.ok(covered.length > 20);
@@ -268,7 +273,7 @@ test("under the redispatch rule, the box premise fails only in windows without a
   }
   const pending = new Set(s.records.flat().filter(r => r.boxRamp !== undefined).map(r => r.window));
   assert.ok(pending.size > 20);
-  assert.deepEqual(s.log.filter(e => e.call === "dispatch" && /leaves/.test(e.result) && e.t < h(11)), []);
+  assert.ok(s.log.filter(e => e.call === "dispatch" && /leaves/.test(e.result)).every(e => e.t % WINDOW === 0));
 });
 
 test("a redispatch that passes only the next window's check ramps at that window's start", () => {

@@ -5,10 +5,11 @@
 // host releases it after the call.
 //
 // `Calls` routes each of the page's calls to the module when the module has the export, and, for
-// `rate` and `short`, takes the input layout of version 2, which `rateLayout` records; otherwise
+// `rate` and `short`, takes the input layout of version 3, which `rateLayout` records; otherwise
 // it routes the call to the reference model of reference.js.  It labels every result with its
-// source.  The module of e867dd224 exports `rate` and `short` of layout version 2, `check` of the
-// four-bus test grid, and the WSCC 9-bus check `checkWscc`.
+// source.  The module of fc6c199e5 exports `rate` and `short` of layout version 3, which name a
+// line of the WSCC grid by its index, `check` of the four-bus test grid, and the WSCC 9-bus check
+// `checkWscc`.
 
 import { checkWith, GRID4, LINE, rateWith, shortWith } from "./reference.js";
 import { sha256 } from "./sha256.js";
@@ -32,8 +33,9 @@ export class ModuleHost {
   constructor(exports, info) {
     this.x = exports;
     this.info = info;
-    this.rateLayout = this.has("rate") &&
-      this.call("rate", [2n, 0n, 33315n, 30815n, 31315n, 61n, 1000n, 0n, 3600n])[0] === 0n ? 2 : 1;
+    const accepts = words => this.has("rate") && this.call("rate", words)[0] === 0n;
+    this.rateLayout = accepts([3n, 0n, 33315n, 30815n, 31315n, 61n, 1000n, 0n, 3600n, 4n]) ? 3
+      : accepts([2n, 0n, 33315n, 30815n, 31315n, 61n, 1000n, 0n, 3600n]) ? 2 : 1;
   }
 
   has(name) {
@@ -70,7 +72,7 @@ export class Calls {
 
   /** Whether the call `name` goes to the module. */
   module(name) {
-    return Boolean(this.host?.has(name)) && (!["rate", "short"].includes(name) || this.host.rateLayout === 2);
+    return Boolean(this.host?.has(name)) && (!["rate", "short"].includes(name) || this.host.rateLayout === 3);
   }
 
   rate(words) {
