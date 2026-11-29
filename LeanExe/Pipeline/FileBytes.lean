@@ -59,7 +59,7 @@ theorem encode_eq_of_encoding_eq {m : Wasm.Module} {L : List UInt8} {file : Byte
 
 /-! The file theorem in parts.  The kernel keeps every term of a declaration's reduction until the
 declaration ends, so the comparison of a module's bytes with a file of 533,391 bytes in one
-declaration peaked at 15.4 GiB.  `file_theorems` compares the file in parts instead: the part
+declaration peaked at 15.4 GiB when checked alone, and the module at 16.5 GiB.  `file_theorems` compares the file in parts instead: the part
 before the code section's bodies, groups of consecutive bodies, and the data section, each in a
 declaration of its own, and joins them with the lemmas below.  A part's declaration states the
 file's suffix from the part's offset on as the subterm of the file's literal list, so the kernel
@@ -79,19 +79,27 @@ theorem assemble_eq_head (s bodies : List (List UInt8)) (d : List UInt8) :
   simp only [Wasm.Encoding.assemble, assembleHead, Wasm.Encoding.codePayload, List.append_assoc,
     List.cons_append]
 
-theorem codePayload_length (bodies : List (List UInt8)) :
-    (Wasm.Encoding.codePayload bodies).length =
-      (Wasm.Encoding.unsigned 32 bodies.length).length + ((bodies.drop 0).map List.length).sum := by
-  simp [Wasm.Encoding.codePayload]
+/-- The length of the code payload, with the length `u` of its count's bytes given, so that a proof
+that joins it to numerals compares the same terms. -/
+theorem codePayload_length (bodies : List (List UInt8)) (u : Nat)
+    (hu : (Wasm.Encoding.unsigned 32 bodies.length).length = u) :
+    (Wasm.Encoding.codePayload bodies).length = u + ((bodies.drop 0).map List.length).sum := by
+  simp [Wasm.Encoding.codePayload, ← hu]
 
-theorem flatten_drop_append (L : List (List UInt8)) (i j : Nat) (d : List UInt8) :
-    (L.drop i).flatten ++ d = ((L.drop i).take j).flatten ++ ((L.drop (i + j)).flatten ++ d) := by
-  rw [← List.append_assoc, ← List.flatten_append, ← List.drop_drop, List.take_append_drop]
+/-- The bytes of the bodies from `i` on, followed by `d`, as those of the `j` bodies from `i` and
+then those from `k = i + j` on.  The index `k` is a parameter, so that a proof that joins these
+equations for consecutive groups compares the same terms. -/
+theorem flatten_drop_append (L : List (List UInt8)) (i j k : Nat) (hk : i + j = k)
+    (d : List UInt8) :
+    (L.drop i).flatten ++ d = ((L.drop i).take j).flatten ++ ((L.drop k).flatten ++ d) := by
+  rw [← hk, ← List.append_assoc, ← List.flatten_append, ← List.drop_drop, List.take_append_drop]
 
-theorem sum_drop_split (L : List (List UInt8)) (i j : Nat) :
+/-- The lengths of the bodies from `i` on, as those of the `j` bodies from `i` and then those from
+`k = i + j` on, with `k` a parameter as in `flatten_drop_append`. -/
+theorem sum_drop_split (L : List (List UInt8)) (i j k : Nat) (hk : i + j = k) :
     ((L.drop i).map List.length).sum =
-      (((L.drop i).take j).map List.length).sum + ((L.drop (i + j)).map List.length).sum := by
-  rw [← List.sum_append, ← List.map_append, ← List.drop_drop, List.take_append_drop]
+      (((L.drop i).take j).map List.length).sum + ((L.drop k).map List.length).sum := by
+  rw [← hk, ← List.sum_append, ← List.map_append, ← List.drop_drop, List.take_append_drop]
 
 theorem codesOk_of_length {bodies : List (List UInt8)} {N : Nat}
     (hN : (Wasm.Encoding.codePayload bodies).length = N)
@@ -150,7 +158,8 @@ meta def listDrop (e : Expr) (n : Nat) : Expr := Id.run do
     e := e.appArg!
   return e
 
-/-- The number of bytes of `Wasm.Encoding.unsigned 32 v`. -/
+/-- The number of bytes of `Wasm.Encoding.unsigned 32 v` for `v < 2 ^ 35`, which `codesOk` and the
+32-bit counts of a module bound. -/
 meta def unsignedLength (v : Nat) : Nat :=
   if v < 128 then 1 else 1 + unsignedLength (v / 128)
 decreasing_by omega
@@ -159,10 +168,9 @@ open Meta in
 /-- Adds the theorem `name : type` with the proof `Eq.refl` of its right side, which the kernel
 checks by reduction. -/
 meta def addRefl (name : Name) (type : Expr) : MetaM Expr := do
-  let some (α, _, rhs) := type.eq? | throwError "file_theorems: {type} is not an equation"
+  let some (_, _, rhs) := type.eq? | throwError "addRefl: {type} is not an equation"
   let proof ← mkExpectedTypeHint (← mkEqRefl rhs) type
-  withCurrHeartbeats <| addDecl (.thmDecl { name, levelParams := [], type, value := proof })
-  discard <| pure α
+  addDecl (.thmDecl { name, levelParams := [], type, value := proof })
   return mkConst name
 
 /-- The groups of consecutive bodies of the lengths `lens`, each of at least `chunk` bytes but the
@@ -198,8 +206,8 @@ public meta def payloadLength (name : Name) (B : Expr) (lens : Array Nat)
   let mut sums := #[]
   for g in [0:groups.size] do
     let (first, count, bytes) := groups[g]!
-    sums := sums.push (← addRefl (name.appendAfter s!"_{g}")
-      (← mkEq (← groupSum B first count) (mkNatLit bytes)))
+    sums := sums.push (← withCurrHeartbeats <| do
+      addRefl (name.appendAfter s!"_{g}") (← mkEq (← groupSum B first count) (mkNatLit bytes)))
   withCurrHeartbeats do
     let lengthFn := mkApp (Lean.mkConst ``List.length [.zero]) (Lean.mkConst ``UInt8)
     let sumDrop (i : Nat) : MetaM Expr := do
@@ -211,18 +219,26 @@ public meta def payloadLength (name : Name) (B : Expr) (lens : Array Nat)
       let g := groups.size - 1 - g'
       let (first, count, bytes) := groups[g]!
       rest := rest + bytes
-      let split ← mkAppM ``sum_drop_split #[B, mkNatLit first, mkNatLit count]
+      let next := first + count
+      let hk ← mkEqRefl (mkNatLit next)
+      let split ← mkAppM ``sum_drop_split #[B, mkNatLit first, mkNatLit count, mkNatLit next,
+        ← mkExpectedTypeHint hk (← mkEq (← mkAppM ``HAdd.hAdd #[mkNatLit first, mkNatLit count])
+          (mkNatLit next))]
       acc ← mkExpectedTypeHint (← mkEqTrans split (← mkAppM ``add_eq_add #[sums[g]!, acc]))
         (← mkEq (← sumDrop first) (mkNatLit rest))
     let total := lens.foldl (· + ·) 0
     let add := mkApp (mkApp4 (Lean.mkConst ``HAdd.hAdd [.zero, .zero, .zero]) (Lean.mkConst ``Nat)
       (Lean.mkConst ``Nat) (Lean.mkConst ``Nat)
         (← synthInstance (← mkAppM ``HAdd #[Lean.mkConst ``Nat, Lean.mkConst ``Nat,
-          Lean.mkConst ``Nat]))) (mkNatLit (unsignedLength nb))
+          Lean.mkConst ``Nat]))) (mkNatLit (unsignedLength lens.size))
+    let u := unsignedLength nb
+    let countBytes ← mkAppM ``List.length
+      #[← mkAppM ``Wasm.Encoding.unsigned #[mkNatLit 32, ← mkAppM ``List.length #[B]]]
+    let hu ← mkExpectedTypeHint (← mkEqRefl (mkNatLit u)) (← mkEq countBytes (mkNatLit u))
     mkExpectedTypeHint
-      (← mkEqTrans (← mkAppM ``codePayload_length #[B]) (← mkCongrArg add acc))
+      (← mkEqTrans (← mkAppM ``codePayload_length #[B, mkNatLit u, hu]) (← mkCongrArg add acc))
       (← mkEq (← mkAppM ``List.length #[← mkAppM ``Wasm.Encoding.codePayload #[B]])
-        (mkNatLit (unsignedLength nb + total)))
+        (mkNatLit (u + total)))
 
 open Meta in
 /-- The proof of `claim`, `encode p.module = .ok file` for the file's literal in `claim`, from the
@@ -253,17 +269,19 @@ private meta def fileInParts (name : Name) (sections bodies data encoded encodin
   let group (i j : Nat) : MetaM Expr := do
     mkAppM ``List.flatten #[← mkAppM ``List.take #[mkNatLit j, ← mkAppM ``List.drop #[mkNatLit i, B]]]
   -- The parts' declarations, at the offsets of the groups in the file.
-  let head ← addRefl (name.appendAfter "_head") (← mkEq lit (← mkAppM ``HAppend.hAppend
-    #[← mkAppM ``assembleHead #[S, mkNatLit payload, mkNatLit nb], listDrop lit headLen]))
+  let head ← withCurrHeartbeats <| do
+    addRefl (name.appendAfter "_head") (← mkEq lit (← mkAppM ``HAppend.hAppend
+      #[← mkAppM ``assembleHead #[S, mkNatLit payload, mkNatLit nb], listDrop lit headLen]))
   let mut parts := #[]
   let mut offset := headLen
   for g in [0:groups.size] do
     let (first, count, bytes) := groups[g]!
-    parts := parts.push (offset, ← addRefl (name.appendAfter s!"_part_{g}")
-      (← mkEq (listDrop lit offset)
+    parts := parts.push (offset, ← withCurrHeartbeats <| do
+      addRefl (name.appendAfter s!"_part_{g}") (← mkEq (listDrop lit offset)
         (← mkAppM ``HAppend.hAppend #[← group first count, listDrop lit (offset + bytes)])))
     offset := offset + bytes
-  let tail ← addRefl (name.appendAfter "_tail") (← mkEq (listDrop lit (n - dataLen)) D)
+  let tail ← withCurrHeartbeats <| do
+    addRefl (name.appendAfter "_tail") (← mkEq (listDrop lit (n - dataLen)) D)
   let hN ← match payloadLength? with
     | some thm => pure (Lean.mkConst thm)
     | none => payloadLength (name.appendAfter "_sum") B bodyLens groups
@@ -279,7 +297,11 @@ private meta def fileInParts (name : Name) (sections bodies data encoded encodin
       let (o, part) := parts[g]!
       let append ← withLocalDeclD `x listTy fun x => do
         mkLambdaFVars #[x] (← mkAppM ``HAppend.hAppend #[← group first count, x])
-      let unfold ← mkAppM ``flatten_drop_append #[B, mkNatLit first, mkNatLit count, D]
+      let next := first + count
+      let hk ← mkExpectedTypeHint (← mkEqRefl (mkNatLit next))
+        (← mkEq (← mkAppM ``HAdd.hAdd #[mkNatLit first, mkNatLit count]) (mkNatLit next))
+      let unfold ← mkAppM ``flatten_drop_append #[B, mkNatLit first, mkNatLit count, mkNatLit next,
+        hk, D]
       acc ← mkExpectedTypeHint
         (← mkEqTrans unfold (← mkEqTrans (← mkCongrArg append acc) (← mkEqSymm part)))
         (← mkEq (← flatDrop first) (listDrop lit o))
@@ -303,7 +325,7 @@ theorem name_file_decode : Wasm.Encoding.decode (binary_file% "path") = .ok p.mo
 
 When `verified_compile` states the literal bytes of `p.encoded`, the kernel compares them with the
 file in parts (`fileInParts`): the bytes before the bodies in `name_file_head`, each group of
-consecutive bodies of at least 131,072 bytes in `name_file_part_g`, and the data section in
+consecutive bodies of at least 131,072 bytes but the last in `name_file_part_g`, and the data section in
 `name_file_tail`, each in a declaration of its own, with the bodies' length from
 `p.payload_length`.  Each part's declaration also states the file's suffix after the part, whose
 check costs time in proportion to the suffix, so larger parts take less time and more memory: the
