@@ -1,7 +1,15 @@
-# /// script
-# requires-python = ">=3.12"
-# dependencies = []
-# ///
+"""The error chain of the rational function of `Asin.asinRatio`, as Lean proof text.
+
+`gen(name, lo, hi, etk, slo)` follows the two Horner schemes and their quotient for an argument
+in `[lo, hi]` that carries the relative error `etk` half-ulps.  For each step it computes a
+magnitude and an error bound as exact rationals and writes the `F64Approx.FSApprox` step that
+states them.  The bound of each partial sum over the range comes from 4,001 sample points with a
+margin (`srange`), and the generated proof has the kernel check it with `PolyBound.poly_bound`.
+`gen` returns the proof lines, the quotient's magnitude and error, and the lower bound of the
+denominator.  `theorem` wraps the lines in the statement `ratio_NAME`.
+
+`mkratio.py` and `mkmid.py` import this module.
+"""
 from fractions import Fraction as F
 import math
 u=F(1,2**53); eta=F(1,2**960)
@@ -132,6 +140,3 @@ def theorem(name,lo,hi,etk,slo):
   have one1 := one_sapprox'''
     body="\n".join(g.L).replace('fsapprox_mul ht a0 (1 / 2 ^ 960) hησ','fsapprox_mul ht a0 (1 / 2 ^ 960) hησ\'')
     return head+"\n"+body+"\n  exact r0\n", r, mq
-if __name__=="__main__":
-    txt,r,mq=theorem("A",F(0),F(1,4),F(0),60)
-    print(txt[:3000]); print("r",float(r[0]),float(r[1]/u),"mq",float(mq))

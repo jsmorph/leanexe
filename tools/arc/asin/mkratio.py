@@ -2,7 +2,21 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-exec(open('genratio.py').read().split('if __name__')[0])
+"""Generate Library/Numerics/Float64/Asin/AsinTheoremRatio.lean.
+
+Usage: uv run tools/arc/asin/mkratio.py OUTPUT
+
+The file holds one theorem `ratio_NAME` for each of seven ranges of the argument of
+`Asin.asinRatio`, written by `ratiochain.theorem`.  For each range the script prints the name, the
+range, the magnitude `Mr` and the error `er` in units of `2 ^ -53` of the quotient, and the lower
+bound `mq` of the denominator.
+"""
+import sys
+from fractions import Fraction as F
+from ratiochain import theorem, u
+
+if len(sys.argv) != 2:
+    sys.exit("usage: mkratio.py OUTPUT")
 head='''module
 
 public import Library.Numerics.Float64.Asin.AsinTheoremSupport
@@ -34,4 +48,4 @@ for name,lo,hi,etk,slo in [("S1",F(0),F(1,8),F(10001,10000),54),("S2",F(1,8),F(1
     res[name]=(r,mq)
     print(name,float(lo),float(hi),"Mr",r[0],"er/u",r[1]/u,float(r[1]/u),"mq",float(mq))
 body+="end Library.Numerics.Float64.Asin.AsinTheoremRatio\n"
-open('../AsinTheoremRatio.lean','w').write(body)
+open(sys.argv[1],'w').write(body)

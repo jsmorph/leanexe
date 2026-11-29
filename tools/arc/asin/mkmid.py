@@ -2,7 +2,30 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-exec(open('genmid.py').read().split('for alo,ahi,ch,n in')[0])
+"""Generate Library/Numerics/Float64/Asin/AsinTheoremMid.lean.
+
+Usage: uv run tools/arc/asin/mkmid.py OUTPUT
+
+The file holds the theorems of `Asin.asin x` for the three ranges of `|x|` from 1/2 to 0.975,
+each over a chain of `AsinTheoremRatio`, which `ratiochain.gen` recomputes here.  For each range
+`plan2` adds up the errors of the code's steps, and the script prints the sum `E`, the bound
+`Enum` that the theorem states, and the half-ulp `h` of the result, in units of `2 ^ -54`.
+"""
+import math
+import sys
+from fractions import Fraction as F
+from ratiochain import fmtq, gen, u, val
+
+if len(sys.argv) != 2:
+    sys.exit("usage: mkmid.py OUTPUT")
+def hu(B):
+    g=0
+    while not (B < F(2)**(53+g)/F(2)**1074): g+=1
+    return g, F(2)**g/2/F(2)**1074
+def upq(x,den=10**6): return F(math.ceil(x*den),den)
+def dnq(x,den=10**6): return F(math.floor(x*den),den)
+vh4=val(0x3FE921FB54442D18)
+kap=F(11,16)/F(2)**56
 def Q(x): return fmtq(x)
 U54=F(2)**-54
 def plan2(alo,ahi,chain,n):
@@ -57,7 +80,7 @@ theorem mid_{name} (x : Float) (hx : Finite x.toBits) (h1 : {Q(alo)} ≤ |value 
   have hr := ratio_{chain[0]} (tOf x) vt vt (ht.mono le_rfl (by norm_num)) (by linarith) hvhi hvhi
     (le_trans (by norm_num) hvlo)
   rw [ratio_eval] at hr
-  obtain ⟨hrA, hrM⟩ := Log1pTheoremTail.fsapprox_abs hr hvhi
+  obtain ⟨hrA, hrM⟩ := Library.Numerics.Float64.Log1p.Log1pTheoremTail.fsapprox_abs hr hvhi
   set rv := vt * eval AsinKernelPoly.asinP vt / eval AsinKernelPoly.asinQ vt with hrv
   have hrM' : |rv| ≤ {Q(MrA)} := hrM.trans (le_of_eq (by norm_num))
   have hrA' := Approx.mono hrA (e' := {Q(erA)}) (le_of_eq (by norm_num))
@@ -83,7 +106,7 @@ theorem mid_{name} (x : Float) (hx : Finite x.toBits) (h1 : {Q(alo)} ≤ |value 
     linarith
   -- `w`, the high part of `s`
   have hse : 506 ≤ Wasm.IEEE64.exponent s.toBits :=
-    Log1pTheoremCorr.exponent_ge _ 506 (-517) (by norm_num) (by norm_num) (by
+    Library.Numerics.Float64.Log1p.Log1pTheoremCorr.exponent_ge _ 506 (-517) (by norm_num) (by norm_num) (by
       rw [abs_of_pos hvs0, show (2 : ℝ) ^ (-517 : ℤ) = 1 / 2 ^ 517 by norm_num]
       have : (1 : ℝ) / 2 ^ 517 ≤ {Q(slo)} - {Q(shi)} / 2 ^ 53 := by norm_num
       linarith)
@@ -169,7 +192,7 @@ theorem mid_{name} (x : Float) (hx : Finite x.toBits) (h1 : {Q(alo)} ≤ |value 
       _ ≤ {Q(Mtw)} / {Q(mb)} := div_le_div_of_nonneg_left (by norm_num) (by norm_num) hsw0
       _ ≤ {Q(Mc)} := by norm_num
   have h2f : FApprox (2.0 : Float) 2 0 := by
-    have := Log1pTheoremCore.two_approx.approx
+    have := Library.Numerics.Float64.Log1p.Log1pTheoremCore.two_approx.approx
     rw [zero_mul] at this
     exact this
   have hc2 := fapprox_mul h2f hc 2 {Q(Mc)} (by norm_num) hcM {Q(Bc2)} (by norm_num) (by norm_num)
@@ -189,7 +212,7 @@ theorem mid_{name} (x : Float) (hx : Finite x.toBits) (h1 : {Q(alo)} ≤ |value 
     norm_num at h3 hcM hlov ⊢
     linarith) (by norm_num)
   -- `2 s r`
-  obtain ⟨h2sf, h2sv⟩ := AtanTheoremReduce.double_float s hs.1 (by
+  obtain ⟨h2sf, h2sv⟩ := Library.Numerics.Float64.Atan.AtanTheoremReduce.double_float s hs.1 (by
       rw [abs_of_pos hvs0]
       have : (1 : ℝ) / 2 ^ 1000 ≤ {Q(slo)} - {Q(shi)} / 2 ^ 53 := by norm_num
       linarith) (by
@@ -214,7 +237,7 @@ theorem mid_{name} (x : Float) (hx : Finite x.toBits) (h1 : {Q(alo)} ≤ |value 
     norm_num at h3 h4 h5 hcM hlov ⊢
     linarith)
   -- `q = π/4 - 2 w`
-  obtain ⟨h2wf, h2wv⟩ := AtanTheoremReduce.double_float w hwf (by
+  obtain ⟨h2wf, h2wv⟩ := Library.Numerics.Float64.Atan.AtanTheoremReduce.double_float w hwf (by
       rw [abs_of_pos hvw0]
       have : (1 : ℝ) / 2 ^ 1000 ≤ {Q(VWLO)} := by norm_num
       linarith) (by
@@ -247,7 +270,7 @@ theorem mid_{name} (x : Float) (hx : Finite x.toBits) (h1 : {Q(alo)} ≤ |value 
     rw [abs_of_pos hsqrt0, Real.sqrt_le_left (by norm_num)]
     linarith)
   rw [hsqv, abs_of_pos hsqrt0] at hker
-  have hpi := AtanTheoremConst.atan_inf
+  have hpi := Library.Numerics.Float64.Atan.AtanTheoremConst.atan_inf
   have hh4 : value (0x3FE921FB54442D18 : UInt64) + value (0x3FE921FB54442D18 : UInt64) =
       value (0x3FF921FB54442D18 : UInt64) := by
     rw [← ratOfWord_cast, ← ratOfWord_cast]
@@ -312,7 +335,7 @@ theorem mid_{name} (x : Float) (hx : Finite x.toBits) (h1 : {Q(alo)} ≤ |value 
   · rw [hB, abs_of_pos (by linarith)]
     linarith
 '''
-out=open('../AsinTheoremMid.lean','w')
+out=open(sys.argv[1],'w')
 out.write('''module
 
 public import Library.Numerics.Float64.Asin.AsinTheoremBig
