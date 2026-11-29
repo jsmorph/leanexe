@@ -527,8 +527,9 @@ memory, which no exported definition may take. -/
 meta def runtimeExports : List String := ["alloc", "release", "allocCount", "freeCount", "memory"]
 
 /-- The tables of the wrappers among `names`: the constants of type `Array UInt64` to which a
-listed definition's value applies another listed definition before its own parameters, as
-`wrapperShape?` recognizes a wrapper. -/
+listed definition's value applies another listed definition before its own parameters.  The test
+accepts any listed callee, where `wrapperShape?` accepts only one reflected before the wrapper, so
+it may evaluate the tables of a definition that the reflector then rejects. -/
 meta def wrapperTables (names : Array Name) : MetaM (List Name) := do
   let words := mkApp (mkConst ``Array [.zero]) (mkConst ``UInt64)
   let mut tables := []
@@ -552,8 +553,9 @@ meta def wrapperTables (names : Array Name) : MetaM (List Name) := do
 
 /-- Rejects, before the reflection, an exported definition named like an export of the runtime and
 a table that the interpreter cannot evaluate, such as a table of another module that the program's
-module imports without `public meta import`.  The command would otherwise report both only after
-the theorems of every definition, when it evaluates the module or a tool validates it. -/
+module imports without `public meta import`.  The command would otherwise report the table after
+the reflection of every definition, when it evaluates the literal pool, and the name only when a
+tool validates the emitted module. -/
 meta def checkBeforeReflection (names exported : Array Name) : MetaM Unit := do
   for name in exported do
     if runtimeExports.contains name.getString! then
