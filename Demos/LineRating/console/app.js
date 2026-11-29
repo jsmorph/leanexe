@@ -7,11 +7,11 @@ import { chart, esc, hourTicks, niceTicks } from "./chart.js";
 import { compare, inputs } from "./fuzz.js";
 import { Calls, ModuleHost } from "./host.js";
 import { COLOURS, mapSvg } from "./map.js";
-import { DESIGN_KW_PER_MVA, GENERATORS, GRID9, LINES, TRANSFORMER_KW_PER_MVA } from "./network.js";
-import { CHECK_STATUS, checkWith, GRID4, LINE, RATE_STATUS, rateWith, shortWith } from "./reference.js";
-import { clock, DAY, KAPPA_VPF, NO_FAULTS, PREMISES, shortFailures, SHORT_CARRIES, Simulation, STATIC_RATING, STEP, WINDOW } from "./simulation.js";
+import { BRANCHES, BUSES, DESIGN_KW_PER_MVA, GENERATORS, GRID9, LINES, TRANSFORMER_KW_PER_MVA } from "./network.js";
+import { attack, CHECK_STATUS, checkWith, GRID4, LINE, RATE_STATUS, rateWith, shortWith } from "./reference.js";
+import { clock, DAY, KAPPA, KAPPA_VPF, NO_FAULTS, PREMISES, PROFILE_AZIMUTH, shortFailures, SHORT_CARRIES, Simulation, STATIC_RATING, STEP, WINDOW, WSCC_MARGIN_KW } from "./simulation.js";
 import { SCENARIOS, STATIONS, stationKnots, valueAt } from "./weather.js";
-import { celsius, directionWords, MARGIN, SENSOR_ERROR } from "./words.js";
+import { celsius, MARGIN, SENSOR_ERROR } from "./words.js";
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -30,7 +30,7 @@ const app = {
   view: VIEW, selected: 4, station: 0,
   playing: false, speed: 60, last: 0, carry: 0, dirty: true,
   toggles: { wind: true, sensors: true, static: false },
-  direct: { name: "rate", words: ["1", "0", "33315", "30815", "31315", "61", "1000"], outcome: null },
+  direct: { name: "rate", words: ["2", "0", "33315", "30815", "31315", "61", "1000", "0", "3600"], outcome: null },
   fuzzSeed: 1, directLog: [],
 };
 
@@ -94,7 +94,7 @@ function provenance() {
   if (!app.host) {
     text = `The module did not load (${app.loadError}).  Every rating, short-term duration, and network check on this page is a result of the page's JavaScript reference model of the programs.  The grid, weather and sensors are simulated in this page.`;
   } else if (sources.wscc === "module") {
-    text = "Ratings, short-term durations and network checks are return values of the verified WebAssembly module.  The conversion of ratings to limits and the grid, weather and sensors are simulated in this page.";
+    text = `Ratings, short-term durations and network checks are return values of the verified WebAssembly module.  The conversion of ratings to limits, less 68 kW for the check's rounding margin, runs in this page, and the grid, weather and sensors are simulated in this page.  The module's profile has the azimuth of line 7–8, ${deg(PROFILE_AZIMUTH)}°, so the page sends the full circle as the other lines' direction interval, and their ratings have no direction credit.`;
   } else {
     text = "Ratings and short-term durations are return values of the verified WebAssembly module.  The module has no 9-bus network check yet, so the network checks are results of this page's JavaScript reference model of checkWith, marked as such.  The conversion of ratings to limits runs in this page, and the grid, weather and sensors are simulated in this page.";
   }
@@ -214,7 +214,15 @@ function explain(l) {
   const p = prev.rating.words;
   const d = cur.rating.rating - prev.rating.rating;
   const verb = d > 0 ? `rose from ${n0(prev.rating.rating)} A to` : d < 0 ? `fell from ${n0(prev.rating.rating)} A to` : "stayed at";
-  return `At ${clock(cur.window)} the rating ${verb} ${n0(cur.rating.rating)} A.  The window's bounds are ${now}, against ${n2(celsius(p[4]))} °C, ${n2(Number(p[5]) / 100)} m/s, and ${n0(Number(p[6]))} W/m² for the window before.  Without direction words, the module assumes wind parallel to the line.`;
+  return `At ${clock(cur.window)} the rating ${verb} ${n0(cur.rating.rating)} A.  The window's bounds are ${now}, against ${n2(celsius(p[4]))} °C, ${n2(Number(p[5]) / 100)} m/s, and ${n0(Number(p[6]))} W/m² for the window before.  ${directionText(cur.rating, LINES[l])}`;
+}
+
+/** What the direction words of the rating `r` of line `line` credit. */
+function directionText(r, line) {
+  const w = r.words;
+  if (!r.credit) return `The page sends the full circle for this line, so its rating has no direction credit: the module's profile has azimuth ${deg(PROFILE_AZIMUTH)}°, and this line's is ${deg(line.azimuth)}°.`;
+  const phi = Number(attack(LINE, w)) / 10;
+  return `The direction interval ${deg(Number(w[7]) / 10)}–${deg((Number(w[7]) + Number(w[8])) / 10)}° has a least attack angle of ${phi.toFixed(1)}° to the line's axis.`;
 }
 
 const perMinute = (arr, from, to) => {
@@ -278,7 +286,7 @@ function renderLine() {
       <label class="end small"><span class="sr">Selected line</span><select id="line-select">${LINES.map((x, i) => `<option value="${i}"${i === l ? " selected" : ""}>${x.id} ${esc(x.name)}</option>`).join("")}</select></label>
     </div>
     <div class="tiles">
-      ${tile("Dynamic rating", r?.rating ? `${n0(r.rating)} A` : "none", r?.rating ? `until ${clock(Number(r.result[2]))}${source}` : `rate: ${RATE_STATUS[Number(r?.result[0] ?? 1)]}`)}
+      ${tile("Dynamic rating", r?.rating ? `${n0(r.rating)} A` : "none", r?.rating ? `until ${clock(Number(r.result[2]))}${source}${r.credit ? "" : " · no direction credit"}` : `rate: ${RATE_STATUS[Number(r?.result[0] ?? 1)]}`)}
       ${tile("Seasonal static", "1,025 A", "40 °C · 0.61 m/s, perpendicular")}
       ${tile("Current", `${n0(current)} A`, s.short?.line === l ? `short-term until ${clock(s.short.until, true)}` : Number.isFinite(share) ? `${Math.round(100 * share)} % of rating` : "no rating", share > 0.95 ? "over" : share >= 0.8 ? "warn" : "")}
       ${tile("Conductor", `${n1(s.temps[l])} °C`, "limit 100 °C", s.temps[l] > 100 ? "over" : "")}
@@ -305,13 +313,14 @@ function renderPremises() {
   $("premises-title").textContent = r ? `Premises sent for ${line.id}, ${clock(r.window)}–${clock(r.window + WINDOW)}` : `Premises sent for ${line.id}`;
   if (!r) { $("premises").innerHTML = ""; return; }
   const w = r.words;
-  const dir = directionWords(r.bounds);
-  const from = dir[0] / 10;
+  const from = Number(w[7]) / 10;
   const rows = [
     [`Conductor at ${clock(r.window)}`, `≤ ${n2(celsius(w[2]))} °C`, `line monitor of ${line.id}, reading ${n1(r.reading)} °C + ${MARGIN.conductor}`],
     ["Ambient", `${n2(celsius(w[3]))}–${n2(celsius(w[4]))} °C`, `${sourceText(l)}, readings and forecast ± ${MARGIN.ambient} and the spread`],
     ["Wind speed", `≥ ${n2(Number(w[5]) / 100)} m/s`, `10-minute minimum and forecast − ${MARGIN.wind} and the spread`],
-    ["Wind direction", `<span class="pending">pending</span>`, `would send ${deg(from)}–${deg(from + dir[1] / 10)}° in the input layout of version 2, which the module does not take yet`],
+    r.credit
+      ? ["Wind direction", `${deg(from)}–${deg(from + Number(w[8]) / 10)}°`, `vane and forecast ± ${MARGIN.from}° and the spread · least attack angle ${(Number(attack(LINE, w)) / 10).toFixed(1)}° to ${deg(PROFILE_AZIMUTH)}°`]
+      : ["Wind direction", "full circle", `no direction credit: the module's profile has azimuth ${deg(PROFILE_AZIMUTH)}°, this line's ${deg(line.azimuth)}°`],
     ["Irradiance", `≤ ${n0(Number(w[6]))} W/m²`, `pyranometer and forecast + ${MARGIN.irradiance * 100} % and the spread`],
   ];
   const status = Number(r.result[0]);
@@ -320,7 +329,7 @@ function renderPremises() {
     <table><tbody>${rows.map(([a, b, c]) => `<tr><td>${a}</td><td class="mono">${b}</td><td class="muted">${c}</td></tr>`).join("")}</tbody></table>
     <div class="panel-head small" style="margin-top: 8px">
       <span class="result">${esc(result)}</span>
-      <span class="muted">${status === 0 ? "rate_sound" : "rateWith_iff"} · ${r.source === "module" ? "module" : "reference model"}</span>
+      <span class="muted">${status === 0 ? "rate_sound" : "rateWith_iff"} · ${r.source === "module" ? "module" : "reference model"}${r.credit ? "" : ` · no direction credit: the module's profile has azimuth ${deg(PROFILE_AZIMUTH)}°`}</span>
     </div>
     <details class="words"><summary>Input and output words</summary><pre>rate [${w.join(", ")}]
 → [${r.result.join(", ")}]</pre></details>`;
@@ -462,7 +471,7 @@ const FAULT_ROWS = [
 function buildFaults() {
   $("faults").innerHTML = `<thead><tr><th>Fault</th><th>Setting</th><th>Premise it breaks</th></tr></thead><tbody>${FAULT_ROWS.map(f => {
     let input;
-    if (f.pending) input = `<span class="pending small">pending: needs the input layout of version 2</span>`;
+    if (f.pending) input = `<span class="pending small">pending: awaits the user's decision</span>`;
     else if (f.bool) input = `<label class="check"><input type="checkbox" data-fault="${f.key}"><span>off</span></label>`;
     else if (f.options) input = `<select data-fault="${f.key}" aria-label="${esc(f.name)}">${f.options.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`;
     else input = `<input type="number" step="${f.step}" data-fault="${f.key}" aria-label="${esc(f.name)}, ${f.unit}"> <span class="small muted">${f.unit}</span>`;
@@ -513,6 +522,7 @@ function fmtSent(id, w) {
     case "ambient": return `${n1(celsius(w[3]))}–${n1(celsius(w[4]))} °C`;
     case "wind": return `≥ ${n2(Number(w[5]) / 100)} m/s`;
     case "irradiance": return `≤ ${n0(Number(w[6]))} W/m²`;
+    case "direction": return Number(w[8]) >= 3600 ? "full circle" : `${deg(Number(w[7]) / 10)}–${deg((Number(w[7]) + Number(w[8])) / 10)}°`;
     default: return "";
   }
 }
@@ -533,9 +543,11 @@ function sentTrue(id, rec) {
     start: `${n1(rec.tStart)} °C`, ambient: `${n1(rec.ambMin)}–${n1(rec.ambMax)} °C`, wind: `≥ ${n2(rec.windMin)} m/s`,
     irradiance: `≤ ${n0(rec.irrMax)} W/m²`, cooling: `${n2(rec.coolMin)} × the table`, carries: `≤ ${n0(rec.curMax)} A`,
     kappa: `${n2(rec.vpfMin)}`, box: boxText(rec.boxLeft), ptdf: rec.opens ? `${rec.opens} open` : "intact",
+    direction: rec.rating.credit ? (rec.from ? `${deg(rec.from[0])}–${deg(rec.from[1])}°` : "") : "any, through the trajectory at the profile's axis",
+    hlim: `κ (${n0(rec.limit)} + ${WSCC_MARGIN_KW.toFixed(1)}) kW = ${n2(KAPPA * (rec.limit + WSCC_MARGIN_KW))} A`,
   }[id];
   const sent = { cooling: "≥ 1 × the table", carries: `≤ ${n0(rec.rating.rating)} A`, kappa: `≥ ${KAPPA_VPF.toFixed(4)}`,
-    box: "the window's box", ptdf: "intact" }[id] ?? fmtSent(id, w);
+    box: "the window's box", ptdf: "intact", hlim: `≤ ${n0(rec.rating.rating)} A` }[id] ?? fmtSent(id, w);
   return `sent ${sent}, true ${truth}`;
 }
 
@@ -549,7 +561,6 @@ function renderMonitor() {
   const accepted = rec.rating.rating !== null;
   const network = s.check?.source === "reference";
   const rows = PREMISES.map(p => {
-    if (p.pending) return `<tr><td>${p.name}</td><td class="mono">pending</td><td class="mono">${rec.from ? `${deg(rec.from[0])}–${deg(rec.from[1])}°` : ""}</td><td class="state pending">pending</td></tr>`;
     const [sent, truth] = sentTrue(p.id, rec).replace(/^sent /, "").split(", true ");
     const failedAt = rec.fail[p.id];
     const state = !accepted ? "" : failedAt !== undefined ? `fails since ${clock(failedAt, true)}` : "holds";
@@ -567,7 +578,8 @@ function renderMonitor() {
     const sf = shortFailures(rec, s.t);
     sentence += `  From ${clock(rec.short.from, true)} to ${clock(rec.short.until, true)} the line carries a short-term current of ${n0(rec.short.current)} A, above its rating, so rate_sound's premise on the current fails, and short_sound covers that interval ${sf.length ? `only if its premises hold, but ${sf.join(", ")} failed` : "with every premise holding"}.`;
   }
-  if (network) sentence += "  network_safe concerns the module's check, and this window's network check came from the reference model, so the network rows report the plant without a theorem behind them.";
+  if (network) sentence += "  network_wscc_safe concerns the module's check, and this window's network check came from the reference model, so the network rows report the plant without a theorem behind them.";
+  if (!rec.rating.credit) sentence += `  The rating has no direction credit, since the page sends the full circle for ${line.id}: the module's profile has azimuth ${deg(PROFILE_AZIMUTH)}°.`;
   const t1 = Math.min(rec.window + WINDOW, DAY);
   const t0 = Math.max(0, rec.window - 1800);
   const temps = [];
@@ -629,39 +641,55 @@ function renderLog() {
 
 // Call the module directly
 
+const RATE_FIELDS = ["Version", "Time", "Conductor bound", "Ambient low", "Ambient high", "Wind lower bound",
+  "Irradiance bound", "Direction start", "Direction width"];
 const FIELDS = {
-  rate: ["Version", "Time", "Conductor bound", "Ambient low", "Ambient high", "Wind lower bound", "Irradiance bound"],
-  short: ["Version", "Time", "Conductor bound", "Ambient low", "Ambient high", "Wind lower bound", "Irradiance bound", "Proposed current"],
+  rate: RATE_FIELDS,
+  short: [...RATE_FIELDS, "Proposed current"],
   check: ["Version", "Bus 1 low", "Bus 1 high", "Bus 2 low", "Bus 2 high", "Bus 3 low", "Bus 3 high",
     "Limit 0–1", "Limit 1–2", "Limit 2–3", "Limit 3–0", "Limit 0–2"],
+  checkWscc: ["Version", ...BUSES.flatMap(b => [`Bus ${b} low`, `Bus ${b} high`]), ...BRANCHES.map(b => `Limit ${b.id}`)],
 };
+
+const SIGNED = { check: true, checkWscc: true };
 
 const REFERENCE = {
   rate: ws => rateWith(LINE, ws), short: ws => shortWith(LINE, ws), check: ws => checkWith(GRID4, ws),
+  checkWscc: ws => checkWith(GRID9, ws),
 };
 
 const STATEMENTS = {
-  rate: "rateWith_iff: rate accepts exactly when the input has 7 words, version 1, every other word in range, the ambient interval ordered and inside the table's range, the conductor bound at most T_max, and 0 A passing the steady-state test.",
+  rate: "rateWith_iff: rate accepts exactly when the input has 9 words, version 2, every other word in range, the direction start below 3,600 and the width at most 3,600 among them, the ambient interval ordered and inside the table's range, the conductor bound at most T_max, and 0 A passing the steady-state test.",
   rateAccepted: "rateWith_rating: the rating passes the steady-state test, lies below 2^14 A, is at least every current below 2^14 A that passes, and expires at t_m + 900 s.  rate_sound: under ModelUntil and a current at most the rating, the conductor stays at or below T_max until the expiry.",
-  short: "shortWith_iff: short accepts exactly when the input has 8 words, version 1, the first seven words in range, the current below 2^14 A, the ambient interval ordered and inside the table's range, and the conductor bound at most T_max.",
+  short: "shortWith_iff: short accepts exactly when the input has 10 words, version 2, the first nine words in range, the current below 2^14 A, the ambient interval ordered and inside the table's range, and the conductor bound at most T_max.",
   shortAccepted: "shortWith_duration: the duration passes the short-term test, lies within the window, and is at least every duration within the window that passes.  short_sound: under ShortUntil and a current at most the proposed one, the conductor stays at or below T_max for the duration.",
   check: "checkWith_iff: check accepts exactly when the input has 1 + 2K + L words, version 1, every injection interval within 2^24 kW of 0 and ordered, every limit at most 2^24 kW, and every line secure over the box.",
   checkOverload: "checkWith_overload: the second word names the least line whose worst-case DC flow over the box exceeds its limit.",
   checkAccepted: "check_sound: every injection in the box gives every line a DC flow, in the table's model, within its limit.",
+  checkWscc: "checkWscc_iff: checkWscc accepts exactly when the input has 26 words, version 1, every injection interval within 2^24 kW of 0 and ordered, every limit at most 2^24 kW, and every line of the WSCC grid secure over the box.",
+  checkWsccOverload: "checkWscc_overload: the second word names the least line whose worst-case flow in the table's model exceeds its limit.",
+  checkWsccAccepted: "checkWscc_sound_dc: every injection in the box gives every line a flow, in the DC model of the WSCC grid's reactances, within its limit plus the rounding margin, at most 67.108864 kW.",
 };
 
+const WSCC_BOX = "1,290000,310000,270000,290000,0,0,-302940,-291060,-220320,-211680,0,0,-252451,-242549,0,0";
 const PRESETS = {
-  rate: [["Worked example", "1,0,33315,30815,31315,61,1000"], ["Ambient low above high", "1,0,33315,31315,30815,61,1000"],
-    ["Ambient 35–55 °C", "1,0,33315,30815,32815,61,1000"], ["Conductor 101 °C", "1,0,37415,30815,31315,61,1000"],
-    ["Version 2", "2,0,33315,30815,31315,61,1000"], ["Six words", "1,0,33315,30815,31315,61"],
-    ["Conductor word 2^64 − 1", "1,0,18446744073709551615,30815,31315,61,1000"], ["Time 2^40 s", "1,1099511627776,33315,30815,31315,61,1000"]],
-  short: [["Short at 1,300 A", "1,0,33315,30815,31315,61,1000,1300"], ["Short at 16,384 A", "1,0,33315,30815,31315,61,1000,16384"],
-    ["Short from 100 °C", "1,0,37315,30815,31315,61,1000,1300"], ["Short from 90 °C", "1,0,36315,30815,31315,61,1000,1300"]],
+  rate: [["Worked example", "2,0,33315,30815,31315,61,1000,0,3600"], ["Ambient low above high", "2,0,33315,31315,30815,61,1000,0,3600"],
+    ["Ambient 35–55 °C", "2,0,33315,30815,32815,61,1000,0,3600"], ["Conductor 101 °C", "2,0,37415,30815,31315,61,1000,0,3600"],
+    ["Version 1", "1,0,33315,30815,31315,61,1000,0,3600"], ["Eight words", "2,0,33315,30815,31315,61,1000,0"],
+    ["Conductor word 2^64 − 1", "2,0,18446744073709551615,30815,31315,61,1000,0,3600"],
+    ["Time 2^40 s", "2,1099511627776,33315,30815,31315,61,1000,0,3600"],
+    ["Direction start 360°", "2,0,33315,30815,31315,61,1000,3600,0"], ["Direction width 360.1°", "2,0,33315,30815,31315,61,1000,0,3601"],
+    ["Cross-wind at 16:45", "2,60300,34315,30875,31055,60,709,3110,500"], ["Wind near the axis at 16:45", "2,60300,34315,30875,31055,60,709,2210,500"]],
+  short: [["Short at 1,300 A", "2,0,33315,30815,31315,61,1000,0,3600,1300"], ["Short at 16,384 A", "2,0,33315,30815,31315,61,1000,0,3600,16384"],
+    ["Short from 100 °C", "2,0,37315,30815,31315,61,1000,0,3600,1300"], ["Short from 90 °C", "2,0,36315,30815,31315,61,1000,0,3600,1300"]],
   check: [["Every line at 279,714 kW", "1,300000,600000,-500000,-200000,-300000,0,279714,279714,279714,279714,279714"],
     ["Every line at 469,906 kW", "1,300000,600000,-500000,-200000,-300000,0,469906,469906,469906,469906,469906"],
     ["Lines 0–1, 1–2 at 469,906 kW", "1,300000,600000,-500000,-200000,-300000,0,469906,469906,279714,279714,279714"],
     ["Line 0–1 at 469,906 kW", "1,300000,600000,-500000,-200000,-300000,0,469906,279714,279714,279714,279714"],
     ["Bus 1 low above high", "1,600000,300000,-500000,-200000,-300000,0,469906,469906,469906,469906,469906"]],
+  checkWscc: [["Loads 90 %, Birch 300, Cedar 280, lines at 1,000 A", `${WSCC_BOX},215650,215650,215650,215650,215650,215650,250000,450000,325000`],
+    ["The same, lines at 833 A", `${WSCC_BOX},179625,179625,179625,179625,179625,179625,250000,450000,325000`],
+    ["The same at 1,000 A, line 7–8 without a rating", `${WSCC_BOX},215650,215650,215650,215650,0,215650,250000,450000,325000`]],
 };
 
 /** The word of a field's text: a decimal from 0 to 2^64 − 1, or from −2^63 for `check`. */
@@ -677,15 +705,18 @@ function parseWord(text, signed) {
 function readings(name, words) {
   const out = words.map(() => ({ text: "", bad: false }));
   const n = i => (words[i] === null || words[i] === undefined ? null : words[i]);
-  if (name === "check") {
+  if (SIGNED[name]) {
+    const buses = name === "check" ? 3 : BUSES.length;
+    const lines = name === "check" ? 5 : BRANCHES.length;
     words.forEach((w, i) => {
       if (w === null) { out[i] = { text: "not a word", bad: true }; return; }
       if (i === 0) out[i] = { text: String(w), bad: w !== 1n };
-      else if (i <= 6) {
+      else if (i <= 2 * buses) {
         const v = BigInt.asIntN(64, w);
         out[i] = { text: `${(Number(v) / 1000).toLocaleString("en-US")} MW`, bad: v < -(2n ** 24n) || v > 2n ** 24n };
         if (i % 2 === 0 && n(i - 1) !== null && BigInt.asIntN(64, words[i - 1]) > v) { out[i].bad = out[i - 1].bad = true; out[i].text += ", below low"; }
-      } else if (i <= 11) out[i] = { text: `${(Number(w) / 1000).toLocaleString("en-US")} MW`, bad: w > 2n ** 24n };
+      } else if (i <= 2 * buses + lines) out[i] = { text: `${(Number(w) / 1000).toLocaleString("en-US")} MW`, bad: w > 2n ** 24n };
+      else out[i] = { text: "extra word", bad: true };
     });
     return out;
   }
@@ -693,13 +724,16 @@ function readings(name, words) {
   words.forEach((w, i) => {
     if (w === null) { out[i] = { text: "not a word", bad: true }; return; }
     switch (i) {
-      case 0: out[i] = { text: String(w), bad: w !== 1n }; break;
+      case 0: out[i] = { text: String(w), bad: w !== 2n }; break;
       case 1: out[i] = { text: `${w.toLocaleString("en-US")} s`, bad: w >= 2n ** 40n }; break;
       case 2: out[i] = { text: temp(w), bad: w > 2n ** 16n || w > LINE[1] }; if (w > LINE[1] && w <= 2n ** 16n) out[i].text += ", above T_max"; break;
       case 3: case 4: out[i] = { text: temp(w), bad: w > 2n ** 16n || (i === 3 ? w < LINE[4] : w > LINE[5]) }; break;
       case 5: out[i] = { text: `${n2(Number(w) / 100)} m/s`, bad: w > 2n ** 16n }; break;
       case 6: out[i] = { text: `${n0(Number(w))} W/m²`, bad: w > 2n ** 11n }; break;
-      case 7: out[i] = { text: `${w.toLocaleString("en-US")} A`, bad: name === "short" && w >= 2n ** 14n }; break;
+      case 7: out[i] = { text: w < 3600n ? `${(Number(w) / 10).toFixed(1)}°` : `${w.toLocaleString("en-US")} tenths of a degree`, bad: w >= 3600n }; break;
+      case 8: out[i] = { text: w <= 3600n ? `${(Number(w) / 10).toFixed(1)}° clockwise` : `${w.toLocaleString("en-US")} tenths of a degree`, bad: w > 3600n }; break;
+      case 9: if (name === "short") { out[i] = { text: `${w.toLocaleString("en-US")} A`, bad: w >= 2n ** 14n }; break; }
+      // falls through
       default: out[i] = { text: "extra word", bad: true };
     }
   });
@@ -713,20 +747,20 @@ function readings(name, words) {
 function renderCall() {
   const d = app.direct;
   const fields = FIELDS[d.name];
-  const words = d.words.map(t => parseWord(t, d.name === "check"));
+  const words = d.words.map(t => parseWord(t, SIGNED[d.name]));
   const reads = readings(d.name, words);
-  $("exports").innerHTML = ["rate", "short", "check"].map(x => `<button data-export="${x}" aria-pressed="${x === d.name}" class="mono">${x}</button>`).join("");
-  const by = app.host?.has(d.name) ? `Calls go to ${app.host.info.name}, the instance that runs the simulation, and leave the simulation unchanged.` : "The module did not load, so calls go to the reference model.";
-  $("call-note").textContent = `${by}  Any word may hold any value from 0 to 2^64 − 1${d.name === "check" ? ", and an injection may be negative; check is the export of the four-bus test grid" : ""}.`;
+  $("exports").innerHTML = ["rate", "short", "check", "checkWscc"].map(x => `<button data-export="${x}" aria-pressed="${x === d.name}" class="mono">${x}</button>`).join("");
+  const by = app.calls.module(d.name) ? `Calls go to ${app.host.info.name}, the instance that runs the simulation, and leave the simulation unchanged.` : "The module did not load, so calls go to the reference model.";
+  $("call-note").textContent = `${by}  Any word may hold any value from 0 to 2^64 − 1${SIGNED[d.name] ? `, and an injection may be negative; ${d.name === "check" ? "check is the export of the four-bus test grid" : "checkWscc checks the WSCC 9-bus grid"}` : ""}.`;
   $("words").innerHTML = `<thead><tr><th>#</th><th>Field</th><th>Word</th><th>Reads as</th></tr></thead><tbody>${d.words.map((t, i) => `<tr><td class="mono muted">${i}</td><td>${esc(fields[i] ?? "Extra")}</td><td><input class="word${reads[i].bad ? " invalid" : ""}" data-word="${i}" value="${esc(t)}" aria-label="Word ${i}, ${esc(fields[i] ?? "extra")}"></td><td class="${reads[i].bad ? "invalid" : "muted"}">${esc(reads[i].text)}</td></tr>`).join("")}</tbody>`;
   $("call").textContent = `Call ${d.name}`;
   const o = d.outcome;
   if (o) {
     const status = Number(o.words[0]);
-    const names = o.name === "check" ? CHECK_STATUS : RATE_STATUS;
-    let text = o.name === "check" ? STATEMENTS.check : STATEMENTS[o.name];
+    const names = SIGNED[o.name] ? CHECK_STATUS : RATE_STATUS;
+    let text = STATEMENTS[o.name];
     if (status === 0) text += `  ${STATEMENTS[`${o.name}Accepted`]}`;
-    if (o.name === "check" && status === 5) text += `  ${STATEMENTS.checkOverload}`;
+    if (SIGNED[o.name] && status === 5) text += `  ${STATEMENTS[`${o.name}Overload`]}`;
     $("call-result").innerHTML = o.error
       ? `<span class="mono" style="color: ${COLOURS.over}">${esc(o.name)} trapped: ${esc(o.error)}</span>`
       : `<div class="mono">${esc(o.name)} → ${o.words.join(", ")} · status ${names[status] ?? status}${o.source === "module" ? "" : " · reference model"}</div><div style="margin-top: 4px">${esc(text)}</div>`;
@@ -736,7 +770,7 @@ function renderCall() {
   $("presets").innerHTML = PRESETS[d.name].map(([label, ws], i) => {
     const r = app.calls[d.name](ws.split(",").map(w => BigInt.asUintN(64, BigInt(w))));
     const status = Number(r.words[0]);
-    const names = d.name === "check" ? CHECK_STATUS : RATE_STATUS;
+    const names = SIGNED[d.name] ? CHECK_STATUS : RATE_STATUS;
     const shown = status === 0 ? (d.name === "rate" ? `${r.words[1]} A` : d.name === "short" ? `${r.words[1]} s` : "accepted") : names[status];
     return `<button data-preset="${i}"><span>${esc(label)}</span><span class="r">${esc(shown)}</span></button>`;
   }).join("");
@@ -744,7 +778,7 @@ function renderCall() {
 
 function callDirect() {
   const d = app.direct;
-  const words = d.words.map(t => parseWord(t, d.name === "check"));
+  const words = d.words.map(t => parseWord(t, SIGNED[d.name]));
   if (words.some(w => w === null)) {
     d.outcome = { name: d.name, error: "a field does not hold a word", words: [] };
   } else {
@@ -755,10 +789,11 @@ function callDirect() {
       d.outcome = { name: d.name, error: e.message, words: [] };
     }
     const status = Number(d.outcome.words[0]);
-    const names = d.name === "check" ? CHECK_STATUS : RATE_STATUS;
+    const names = SIGNED[d.name] ? CHECK_STATUS : RATE_STATUS;
     app.directLog.push({ t: app.sim.s.t, kind: "experiment", call: d.name, source: d.outcome.source,
       inputs: `Direct call with [${words.join(", ")}]`, result: `${names[status] ?? status} · ${d.outcome.words.join(", ")}`,
-      theorem: status === 0 ? { rate: "rate_sound", short: "short_sound", check: "check_sound" }[d.name] : `${d.name}With_iff` });
+      theorem: status === 0 ? { rate: "rate_sound", short: "short_sound", check: "check_sound", checkWscc: "checkWscc_sound_dc" }[d.name]
+        : d.name === "checkWscc" ? "checkWscc_iff" : `${d.name}With_iff` });
     app.dirty = true;
   }
   renderCall();
@@ -768,9 +803,9 @@ function fuzzDirect() {
   const d = app.direct;
   const cases = inputs(d.name, 1000, app.fuzzSeed++);
   const r = compare(cases, ws => app.calls[d.name](ws).words, REFERENCE[d.name]);
-  const names = d.name === "check" ? CHECK_STATUS : RATE_STATUS;
+  const names = SIGNED[d.name] ? CHECK_STATUS : RATE_STATUS;
   const counts = [...r.statuses].sort((a, b) => Number(a[0] - b[0])).map(([k, v]) => `${names[Number(k)]} ${v}`).join(" · ");
-  const against = app.host?.has(d.name) ? "differences from the reference model" : "differences (the module did not load, so both sides are the reference model)";
+  const against = app.calls.module(d.name) ? "differences from the reference model" : "differences (the module did not load, so both sides are the reference model)";
   $("fuzz-result").innerHTML = `${esc(counts)}<br>${r.traps.length} traps · ${r.differences.length} ${against}${r.differences.length ? `<br><span class="mono">${esc(r.differences[0].words.join(","))}: ${r.differences[0].got} against ${r.differences[0].want}</span>` : ""}`;
 }
 

@@ -54,15 +54,19 @@ export function worseBounds(list) {
   }));
 }
 
-/** The input words of `rate`, layout version 1, for the snapshot time `time` in s, the line
-monitor's reading `reading` in C, and the line's bounds. */
-export function rateWords(time, reading, bounds) {
-  return [1, time, ck(reading + MARGIN.conductor, true), ck(bounds.ambient[0], false),
-    ck(bounds.ambient[1], true), cms(bounds.wind), wm2(bounds.irradiance)].map(BigInt);
+/** The input words of `rate`, layout version 2, for the snapshot time `time` in s, the line
+monitor's reading `reading` in C, the line's bounds, and the direction interval `direction`, its
+start and width in tenths of a degree. */
+export function rateWords(time, reading, bounds, direction) {
+  return [2, time, ck(reading + MARGIN.conductor, true), ck(bounds.ambient[0], false),
+    ck(bounds.ambient[1], true), cms(bounds.wind), wm2(bounds.irradiance), ...direction].map(BigInt);
 }
 
-/** The direction interval of `bounds` in the words that console.md proposes for layout version 2:
-its start below 3,600 and its width at most 3,600, in tenths of a degree, rounded outward. */
+/** The full circle, start 0 and width 3,600, whose least attack angle is 0 against every axis. */
+export const FULL_CIRCLE = [0, 3600];
+
+/** The direction interval of `bounds` in the words of layout version 2: its start below 3,600
+and its width at most 3,600, in tenths of a degree, rounded outward. */
 export function directionWords(bounds) {
   const start = Math.floor(bounds.from[0] * 10);
   const end = Math.ceil(bounds.from[1] * 10);

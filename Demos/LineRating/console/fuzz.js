@@ -1,4 +1,5 @@
-// Random inputs for the exports `rate`, `short`, and `check`, and their comparison with the
+// Random inputs for the exports `rate`, `short`, `check`, and `checkWscc`, input layout version 2
+// for `rate` and `short`, and their comparison with the
 // reference model.  An input either has a length drawn from the lengths near the export's and
 // words drawn from the full range, small values, values near the bounds of the programs' range
 // checks, and values near 2^64, or is a valid input in which, with probability 1/2, one word takes
@@ -6,7 +7,7 @@
 
 import { generator } from "./random.js";
 
-const BOUNDS = [1n << 11n, 1n << 14n, 1n << 16n, 1n << 24n, 1n << 40n, 1n << 63n];
+const BOUNDS = [1800n, 3600n, 1n << 11n, 1n << 14n, 1n << 16n, 1n << 24n, 1n << 40n, 1n << 63n];
 const WORD = 1n << 64n;
 
 function anyWord(rng) {
@@ -22,8 +23,9 @@ function anyWord(rng) {
 function validRate(rng) {
   const a = rng.int(22000, 34000);
   const b = rng.int(22000, 34000);
-  return [1n, BigInt(rng.int(0, 2 ** 30)), BigInt(rng.int(22000, 38000)), BigInt(Math.min(a, b)),
-    BigInt(Math.max(a, b)), BigInt(rng.int(0, 700)), BigInt(rng.int(0, 2048))];
+  return [2n, BigInt(rng.int(0, 2 ** 30)), BigInt(rng.int(22000, 38000)), BigInt(Math.min(a, b)),
+    BigInt(Math.max(a, b)), BigInt(rng.int(0, 700)), BigInt(rng.int(0, 2048)),
+    BigInt(rng.int(0, 3599)), BigInt(rng.pick([0, rng.int(0, 900), rng.int(0, 3600), 3600]))];
 }
 
 function validCheck(rng) {
@@ -37,13 +39,26 @@ function validCheck(rng) {
   return words;
 }
 
+function validWscc(rng) {
+  const words = [1n];
+  for (let k = 0; k < 8; k++) {
+    const a = rng.int(-200000, 200000);
+    const b = rng.int(-200000, 200000);
+    words.push(BigInt.asUintN(64, BigInt(Math.min(a, b))), BigInt.asUintN(64, BigInt(Math.max(a, b))));
+  }
+  for (let l = 0; l < 9; l++) words.push(BigInt(rng.int(0, 3000000)));
+  return words;
+}
+
 const VALID = {
   rate: validRate,
   short: rng => [...validRate(rng), BigInt(rng.int(0, 16383))],
   check: validCheck,
+  checkWscc: validWscc,
 };
 
-const LENGTHS = { rate: [0, 1, 6, 7, 8], short: [0, 1, 7, 8, 9], check: [0, 1, 11, 12, 13] };
+const LENGTHS = { rate: [0, 1, 8, 9, 10], short: [0, 1, 9, 10, 11], check: [0, 1, 11, 12, 13],
+  checkWscc: [0, 1, 25, 26, 27] };
 
 /** `n` random inputs of the export `name` from the seed `seed`. */
 export function inputs(name, n, seed) {

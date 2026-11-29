@@ -9,8 +9,9 @@ results of the Python mirror, for the console's tests under Node.
 
 The inputs are those of `cases` with the same options: the case lists of `linerating.py`, drawn in
 the same order from one `random.Random(S)`.  The object holds the test line's profile table
-`ieee738.profile()`, the test grid's table `ieee738.grid_table()`, and for each of `rate`,
-`short`, and `check` the list of pairs of input words and the result words of `rate_words`,
+`ieee738.profile()`, the test grid's table `ieee738.grid_table()`, the WSCC grid's table
+`ieee738.wscc_table()`, the attack cases with `ieee738.attack`, and for each of `rate`, `short`,
+`check`, and `checkWscc` the list of pairs of input words and the result words of `rate_words`,
 `short_words`, or `check_words`.  Every word is a decimal string, since JSON numbers lose
 precision above 2^53.
 """
@@ -36,11 +37,16 @@ def main():
     parser.add_argument("--seed", type=int, default=738)
     args = parser.parse_args()
     rng = random.Random(args.seed)
-    out = {"line": words(ieee738.profile()), "grid": words(ieee738.grid_table())}
+    out = {"line": words(ieee738.profile()), "grid": words(ieee738.grid_table()),
+           "wscc": words(ieee738.wscc_table()),
+           "attack": [[a, s, w, ieee738.attack(a, s, w)]
+                      for a, s, w in linerating.attack_cases(rng, args.random)]}
     for name, cases, mirror in [
             ("rate", linerating.rate_cases(rng, args.random), ieee738.rate_words),
             ("short", linerating.short_cases(rng, args.random), ieee738.short_words),
-            ("check", linerating.check_cases(rng, args.random), ieee738.check_words)]:
+            ("check", linerating.check_cases(rng, args.random), ieee738.check_words),
+            ("checkWscc", linerating.wscc_cases(rng, args.random),
+             lambda xs: ieee738.check_words(xs, ieee738.wscc_table()))]:
         out[name] = [[words(c), words(mirror(c))] for c in cases]
     json.dump(out, sys.stdout)
 

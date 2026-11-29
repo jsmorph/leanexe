@@ -1,7 +1,8 @@
 // Compares the console's reference model, Demos/LineRating/console/reference.js, with the Python
 // mirror tests/linerating/ieee738.py on the inputs of `tests/linerating/linerating.py cases
 // --random 500`, which tests/linerating/console/cases.py prints with the mirror's results, and
-// on the presets of the console's design.
+// on the presets of the console's design.  The WSCC table is the page's, which
+// Demos/LineRating/console/network.js computes from the reactances.
 //
 //   node --test tests/linerating/console/reference.test.mjs
 
@@ -10,7 +11,8 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkWith, GRID4, LINE, rateWith, shortWith } from "../../../Demos/LineRating/console/reference.js";
+import { GRID9 } from "../../../Demos/LineRating/console/network.js";
+import { attack, checkWith, GRID4, LINE, rateWith, shortWith } from "../../../Demos/LineRating/console/reference.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -28,10 +30,18 @@ const data = mirror();
 test("the tables equal the mirror's", () => {
   assert.deepEqual(LINE, big(data.line));
   assert.deepEqual(GRID4, big(data.grid));
+  assert.deepEqual(GRID9, big(data.wscc));
+});
+
+test("the least attack angle agrees with the mirror", () => {
+  const differences = data.attack.filter(([a, s, w, want]) =>
+    attack([0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, BigInt(a)], [0n, 0n, 0n, 0n, 0n, 0n, 0n, BigInt(s), BigInt(w)]) !== BigInt(want));
+  assert.ok(data.attack.length > 1000);
+  assert.deepEqual(differences, []);
 });
 
 for (const [name, program, table] of [["rate", rateWith, LINE], ["short", shortWith, LINE],
-                                      ["check", checkWith, GRID4]]) {
+                                      ["check", checkWith, GRID4], ["checkWscc", checkWith, GRID9]]) {
   test(`${name} agrees with the mirror on every case of linerating.py cases`, () => {
     const differences = [];
     for (const [words, want] of data[name]) {
@@ -44,17 +54,21 @@ for (const [name, program, table] of [["rate", rateWith, LINE], ["short", shortW
 }
 
 test("the presets of the design give the design's results", () => {
-  const base = [1n, 0n, 33315n, 30815n, 31315n, 61n, 1000n];
-  const rate = ws => rateWith(LINE, ws);
+  const ws = text => text.split(",").map(BigInt);
+  const base = "2,0,33315,30815,31315,61,1000,0,3600";
+  const rate = text => rateWith(LINE, ws(text));
   assert.deepEqual(rate(base), [0n, 778n, 900n]);
-  assert.equal(rate([1n, 0n, 33315n, 31315n, 30815n, 61n, 1000n])[0], 4n);
-  assert.equal(rate([1n, 0n, 33315n, 30815n, 32815n, 61n, 1000n])[0], 5n);
-  assert.equal(rate([1n, 0n, 37415n, 30815n, 31315n, 61n, 1000n])[0], 6n);
-  assert.equal(rate([2n, ...base.slice(1)])[0], 2n);
-  assert.equal(rate(base.slice(0, 6))[0], 1n);
-  assert.equal(rate([1n, 0n, 2n ** 64n - 1n, 30815n, 31315n, 61n, 1000n])[0], 3n);
-  assert.equal(rate([1n, 2n ** 40n, 33315n, 30815n, 31315n, 61n, 1000n])[0], 3n);
-  assert.equal(shortWith(LINE, [...base, 16384n])[0], 3n);
-  assert.deepEqual(shortWith(LINE, [1n, 0n, 37315n, 30815n, 31315n, 61n, 1000n, 1300n]),
-    [0n, 0n, 0n]);
+  assert.equal(rate("2,0,33315,31315,30815,61,1000,0,3600")[0], 4n);
+  assert.equal(rate("2,0,33315,30815,32815,61,1000,0,3600")[0], 5n);
+  assert.equal(rate("2,0,37415,30815,31315,61,1000,0,3600")[0], 6n);
+  assert.equal(rate("1,0,33315,30815,31315,61,1000,0,3600")[0], 2n);
+  assert.equal(rate("2,0,33315,30815,31315,61,1000,0")[0], 1n);
+  assert.equal(rate("2,0,18446744073709551615,30815,31315,61,1000,0,3600")[0], 3n);
+  assert.equal(rate("2,1099511627776,33315,30815,31315,61,1000,0,3600")[0], 3n);
+  assert.equal(rate("2,0,33315,30815,31315,61,1000,3600,0")[0], 3n);
+  assert.equal(rate("2,0,33315,30815,31315,61,1000,0,3601")[0], 3n);
+  assert.deepEqual(rate("2,60300,34315,30875,31055,60,709,3110,500"), [0n, 959n, 61200n]);
+  assert.deepEqual(rate("2,60300,34315,30875,31055,60,709,2210,500"), [0n, 843n, 61200n]);
+  assert.equal(shortWith(LINE, ws(`${base},16384`))[0], 3n);
+  assert.deepEqual(shortWith(LINE, ws("2,0,37315,30815,31315,61,1000,0,3600,1300")), [0n, 0n, 0n]);
 });

@@ -4,16 +4,16 @@
 // tuple, which JavaScript receives as an array of BigInt.  The call borrows the block, and the
 // host releases it after the call.
 //
-// `Calls` routes each of the page's calls to the module when the module has the export, and
-// otherwise to the reference model of reference.js, and labels every result with its source.  The
-// module of a2cf4ac04 exports `rate`, `short`, and `check` of the four-bus test grid.  When a
-// module exports the WSCC 9-bus check as `WSCC_EXPORT`, the network check goes to the module.
-// When its `rate` accepts the input layout of version 2, `rateLayout` is 2.
+// `Calls` routes each of the page's calls to the module when the module has the export, and, for
+// `rate` and `short`, takes the input layout of version 2, which `rateLayout` records; otherwise
+// it routes the call to the reference model of reference.js.  It labels every result with its
+// source.  The module of e867dd224 exports `rate` and `short` of layout version 2, `check` of the
+// four-bus test grid, and the WSCC 9-bus check `checkWscc`.
 
 import { checkWith, GRID4, LINE, rateWith, shortWith } from "./reference.js";
 import { sha256 } from "./sha256.js";
 
-/** The export name of the WSCC 9-bus check that the branch fix/linerating-grid adds. */
+/** The export name of the WSCC 9-bus check. */
 export const WSCC_EXPORT = "checkWscc";
 
 export class ModuleHost {
@@ -64,8 +64,13 @@ export class Calls {
   }
 
   run(name, words, reference) {
-    if (this.host?.has(name)) return { words: this.host.call(name, words), source: "module" };
+    if (this.module(name)) return { words: this.host.call(name, words), source: "module" };
     return { words: reference(words), source: "reference" };
+  }
+
+  /** Whether the call `name` goes to the module. */
+  module(name) {
+    return Boolean(this.host?.has(name)) && (!["rate", "short"].includes(name) || this.host.rateLayout === 2);
   }
 
   rate(words) {
@@ -86,7 +91,7 @@ export class Calls {
 
   /** The source of each call: "module" or "reference". */
   sources() {
-    const of = name => (this.host?.has(name) ? "module" : "reference");
+    const of = name => (this.module(name) ? "module" : "reference");
     return { rate: of("rate"), short: of("short"), check: of("check"), wscc: of(WSCC_EXPORT) };
   }
 }

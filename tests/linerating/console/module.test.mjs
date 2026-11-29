@@ -1,7 +1,8 @@
 // Compares the module build/verified/linerating.wasm, called through the console's host
 // Demos/LineRating/console/host.js, with the reference model Demos/LineRating/console/reference.js
 // on the inputs of `tests/linerating/linerating.py cases --random 500` and on 20,000 inputs of the
-// console's fuzzing for each export.  LINERATING_WASM names another module file.
+// console's fuzzing for each export, `checkWscc` under the page's WSCC table.  LINERATING_WASM
+// names another module file.
 //
 //   node --test tests/linerating/console/module.test.mjs
 
@@ -13,7 +14,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { compare, inputs } from "../../../Demos/LineRating/console/fuzz.js";
-import { ModuleHost } from "../../../Demos/LineRating/console/host.js";
+import { ModuleHost, WSCC_EXPORT } from "../../../Demos/LineRating/console/host.js";
+import { GRID9 } from "../../../Demos/LineRating/console/network.js";
 import { checkWith, GRID4, LINE, rateWith, shortWith } from "../../../Demos/LineRating/console/reference.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -26,6 +28,7 @@ const REFERENCE = {
   rate: ws => rateWith(LINE, ws),
   short: ws => shortWith(LINE, ws),
   check: ws => checkWith(GRID4, ws),
+  [WSCC_EXPORT]: ws => checkWith(GRID9, ws),
 };
 
 function cases() {
@@ -40,13 +43,13 @@ test("the host's SHA-256 equals node:crypto's", () => {
   assert.equal(host.info.sha256, createHash("sha256").update(bytes).digest("hex"));
 });
 
-test("the module has the exports of a2cf4ac04 and the input layout of version 1", () => {
-  for (const name of ["alloc", "release", "rate", "short", "check"]) assert.ok(host.has(name), name);
-  assert.equal(host.rateLayout, 1);
+test("the module has the exports of e867dd224 and the input layout of version 2", () => {
+  for (const name of ["alloc", "release", "rate", "short", "check", WSCC_EXPORT]) assert.ok(host.has(name), name);
+  assert.equal(host.rateLayout, 2);
 });
 
 const data = cases();
-for (const name of ["rate", "short", "check"]) {
+for (const name of ["rate", "short", "check", WSCC_EXPORT]) {
   test(`${name}: the module agrees with the reference model on linerating.py cases`, () => {
     const result = compare(data[name].map(([ws]) => ws.map(BigInt)), ws => host.call(name, ws),
       REFERENCE[name]);

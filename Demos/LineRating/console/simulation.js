@@ -19,7 +19,7 @@ import { attackAngle, advance, cooling, steadyTemperature, T_MAX } from "./physi
 import { noise } from "./random.js";
 import { coolCoeff, LINE, RATE_STATUS } from "./reference.js";
 import { arcOf, forecastRange, loadFactor, STATIONS, trueWeather, turn, unionArc } from "./weather.js";
-import { rateWords, SENSOR_ERROR, SPREAD, stationBounds, worseBounds } from "./words.js";
+import { directionWords, FULL_CIRCLE, rateWords, SENSOR_ERROR, SPREAD, stationBounds, worseBounds } from "./words.js";
 
 export const STEP = 10;
 export const WINDOW = 900;
@@ -44,15 +44,33 @@ export const PREMISES = [
   { id: "start", name: "Conductor at the snapshot", lean: "ModelUntil.temp_start", theorem: "rate_sound" },
   { id: "ambient", name: "Ambient in the interval", lean: "ModelUntil.ambient", theorem: "rate_sound" },
   { id: "wind", name: "Wind speed at least the bound", lean: "ModelUntil.wind", theorem: "rate_sound" },
-  { id: "direction", name: "Wind direction in the interval", lean: "the direction premise",
-    theorem: "rate_sound", pending: true },
+  { id: "direction", name: "Wind direction in the interval", lean: "ModelUntil.direction", theorem: "rate_sound" },
   { id: "irradiance", name: "Irradiance at most the bound", lean: "ModelUntil.irradiance", theorem: "rate_sound" },
   { id: "cooling", name: "Cooling at least the table", lean: "ModelUntil.cooling", theorem: "rate_sound" },
   { id: "carries", name: "Current at most the rating", lean: "Carries", theorem: "rate_sound" },
-  { id: "kappa", name: "Current at most κ times the flow", lean: "hcur", theorem: "network_safe" },
-  { id: "box", name: "Injections in the checked box", lean: "InBox", theorem: "check_sound" },
-  { id: "ptdf", name: "Flows follow the PTDF table", lean: "the grid table", theorem: "network_safe" },
+  { id: "hlim", name: "Limit plus margin, times κ, at most the rating", lean: "hlim", theorem: "network_wscc_safe" },
+  { id: "kappa", name: "Current at most κ times the flow", lean: "hcur", theorem: "network_wscc_safe" },
+  { id: "box", name: "Injections in the checked box", lean: "InBox", theorem: "network_wscc_safe" },
+  { id: "ptdf", name: "Flows follow the DC model of the reactances", lean: "Model.Solves", theorem: "network_wscc_safe" },
 ];
+
+/** The bound of the margin of every box that `checkWscc` accepts, `wscc_margin_le`, in kW, and the
+reduction of every line's limit that covers it. */
+export const WSCC_MARGIN_KW = 8 * 2 ** 24 / (2 * 1e6);
+export const LIMIT_REDUCTION_KW = 68;
+
+/** κ in A per kW: 1 / (√3 V pf) with V in kV, at 0.95 per unit of 138 kV and a power factor of
+0.95. */
+export const KAPPA = 1 / (Math.sqrt(3) * 0.95 * KV * 0.95);
+
+/** The azimuth of the profile's critical span in degrees, 77°, that of line 7–8.  The page sends
+that line's direction interval and the full circle for the other lines, which then get ratings
+without direction credit.  The theorem covers those lines through the trajectory whose wind
+direction is fixed at the profile's axis: that direction lies in the full circle, its attack
+angle is 0, so only the angle-0 entries' cooling clauses apply, and those hold for a Drake line of
+any azimuth, since wind along the conductor gives the least forced convection. */
+export const PROFILE_AZIMUTH = Number(LINE[9]) / 10;
+export const creditsDirection = line => line.azimuth === PROFILE_AZIMUTH;
 
 /** The premise of `short_sound` beyond those of `ModelUntil` that the plant can break: the
 current stays at most the proposed short-term current.  `ShortUntil`'s other premises, cooling at
@@ -88,8 +106,10 @@ export function failures(words, rating, v) {
     ambient: ambCk < Number(words[3]) || ambCk > Number(words[4]),
     wind: v.wind * 100 < Number(words[5]),
     irradiance: v.irradiance > Number(words[6]),
+    direction: v.direction !== null && (((Math.floor(v.direction * 10) - Number(words[7])) % 3600) + 3600) % 3600 > Number(words[8]),
     cooling: v.cooling < 1,
     carries: v.current > rating,
+    hlim: !v.hlim,
     kappa: v.vpf < KAPPA_VPF,
     box: !v.inBox,
     ptdf: v.open !== null,
@@ -97,10 +117,11 @@ export function failures(words, rating, v) {
 }
 
 /** The ratio of the cooling at T_max in the weather `w` to the least bound that the premise
-`ModelUntil.cooling` states at the wind speed: the largest coefficient of the entries whose speed is
-at most the wind speed, times the difference from ambient. */
-export function coolingRatio(w) {
-  const h = Number(coolCoeff(LINE, BigInt(Math.floor(w.wind * 100))));
+`ModelUntil.cooling` states at the wind speed and the attack angle `phi` in degrees against the
+profile's axis: the largest coefficient of the entries whose speed and angle are at most those,
+times the difference from ambient. */
+export function coolingRatio(w, phi) {
+  const h = Number(coolCoeff(LINE, BigInt(Math.floor(w.wind * 100)), BigInt(Math.floor(phi * 10))));
   const bound = (h * (Number(LINE[1]) - (w.ambient * 100 + 27315))) / 1e9;
   return bound > 0 ? cooling(T_MAX, w) / bound : Infinity;
 }
@@ -339,10 +360,11 @@ export class Simulation {
       stationBounds(this.s.readings[i], this.forecast(i, w, w + WINDOW), spread));
     return LINES.map((line, l) => {
       const bounds = worseBounds(line.stations.map(id => station[STATION_INDEX[id]]));
-      const words = rateWords(w, this.s.reading[l], bounds);
+      const credit = creditsDirection(line);
+      const words = rateWords(w, this.s.reading[l], bounds, credit ? directionWords(bounds) : FULL_CIRCLE);
       const r = this.world.calls.rate(words);
       const accepted = r.words[0] === 0n;
-      return { t: this.s.t, window: w, words, result: r.words, source: r.source, bounds,
+      return { t: this.s.t, window: w, words, result: r.words, source: r.source, bounds, credit,
         rating: accepted ? Number(r.words[1]) : null, reading: this.s.reading[l] };
     });
   }
@@ -364,11 +386,13 @@ export class Simulation {
     this.logRatings(this.s.provisional, "Provisional ratings from the forecast");
   }
 
-  /** The limits in kW of the check: each line's rating converted by `limit_kw`, 0 for a line
-  without a rating, and each transformer's at `world.transformerKwPerMva`, by default the page's
-  provisional rule. */
+  /** The limits in kW of the check: each line's rating converted by `limit_kw` and reduced by
+  68 kW, so that κ times the limit plus `checkWscc`'s margin is at most the rating, which is
+  `network_wscc_safe`'s premise `hlim`; 0 for a line without a rating or with a converted limit
+  below 68 kW, which no theorem covers and on which the check reports any flow as an overload; and
+  each transformer's at `world.transformerKwPerMva`, by default the page's provisional rule. */
   limits(ratings) {
-    return [...ratings.map(r => (r && r.rating !== null ? limitKw(r.rating, KV) : 0)),
+    return [...ratings.map(r => (r && r.rating !== null ? Math.max(limitKw(r.rating, KV) - LIMIT_REDUCTION_KW, 0) : 0)),
       ...BRANCHES.filter(b => b.mva).map(b => transformerKw(b.mva, this.world.transformerKwPerMva))];
   }
 
@@ -449,11 +473,12 @@ export class Simulation {
     } else if (status === 5) {
       const l = Number(c.result[1]);
       result = `overload ${BRANCHES[l].id} · worst case ${fmt(worst[l])} of ${fmt(c.limits[l] / 1000)} MW`;
+      if (c.limits[l] === 0) result += " · the line has no rating, so any flow on it is an overload, and no theorem covers it";
     } else {
       result = `status ${status}`;
     }
     this.log({ kind: "check", call: "check", source: c.source, inputs, result, status,
-      theorem: c.source === "module" ? "check_sound" : "none: reference model", words: c.words,
+      theorem: c.source === "module" ? "checkWscc_sound_dc" : "none: reference model", words: c.words,
       resultWords: c.result, box: c.box, limits: c.limits });
   }
 
@@ -518,7 +543,9 @@ export class Simulation {
 
   /** The record of line `l` for the window starting at `w`. */
   newRecord(l, w, rating) {
-    return { window: w, rating, fail: {}, tStart: this.s.temps[l], ambMin: Infinity, ambMax: -Infinity,
+    const limit = this.limits(this.s.inForce)[l];
+    return { window: w, rating, limit, fail: {}, tStart: this.s.temps[l], ambMin: Infinity, ambMax: -Infinity,
+      hlim: rating.rating !== null && KAPPA * (limit + WSCC_MARGIN_KW) <= rating.rating,
       windMin: Infinity, from: null, irrMax: -Infinity, coolMin: Infinity, curMax: 0, vpfMin: Infinity,
       boxOut: 0, opens: null };
   }
@@ -557,7 +584,7 @@ export class Simulation {
       const rec = s.records[l][s.records[l].length - 1];
       if (!rec || rec.rating.rating === null) return;
       const w = plant.weather[l];
-      const ratio = coolingRatio(w);
+      const ratio = coolingRatio(w, rec.rating.credit ? w.phi : 0);
       rec.ambMin = Math.min(rec.ambMin, w.ambient);
       rec.ambMax = Math.max(rec.ambMax, w.ambient);
       rec.windMin = Math.min(rec.windMin, w.wind);
@@ -574,7 +601,7 @@ export class Simulation {
       const fails = failures(rec.rating.words, rec.rating.rating, {
         start: s.t === rec.window ? s.temps[l] : null, ambient: w.ambient, wind: w.wind,
         irradiance: w.irradiance, current: plant.currents[l], vpf: plant.vpf[l], cooling: ratio,
-        inBox, open: s.faults.open });
+        direction: rec.rating.credit ? w.from : null, hlim: rec.hlim, inBox, open: s.faults.open });
       for (const [id, failed] of Object.entries(fails)) {
         if (!failed || rec.fail[id] !== undefined) continue;
         rec.fail[id] = s.t;

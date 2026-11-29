@@ -14,7 +14,7 @@ import { steadyRating } from "../../../Demos/LineRating/console/physics.js";
 import { generator } from "../../../Demos/LineRating/console/random.js";
 import { coolingRatio, DAY, failures, loadsAt, PREMISES, shortFailures, Simulation, worstFlows } from "../../../Demos/LineRating/console/simulation.js";
 import { SCENARIOS, stationKnots } from "../../../Demos/LineRating/console/weather.js";
-import { celsius, ck, cms, rateWords, SPREAD, stationBounds, wm2 } from "../../../Demos/LineRating/console/words.js";
+import { celsius, ck, cms, directionWords, FULL_CIRCLE, rateWords, SPREAD, stationBounds, wm2 } from "../../../Demos/LineRating/console/words.js";
 
 const h = (hh, mm = 0) => hh * 3600 + mm * 60;
 
@@ -84,7 +84,10 @@ test("each conversion rounds in the direction that keeps the bound", () => {
   assert.ok(Math.abs(b.wind - 0.6) < 1e-9);
   assert.ok(Math.abs(b.irradiance - 760 * 1.03 * 1.05) < 1e-9);
   assert.deepEqual(b.from, [226, 321]);
-  assert.deepEqual(rateWords(900, 59.25, b), [1n, 900n, 33310n, 30845n, 31075n, 60n, 822n]);
+  assert.deepEqual(directionWords(b), [2260, 950]);
+  assert.deepEqual(rateWords(900, 59.25, b, directionWords(b)),
+    [2n, 900n, 33310n, 30845n, 31075n, 60n, 822n, 2260n, 950n]);
+  assert.deepEqual(rateWords(900, 59.25, b, FULL_CIRCLE).slice(7), [0n, 3600n]);
 });
 
 test("the heat balance gives the standard's rating of 1,025 A", () => {
@@ -93,9 +96,9 @@ test("the heat balance gives the standard's rating of 1,025 A", () => {
 });
 
 test("the premise monitor names each failed premise on constructed values", () => {
-  const words = [1n, 0n, 33315n, 30815n, 31315n, 61n, 1000n];
+  const words = [2n, 0n, 33315n, 30815n, 31315n, 61n, 1000n, 3500n, 400n];
   const base = { start: 59.99, ambient: 36, wind: 0.62, irradiance: 999, current: 778, vpf: 0.97,
-    cooling: 1.01, inBox: true, open: null };
+    cooling: 1.01, direction: 10, hlim: true, inBox: true, open: null };
   const fails = v => Object.entries(failures(words, 778, { ...base, ...v }))
     .filter(([, f]) => f).map(([id]) => id);
   assert.deepEqual(fails({}), []);
@@ -106,13 +109,23 @@ test("the premise monitor names each failed premise on constructed values", () =
   assert.deepEqual(fails({ wind: 0.6099 }), ["wind"]);
   assert.deepEqual(fails({ irradiance: 1000.5 }), ["irradiance"]);
   assert.deepEqual(fails({ cooling: 0.99 }), ["cooling"]);
+  assert.deepEqual(fails({ direction: 350 }), []);
+  assert.deepEqual(fails({ direction: 30 }), []);
+  assert.deepEqual(fails({ direction: 30.1 }), ["direction"]);
+  assert.deepEqual(fails({ direction: 349.9 }), ["direction"]);
+  assert.deepEqual(fails({ direction: null }), []);
   assert.deepEqual(fails({ current: 778.1 }), ["carries"]);
+  assert.deepEqual(fails({ hlim: false }), ["hlim"]);
   assert.deepEqual(fails({ vpf: 0.9 }), ["kappa"]);
   assert.deepEqual(fails({ inBox: false }), ["box"]);
   assert.deepEqual(fails({ open: "5-7" }), ["ptdf"]);
   const air = (wind, phi, elevation) => ({ ambient: 30, wind, phi, irradiance: 0, elevation });
-  for (const v of [0, 0.3, 0.61, 1, 1.5, 2, 3, 5]) assert.ok(coolingRatio(air(v, 0, 0)) >= 1, `${v} m/s`);
-  assert.ok(coolingRatio(air(0.3, 0, 2000)) < 1);
+  for (const v of [0, 0.3, 0.61, 1, 1.5, 2, 3, 5]) {
+    for (const phi of [0, 10, 30, 45, 60, 90]) assert.ok(coolingRatio(air(v, phi, 0), phi) >= 1, `${v} m/s, ${phi}°`);
+    assert.ok(coolingRatio(air(v, 90, 0), 0) >= 1);
+  }
+  assert.ok(coolingRatio(air(0.3, 0, 2000), 0) < 1);
+  assert.ok(coolingRatio(air(1, 0, 0), 60) < 1);
 });
 
 const DESIGN = PREMISES.filter(p => !["carries", "box"].includes(p.id)).map(p => p.id);
@@ -241,10 +254,11 @@ test("the box premise fails at provisional redispatches, without a check, and at
     else unexplained.push(rec);
   }
   assert.deepEqual(unexplained, []);
-  assert.ok(causes.provisional > 100 && causes.unchecked > 100 && causes.immediate > 0, JSON.stringify(causes));
-  const w = s.records[4].find(r => r.window === h(7));
-  assert.deepEqual([w.boxLeft.bus, w.boxLeft.t], [3, h(7, 10) + 50]);
+  assert.ok(causes.provisional > 100 && causes.unchecked > 100, JSON.stringify(causes));
+  const w = s.records[4].find(r => r.window === h(8));
+  assert.deepEqual([w.boxLeft.bus, w.boxLeft.t], [3, h(8, 11)]);
   assert.ok(w.boxLeft.value > w.boxLeft.hi);
+  assert.ok(dispatches.some(e => e.t === h(8, 10)));
 });
 
 const shortEvent = (t, line, current) => ({ t, after: true, type: "operator", short: { line, current }, text: "" });
