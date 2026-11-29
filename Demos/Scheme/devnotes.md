@@ -140,6 +140,23 @@ Three findings constrain the other tracks and part R7.  Track B's mutation of ve
 
 The times and peaks are those of `lake env lean` on each file alone through `tools/leanrun` at one thread on spark2, after its imports were built; most of the peak is the imported environment.  Part R1 has 2,669 lines against the plan's estimate of 3,000, and every theorem depends only on `propext`, `Classical.choice`, and `Quot.sound`.
 
+### R2 and R3: statements and first cases
+
+The main statements of the expander's and the evaluator's parts are definitions of propositions until their proofs are complete, so that every theorem of the track is a finished proof: `ExpanderSpec` and `TopSpec` in `ExpandSpec.lean`, and `StepSpec` in `EvalSpec.lean`.  `ExpanderSpec` states that from every start of an expansion in one of the modes `EXPAND`, `EXP_OR`, `EXP_AND`, `EXP_COND`, and `EXP_QQ` (`ExpStart`: the datum's word in `x`, the scope in `env`, interned symbols, and no symbol between the program's text and `top`) the run reaches an end (`ExpEnd`): out of space only when fewer free slots than the datum's cost remain, the syntax error of the reference function, or the mode `EXPANDED` above the same frame chain with the code of the reference's expression in `val`, every slot below the start unchanged, and the registers that the expander does not use unchanged.  `TopSpec` states the same for `topExpand` against `expandTop`, ending in `TOPCODE` with the chain of top-level forms.  `StepSpec` states that every rule of the reference's `step` except those of the top-level frames is matched by one or more steps of the machine from a related configuration (`ConfigRep`), with a map that grows by fresh places and a bound on the slots that the rule allocates (`stepCost`), so that part R7 can bound the arena of a terminating run.
+
+The standard procedures enter `StepSpec` as hypotheses `PrimSim`, one for the numeric layer (part R5) and one for each family.  A family's hypothesis states that from a related call of one of its procedures the run reaches the configuration that the reference's `applyPrim` gives, so a family that adds procedures proves its own hypothesis and changes neither `StepSpec` nor the other families' proofs.  The families have no operations today, so `strings_sim`, `flonum_sim`, and `ports_sim` hold by the emptiness of their operation types.
+
+The cost of an expansion is 32 slots for each constructor of the datum, and a vector's elements count once more (`datumCost`), since the expansion of a quasiquoted vector first builds a fresh list of the elements and then expands that list; with 32 slots for each constructor alone, a vector of more than 28 elements would exceed its bound.  The first cases of both parts are proved.  `expand_const`, `expand_nil_vec`, and `expand_sym` cover the atoms, strings, the empty combination, vectors, keywords, and variables, which end in one step; `expEnd_node` and `expEnd_error` state the end of any expansion whose last step allocates one node or signals an error.  `eval_const` covers every constant, with `PrimRep.unique`, which rests on the kernel's check `prim_codes_agree` that two names of one procedure have one code in the table, and `eval_lam` covers the creation of a closure through `EvalOk.alloc`, the lemma that an allocation with one fresh location keeps the invariants of evaluation.
+
+| Module | Content | Lines | Time at one thread | Peak |
+|---|---|---|---|---|
+| `ExpandSpec.lean` | statements of R2 | 153 | 1.9 s | 2.2 GB |
+| `ExpandBase.lean` | the expander's one-step cases | 239 | 3.7 s | 2.2 GB |
+| `EvalSpec.lean` | statements of R3 and the families | 152 | 1.7 s | 2.2 GB |
+| `EvalBase.lean` | constants, closures, and allocation | 286 | 4.4 s | 2.8 GB |
+
+The plan estimates 6,000 lines for the expander and 5,000 for the evaluator, so the 830 lines of statements and first cases are a small part of each.  The native case executable gives its 522 lines with exit status 0 after these changes, which touch no file that it reads.
+
 ## Plan
 
 - [x] Stage 1: design report.
@@ -153,5 +170,6 @@ The times and peaks are those of `lake env lean` on each file alone through `too
 - [x] Task S1: the kinds, the end-of-file object, the codes, and the entries of the tracks, and the families' modules.
 - [x] Task S3: the tracks' corpus programs and case lists in files of their own.
 - [x] Track R, part R1: the arena and the representation.
-- [ ] Track R, part R2: the expander.
-- [ ] Track R, part R3: the evaluator and `call/cc`.
+- [x] Track R, parts R2 and R3: the statements, the expander's one-step cases, constants, and closures.
+- [ ] Track R, part R2: the expander's remaining forms (applications, `lambda`, `if`, `set!`, `begin`, `let`, `letrec`, `and`, `or`, `cond`, `case`, quasiquotation, and the top level).
+- [ ] Track R, part R3: the evaluator's remaining rules (variables, calls, `if`, `set!`, sequences, definitions, `apply`, `map`, `for-each`, `call/cc`, and escapes).
