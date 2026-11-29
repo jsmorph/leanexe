@@ -1,0 +1,323 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
+"""The cooling table of the line rating demo, from the heat balance of IEEE Std 738-2012, and the
+rules of the demo's programs applied a second time with exact integers.
+
+    uv run tests/linerating/ieee738.py example
+    uv run tests/linerating/ieee738.py table
+    uv run tests/linerating/ieee738.py network
+    uv run tests/linerating/ieee738.py limit RATING_A VOLTAGE_KV
+    uv run tests/linerating/ieee738.py rate WORD ...
+    uv run tests/linerating/ieee738.py short WORD ...
+    uv run tests/linerating/ieee738.py check WORD ...
+
+`example` reproduces the steady-state rating of the standard's worked example, a Drake ACSR
+conductor at 100 C in 40 C air with a perpendicular wind of 0.61 m/s.  `table` computes the test
+line's cooling coefficients: for each wind speed of the table, the least ratio of convective and
+radiative cooling to the temperature difference, at a conductor temperature of `T_MAX`, over
+ambient temperatures from `AMB_MIN` to `AMB_MAX` in steps of 0.01 K, for wind parallel to the
+conductor, scaled by `MARGIN` and rounded down to nW/(m cK).  It prints the profile table of
+`Demos/LineRating/Line.lean`, and `network` prints the grid table of
+`Demos/LineRating/NetworkGrid.lean`.  `limit` converts a rating in amperes to a limit in kW at
+0.95 per unit voltage and a power factor of 0.95.
+
+`rate`, `short`, and `check` take the input words of `rateWith`, `shortWith`, and `checkWith`,
+with every word given, and print the result words that the programs of
+`Demos/LineRating/Program.lean` and `Demos/LineRating/NetworkProgram.lean` return under the test
+tables: the status index and two words, or the status index and a line.  `rate_words`,
+`short_words`, and `check_words` compute them, and `tests/linerating/linerating.py cases`
+compares them with the module's results.
+
+The forced-convection terms increase with the wind speed at a fixed temperature difference, so an
+entry computed at speed v bounds the cooling at every speed at least v.  The grid over ambient
+temperatures and the margin make the table's minimum a computed one: no theorem states that the
+table bounds the standard's cooling, and the Lean theorems take that bound as a premise.
+"""
+import functools
+import math
+import sys
+
+D = 0.02814          # Drake outer diameter, m
+EMISSIVITY = 0.8
+ABSORPTIVITY = 0.8
+ELEVATION = 0.0      # m
+T_MAX = 100.0        # C
+AMB_MIN = -40.0      # C
+AMB_MAX = 50.0       # C
+R25 = 7.283e-5       # ohm/m at 25 C
+R75 = 8.688e-5       # ohm/m at 75 C
+MCP = 1300.0         # J/(m K), below the standard's 1310 for Drake
+WINDOW = 900         # s
+MARGIN = 0.98
+SPEEDS = [0, 30, 61, 100, 150, 200, 300, 500]   # cm/s
+
+
+def air(t_film):
+    """Density (kg/m^3), dynamic viscosity (Pa s), and conductivity (W/(m K)) of air at the film
+    temperature, C, at the line's elevation, from clause 4.4.1 of the standard."""
+    rho = (1.293 - 1.525e-4 * ELEVATION + 6.379e-9 * ELEVATION**2) / (1 + 0.00367 * t_film)
+    mu = 1.458e-6 * (t_film + 273) ** 1.5 / (t_film + 383.4)
+    k = 2.424e-2 + 7.477e-5 * t_film - 4.407e-9 * t_film**2
+    return rho, mu, k
+
+
+def convection(ts, ta, v, k_angle):
+    """Convective cooling, W/m: the larger of the two forced forms and the natural form."""
+    rho, mu, k = air((ts + ta) / 2)
+    dt = ts - ta
+    re = D * rho * v / mu
+    qc1 = k_angle * (1.01 + 1.35 * re**0.52) * k * dt
+    qc2 = k_angle * 0.754 * re**0.6 * k * dt
+    qcn = 3.645 * rho**0.5 * D**0.75 * max(dt, 0.0) ** 1.25
+    return max(qc1, qc2, qcn)
+
+
+def radiation(ts, ta):
+    """Radiative cooling, W/m."""
+    return 17.8 * D * EMISSIVITY * (((ts + 273) / 100) ** 4 - ((ta + 273) / 100) ** 4)
+
+
+def resistance(t):
+    """AC resistance, ohm/m, by linear interpolation through the 25 C and 75 C values."""
+    return R25 + (R75 - R25) * (t - 25) / 50
+
+
+def example():
+    qc = convection(100, 40, 0.61, 1.0)
+    qr = radiation(100, 40)
+    qs = 22.44
+    i = math.sqrt((qc + qr - qs) / resistance(100))
+    print(f"q_c {qc:.2f} W/m, q_r {qr:.2f} W/m, q_s {qs:.2f} W/m, R {resistance(100):.4e} ohm/m")
+    print(f"rating {i:.0f} A")
+
+
+def coefficient(v_cm):
+    """Least cooling coefficient, nW/(m cK), at speed v over the ambient range, parallel wind."""
+    k_parallel = 1.194 - 1 + 0.194
+    v = v_cm / 100
+    lowest = math.inf
+    steps = round((AMB_MAX - AMB_MIN) * 100)
+    for n in range(steps + 1):
+        ta = AMB_MIN + n / 100
+        h = (convection(T_MAX, ta, v, k_parallel) + radiation(T_MAX, ta)) / (T_MAX - ta)
+        lowest = min(lowest, h)
+    return math.floor(lowest * MARGIN * 1e9 / 100)
+
+
+def ck(c):
+    return round((c + 273.15) * 100)
+
+
+@functools.cache
+def profile():
+    words = [1, ck(T_MAX), math.ceil(resistance(T_MAX) * 1e9), round(ABSORPTIVITY * D * 1e6),
+             ck(AMB_MIN), ck(AMB_MAX), WINDOW, round(MCP * 1e9 / 100), len(SPEEDS)]
+    for v in SPEEDS:
+        words += [v, coefficient(v)]
+    return words
+
+
+def table():
+    words = profile()
+    print("#[" + ", ".join(str(w) for w in words) + "]")
+    for v, h in zip(words[9::2], words[10::2]):
+        print(f"  {v / 100:.2f} m/s  {h} nW/(m cK)  {h * 100 / 1e9:.4f} W/(m K)")
+
+
+WORD = 2**64
+
+RATE_STATUS = ["accepted", "length", "version", "range", "order", "ambient", "hot", "noRating"]
+CHECK_STATUS = ["accepted", "length", "version", "range", "order", "overload"]
+
+
+def cool(words, wind):
+    """The cooling coefficient at the wind speed bound `wind`."""
+    h = 0
+    for j in range(words[8]):
+        if words[9 + 2 * j] <= wind:
+            h = max(h, words[10 + 2 * j])
+    return h
+
+
+def range_ok(xs):
+    """The range check of the first seven input words, `rangeOk`."""
+    return (xs[1] < 2**40 and xs[2] <= 2**16 and xs[3] <= 2**16 and xs[4] <= 2**16
+            and xs[5] <= 2**16 and xs[6] <= 2**11)
+
+
+def rate_words(xs, line=None):
+    """The result words of `rateWith line xs`: status, rating, and expiry."""
+    line = line or profile()
+    if len(xs) != 7:
+        return (1, 0, 0)
+    if xs[0] != 1:
+        return (2, 0, 0)
+    if not range_ok(xs):
+        return (3, 0, 0)
+    if not xs[3] <= xs[4]:
+        return (4, 0, 0)
+    if not (line[4] <= xs[3] and xs[4] <= line[5]):
+        return (5, 0, 0)
+    if not xs[2] <= line[1]:
+        return (6, 0, 0)
+    solar = 1000 * line[3] * xs[6] % WORD
+    out = cool(line, xs[5]) * ((line[1] - xs[4]) % WORD) % WORD
+    passes = lambda i: (i * i * line[2] + solar) % WORD < out
+    if not passes(0):
+        return (7, 0, 0)
+    lo, hi = 0, 16384
+    for _ in range(14):
+        mid = (lo + hi) // 2
+        lo, hi = (mid, hi) if passes(mid) else (lo, mid)
+    best = max(i for i in range(16384) if passes(i))
+    assert lo == best, (xs, lo, best)
+    return (0, lo, (xs[1] + line[6]) % WORD)
+
+
+def short_words(xs, line=None):
+    """The result words of `shortWith line xs`: status, duration, and end."""
+    line = line or profile()
+    if len(xs) != 8:
+        return (1, 0, 0)
+    if xs[0] != 1:
+        return (2, 0, 0)
+    if not (range_ok(xs) and xs[7] < 16384):
+        return (3, 0, 0)
+    if not xs[3] <= xs[4]:
+        return (4, 0, 0)
+    if not (line[4] <= xs[3] and xs[4] <= line[5]):
+        return (5, 0, 0)
+    if not xs[2] <= line[1]:
+        return (6, 0, 0)
+    heat = (xs[7] * xs[7] * line[2] + 1000 * line[3] * xs[6]) % WORD
+    budget = line[7] * ((line[1] - max(xs[2], xs[4])) % WORD) % WORD
+    if budget == 0:
+        d = 0
+    elif heat == 0:
+        d = line[6]
+    else:
+        d = min(line[6], (budget - 1) // heat)
+    return (0, d, (xs[1] + d) % WORD)
+
+
+def signed(w):
+    return w - WORD if w >= 2**63 else w
+
+
+def check_words(xs, grid=None):
+    """The result words of `checkWith grid xs`: status and line."""
+    grid = grid or grid_table()
+    lines, buses = grid[1], grid[2]
+    if len(xs) != 1 + 2 * buses + lines:
+        return (1, 0)
+    if xs[0] != 1:
+        return (2, 0)
+    lows = [signed(xs[1 + 2 * k]) for k in range(buses)]
+    highs = [signed(xs[2 + 2 * k]) for k in range(buses)]
+    limits = [xs[1 + 2 * buses + l] for l in range(lines)]
+    if not (all(-2**24 <= a and b <= 2**24 for a, b in zip(lows, highs))
+            and all(m <= 2**24 for m in limits)):
+        return (3, 0)
+    if not all(a <= b for a, b in zip(lows, highs)):
+        return (4, 0)
+    for l in range(lines):
+        row = [signed(grid[3 + l * buses + k]) for k in range(buses)]
+        low = sum(min(p * a, p * b) for p, a, b in zip(row, lows, highs))
+        high = sum(max(p * a, p * b) for p, a, b in zip(row, lows, highs))
+        if not (-limits[l] * 10**6 <= low and high <= limits[l] * 10**6):
+            return (5, l)
+    return (0, 0)
+
+
+def rate(args):
+    print(*rate_words([int(a) for a in args]))
+
+
+def short(args):
+    print(*short_words([int(a) for a in args]))
+
+
+LINES = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)]
+BUSES = 4
+
+
+@functools.cache
+def ptdfs():
+    """PTDFs in ppm of the test grid: four buses, the slack bus 0, and five lines of equal
+    reactance, from the inverse of the reduced susceptance matrix in exact rationals."""
+    from fractions import Fraction
+    n = BUSES - 1
+    b = [[Fraction(0)] * n for _ in range(n)]
+    for i, j in LINES:
+        for u, v in ((i, j), (j, i)):
+            if u:
+                b[u - 1][u - 1] += 1
+                if v:
+                    b[u - 1][v - 1] -= 1
+    inv = [[Fraction(int(r == c)) for c in range(n)] for r in range(n)]
+    for c in range(n):
+        p = b[c][c]
+        b[c] = [x / p for x in b[c]]
+        inv[c] = [x / p for x in inv[c]]
+        for r in range(n):
+            if r != c and b[r][c]:
+                f = b[r][c]
+                b[r] = [x - f * y for x, y in zip(b[r], b[c])]
+                inv[r] = [x - f * y for x, y in zip(inv[r], inv[c])]
+    theta = lambda bus, k: inv[bus - 1][k] if bus else Fraction(0)
+    rows = [[(theta(i, k) - theta(j, k)) * 10**6 for k in range(n)] for i, j in LINES]
+    assert all(v.denominator == 1 for r in rows for v in r)
+    return [[int(v) for v in r] for r in rows]
+
+
+def grid_table():
+    rows = ptdfs()
+    return [1, len(LINES), BUSES - 1] + [v % WORD for r in rows for v in r]
+
+
+def network():
+    words = grid_table()
+    print("#[" + ", ".join(str(w) for w in words) + "]")
+    for (i, j), r in zip(LINES, ptdfs()):
+        print(f"  line {i}-{j}: {r}")
+
+
+def limit_kw(rating, kv):
+    """The limit in kW of a rating in amperes at 0.95 per unit voltage and power factor 0.95."""
+    return math.floor(rating * math.sqrt(3) * 0.95 * kv * 1000 * 0.95 / 1000)
+
+
+def limit(args):
+    print(limit_kw(int(args[0]), float(args[1])))
+
+
+def check(args):
+    print(*check_words([int(a) for a in args]))
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    match sys.argv[1]:
+        case "example":
+            example()
+        case "table":
+            table()
+        case "rate":
+            rate(sys.argv[2:])
+        case "short":
+            short(sys.argv[2:])
+        case "network":
+            network()
+        case "limit":
+            limit(sys.argv[2:])
+        case "check":
+            check(sys.argv[2:])
+        case _:
+            sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()
