@@ -48,10 +48,11 @@ rank, 0 unless set, that holds it, and among those to the one with the most memo
 start in the order of their chains, the longest first, where an item's chain is its recorded time
 and the longest chain of the items that depend on it.  Items that a machine cannot run while it can
 run some of their dependents, such as the emissions whose file items the x86-64 machines run, start
-first, so that those machines have the dependents early.  A reserved entry
-stands for other work whose scopes run in dir, so that only the entry counts for them.  env holds
-the variables of the machine's tools, such as PATH, CCOMP, CLIGHTGEN, CCOMP_STDLIB, COMPCERT_TREE,
-QEMU, and QEMU_USER.
+first, so that those machines have the dependents early.  Until a machine's copy ends, the order
+takes its tools from build/check/results.json of the last run.  A reserved entry stands for other
+work whose scopes run in dir, so that only the entry counts for them.  env holds the variables of
+the machine's tools, such as PATH, CCOMP, CLIGHTGEN, CCOMP_STDLIB, COMPCERT_TREE, QEMU, and
+QEMU_USER.
 
 Items that fit no machine's budget while no item runs wait --wait seconds, 120 unless given, for
 other work to end, and then do not run.
@@ -248,6 +249,9 @@ class Host:
         self.peak_max = spec.get('peak_max')
         self.root = root
         self.tools = set()
+        # The tools of the machine's last probe in an earlier run, which the order uses until this
+        # run's probe after the copy reports them.
+        self.last_tools = set()
         self.reading = None
         self.running = {}
         self.ready = threading.Event()
@@ -277,11 +281,12 @@ class Host:
             cpus = min(cpus, self.limit['cpus'])
         return mem, cpus
 
-    def admits(self, it):
-        """Whether the machine runs item it at some budget: its tools, the primary rule, and the
-        item limits."""
+    def admits(self, it, tools=None):
+        """Whether the machine runs item it at some budget: its tools, or the given ones, the
+        primary rule, and the item limits."""
         return bool(self.items) and not self.failed and (self.primary or not it['primary']) and \
-            set(it['tools']) <= self.tools and not (self.item_max and it['mem'] > self.item_max) and \
+            set(it['tools']) <= (self.tools if tools is None else tools) and \
+            not (self.item_max and it['mem'] > self.item_max) and \
             not (self.peak_max and it['peak_est'] >= self.peak_max)
 
     def fits(self, it):
@@ -870,7 +875,8 @@ class Check:
                 if d['id'] in seen:
                     continue
                 seen.add(d['id'])
-                if any(h.admits(d) and not h.admits(it) for h in hosts):
+                if any(h.admits(d, h.tools or h.last_tools) and not h.admits(it, h.tools or h.last_tools)
+                       for h in hosts):
                     out.add(it['id'])
                     break
                 todo.extend(below.get(d['id'], []))
@@ -969,6 +975,13 @@ class Check:
             self.passes = {}
         # A pass recorded before passes kept their platform has the key alone.
         self.passes = {i: v if isinstance(v, dict) else {'key': v, 'platform': None} for i, v in self.passes.items()}
+        try:
+            with open(os.path.join(self.dir, 'results.json')) as f:
+                last = json.load(f).get('hosts', {})
+        except FileNotFoundError:
+            last = {}
+        for h in self.hosts:
+            h.last_tools = set(last.get(h.name, {}).get('tools', []))
         signal.signal(signal.SIGTERM, self.abort)
         signal.signal(signal.SIGINT, self.abort)
         self.started = time.time()
