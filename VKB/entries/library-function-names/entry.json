@@ -7,7 +7,8 @@
   ],
   "modules": [
     "Library.Numerics.Float64.Pow.Program",
-    "Demos.Scheme.Semantics.Float"
+    "Demos.Scheme.Semantics.Float",
+    "TestSupport.Numerics.WorstCases"
   ],
   "declarations": [
     "Library.Numerics.Float64.Pow.pow",
