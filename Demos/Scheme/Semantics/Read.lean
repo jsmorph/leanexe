@@ -18,8 +18,9 @@ prefix, optional sign, and digits of its radix denotes an exact integer, or with
 the binary64 value nearest to it.  A decimal numeral of radix 10 (§7.1.1's `<decimal 10>`, and
 `<uinteger 10>` with `#` in place of digits) denotes the binary64 value that
 `Library.Numerics.Decimal.ParseFloat.parse64` gives it, and `+inf.0`, `-inf.0`, `+nan.0`, and
-`-nan.0` denote the infinities and the NaN; with the prefix `#e` these numerals report the
-implementation restriction.  Any other numeral whose bytes are among the bytes of R4RS's numerals
+`-nan.0` denote the infinities and the NaN.  With the prefix `#e` a decimal numeral denotes the
+exact integer of its value, or reports the restriction when the value is no integer or lies outside
+the profile's range, and the names report the restriction.  Any other numeral whose bytes are among the bytes of R4RS's numerals
 for its radix denotes a number outside the profile, an implementation restriction (§6.5.3), and a
 numeral with any other byte is an invalid token. -/
 
@@ -156,7 +157,13 @@ def readNumeral (P : Profile) (p : Nat) (t : List UInt8) : Except ReadFault Datu
         else .ok (.int n)
       | none =>
         match Binary64.readInexact r body with
-        | some x => if e == some true then .error (.restriction .number) else .ok (.flo x)
+        | some x =>
+          if e != some true then .ok (.flo x)
+          else if r == 10 && Binary64.isDecimal body then
+            match Binary64.exactDecimal body with
+            | .ok n => if P.representable n then .ok (.int n) else .error (.restriction .range)
+            | .error f => .error (.restriction f)
+          else .error (.restriction .number)
         | none =>
           if body.all (isNumeralByte r) then .error (.restriction .number)
           else .error (.error .badToken p)

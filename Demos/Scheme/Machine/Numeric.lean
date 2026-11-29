@@ -74,7 +74,7 @@ def readNumeral (src : LeanExe.Bytes) (p e : UInt64) : UInt64 × UInt64 :=
       if special.1 then
         if ex == 1 then (S_RESTRICTION + M_NUMBER, 0) else (Flonum.R_FLONUM, special.2)
       else if r == 10 && Flonum.isDecimalB src q e then
-        if ex == 1 then (S_RESTRICTION + M_NUMBER, 0)
+        if ex == 1 then Flonum.exactDecimalB src q e
         else (Flonum.R_FLONUM, Flonum.decimalBits src q e)
       else if allNumeral src r q e then (S_RESTRICTION + M_NUMBER, 0)
       else invalid

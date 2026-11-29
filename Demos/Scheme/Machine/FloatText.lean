@@ -65,6 +65,60 @@ def decimalBits (src : LeanExe.Bytes) (q e : UInt64) : UInt64 :=
   let s := LeanExe.build (e - q) fun i => normalizeB (src.get (q + i))
   (Library.Numerics.Decimal.ParseFloat.parse64 true s).2
 
+/-- The exact integer of the decimal numeral from `q` to `e`, as
+`Demos.Scheme.Semantics.Binary64.exactDecimal` gives it: the status 0 and its fixnum, or the
+status of the restriction for a value that is no integer or lies outside the range.  The scan keeps
+the significand's digits up to its last nonzero digit, at most 19 of them, the zeros after that
+digit, the digits after the point, and the exponent, saturated at `2^40`. -/
+def exactDecimalB (src : LeanExe.Bytes) (q e : UInt64) : UInt64 × UInt64 :=
+  let c := src.get q
+  let neg := c == 45
+  let s := if c == 43 || c == 45 then q + 1 else q
+  -- (position, point seen, digits kept, their count, zeros pending, digits after the point,
+  -- too many digits)
+  let st := LeanExe.repeatWhile src.size
+    (s, false, (0 : UInt64), (0 : UInt64), (0 : UInt64), (0 : UInt64), false)
+    (fun st => st.1 < e && !isMarkerB (src.get st.1))
+    fun st =>
+      let b := src.get st.1
+      let pt := st.2.1
+      let acc := st.2.2.1
+      let len := st.2.2.2.1
+      let pend := st.2.2.2.2.1
+      let frac := st.2.2.2.2.2.1
+      let over := st.2.2.2.2.2.2
+      if b == 46 then (st.1 + 1, true, acc, len, pend, frac, over)
+      else
+        let v := if b == 35 then 0 else b - 48
+        let frac := if pt then frac + 1 else frac
+        if v == 0 then
+          if len == 0 then (st.1 + 1, pt, acc, len, pend, frac, over)
+          else (st.1 + 1, pt, acc, len, pend + 1, frac, over)
+        else if over || len + pend + 1 > 19 then (st.1 + 1, pt, acc, len, 0, frac, true)
+        else
+          let scaled := LeanExe.loop pend acc fun _ a => a * 10
+          (st.1 + 1, pt, scaled * 10 + v, len + pend + 1, 0, frac, over)
+  let acc := st.2.2.1
+  let len := st.2.2.2.1
+  let pend := st.2.2.2.2.1
+  let frac := st.2.2.2.2.2.1
+  let over := st.2.2.2.2.2.2
+  let m := st.1
+  let es := if m + 1 < e && (src.get (m + 1) == 43 || src.get (m + 1) == 45) then m + 2 else m + 1
+  let eneg := m + 1 < e && src.get (m + 1) == 45
+  let ev := (LeanExe.repeatWhile src.size (es, (0 : UInt64)) (fun st => st.1 < e)
+    fun st => (st.1 + 1, if st.2 > 1099511627776 then st.2 else st.2 * 10 + (src.get st.1 - 48))).2
+  let expo : Int64 := if m < e then (if eneg then 0 - ev.toInt64 else ev.toInt64) else 0
+  let qe : Int64 := expo - frac.toInt64 + pend.toInt64
+  if len == 0 && !over then (0, mkFix 0)
+  else if qe < 0 then (S_RESTRICTION + M_NOTINT, 0)
+  else if over || len + qe.toUInt64 > 19 then (S_RESTRICTION + M_RANGE, 0)
+  else
+    let n := LeanExe.loop qe.toUInt64 acc fun _ a => a * 10
+    if n > (if neg then 1152921504606846976 else 1152921504606846975) then
+      (S_RESTRICTION + M_RANGE, 0)
+    else (0, mkFix (if neg then 0 - n.toInt64 else n.toInt64))
+
 /-- Whether the source bytes from `q` to `e` spell `+inf.0`, `-inf.0`, `+nan.0`, or `-nan.0` in
 any case, and the bits of the value they name. -/
 def infNan (src : LeanExe.Bytes) (q e : UInt64) : Bool × UInt64 :=

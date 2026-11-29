@@ -77,7 +77,7 @@ def trigHard : List Float :=
 /-- Programs that write one finite nonzero binary64 value, with the written form by hand, which
 the corpus omits for the cost of `print64Ecma` in the kernel. -/
 def written : List (String × String) :=
-  [("1.", "1.0"),
+  [("1.", "1.0"), ("#i1", "1.0"),
     ("-100.0", "-100.0"),
     (".5", "0.5"),
     ("1e21", "1e+21"),

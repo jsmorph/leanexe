@@ -15,6 +15,7 @@ The profile implements exact integers in a limited range and inexact real number
 | Division by zero in `/` of exact integers, and in `quotient`, `remainder`, or `modulo` | Error | §6.5.5, §1.3.2 |
 | A numeral with a fraction or a complex part | Implementation restriction | §6.5.3, §6.5.4 |
 | A numeral with the prefix `#e` and digits of its radix | The exact integer it denotes | §6.5.4 |
+| A decimal numeral of radix 10 with the prefix `#e`, as in `#e1.0`, `#e1e3`, or `#e12#` | The exact integer that it denotes, `1`, `1000`, and `120`; a value that is no integer, as `#e1.5`, is the restriction for a result that is no integer, and an integer outside the range the restriction for the range | §6.5.4, §6.5.3 |
 | `quotient`, `remainder`, `modulo` | Truncated quotient, remainder with the sign of the dividend, and modulo with the sign of the divisor | §6.5.5 |
 | `exact?` and `inexact?` | `#t` and `#f` for an exact integer, `#f` and `#t` for a binary64 value | §6.5.5 |
 | `floor`, `ceiling`, `truncate`, `round` of an exact integer | The argument | §6.5.5 |
@@ -29,7 +30,7 @@ An inexact number is a binary64 value: the reference semantics holds Lean's `Flo
 | The exponent markers `e`, `s`, `f`, `d`, and `l`, in either case | Each denotes binary64 | §6.5.4 |
 | The prefix `#i` and digits of the radix, as in `#i5` or `#i#x10` | In radix 10 the binary64 value that `parse64` gives the digits, of any length, so `#i-0` is `-0.0`; in radixes 2, 8, and 16 the binary64 value nearest to the exact integer, which must lie in the 61-bit range | §6.5.4 |
 | `+inf.0`, `-inf.0`, `+nan.0`, and `-nan.0`, in any case and after any prefix but `#e` | The infinities and the NaN, the names of R6RS and R7RS, so that the written forms read back | none; an extension |
-| The prefix `#e` with a point, an exponent, `#`, or one of these names, as in `#e1.5` or `#e1e3`, and a decimal numeral in radix 2, 8, or 16, as in `#x1.5` | Implementation restriction: the reader computes no exact value of a decimal numeral | §6.5.3 |
+| The prefix `#e` with one of these names, as `#e+inf.0`, and a decimal numeral in radix 2, 8, or 16, as `#x1.5` | Implementation restriction for a number outside the profile | §6.5.3 |
 | The written form of a binary64 value (`write` and the outcome's text) | The shortest decimal that reads back as the value, in the layout of ECMA-262's Number::toString that `print64Ecma` writes, followed by `.0` when that layout has neither a point nor an exponent: `1.0`, `0.5`, `-0.0`, `100.0`, `0.000001`, `1e-7`, `1.5e-7`, `123456789012345680000.0`, `1e+21`.  The layout is plain from `1e-6` up to below `1e21`.  The infinities and every NaN are written `+inf.0`, `-inf.0`, and `+nan.0` | §6.5.6; the user's decision on float printing |
 | Contagion | Every numeric procedure with an inexact argument returns an inexact number, except the comparisons and predicates, which return booleans, so `(* 0 1.5)` is `0.0` | §6.5.2 |
 | `+` and `*` with an inexact argument | Each argument converted to binary64, an exact integer by `exact->inexact`, and combined from the first argument to the last: `(+ 1e16 1.0 -1e16)` is `0.0` | §6.5.5 |

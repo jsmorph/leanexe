@@ -270,6 +270,47 @@ def decimalValue (body : List UInt8) : Float :=
   Float.ofBits (Library.Numerics.Decimal.ParseFloat.parse64 true
     (body.map fun c => (normalizeByte c).toUInt64).toArray).2
 
+/-- The value of a list of decimal digits, the most significant first. -/
+def digitsNat (ds : List Nat) : Nat := ds.foldl (fun a d => 10 * a + d) 0
+
+/-- The parts of a decimal numeral that `isDecimal` accepts: its sign, the digits of its
+significand with `0` for each `#`, the number of those digits after its point, and its
+exponent. -/
+def decimalParts (body : List UInt8) : Bool × List Nat × Nat × Int :=
+  let (neg, rest) := match body with
+    | 45 :: r => (true, r)
+    | 43 :: r => (false, r)
+    | r => (false, r)
+  let mant := rest.takeWhile fun c => !isMarker c
+  let expo := (rest.dropWhile fun c => !isMarker c).drop 1
+  let digit (c : UInt8) : Nat := if c == 35 then 0 else (c - 48).toNat
+  let ds := (mant.filter (· != 46)).map digit
+  let frac := ((mant.dropWhile (· != 46)).drop 1).length
+  let e : Int := match expo with
+    | 45 :: d => -((digitsNat (d.map digit) : Nat) : Int)
+    | 43 :: d => digitsNat (d.map digit)
+    | d => digitsNat (d.map digit)
+  (neg, ds, frac, e)
+
+/-- The exact integer that a decimal numeral denotes, as `#e` before it asks (§6.5.4): the
+restriction for a value that is no integer, and the restriction of the range for an integer of more
+than 19 digits, which no fixnum has.  The significand's digits without its leading and trailing
+zeros and the exponent with the trailing zeros added decide both without a power of ten of the
+exponent's size. -/
+def exactDecimal (body : List UInt8) : Except Restriction Int :=
+  let (neg, ds, frac, e) := decimalParts body
+  let sig := ds.dropWhile (· == 0)
+  if sig.isEmpty then .ok 0
+  else
+    let z := (sig.reverse.takeWhile (· == 0)).length
+    let core := sig.take (sig.length - z)
+    let q : Int := e - frac + z
+    if q < 0 then .error .notInteger
+    else if core.length + q.toNat > 19 then .error .range
+    else
+      let n : Int := (digitsNat core * 10 ^ q.toNat : Nat)
+      .ok (if neg then -n else n)
+
 /-- The value of `+inf.0`, `-inf.0`, `+nan.0`, and `-nan.0`, the names of R6RS and R7RS, in any
 case. -/
 def infNan (body : List UInt8) : Option Float :=
