@@ -27,6 +27,6 @@
     "Library.Numerics.Float64.Tgamma.accurate"
   ],
   "examples": [
-    "Library.Numerics.Float64.Lgamma.compiled"
+    "Library.Numerics.Float64.Lgamma.compiled.lgamma.implements"
   ]
 }
