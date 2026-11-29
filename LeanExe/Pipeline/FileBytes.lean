@@ -303,8 +303,13 @@ theorem name_file_decode : Wasm.Encoding.decode (binary_file% "path") = .ok p.mo
 
 When `verified_compile` states the literal bytes of `p.encoded`, the kernel compares them with the
 file in parts (`fileInParts`): the bytes before the bodies in `name_file_head`, each group of
-consecutive bodies of at least 32,768 bytes in `name_file_part_g` with its length in
-`name_file_sum_g`, and the data section in `name_file_tail`, each in a declaration of its own.
+consecutive bodies of at least 131,072 bytes in `name_file_part_g`, and the data section in
+`name_file_tail`, each in a declaration of its own, with the bodies' length from
+`p.payload_length`.  Each part's declaration also states the file's suffix after the part, whose
+check costs time in proportion to the suffix, so larger parts take less time and more memory: the
+Scheme module's file of 535,800 bytes took 287 s at a peak of 3.8 GiB in parts of 32,768 bytes and
+173 s at 4.6 GiB in parts of 131,072 bytes, where one declaration had taken 91 s at 16.5 GiB for
+the 533,391 bytes of an earlier version.
 Otherwise it compares the file with the bytes of `encode p.module`, which it evaluates.  The second proof takes
 the bytes of `encode p.module` and their decoding from the byte theorem `b₁`, whose statement is
 `∃ bytes, encode p.module = .ok bytes ∧ decode bytes = .ok p.module ∧ …` or a conjunction whose
@@ -352,7 +357,7 @@ open Meta Command in
         Term.synthesizeSyntheticMVarsNoPostponing
         let claim ← instantiateMVars claim
         let proof ← fileInParts fileName names[0]! names[1]! names[2]! names[3]! names[4]!
-          payload? claim 32768
+          payload? claim 131072
         addDecl (.thmDecl { name := fileName, levelParams := [], type := claim, value := proof })
   else
     elabCommand (← `(set_option maxRecDepth 100000 in
