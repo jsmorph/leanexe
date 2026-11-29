@@ -438,14 +438,39 @@ def items(root):
 
     # The Isla theorems, a module to an item, each elaborated at -j 1.  At -j 2, isla/Register kept 9
     # threads runnable on average, 12 at the 90th percentile, and used 1.94 CPUs for 893 s; at -j 1 it
-    # kept one runnable and took 878 s.  The largest A64 item reached 7.3 GiB of RSS and 8.0 GiB
-    # with its page cache, so an A64 item takes 10 GiB, and its ISLA_MEMORY_HIGH of 8G keeps the
-    # scope of its elaboration within that.
+    # kept one runnable and took 878 s.  A module's memory grows with the forms that it has
+    # elaborated: the 13 forms of the former FloatSSme.lean reached 7.3 GiB, and one form alone at
+    # most 3.0 GiB.  isla_peaks holds each module's peak in GiB, as build/check/peaks.json recorded it
+    # or, for the 32 modules split from the five longest, as their first runs measured it.  The item
+    # takes 25 % more as its memory and as the ISLA_MEMORY_HIGH of its elaboration, or 10 GiB with an
+    # ISLA_MEMORY_HIGH of 8G when its module has no peak or when the memory would exceed the 9 GiB
+    # that the x86-64 machines admit.  The theorems of SVC #0 took 1,300 to 1,700 s on an AArch64
+    # machine and 2,500 to 2,800 s on an x86-64 machine, where they would end the run, so their items
+    # run on AArch64, and their definitions and lemmas, which read no trace, are a Lake target.
+    isla_peaks = {'Branch': 6.0, 'FloatCompare': 1.1, 'FloatToInt': 1.8, 'Immediate': 8.0,
+                  'Ldr': 4.6, 'LdrW': 4.1, 'Ldrb': 2.5, 'Profiles': 0.8, 'Register': 3.5,
+                  'Str': 4.8, 'Strb': 3.1, 'FloatKvmArith': 1.2, 'FloatKvmMoveConvert': 1.5,
+                  'FloatKvmMulDiv': 1.7, 'FloatSKvmArith': 1.3, 'FloatSKvmMoveConvert': 1.7,
+                  'FloatSKvmMulDiv': 1.7, 'FloatSSmeArith': 1.5, 'FloatSSmeConvert': 3.2,
+                  'FloatSSmeDiv': 2.5, 'FloatSSmeMove': 2.2, 'FloatSSmeMul': 2.5,
+                  'FloatSSmeSqrtRound': 1.6, 'FloatSTcgArith': 1.3, 'FloatSTcgMoveConvert': 1.7,
+                  'FloatSTcgMulDiv': 1.7, 'FloatSVheArith': 1.3, 'FloatSVheMoveConvert': 2.0,
+                  'FloatSVheMulDiv': 2.0, 'FloatSmeArith': 1.7, 'FloatSmeConvert': 2.2,
+                  'FloatSmeDiv': 2.7, 'FloatSmeMove': 2.6, 'FloatSmeMul': 2.7, 'FloatSmeSqrt': 1.5,
+                  'FloatTcgArith': 1.4, 'FloatTcgMoveConvert': 1.7, 'FloatTcgMulDiv': 1.9,
+                  'FloatVheArith': 1.4, 'FloatVheMoveConvert': 1.8, 'FloatVheMulDiv': 2.0,
+                  'SvcVhe': 3.1, 'SvcEl1': 3.0}
     for f in sorted(os.listdir(os.path.join(root, 'tests/TestSupport/A64/Isla'))):
         if f.endswith('.lean'):
             m = f.removesuffix('.lean')
-            add(item(f'isla/{m}', 'isla', f'ISLA_CPUS=1 tests/isla/theorems.sh {m}', mem=10,
-                     cpus=1, timeout=4 * 3600, portable=True, peak=8.5,
+            peak = isla_peaks.get(m)
+            mem = math.ceil(peak * 1.25) if peak else 10
+            sized = mem <= 9
+            svc = m.startswith('Svc')
+            add(item(f'isla/{m}', 'isla', f'ISLA_CPUS=1 tests/isla/theorems.sh {m}', mem=mem if sized else 10,
+                     cpus=1, timeout=4 * 3600, portable=not svc, peak=peak if sized else 8.5,
+                     env={'ISLA_MEMORY_HIGH': f'{mem}G'} if sized else None,
+                     targets=['TestSupport.A64.IslaSvc'] if svc else (),
                      inputs=['tests/isla/theorems.sh', f'lean:tests/TestSupport/A64/Isla/{f}', 'tests/isla']))
     for f in sorted(os.listdir(os.path.join(root, 'tests/TestSupport/M7/Isla'))):
         if f.endswith('.lean'):
