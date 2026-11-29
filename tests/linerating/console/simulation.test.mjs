@@ -1,0 +1,199 @@
+// Unit tests of the console's simulation, Demos/LineRating/console/: the DC flows and the PTDFs of
+// the WSCC 9-bus network, the conversion of readings to words and its rounding, the steady rating
+// of IEEE 738's example, the premise monitor on constructed values, a day of each scenario without
+// a fault, and the experiments of Demos/LineRating/console.md.  The runs call the reference model,
+// which tests/linerating/console/module.test.mjs compares with the module.
+//
+//   node --test tests/linerating/console/simulation.test.mjs
+
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Calls } from "../../../Demos/LineRating/console/host.js";
+import { BRANCHES, BUSES, flows, GRID9, limitKw, LINES, PTDF, PTDF_PPM } from "../../../Demos/LineRating/console/network.js";
+import { steadyRating } from "../../../Demos/LineRating/console/physics.js";
+import { generator } from "../../../Demos/LineRating/console/random.js";
+import { coolingRatio, DAY, failures, loadsAt, PREMISES, Simulation, worstFlows } from "../../../Demos/LineRating/console/simulation.js";
+import { SCENARIOS, stationKnots } from "../../../Demos/LineRating/console/weather.js";
+import { celsius, ck, cms, rateWords, SPREAD, stationBounds, wm2 } from "../../../Demos/LineRating/console/words.js";
+
+const h = (hh, mm = 0) => hh * 3600 + mm * 60;
+
+function run(scenario, events = [], until = DAY) {
+  const world = { knots: stationKnots(SCENARIOS[scenario]), seed: 738, calls: new Calls(null, GRID9),
+    events, exact: false };
+  return new Simulation(world).advanceTo(until).s;
+}
+
+const failed = (s, premise) => s.log.filter(e => e.kind === "premise" && e.premise === premise);
+const linesOf = entries => [...new Set(entries.map(e => LINES[e.line].id))].sort();
+
+test("the DC flows of the design's dispatch", () => {
+  const p = BUSES.map(() => 0);
+  const at = (bus, mw) => { p[BUSES.indexOf(bus)] = mw; };
+  at(2, 370); at(3, 275); at(5, -330); at(6, -240); at(8, -275);
+  const f = Object.fromEntries(flows(PTDF, p).map((x, i) => [BRANCHES[i].id, Math.round(x * 10) / 10]));
+  assert.deepEqual(f, { "4-5": 125.6, "4-6": 74.4, "5-7": -204.4, "6-9": -165.6, "7-8": 165.6,
+    "8-9": -109.4, "1-4": 200, "2-7": 370, "3-9": 275 });
+});
+
+test("the PTDFs in ppm equal the design's table", () => {
+  const table = [
+    [-638660, -384841, 0, -875147, -135135, -638660, -532902, -384841],
+    [-361340, -615159, 0, -124853, -864865, -361340, -467098, -615159],
+    [-638660, -384841, 0, 124853, -135135, -638660, -532902, -384841],
+    [-361340, -615159, 0, -124853, 135135, -361340, -467098, -615159],
+    [361340, -384841, 0, 124853, -135135, 361340, -532902, -384841],
+    [361340, -384841, 0, 124853, -135135, 361340, 467098, -384841],
+    Array(8).fill(-1000000),
+    [1000000, 0, 0, 0, 0, 0, 0, 0],
+    [0, 1000000, 0, 0, 0, 0, 0, 0],
+  ];
+  assert.deepEqual(PTDF_PPM.map(r => r.map(Number)), table);
+  PTDF.forEach((row, l) => row.forEach((x, k) => assert.ok(Math.abs(x * 1e6 - table[l][k]) <= 0.5)));
+  assert.equal(GRID9.length, 3 + 9 * 8);
+  assert.deepEqual(GRID9.slice(0, 3), [1n, 9n, 8n]);
+});
+
+test("limits in kW follow limit_kw", () => {
+  assert.equal(limitKw(833, 138), 179693);
+  assert.equal(limitKw(778, 230), 279714);
+  assert.equal(limitKw(1307, 230), 469906);
+});
+
+test("each conversion rounds in the direction that keeps the bound", () => {
+  assert.equal(ck(60, true), 33315);
+  assert.equal(ck(60, false), 33315);
+  assert.equal(ck(37.234, true), 31039);
+  assert.equal(ck(37.234, false), 31038);
+  assert.equal(cms(0.619), 61);
+  assert.equal(cms(-0.3), 0);
+  assert.equal(wm2(820.01), 821);
+  const rng = generator(1);
+  for (let i = 0; i < 10000; i++) {
+    const c = -40 + 140 * rng.float();
+    assert.ok(celsius(ck(c, true)) >= c - 1e-9 && celsius(ck(c, false)) <= c + 1e-9);
+    const v = 6 * rng.float();
+    assert.ok(cms(v) / 100 <= v);
+    const g = 1100 * rng.float();
+    assert.ok(wm2(g) >= g);
+  }
+  const readings = { ambient: [36.1, 36.4], wind: [1.15, 1.3], from: [296, 301], irradiance: [700, 760] };
+  const forecast = { ambient: [36.2, 36.8], wind: [1.0, 1.2], from: [246, 297], irradiance: [620, 760] };
+  const b = stationBounds(readings, forecast, SPREAD.normal);
+  assert.ok(Math.abs(b.ambient[0] - (36.1 - 0.8)) < 1e-9 && Math.abs(b.ambient[1] - (36.8 + 0.8)) < 1e-9);
+  assert.ok(Math.abs(b.wind - 0.6) < 1e-9);
+  assert.ok(Math.abs(b.irradiance - 760 * 1.03 * 1.05) < 1e-9);
+  assert.deepEqual(b.from, [226, 321]);
+  assert.deepEqual(rateWords(900, 59.25, b), [1n, 900n, 33310n, 30845n, 31075n, 60n, 822n]);
+});
+
+test("the heat balance gives the standard's rating of 1,025 A", () => {
+  const w = { ambient: 40, wind: 0.61, phi: 90, irradiance: 0, elevation: 0 };
+  assert.equal(Math.round(steadyRating(100, w, 22.44)), 1025);
+});
+
+test("the premise monitor names each failed premise on constructed values", () => {
+  const words = [1n, 0n, 33315n, 30815n, 31315n, 61n, 1000n];
+  const base = { start: 59.99, ambient: 36, wind: 0.62, irradiance: 999, current: 778, vpf: 0.97,
+    cooling: 1.01, inBox: true, open: null };
+  const fails = v => Object.entries(failures(words, 778, { ...base, ...v }))
+    .filter(([, f]) => f).map(([id]) => id);
+  assert.deepEqual(fails({}), []);
+  assert.deepEqual(fails({ start: null }), []);
+  assert.deepEqual(fails({ start: 60.01 }), ["start"]);
+  assert.deepEqual(fails({ ambient: 34.99 }), ["ambient"]);
+  assert.deepEqual(fails({ ambient: 40.01 }), ["ambient"]);
+  assert.deepEqual(fails({ wind: 0.6099 }), ["wind"]);
+  assert.deepEqual(fails({ irradiance: 1000.5 }), ["irradiance"]);
+  assert.deepEqual(fails({ cooling: 0.99 }), ["cooling"]);
+  assert.deepEqual(fails({ current: 778.1 }), ["carries"]);
+  assert.deepEqual(fails({ vpf: 0.9 }), ["kappa"]);
+  assert.deepEqual(fails({ inBox: false }), ["box"]);
+  assert.deepEqual(fails({ open: "5-7" }), ["ptdf"]);
+  const air = (wind, phi, elevation) => ({ ambient: 30, wind, phi, irradiance: 0, elevation });
+  for (const v of [0, 0.3, 0.61, 1, 1.5, 2, 3, 5]) assert.ok(coolingRatio(air(v, 0, 0)) >= 1, `${v} m/s`);
+  assert.ok(coolingRatio(air(0.3, 0, 2000)) < 1);
+});
+
+const DESIGN = PREMISES.filter(p => !["carries", "box"].includes(p.id)).map(p => p.id);
+
+for (const [i, scenario] of SCENARIOS.entries()) {
+  test(`${scenario.name}: a day without a fault`, async t => {
+    const s = run(i);
+    await t.test("no conductor exceeds T_max", () => {
+      assert.deepEqual(s.log.filter(e => e.kind === "monitor").map(e => e.inputs), []);
+    });
+    await t.test("no premise fails other than Carries and the box", () => {
+      for (const id of DESIGN) assert.deepEqual(linesOf(failed(s, id)), [], id);
+    });
+    await t.test("Carries fails only in windows without a secure dispatch", () => {
+      const bad = failed(s, "carries").filter(e => {
+        const rec = s.records[e.line].findLast(r => r.window <= e.t);
+        return rec.secure;
+      });
+      assert.deepEqual(bad.map(e => e.t), []);
+    });
+    await t.test("no premise fails", { todo: "the ratings without direction credit admit no secure "
+      + "dispatch at the afternoon's peak, and a provisional redispatch leaves the window's box" }, () => {
+      assert.deepEqual(PREMISES.filter(p => failed(s, p.id).length).map(p => p.id), []);
+    });
+  });
+}
+
+const worst = (check, id) => worstFlows(check.box)[BRANCHES.findIndex(b => b.id === id)];
+const rating78 = (s, t) => s.records[4].findLast(r => r.window <= t).rating.rating;
+
+test("the experiments of the design break their premises", async t => {
+  const plain = run(0, [], h(17, 15));
+  await t.test("anemometer bias +1.0 m/s at 16:00", () => {
+    const s = run(0, [{ t: h(16), type: "fault", set: { anemometer: 1 }, text: "" }], h(17, 15));
+    assert.deepEqual(linesOf(failed(s, "wind")), ["7-8"]);
+    assert.ok(rating78(s, h(17)) > rating78(plain, h(17)));
+  });
+  await t.test("thermometer bias -5 C at 15:00", () => {
+    const s = run(0, [{ t: h(15), type: "fault", set: { thermometer: -5 }, text: "" }], h(17, 15));
+    assert.deepEqual(linesOf(failed(s, "ambient")), ["7-8"]);
+    assert.ok(rating78(s, h(17)) > rating78(plain, h(17)));
+  });
+  await t.test("monitor bias -10 C on 7-8", () => {
+    const s = run(0, [{ t: h(15), type: "fault", set: { monitor: -10, monitorLine: "7-8" }, text: "" }], h(17, 15));
+    assert.deepEqual(linesOf(failed(s, "start")), ["7-8"]);
+  });
+  await t.test("forecast spread none", () => {
+    const s = run(0, [{ t: 0, type: "fault", set: { spread: "none" }, text: "" }]);
+    assert.ok(failed(s, "wind").length > 0);
+    assert.deepEqual(s.log.filter(e => e.kind === "monitor"), []);
+  });
+  await t.test("dispatch past the check, Birch 450 MW at 16:45", () => {
+    const s = run(0, [{ t: h(16, 44), type: "fault", set: { pastCheck: true }, text: "" },
+      { t: h(16, 45), type: "operator", set: { mode: "manual", birch: 450, cedar: 195 },
+        dispatch: true, text: "" }], h(17, 15));
+    const check = s.log.find(e => e.kind === "check" && e.t === h(16, 45));
+    assert.equal(check.status, 5);
+    assert.ok(worst(check, "7-8") > check.limits[4] / 1000);
+    assert.ok(linesOf(failed(s, "carries")).includes("7-8"));
+    assert.ok(s.history.current[4][h(17, 10) / 10] > 950);
+  });
+  await t.test("voltage sag 0.90 per unit at Hollis", () => {
+    const s = run(0, [{ t: h(16), type: "fault", set: { sag: 0.9 }, text: "" }], h(17, 15));
+    assert.deepEqual(linesOf(failed(s, "kappa")), ["7-8", "8-9"]);
+    const ratio = s.history.current[4][h(17) / 10] / plain.history.current[4][h(17) / 10];
+    assert.ok(Math.abs(ratio - 1 / 0.9) < 0.01, `${ratio}`);
+  });
+  await t.test("elevation 2,000 m", () => {
+    const s = run(0, [{ t: h(12), type: "fault", set: { elevation: true }, text: "" }]);
+    assert.ok(failed(s, "cooling").length > 0);
+    assert.deepEqual(s.records[4].map(r => r.rating.rating), run(0).records[4].map(r => r.rating.rating));
+  });
+  await t.test("open 5-7 at 16:00", () => {
+    const s = run(0, [{ t: h(16), type: "fault", set: { open: "5-7" }, text: "" }], h(17, 15));
+    assert.deepEqual(linesOf(failed(s, "ptdf")), LINES.map(l => l.id).sort());
+    assert.ok(failed(s, "carries").length > 0);
+    assert.ok(s.log.some(e => e.kind === "monitor"));
+    assert.ok(s.history.current[2].slice(h(16) / 10 + 1, h(17) / 10).every(x => x === 0));
+  });
+});
+
+test("the loads at the peak are the design's", () => {
+  assert.deepEqual(loadsAt(h(16), 1), [330, 240, 275]);
+});

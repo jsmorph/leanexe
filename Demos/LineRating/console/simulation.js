@@ -1,0 +1,589 @@
+// The console's simulation of one scenario day, after Demos/LineRating/console.md.  The grid and
+// the sensors advance in steps of 10 s and the conductors' temperatures in forward Euler substeps
+// of 1 s.  Five minutes before each 15-minute window, the console rates each line from the
+// forecast bounds for the window and dispatches; at the window's start it rates each line again,
+// and these ratings are in force until their expiry.  Every rating and short-term duration comes
+// from `world.calls`, which routes it to the module, and the network check goes to the module's
+// 9-bus export or, until the module has one, to the reference model.  The premise monitor compares
+// the words of each line's rating in force with the plant's true values over the window.
+//
+// A run is deterministic given its world: the stations' knots, the seed of the noise, and the
+// events, each a fault or an operator action with its time.  `world.exact` runs the plant on the
+// scenario's values with exact sensors, which the forecast after the present uses.
+
+import { BRANCHES, BUSES, currentOf, flows, GENERATORS, KV, limitKw, LINES, PTDF, PTDF_PPM,
+  ptdfWithout, SITES, transformerKw } from "./network.js";
+import { attackAngle, advance, cooling, steadyTemperature, T_MAX } from "./physics.js";
+import { noise } from "./random.js";
+import { coolCoeff, LINE, RATE_STATUS } from "./reference.js";
+import { arcOf, forecastRange, loadFactor, STATIONS, trueWeather, turn, unionArc } from "./weather.js";
+import { rateWords, SENSOR_ERROR, SPREAD, stationBounds, worseBounds } from "./words.js";
+
+export const STEP = 10;
+export const WINDOW = 900;
+export const LEAD = 300;
+export const RAMP = 60;
+export const DAY = 86400;
+export const STEPS = DAY / STEP;
+export const VPF = 0.97;
+export const KAPPA_VPF = 0.95 * 0.95;
+export const STATIC_RATING = 1025;
+export const BOX_MW = 10;
+
+/** The faults and their settings without a fault. */
+export const NO_FAULTS = { direction: 0, anemometer: 0, thermometer: 0, monitor: 0,
+  monitorLine: null, spread: "normal", pastCheck: false, sag: 1, elevation: false, open: null };
+
+/** The operator's settings at midnight. */
+export const OPERATOR = { mode: "economic", birch: 370, cedar: 275, level: 1, spread: 0.02 };
+
+/** The premises that the monitor compares, with the Lean premise and the theorem. */
+export const PREMISES = [
+  { id: "start", name: "Conductor at the snapshot", lean: "ModelUntil.temp_start", theorem: "rate_sound" },
+  { id: "ambient", name: "Ambient in the interval", lean: "ModelUntil.ambient", theorem: "rate_sound" },
+  { id: "wind", name: "Wind speed at least the bound", lean: "ModelUntil.wind", theorem: "rate_sound" },
+  { id: "direction", name: "Wind direction in the interval", lean: "the direction premise",
+    theorem: "rate_sound", pending: true },
+  { id: "irradiance", name: "Irradiance at most the bound", lean: "ModelUntil.irradiance", theorem: "rate_sound" },
+  { id: "cooling", name: "Cooling at least the table", lean: "ModelUntil.cooling", theorem: "rate_sound" },
+  { id: "carries", name: "Current at most the rating", lean: "Carries", theorem: "rate_sound" },
+  { id: "kappa", name: "Current at most κ times the flow", lean: "hcur", theorem: "network_safe" },
+  { id: "box", name: "Injections in the checked box", lean: "InBox", theorem: "check_sound" },
+  { id: "ptdf", name: "Flows follow the PTDF table", lean: "the grid table", theorem: "network_safe" },
+];
+
+const LOADS = SITES.filter(s => s.kind === "load");
+const HOLLIS_BUS = 8;
+const STATION_INDEX = Object.fromEntries(STATIONS.map((s, i) => [s.id, i]));
+const READINGS = 600 / STEP;
+/** The premises that fail at one time, from the words `words` of an accepted rating `rating`
+and the plant's true values `v`: `start`, the conductor temperature in C at the snapshot time, or
+null at other times; `ambient` in C; `wind` in m/s; `irradiance` in W/m2; `current` in A; `vpf`,
+the voltage-and-power-factor product; `cooling`, the ratio of the cooling at T_max to the table's
+bound at the true wind speed; `inBox`, whether the injections lie in the box of the window's
+check; and `open`, an open branch or null. */
+export function failures(words, rating, v) {
+  const ambCk = v.ambient * 100 + 27315;
+  return {
+    start: v.start !== null && v.start * 100 + 27315 > Number(words[2]),
+    ambient: ambCk < Number(words[3]) || ambCk > Number(words[4]),
+    wind: v.wind * 100 < Number(words[5]),
+    irradiance: v.irradiance > Number(words[6]),
+    cooling: v.cooling < 1,
+    carries: v.current > rating,
+    kappa: v.vpf < KAPPA_VPF,
+    box: !v.inBox,
+    ptdf: v.open !== null,
+  };
+}
+
+/** The ratio of the cooling at T_max in the weather `w` to the least bound that the premise
+`ModelUntil.cooling` states at the wind speed: the largest coefficient of the entries whose speed is
+at most the wind speed, times the difference from ambient. */
+export function coolingRatio(w) {
+  const h = Number(coolCoeff(LINE, BigInt(Math.floor(w.wind * 100))));
+  const bound = (h * (Number(LINE[1]) - (w.ambient * 100 + 27315))) / 1e9;
+  return bound > 0 ? cooling(T_MAX, w) / bound : Infinity;
+}
+
+const fmt = (x, d = 0) => x.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+/** The loads in MW at time `t` at the level `level`, in the order of `LOADS`. */
+export function loadsAt(t, level) {
+  return LOADS.map(s => s.peak * level * loadFactor(t));
+}
+
+/** The injections in MW at the buses of `BUSES`. */
+function injections(birch, cedar, loads) {
+  const p = BUSES.map(() => 0);
+  p[BUSES.indexOf(2)] = birch;
+  p[BUSES.indexOf(3)] = cedar;
+  LOADS.forEach((s, i) => { p[BUSES.indexOf(s.buses[0])] = -loads[i]; });
+  return p;
+}
+
+/** The box of the check over [a, b]: each generator's range of `gens` widened by 10 MW, each
+load's forecast range widened by the spread, and 0 at buses 4, 7, and 9, in MW. */
+export function boxOf(gens, a, b, level, spread) {
+  const samples = [];
+  for (let t = a; t <= b; t += 300) samples.push(loadsAt(t, level));
+  samples.push(loadsAt(b, level));
+  const lo = BUSES.map(() => 0);
+  const hi = BUSES.map(() => 0);
+  const set = (bus, l, h) => { lo[BUSES.indexOf(bus)] = l; hi[BUSES.indexOf(bus)] = h; };
+  set(2, Math.min(...gens.birch) - BOX_MW, Math.max(...gens.birch) + BOX_MW);
+  set(3, Math.min(...gens.cedar) - BOX_MW, Math.max(...gens.cedar) + BOX_MW);
+  LOADS.forEach((s, i) => {
+    const values = samples.map(x => x[i]);
+    set(s.buses[0], -Math.max(...values) * (1 + spread), -Math.min(...values) * (1 - spread));
+  });
+  return { lo, hi };
+}
+
+/** The input words of the 9-bus check for the box `box` and the limits `limits` in kW. */
+export function checkWords(box, limits) {
+  const words = [1n];
+  box.lo.forEach((l, k) => {
+    words.push(BigInt.asUintN(64, BigInt(Math.floor(l * 1000))),
+      BigInt.asUintN(64, BigInt(Math.ceil(box.hi[k] * 1000))));
+  });
+  return words.concat(limits.map(BigInt));
+}
+
+/** The worst flows in MW of each branch over `box` in the grid table's model. */
+export function worstFlows(box) {
+  return PTDF_PPM.map(row => {
+    let lo = 0;
+    let hi = 0;
+    row.forEach((p, k) => {
+      const a = (Number(p) * box.lo[k]) / 1e6;
+      const b = (Number(p) * box.hi[k]) / 1e6;
+      lo += Math.min(a, b);
+      hi += Math.max(a, b);
+    });
+    return Math.max(-lo, hi);
+  });
+}
+
+function sensorError(seed, stream, quantity, t) {
+  return SENSOR_ERROR[quantity] * (0.7 * noise(seed, stream, 300, t) + 0.3 * noise(seed, stream + 1, 10, t));
+}
+
+const wrap = a => ((a % 360) + 360) % 360;
+
+/** The true weather on line `line`: its station's, or the mean of its two stations'. */
+function lineWeather(stationWeather, line, elevation) {
+  const ws = line.stations.map(id => stationWeather[STATION_INDEX[id]]);
+  const mean = q => ws.reduce((s, w) => s + w[q], 0) / ws.length;
+  const from = ws.length === 1 ? ws[0].from : wrap(ws[0].from + turn(ws[0].from, ws[1].from) / 2);
+  return { ambient: mean("ambient"), wind: mean("wind"), from, irradiance: mean("irradiance"),
+    phi: attackAngle(from, line.azimuth), elevation };
+}
+
+/** The faults in force from the events of `world` up to and including time `t`. */
+export function faultsAt(events, t) {
+  const f = { ...NO_FAULTS };
+  for (const e of events) if (e.type === "fault" && e.t <= t) Object.assign(f, e.set);
+  return f;
+}
+
+export class Simulation {
+  constructor(world) {
+    this.world = world;
+    this.ptdfCache = new Map([[null, PTDF]]);
+    this.s = this.initial();
+  }
+
+  /** A copy of this run at its present time, with the world `world`. */
+  fork(world) {
+    const sim = Object.create(Simulation.prototype);
+    sim.world = world;
+    sim.ptdfCache = this.ptdfCache;
+    sim.s = structuredClone(this.s);
+    return sim;
+  }
+
+  plantPtdf(open) {
+    if (!this.ptdfCache.has(open)) {
+      const rows = ptdfWithout(open);
+      const zero = BUSES.map(() => 0);
+      const full = [];
+      let i = 0;
+      for (const b of BRANCHES) full.push(b.id === open ? zero : rows[i++]);
+      this.ptdfCache.set(open, full);
+    }
+    return this.ptdfCache.get(open);
+  }
+
+  initial() {
+    const s = {
+      t: 0,
+      next: 0,
+      faults: { ...NO_FAULTS },
+      op: { ...OPERATOR },
+      out: { birch: OPERATOR.birch, cedar: OPERATOR.cedar },
+      ramp: null,
+      temps: LINES.map(() => 0),
+      reading: LINES.map(() => 0),
+      readings: STATIONS.map(() => ({ ambient: [], wind: [], from: [], irradiance: [] })),
+      box: null,
+      provisional: LINES.map(() => null),
+      inForce: LINES.map(() => null),
+      check: null,
+      alarm: null,
+      hot: LINES.map(() => null),
+      records: LINES.map(() => []),
+      log: [],
+      history: {
+        temp: LINES.map(() => new Float64Array(STEPS + 1).fill(NaN)),
+        current: LINES.map(() => new Float64Array(STEPS + 1).fill(NaN)),
+        reading: LINES.map(() => new Float64Array(STEPS + 1).fill(NaN)),
+        alder: new Float64Array(STEPS + 1).fill(NaN),
+      },
+      plant: null,
+    };
+    this.s = s;
+    this.applyEvents();
+    let plant = this.plant();
+    s.temps = LINES.map((_, l) => steadyTemperature(plant.currents[l], plant.weather[l]));
+    this.observe();
+    this.provisionalRatings(0);
+    this.dispatch("initial");
+    plant = this.plant();
+    s.temps = LINES.map((_, l) => steadyTemperature(plant.currents[l], plant.weather[l]));
+    this.observe();
+    return s;
+  }
+
+  log(entry) {
+    if (this.world.log !== false) this.s.log.push({ t: this.s.t, ...entry });
+  }
+
+  applyEvents() {
+    const s = this.s;
+    const events = this.world.events;
+    while (s.next < events.length && events[s.next].t <= s.t) {
+      const e = events[s.next++];
+      if (e.type === "fault") {
+        Object.assign(s.faults, e.set);
+        this.log({ kind: "experiment", call: "experiment", inputs: e.text, result: e.result ?? "",
+          theorem: "" });
+      } else if (e.type === "operator") {
+        this.operate(e);
+      }
+    }
+  }
+
+  /** The plant at the present time: outputs, loads, flows, currents, and each line's weather. */
+  plant() {
+    const s = this.s;
+    const f = s.faults;
+    const loads = loadsAt(s.t, s.op.level);
+    const p = injections(s.out.birch, s.out.cedar, loads);
+    const flow = flows(this.plantPtdf(f.open), p);
+    const stationWeather = STATIONS.map(st =>
+      trueWeather(this.world.knots, st.id, s.t, this.world.seed, this.world.exact));
+    const vpf = LINES.map(line => VPF * (line.from === HOLLIS_BUS || line.to === HOLLIS_BUS ? f.sag : 1));
+    return {
+      loads, p, flow, vpf, stationWeather,
+      alder: loads.reduce((a, b) => a + b, 0) - s.out.birch - s.out.cedar,
+      currents: LINES.map((_, l) => currentOf(flow[l], vpf[l])),
+      weather: LINES.map(line => lineWeather(stationWeather, line, f.elevation ? 2000 : 0)),
+    };
+  }
+
+  /** Takes the sensors' readings at the present time. */
+  observe() {
+    const s = this.s;
+    const f = s.faults;
+    const plant = this.plant();
+    s.plant = plant;
+    const seed = this.world.seed;
+    const err = (stream, q) => (this.world.exact ? 0 : sensorError(seed, stream, q, s.t));
+    STATIONS.forEach((st, i) => {
+      const w = plant.stationWeather[i];
+      const hollis = st.id === "hollis";
+      const r = s.readings[i];
+      const push = (q, v) => { r[q].push(v); if (r[q].length > READINGS) r[q].shift(); };
+      push("ambient", w.ambient + err(100 + 10 * i, "ambient") + (hollis ? f.thermometer : 0));
+      push("wind", Math.max(0, w.wind + err(102 + 10 * i, "wind") + (hollis ? f.anemometer : 0)));
+      push("from", wrap(w.from + err(104 + 10 * i, "from") + (hollis ? f.direction : 0)));
+      push("irradiance", Math.max(0, w.irradiance * (1 + err(106 + 10 * i, "irradiance"))));
+    });
+    s.reading = LINES.map((line, l) => s.temps[l] + err(200 + 2 * l, "conductor") +
+      (f.monitorLine === line.id ? f.monitor : 0));
+  }
+
+  /** The forecast of station `i` over [a, b]: the scenario's ranges, shifted by the bias of a
+  faulty sensor of the station, since the forecast service corrects the forecast with the
+  station's data. */
+  forecast(i, a, b) {
+    const f = this.s.faults;
+    const knots = this.world.knots[STATIONS[i].id];
+    const hollis = STATIONS[i].id === "hollis";
+    const range = q => forecastRange(knots, q, a, b);
+    const shift = (r, d) => [r[0] + d, r[1] + d];
+    return {
+      ambient: shift(range("ambient"), hollis ? f.thermometer : 0),
+      wind: range("wind").map(v => Math.max(0, v + (hollis ? f.anemometer : 0))),
+      from: shift(range("from"), hollis ? f.direction : 0),
+      irradiance: range("irradiance"),
+    };
+  }
+
+  /** Rates every line for the window starting at `w` with the present readings. */
+  rateAll(w) {
+    const spread = SPREAD[this.s.faults.spread];
+    const station = STATIONS.map((_, i) =>
+      stationBounds(this.s.readings[i], this.forecast(i, w, w + WINDOW), spread));
+    return LINES.map((line, l) => {
+      const bounds = worseBounds(line.stations.map(id => station[STATION_INDEX[id]]));
+      const words = rateWords(w, this.s.reading[l], bounds);
+      const r = this.world.calls.rate(words);
+      const accepted = r.words[0] === 0n;
+      return { t: this.s.t, window: w, words, result: r.words, source: r.source, bounds,
+        rating: accepted ? Number(r.words[1]) : null, reading: this.s.reading[l] };
+    });
+  }
+
+  logRatings(ratings, what) {
+    const rejected = ratings.map((r, l) => (r.rating === null ? LINES[l].id : null)).filter(Boolean);
+    let least = 0;
+    ratings.forEach((r, l) => { if (r.rating !== null && (ratings[least].rating === null || r.rating < ratings[least].rating)) least = l; });
+    const result = rejected.length
+      ? `rejected for ${rejected.join(", ")}`
+      : `accepted · least ${LINES[least].id}, ${fmt(ratings[least].rating)} A`;
+    this.log({ kind: "rate", call: "rate ×6", source: ratings[0].source,
+      inputs: `${what} for ${clock(ratings[0].window)}–${clock(ratings[0].window + WINDOW)}`,
+      result, theorem: "rate_sound", ratings });
+  }
+
+  provisionalRatings(w) {
+    this.s.provisional = this.rateAll(w);
+    this.logRatings(this.s.provisional, "Provisional ratings from the forecast");
+  }
+
+  limits(ratings) {
+    return [...ratings.map(r => (r && r.rating !== null ? limitKw(r.rating, KV) : 0)),
+      ...BRANCHES.filter(b => b.mva).map(b => transformerKw(b.mva))];
+  }
+
+  check(box, limits) {
+    const words = checkWords(box, limits);
+    const r = this.world.calls.checkWscc(words);
+    return { words, result: r.words, source: r.source, box, limits };
+  }
+
+  /** The schedule of an economic dispatch candidate with Birch at `birch` for a total load
+  `load`: Alder at its minimum and Cedar the rest within its limits, so that Alder, the slack,
+  may fall outside its own. */
+  static candidate(birch, load) {
+    const cedar = Math.min(Math.max(load - GENERATORS.alder.min - birch, GENERATORS.cedar.min),
+      GENERATORS.cedar.max);
+    return { birch, cedar, alder: load - birch - cedar };
+  }
+
+  /** Economic dispatch: `initial` at midnight, `provisional` five minutes before a window, and
+  `immediate` within a window.  The dispatcher tries Birch from its maximum downward in steps of
+  10 MW and takes the first schedule whose box the check accepts.  The box spans the loads from
+  the present to the window's end.  A provisional schedule must be secure under the lesser of the
+  provisional limits and the limits in force, since it takes effect before the window starts. */
+  dispatch(kind) {
+    const s = this.s;
+    const t = s.t;
+    const w = kind === "provisional" ? t + LEAD : Math.floor(t / WINDOW) * WINDOW;
+    const end = w + WINDOW;
+    const provisional = this.limits(s.provisional);
+    const limits = kind === "initial" ? provisional : kind === "immediate"
+      ? this.limits(s.inForce) : this.limits(s.inForce).map((x, i) => Math.min(x, provisional[i]));
+    const samples = [0, 300, 600, 900].map(d => loadsAt(w + d, s.op.level).reduce((a, b) => a + b, 0));
+    const load = samples.reduce((a, b) => a + b, 0) / samples.length;
+    let tried = 0;
+    let last = null;
+    for (let birch = GENERATORS.birch.max; birch >= GENERATORS.birch.min; birch -= 10) {
+      const sched = Simulation.candidate(birch, load);
+      if (sched.alder > GENERATORS.alder.max + 1e-9) break;
+      if (sched.alder < GENERATORS.alder.min - 1e-9) continue;
+      tried++;
+      last = this.check(boxOf({ birch: [birch], cedar: [sched.cedar] }, t, end, s.op.level, s.op.spread), limits);
+      if (last.result[0] === 0n) {
+        this.logCheck(last, `Economic dispatch, ${tried} candidate${tried > 1 ? "s" : ""}: Birch ${fmt(birch)} MW, Cedar ${fmt(sched.cedar)} MW, loads ± ${fmt(s.op.spread * 100)} %`);
+        s.alarm = null;
+        this.schedule(sched, kind === "initial", last, kind !== "provisional");
+        return;
+      }
+    }
+    if (last) this.logCheck(last, `Economic dispatch: the check rejected all ${tried} candidates, and the dispatch stays`);
+    s.alarm = { t, text: `No secure dispatch for ${clock(w)}–${clock(end)}: the check rejected every candidate.` };
+  }
+
+  /** Puts the schedule `sched` in force, at once or by a ramp of 60 s.  A schedule for the present
+  window replaces the box of the window's check with that of its own check `c`. */
+  schedule(sched, now, c, present) {
+    const s = this.s;
+    const to = { birch: sched.birch, cedar: sched.cedar };
+    if (now) {
+      s.out = to;
+      s.ramp = null;
+    } else {
+      s.ramp = { from: { ...s.out }, to, t0: s.t };
+    }
+    if (present) s.box = c;
+  }
+
+  logCheck(c, inputs) {
+    const s = this.s;
+    s.check = { t: s.t, ...c };
+    const worst = worstFlows(c.box);
+    const status = Number(c.result[0]);
+    const use = i => (c.limits[i] > 0 ? worst[i] / c.limits[i] : worst[i] > 0 ? Infinity : 0);
+    let result;
+    if (status === 0) {
+      let l = 0;
+      worst.forEach((_, i) => { if (use(i) > use(l)) l = i; });
+      result = `secure · worst case ${BRANCHES[l].id}, ${fmt(worst[l])} of ${fmt(c.limits[l] / 1000)} MW`;
+    } else if (status === 5) {
+      const l = Number(c.result[1]);
+      result = `overload ${BRANCHES[l].id} · worst case ${fmt(worst[l])} of ${fmt(c.limits[l] / 1000)} MW`;
+    } else {
+      result = `status ${status}`;
+    }
+    this.log({ kind: "check", call: "check", source: c.source, inputs, result, status,
+      theorem: c.source === "module" ? "check_sound" : "none: reference model", words: c.words,
+      resultWords: c.result, box: c.box, limits: c.limits });
+  }
+
+  operate(e) {
+    const s = this.s;
+    const wasManual = s.op.mode === "manual";
+    Object.assign(s.op, e.set);
+    this.log({ kind: "operator", call: "operator", inputs: e.text, result: "", theorem: "" });
+    if (wasManual && s.op.mode === "economic") this.dispatch("immediate");
+    if (e.dispatch && s.op.mode === "manual") {
+      const sched = { birch: s.op.birch, cedar: s.op.cedar };
+      const end = Math.floor(s.t / WINDOW) * WINDOW + WINDOW;
+      const c = this.check(boxOf({ birch: [sched.birch], cedar: [sched.cedar] }, s.t, end,
+        s.op.level, s.op.spread), this.limits(s.inForce));
+      this.logCheck(c, `Manual dispatch, Birch ${fmt(sched.birch)} MW, Cedar ${fmt(sched.cedar)} MW, loads ± ${fmt(s.op.spread * 100)} %`);
+      if (c.result[0] === 0n) {
+        s.alarm = null;
+        this.schedule(sched, false, c, true);
+      } else if (s.faults.pastCheck) {
+        s.ramp = { from: { ...s.out }, to: sched, t0: s.t };
+        this.log({ kind: "operator", call: "operator", inputs: "Dispatch past the check",
+          result: "the rejected schedule takes effect", theorem: "" });
+      }
+    }
+  }
+
+  /** The record of line `l` for the window starting at `w`. */
+  newRecord(l, w, rating) {
+    return { window: w, rating, fail: {}, tStart: this.s.temps[l], ambMin: Infinity, ambMax: -Infinity,
+      windMin: Infinity, from: null, irrMax: -Infinity, coolMin: Infinity, curMax: 0, vpfMin: Infinity,
+      boxOut: 0, opens: null };
+  }
+
+  windowStart() {
+    const s = this.s;
+    const w = s.t;
+    s.inForce = this.rateAll(w);
+    this.logRatings(s.inForce, "Ratings in force");
+    s.inForce.forEach((r, l) => s.records[l].push(this.newRecord(l, w, r)));
+    const plant = s.plant;
+    const over = s.inForce.some((r, l) => r.rating === null || plant.currents[l] > r.rating);
+    const sched = s.ramp ? s.ramp.to : s.out;
+    const c = this.check(boxOf({ birch: [sched.birch], cedar: [sched.cedar] }, w, w + WINDOW,
+      s.op.level, s.op.spread), this.limits(s.inForce));
+    this.logCheck(c, `Schedule, Birch ${fmt(sched.birch)} MW, Cedar ${fmt(sched.cedar)} MW, loads ± ${fmt(s.op.spread * 100)} %, with the ratings in force`);
+    const ok = c.result[0] === 0n;
+    s.box = ok ? c : null;
+    if ((!ok || over) && s.op.mode === "economic") this.dispatch("immediate");
+    else if (!ok) s.alarm = { t: w, text: "The check rejects the schedule under the ratings in force." };
+    s.records.forEach(rs => { rs[rs.length - 1].secure = s.box !== null; });
+  }
+
+  /** Updates the premise monitor with the plant's values at the present time. */
+  monitor() {
+    const s = this.s;
+    const plant = s.plant;
+    const inBox = s.box !== null &&
+      plant.p.every((x, k) => x >= s.box.box.lo[k] - 1e-6 && x <= s.box.box.hi[k] + 1e-6);
+    LINES.forEach((line, l) => {
+      const rec = s.records[l][s.records[l].length - 1];
+      if (!rec || rec.rating.rating === null) return;
+      const w = plant.weather[l];
+      const ratio = coolingRatio(w);
+      rec.ambMin = Math.min(rec.ambMin, w.ambient);
+      rec.ambMax = Math.max(rec.ambMax, w.ambient);
+      rec.windMin = Math.min(rec.windMin, w.wind);
+      rec.from = rec.from ? unionArc(rec.from, [w.from, w.from]) : arcOf([w.from]);
+      rec.irrMax = Math.max(rec.irrMax, w.irradiance);
+      rec.coolMin = Math.min(rec.coolMin, ratio);
+      rec.curMax = Math.max(rec.curMax, plant.currents[l]);
+      rec.vpfMin = Math.min(rec.vpfMin, plant.vpf[l]);
+      if (!inBox) rec.boxOut++;
+      if (s.faults.open) rec.opens = s.faults.open;
+      const fails = failures(rec.rating.words, rec.rating.rating, {
+        start: s.t === rec.window ? s.temps[l] : null, ambient: w.ambient, wind: w.wind,
+        irradiance: w.irradiance, current: plant.currents[l], vpf: plant.vpf[l], cooling: ratio,
+        inBox, open: s.faults.open });
+      for (const [id, failed] of Object.entries(fails)) {
+        if (!failed || rec.fail[id] !== undefined) continue;
+        rec.fail[id] = s.t;
+        const p = PREMISES.find(x => x.id === id);
+        this.log({ kind: "premise", call: "monitor", inputs: `${line.id}: ${p.name}`,
+          result: "premise failed", theorem: `${p.theorem} · premise failed`, line: l, premise: id });
+      }
+    });
+  }
+
+  /** Advances by one step of 10 s. */
+  step() {
+    const s = this.s;
+    this.applyEvents();
+    if (s.ramp) {
+      const f = Math.min((s.t - s.ramp.t0) / RAMP, 1);
+      s.out = { birch: s.ramp.from.birch + f * (s.ramp.to.birch - s.ramp.from.birch),
+        cedar: s.ramp.from.cedar + f * (s.ramp.to.cedar - s.ramp.from.cedar) };
+      if (f >= 1) s.ramp = null;
+    }
+    this.observe();
+    if (s.t % WINDOW === WINDOW - LEAD && s.t + LEAD < DAY) {
+      this.provisionalRatings(s.t + LEAD);
+      if (s.op.mode === "economic") this.dispatch("provisional");
+    }
+    if (s.t % WINDOW === 0) this.windowStart();
+    this.monitor();
+    const plant = s.plant;
+    const i = s.t / STEP;
+    LINES.forEach((_, l) => {
+      s.history.temp[l][i] = s.temps[l];
+      s.history.current[l][i] = plant.currents[l];
+      s.history.reading[l][i] = s.reading[l];
+    });
+    s.history.alder[i] = plant.alder;
+    LINES.forEach((line, l) => {
+      s.temps[l] = advance(s.temps[l], plant.currents[l], plant.weather[l], STEP);
+      if (s.temps[l] > T_MAX && !s.hot[l]) {
+        s.hot[l] = { t: s.t + STEP };
+        const rec = s.records[l][s.records[l].length - 1];
+        const failed = rec ? Object.keys(rec.fail) : [];
+        const status = rec ? Number(rec.rating.result[0]) : 1;
+        this.log({ kind: "monitor", call: "monitor", line: l, t: s.t + STEP,
+          inputs: `Conductor of ${line.id} in the simulated plant`,
+          result: `${fmt(s.temps[l], 1)} °C, above T_max`,
+          theorem: status !== 0 ? `no theorem applies: no rating in force (${RATE_STATUS[status]})`
+            : failed.length ? `no theorem applies: ${failed.join(", ")} failed`
+            : "inconsistency: no premise failed" });
+      } else if (s.temps[l] <= T_MAX && s.hot[l]) {
+        s.hot[l] = null;
+      }
+    });
+    s.t += STEP;
+    if (s.t === DAY) {
+      const end = s.t / STEP;
+      LINES.forEach((_, l) => {
+        s.history.temp[l][end] = s.temps[l];
+        s.history.current[l][end] = s.history.current[l][end - 1];
+        s.history.reading[l][end] = s.reading[l];
+      });
+    }
+  }
+
+  /** Advances to time `t`, a multiple of 10 s, at most the end of the day. */
+  advanceTo(t) {
+    const end = Math.min(t, DAY);
+    while (this.s.t < end) this.step();
+    return this;
+  }
+}
+
+/** The clock time of `t` s after midnight, as HH:MM or HH:MM:SS. */
+export function clock(t, seconds = false) {
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const sec = Math.floor(t % 60);
+  const two = n => String(n).padStart(2, "0");
+  return seconds ? `${two(h)}:${two(m)}:${two(sec)}` : `${two(h)}:${two(m)}`;
+}
+
