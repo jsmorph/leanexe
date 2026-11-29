@@ -456,7 +456,7 @@ the kernel compares argument by argument, and the proofs reach each bit vector b
 | `F7/FPRoundInt32.lean` | 346 | FPRoundBase__1 at 32 bits on an exact normal value rounding toward zero (about 50), FPRoundInt's integer (about 90), its exactness (about 60), and FPRoundInt's cases |
 | `F7/Isla32.lean` | 235 | the join with the 32-bit Isla equations |
 
-`lake build F7` on edgexpert-18ff under `tools/leanrun --cpus 2`, after the translation is built,
+`lake build F7` on an AArch64 host under `tools/leanrun --cpus 2`, after the translation is built,
 takes `F7.Base` 47 to 51 s, `F7.Round` 48 to 60 s, `F7.FPAdd` 35 to 38 s, `F7.FPMul` 42 to 43 s,
 `F7.RoundQ` 43 to 48 s, `F7.FPDiv` 37 to 38 s, and `F7.Isla` 2 to 3 s, at a peak of 2.9 GB.
 In separate builds with 1 or 2 CPUs, `F7.FPSub` takes 39 s, `F7.RoundR` 29 s, `F7.FPSqrt` 10 to
@@ -635,7 +635,7 @@ found every hash equal, so the translation is reproducible from the pinned input
 
 | Measure | Value |
 |---|---|
-| A run on edgexpert-18ff under `tools/leanrun --cpus 2`, with FPAdd and FPMul | 11 min 30 s, peak 4.1 GB |
+| A run on an AArch64 host under `tools/leanrun --cpus 2`, with FPAdd and FPMul | 11 min 30 s, peak 4.1 GB |
 | Its parts | translation about 30 s; each of the two builds `Armv9fp` 149 to 159 s, `F7.Base` 47 to 48 s, `F7.Round` 50 to 66 s, `F7.FPAdd` 38 to 44 s, `F7.FPMul` 42 to 48 s, `F7.Isla` 2 s |
 | A run under `tools/leanrun --cpus 3`, with FPAdd, FPMul, and FPDiv | 13 min 16 s, peak 4.1 GB |
 | Its parts | each of the two builds `Armv9fp` 157 to 162 s, `F7.Base` 45 to 46 s, `F7.Round` 47 s, then `F7.FPAdd`, `F7.FPMul`, and `F7.RoundQ` side by side in 62 to 82 s each, `F7.FPDiv` 37 to 39 s, `F7.Isla` 2 to 3 s |

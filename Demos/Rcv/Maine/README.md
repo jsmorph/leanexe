@@ -258,7 +258,7 @@ native verified: passed 143 failed 0
 
 ### The AArch64 image's runs
 
-`MODULE=maine tests/baremetal/a64-rcv.sh` runs the image as [the Oakland module's runs](../README.md#the-aarch64-images-runs) describe, and it requires each report to equal that of `rcv-maine-c`, which must equal the Maine WASI process's.  The runs took a quota of two cores on edgexpert-18ff while other jobs ran there, and every report equals the reference's.
+`MODULE=maine tests/baremetal/a64-rcv.sh` runs the image as [the Oakland module's runs](../README.md#the-aarch64-images-runs) describe, and it requires each report to equal that of `rcv-maine-c`, which must equal the Maine WASI process's.  The runs took a quota of two cores on an AArch64 host while other jobs ran there, and every report equals the reference's.
 
 ```sh
 MODULE=maine tests/baremetal/a64-rcv.sh --check tmp/rcv-maine-data/canonical tmp/rcv-maine-edges
@@ -276,7 +276,7 @@ The input takes 13.8 µs per byte over the corpus under TCG and 15.2 under KVM. 
 
 ### Running times and build costs
 
-On the corpus's largest file, the 2024 contest of 8,262,002 bytes, the process's module in the Wasmtime 44 host takes 0.09 s with the input from a file (`--stdin-file`) and 0.17 s from a pipe, with a peak resident memory of 50 MiB.  The native process `rcv-maine-process` takes 0.32 s from a file and 0.30 s from a pipe, with a peak of 115 MiB, and the C executable `rcv-maine-c` takes 0.11 s, with a peak of 36 MiB.  An input of 50,000,000 zero bytes gives the error report of 285 bytes with status 0, in 0.09 s from a file and 0.70 s from a pipe, and one more byte gives status 22 with nothing written, from a file, from a pipe, and in the native process.  Each time is the median of three runs on edgexpert-18ff, an AArch64 host, under a CPU quota of two processors while other jobs ran there.
+On the corpus's largest file, the 2024 contest of 8,262,002 bytes, the process's module in the Wasmtime 44 host takes 0.09 s with the input from a file (`--stdin-file`) and 0.17 s from a pipe, with a peak resident memory of 50 MiB.  The native process `rcv-maine-process` takes 0.32 s from a file and 0.30 s from a pipe, with a peak of 115 MiB, and the C executable `rcv-maine-c` takes 0.11 s, with a peak of 36 MiB.  An input of 50,000,000 zero bytes gives the error report of 285 bytes with status 0, in 0.09 s from a file and 0.70 s from a pipe, and one more byte gives status 22 with nothing written, from a file, from a pipe, and in the native process.  Each time is the median of three runs on an AArch64 host, under a CPU quota of two processors while other jobs ran there.
 
 The table gives the time and the peak resident memory of `lake env lean` on the module's three largest compilations, with their imports built, under `tools/leanrun --cpus 2 --threads 2 --memory-high 12G` on the same host.  `Tabulate.lean` runs `verified_compile` on the module, `ProcessWasi.lean` runs `verified_compile_wasi` on the module's functions and the process's, and `ProcessModule.lean` composes the command module and checks its validity and encoding.  `lake build` compiles independent files at the same time, so the build command of [Running the module](#running-the-module) gives the runner a limit of 12 GiB, above the largest peak.
 

@@ -74,8 +74,8 @@ def tcg : Profile where
   cptr3 := 0
   smcr3 := 0
 
-/-- The profile `kvm` of `traces.sh`, the guest of KVM in Linux 7.0 on the Cortex-X925 and
-Cortex-A725 cores of edgexpert-18ff. -/
+/-- The profile `kvm` of `traces.sh`, the guest of KVM in Linux 7.0 on Cortex-X925 and
+Cortex-A725 cores. -/
 def kvm : Profile where
   features := isla_features% "../../../tests/isla/kvm/features"
   paSize := 40

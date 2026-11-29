@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # The Isla traces of every instruction form of LeanExe/A64/Machine.lean other than the system
 # forms, in one of two processor profiles: tcg, QEMU 8.2.2's Cortex-A57 under TCG, and kvm, the
-# guest of KVM in Linux 7.0 on the Cortex-X925 and Cortex-A725 cores of edgexpert-18ff.  The
+# guest of KVM in Linux 7.0 on Cortex-X925 and Cortex-A725 cores.  The
 # traces come from the Armv9.4-A snapshot of the Sail model (isla-snapshots d8b31014, armv9p4.ir),
 # Z3 4.12.6, and Isla e9b5d945 with tests/isla/isla-e9b5d945.patch applied, built in
-# ~/isla-probe/isla-patched on edgexpert-18ff:
+# ~/isla-probe/isla-patched:
 #   cp -a ~/isla-probe/isla ~/isla-probe/isla-patched && cd ~/isla-probe/isla-patched &&
 #   patch -p1 < isla-e9b5d945.patch && PATH=$HOME/.cargo/bin:$PATH
 #   LIBRARY_PATH=$HOME/isla-probe/z3/install/lib cargo build --release
@@ -102,8 +102,8 @@
 # resident memory.  Isla prints the fields of a struct value in an order that changes from run to
 # run, and the script writes each trace through tests/isla/canonical-trace.py, which sorts them by
 # name.  ISLA_IR names the directory of the IR copies, ~/isla-probe/ir unless set, where
-# the commands above made armv9p4-checked.ir, armv9p4-checked-udiv.ir, and armv9p4-checked-fp.ir on
-# edgexpert-18ff from the committed diffs.  With PRINT_ARGS set to a directory, it writes
+# the commands above made armv9p4-checked.ir, armv9p4-checked-udiv.ir, and armv9p4-checked-fp.ir
+# from the committed diffs.  With PRINT_ARGS set to a directory, it writes
 # DIR/FORM.opcode and each form's arguments to Isla, separated by NUL bytes, to
 # PRINT_ARGS/FORM.args, and runs nothing.
 set -euo pipefail
