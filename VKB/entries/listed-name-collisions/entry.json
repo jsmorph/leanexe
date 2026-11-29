@@ -1,0 +1,32 @@
+{
+  "id": "listed-name-collisions",
+  "goals": [
+    "verified_compile list with two functions whose names end in the same component",
+    "(kernel) constant has already been declared p.entry.func",
+    "one compile that combines the helpers of Erfc, Tgamma, Lgamma, and Bessel"
+  ],
+  "modules": [
+    "Verified.Reflect.Command",
+    "Library.Numerics.Float64.Erfc.Program",
+    "Library.Numerics.Float64.Tgamma.Program",
+    "Library.Numerics.Float64.Bessel.Program",
+    "Library.Numerics.Float64.Lgamma.Compiled",
+    "Library.Numerics.MultiPrecision.Program",
+    "Library.Numerics.Arithmetic.Uscale.Program"
+  ],
+  "declarations": [
+    "Verified.Reflect.reflectProgramFunction",
+    "Library.Numerics.Float64.Erfc.entry",
+    "Library.Numerics.Float64.Tgamma.entry",
+    "Library.Numerics.Float64.Bessel.entry",
+    "Library.Numerics.Float64.Tgamma.asLogd",
+    "Library.Numerics.Float64.Lgamma.asLogd",
+    "Library.Numerics.MultiPrecision.sub",
+    "Library.Numerics.Arithmetic.Uscale.sub",
+    "Library.Numerics.Float64.Tgamma.database",
+    "Library.Numerics.Float64.Tgamma.accurate"
+  ],
+  "examples": [
+    "Library.Numerics.Float64.Lgamma.compiled"
+  ]
+}

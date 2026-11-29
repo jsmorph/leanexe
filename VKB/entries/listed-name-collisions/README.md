@@ -1,0 +1,12 @@
+# Listed functions whose names end alike
+
+The entry applies when a `verified_compile` list names two functions of different namespaces whose names end in the same component, as when one program combines library modules that each define a helper of the same short name.  `Library.Numerics.Float64.Erfc.entry`, `Library.Numerics.Float64.Tgamma.entry`, and `Library.Numerics.Float64.Bessel.entry` are three such helpers, and so are `Library.Numerics.Float64.Tgamma.asLogd` and `Library.Numerics.Float64.Lgamma.asLogd`, and `Library.Numerics.MultiPrecision.sub` and `Library.Numerics.Arithmetic.Uscale.sub`.
+
+`Verified.Reflect.reflectProgramFunction` names the generated declarations of a listed function by the program's name followed by the last component of the function's name, so the second of two such functions receives the names of the first one's declarations, and the command stops when it adds them.  The list below, compiled after the imports of the two library modules, stopped after a few seconds with `(kernel) constant has already been declared 'Demos.Scheme.Machine.gdup.entry.func'`.  Nothing reports the clash before the reflection of the second function, so a long compile fails only when it reaches it.
+
+```lean
+open Library.Numerics.Float64 in
+verified_compile gdup := [Erfc.entry, Tgamma.entry]
+```
+
+List at most one function for each last component, and check a planned list for repeated last components before a long compile.  A helper cannot be shared between two modules in place of the other's, since each module's functions call their own namespace's helper, which the list must hold.  `Library.Numerics.Float64.Lgamma.compiled` shows the working case: its list takes ten of the gamma function's helpers, `Library.Numerics.Float64.Tgamma.entry` among them, and omits `Library.Numerics.Float64.Tgamma.asLogd`, `Library.Numerics.Float64.Tgamma.database`, and `Library.Numerics.Float64.Tgamma.accurate`, whose last components the log-gamma function's own helpers use.  The helpers of the complementary error function, the gamma and log-gamma functions, and the Bessel functions collide in pairs, on `entry` and on `roundEven`, `floorF`, `toWord`, `sar`, `fastTwoSum`, `twoSum`, `fastSum`, `asLogd`, `database`, and `accurate`, so one program can list the helpers of only one of the four modules.  A program that needs two of them needs renamed helpers or a reflector that names generated declarations by more than the last component.
