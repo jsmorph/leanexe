@@ -240,6 +240,7 @@ public import Demos.Scheme.Refinement.EvalBind
 public import Demos.Scheme.Refinement.EvalBase
 public import Demos.Scheme.Refinement.EvalCall
 public import Demos.Scheme.Refinement.EvalClosure
+public import Demos.Scheme.Refinement.EvalFind
 public import Demos.Scheme.Refinement.EvalIter
 public import Demos.Scheme.Refinement.EvalList
 public import Demos.Scheme.Refinement.EvalMap
@@ -247,6 +248,7 @@ public import Demos.Scheme.Refinement.EvalPrim
 public import Demos.Scheme.Refinement.EvalProper
 public import Demos.Scheme.Refinement.EvalPush
 public import Demos.Scheme.Refinement.EvalReturn
+public import Demos.Scheme.Refinement.EvalSimple
 public import Demos.Scheme.Refinement.EvalSpec
 public import Demos.Scheme.Refinement.ExpandBase
 public import Demos.Scheme.Refinement.ExpandSpec
