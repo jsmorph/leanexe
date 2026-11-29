@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 520" width="1060" height="520" role="img" aria-labelledby="fig-title fig-desc">
+<title id="fig-title">Dynamic ratings of a Drake conductor and the DC flows of the test grid against their limits</title>
+<desc id="fig-desc">Left: the steady-state rating that the verified module returns for a Drake ACSR conductor with a maximum temperature of 100 °C against the lower bound of the wind speed, for a summer afternoon, a winter day, and a winter night.  The rating is flat up to 1 m/s, where natural convection dominates the cooling, and rises with the wind from there to 5 m/s, the cooling table's last speed.  The marked points are the worked examples' ratings of 778, 1307, and 1156 A.  Right: the range of the DC flow of each line of the four-bus test grid over the box of injections, against the limits of the summer rating of 778 A and the winter rating of 1,307 A at 230 kV.  Lines 0-1 and 1-2 exceed the summer limit and lie within the winter limit, and the other lines lie within the summer limit, so the check accepts the box with those limits.</desc>
+<style>.bg{fill:#fcfcfb} text{fill:#0b0b0b} .t2{fill:#52514e}
+.gridl{stroke:#e1e0d9} .inkl{stroke:#52514e}
+.l1{stroke:#2a78d6} .l2{stroke:#eb6834} .l3{stroke:#1baf7a}
+.m1{fill:#2a78d6} .m2{fill:#eb6834} .m3{fill:#1baf7a}
+.ring{stroke:#fcfcfb}
+@media (prefers-color-scheme: dark){.bg{fill:#1a1a19} text{fill:#f0efec} .t2{fill:#c3c2b7}
+.gridl{stroke:#2c2c2a} .inkl{stroke:#c3c2b7}
+.l1{stroke:#3987e5} .l2{stroke:#d95926} .l3{stroke:#199e70}
+.m1{fill:#3987e5} .m2{fill:#d95926} .m3{fill:#199e70}
+.ring{stroke:#1a1a19}}
+text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}</style>
+<rect class="bg" width="1060" height="520"/>
+<line class="l2" x1="84" y1="30" x2="106" y2="30" stroke-width="2" stroke-linecap="round"/>
+<circle class="m2" cx="95" cy="30" r="4"/>
+<text x="114" y="34" font-size="13">summer afternoon</text>
+<text class="t2" x="114" y="50" font-size="11">air 35 to 40 °C, sun to 1,000 W/m²</text>
+<line class="l1" x1="344" y1="30" x2="366" y2="30" stroke-width="2" stroke-linecap="round"/>
+<circle class="m1" cx="355" cy="30" r="4"/>
+<text x="374" y="34" font-size="13">winter day</text>
+<text class="t2" x="374" y="50" font-size="11">air 0 to 5 °C, sun to 300 W/m²</text>
+<line class="l3" x1="604" y1="30" x2="626" y2="30" stroke-width="2" stroke-linecap="round"/>
+<circle class="m3" cx="615" cy="30" r="4"/>
+<text x="634" y="34" font-size="13">winter night</text>
+<text class="t2" x="634" y="50" font-size="11">air 0 to 5 °C, no sun</text>
+<text x="84" y="70" font-size="14" font-weight="600">Steady-state rating of a Drake conductor at 100 °C</text>
+<line class="gridl" x1="84" y1="458.0" x2="560" y2="458.0" stroke-width="1"/>
+<text class="t2" x="76" y="462.0" font-size="11" text-anchor="end">600 A</text>
+<line class="gridl" x1="84" y1="387.2" x2="560" y2="387.2" stroke-width="1"/>
+<text class="t2" x="76" y="391.2" font-size="11" text-anchor="end">800 A</text>
+<line class="gridl" x1="84" y1="316.4" x2="560" y2="316.4" stroke-width="1"/>
+<text class="t2" x="76" y="320.4" font-size="11" text-anchor="end">1,000 A</text>
+<line class="gridl" x1="84" y1="245.6" x2="560" y2="245.6" stroke-width="1"/>
+<text class="t2" x="76" y="249.6" font-size="11" text-anchor="end">1,200 A</text>
+<line class="gridl" x1="84" y1="174.8" x2="560" y2="174.8" stroke-width="1"/>
+<text class="t2" x="76" y="178.8" font-size="11" text-anchor="end">1,400 A</text>
+<line class="gridl" x1="84" y1="104.0" x2="560" y2="104.0" stroke-width="1"/>
+<text class="t2" x="76" y="108.0" font-size="11" text-anchor="end">1,600 A</text>
+<line class="gridl" x1="84.0" y1="104" x2="84.0" y2="458" stroke-width="1"/>
+<text class="t2" x="84.0" y="476" font-size="11" text-anchor="middle">0</text>
+<line class="gridl" x1="163.3" y1="104" x2="163.3" y2="458" stroke-width="1"/>
+<text class="t2" x="163.3" y="476" font-size="11" text-anchor="middle">1</text>
+<line class="gridl" x1="242.7" y1="104" x2="242.7" y2="458" stroke-width="1"/>
+<text class="t2" x="242.7" y="476" font-size="11" text-anchor="middle">2</text>
+<line class="gridl" x1="322.0" y1="104" x2="322.0" y2="458" stroke-width="1"/>
+<text class="t2" x="322.0" y="476" font-size="11" text-anchor="middle">3</text>
+<line class="gridl" x1="401.3" y1="104" x2="401.3" y2="458" stroke-width="1"/>
+<text class="t2" x="401.3" y="476" font-size="11" text-anchor="middle">4</text>
+<line class="gridl" x1="480.7" y1="104" x2="480.7" y2="458" stroke-width="1"/>
+<text class="t2" x="480.7" y="476" font-size="11" text-anchor="middle">5</text>
+<line class="gridl" x1="560.0" y1="104" x2="560.0" y2="458" stroke-width="1"/>
+<text class="t2" x="560.0" y="476" font-size="11" text-anchor="middle">6</text>
+<text class="t2" x="322.0" y="498" font-size="12" text-anchor="middle">lower bound of the wind speed, m/s</text>
+<polyline class="l2" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="84.0,395.0 163.3,395.0 163.3,394.6 203.0,394.6 203.0,389.7 242.7,389.7 242.7,373.0 322.0,373.0 322.0,337.3 480.7,337.3 480.7,285.6 560.0,285.6"/>
+<circle class="m2 ring" cx="132.4" cy="395.0" r="5" stroke-width="2"/>
+<text x="140.4" y="386.0" font-size="11">778 A</text>
+<polyline class="l1" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="84.0,272.1 163.3,272.1 163.3,271.8 203.0,271.8 203.0,266.5 242.7,266.5 242.7,248.1 322.0,248.1 322.0,207.7 480.7,207.7 480.7,147.5 560.0,147.5"/>
+<circle class="m1 ring" cx="322.0" cy="207.7" r="5" stroke-width="2"/>
+<text x="330.0" y="223.7" font-size="11">1,307 A</text>
+<polyline class="l3" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="84.0,261.2 163.3,261.2 163.3,260.5 203.0,260.5 203.0,255.5 242.7,255.5 242.7,237.5 322.0,237.5 322.0,198.2 480.7,198.2 480.7,139.0 560.0,139.0"/>
+<circle class="m3 ring" cx="84.0" cy="261.2" r="5" stroke-width="2"/>
+<text x="92.0" y="252.2" font-size="11">1,156 A</text>
+<text x="660" y="70" font-size="14" font-weight="600">DC flows of the test grid over the box</text>
+<line class="gridl" x1="660" y1="458.0" x2="940" y2="458.0" stroke-width="1"/>
+<text class="t2" x="652" y="462.0" font-size="11" text-anchor="end">−500 MW</text>
+<line class="gridl" x1="660" y1="422.6" x2="940" y2="422.6" stroke-width="1"/>
+<text class="t2" x="652" y="426.6" font-size="11" text-anchor="end">−400 MW</text>
+<line class="gridl" x1="660" y1="387.2" x2="940" y2="387.2" stroke-width="1"/>
+<text class="t2" x="652" y="391.2" font-size="11" text-anchor="end">−300 MW</text>
+<line class="gridl" x1="660" y1="351.8" x2="940" y2="351.8" stroke-width="1"/>
+<text class="t2" x="652" y="355.8" font-size="11" text-anchor="end">−200 MW</text>
+<line class="gridl" x1="660" y1="316.4" x2="940" y2="316.4" stroke-width="1"/>
+<text class="t2" x="652" y="320.4" font-size="11" text-anchor="end">−100 MW</text>
+<line class="gridl" x1="660" y1="281.0" x2="940" y2="281.0" stroke-width="1"/>
+<text class="t2" x="652" y="285.0" font-size="11" text-anchor="end">0 MW</text>
+<line class="gridl" x1="660" y1="245.6" x2="940" y2="245.6" stroke-width="1"/>
+<text class="t2" x="652" y="249.6" font-size="11" text-anchor="end">100 MW</text>
+<line class="gridl" x1="660" y1="210.2" x2="940" y2="210.2" stroke-width="1"/>
+<text class="t2" x="652" y="214.2" font-size="11" text-anchor="end">200 MW</text>
+<line class="gridl" x1="660" y1="174.8" x2="940" y2="174.8" stroke-width="1"/>
+<text class="t2" x="652" y="178.8" font-size="11" text-anchor="end">300 MW</text>
+<line class="gridl" x1="660" y1="139.4" x2="940" y2="139.4" stroke-width="1"/>
+<text class="t2" x="652" y="143.4" font-size="11" text-anchor="end">400 MW</text>
+<line class="gridl" x1="660" y1="104.0" x2="940" y2="104.0" stroke-width="1"/>
+<text class="t2" x="652" y="108.0" font-size="11" text-anchor="end">500 MW</text>
+<line class="l2" x1="660" y1="182.0" x2="940" y2="182.0" stroke-width="1.5" stroke-dasharray="5 4"/>
+<line class="l2" x1="660" y1="380.0" x2="940" y2="380.0" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text class="t2" x="948" y="186.0" font-size="11">778 A: 279.7 MW</text>
+<text class="t2" x="948" y="384.0" font-size="11">−279.7 MW</text>
+<line class="l1" x1="660" y1="114.7" x2="940" y2="114.7" stroke-width="1.5" stroke-dasharray="5 4"/>
+<line class="l1" x1="660" y1="447.3" x2="940" y2="447.3" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text class="t2" x="948" y="118.7" font-size="11">1,307 A: 469.9 MW</text>
+<text class="t2" x="948" y="451.3" font-size="11">−469.9 MW</text>
+<rect class="m1" x="677.0" y="289.9" width="22" height="106.2"/>
+<text class="t2" x="688.0" y="476" font-size="11" text-anchor="middle">0–1</text>
+<rect class="m1" x="733.0" y="143.8" width="22" height="79.7"/>
+<text class="t2" x="744.0" y="476" font-size="11" text-anchor="middle">1–2</text>
+<rect class="m2" x="789.0" y="232.3" width="22" height="79.7"/>
+<text class="t2" x="800.0" y="476" font-size="11" text-anchor="middle">2–3</text>
+<rect class="m2" x="845.0" y="272.1" width="22" height="106.2"/>
+<text class="t2" x="856.0" y="476" font-size="11" text-anchor="middle">3–0</text>
+<rect class="m2" x="901.0" y="192.5" width="22" height="106.2"/>
+<text class="t2" x="912.0" y="476" font-size="11" text-anchor="middle">0–2</text>
+<text class="t2" x="800.0" y="498" font-size="12" text-anchor="middle">line, between buses</text>
+</svg>

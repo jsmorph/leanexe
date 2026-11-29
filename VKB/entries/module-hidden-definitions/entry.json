@@ -1,0 +1,19 @@
+{
+  "id": "module-hidden-definitions",
+  "goals": [
+    "decide +kernel on a program that runs LeanExe.loop, in a module file",
+    "(kernel) application type mismatch id (Eq.refl true)"
+  ],
+  "modules": [
+    "Demos.LineRating.Examples",
+    "Demos.LineRating.NetworkExamples"
+  ],
+  "declarations": [
+    "LeanExe.loop",
+    "Nat.fold"
+  ],
+  "examples": [
+    "Demos.LineRating.Examples.example_summer",
+    "Demos.LineRating.Network.Examples.example_summer"
+  ]
+}
