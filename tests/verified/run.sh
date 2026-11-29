@@ -39,8 +39,10 @@
 # checks the frames module's file theorems, and with --cases geolocation it does the same with
 # tests/geolocation/Axioms.lean and the geolocation module.  For the avoidance authorizer, it runs
 # the axiom audit of tests/avoidance/Axioms.lean, and with --cases avoidance it checks the
-# authorizer's file theorem module as well.  Each audit fails the run when a report names an
-# axiom beyond those three.  Last, the
+# authorizer's file theorem module as well.  For the line rating module, it runs the axiom audit
+# of tests/linerating/Axioms.lean, and with --cases linerating it checks the module's file theorem
+# module as well and ends, since tests/linerating/linerating.py cases runs the module's cases.  Each
+# audit fails the run when a report names an axiom beyond those three.  Last, the
 # tests/TestSupport/Numerics/*Accuracy.lean checks compare the transcendental functions with
 # references computed with Lean's integers, each within the bound its docstring states, and
 # tests/TestSupport/Numerics/FourierAccuracy.lean checks that Fourier.dft, inverse, and
@@ -273,6 +275,10 @@ if [ -z "$reference" ]; then
   if [ "$case_module" = "avoidance" ]; then
     targets+=(Demos.Avoidance.Verified $(imports Demos/Avoidance/File.lean))
   fi
+  if runs linerating; then targets+=($(imports tests/linerating/Axioms.lean)); fi
+  if [ "$case_module" = "linerating" ]; then
+    targets+=(Demos.LineRating.Verified $(imports Demos/LineRating/File.lean))
+  fi
   if runs sgp4; then targets+=($(imports tests/sgp4/Axioms.lean)); fi
   if runs passivesafety; then targets+=($(imports tests/passivesafety/Axioms.lean)); fi
   if [ "$case_module" = "passivesafety" ]; then
@@ -320,7 +326,8 @@ if [ -z "$reference" ]; then
   if runs buffertrees; then targets+=($(imports tests/verified/BufferTreesOrder.lean)); fi
   # The parts that run neither the host nor native Lean, the emissions, file theorems, audits, and
   # accuracy checks, need no executable, so that they run on a machine of another processor.
-  if [ "$case_module" != "gpt" ] && [ "$case_module" != "euler" ] && want_cases; then
+  if [ "$case_module" != "gpt" ] && [ "$case_module" != "euler" ] &&
+      [ "$case_module" != "linerating" ] && want_cases; then
     targets+=("${case_exes[@]}")
   fi
   if [ -z "$case_module" ]; then
@@ -722,6 +729,13 @@ if [ -z "$case_module" ] || [ "$case_module" = "gibbs" ] || [ "$case_module" = "
   fi
   if [ "$case_module" = "lambert" ]; then
     check_file lambert Demos.Orbit.LambertVerified Demos/Orbit/LambertFile.lean
+  fi
+fi
+if [ -z "$case_module" ] || [ "$case_module" = "linerating" ]; then
+  check_axioms tests/linerating/Axioms.lean
+  if [ "$case_module" = "linerating" ]; then
+    check_file linerating Demos.LineRating.Verified Demos/LineRating/File.lean
+    exit 0
   fi
 fi
 if [ "$case_module" = "frames" ]; then

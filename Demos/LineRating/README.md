@@ -106,14 +106,11 @@ The module statements describe execution in Talos's semantics, and the agreement
 ## Building and testing
 
 ```sh
-LEANRUN_LOCAL=1 tools/leanrun --timeout 3h --threads 2 lake build Demos.LineRating.Theorems \
+tools/leanrun --timeout 3h --threads 2 lake build Demos.LineRating.Theorems \
   Demos.LineRating.Examples Demos.LineRating.NetworkTheorems Demos.LineRating.NetworkExamples \
   Demos.LineRating.Module
-LEANRUN_LOCAL=1 tools/leanrun --timeout 20m lake env lean tests/linerating/Axioms.lean
-LEANRUN_LOCAL=1 tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
-  Demos.LineRating.Verified Demos.LineRating.Verified.compiled.module build/verified/linerating.wasm
-LEANRUN_LOCAL=1 tools/leanrun --timeout 10m lake env lean Demos/LineRating/File.lean
 tools/download-wasmtime.sh && tools/build-wasmtime-host.sh
+tests/verified/run.sh --cases linerating
 uv run tests/linerating/linerating.py rate --conductor 60 --ambient 35 40 --wind 0.61 \
   --irradiance 1000
 uv run tests/linerating/linerating.py short --conductor 60 --ambient 35 40 --wind 0.61 \
@@ -123,13 +120,25 @@ uv run tests/linerating/linerating.py check --bus 300 600 --bus -500 -200 --bus 
 uv run tests/linerating/linerating.py cases --random 500
 uv run tests/linerating/ieee738.py example
 uv run tests/linerating/ieee738.py table
-uv run tests/linerating/ieee738.py rate 33315 30815 31315 61 1000
-uv run tests/linerating/ieee738.py short 33315 30815 31315 61 1000 1300
-uv run tests/linerating/ieee738.py check 300000 600000 -500000 -200000 -300000 0 \
+uv run tests/linerating/ieee738.py network
+uv run tests/linerating/ieee738.py rate 1 0 33315 30815 31315 61 1000
+uv run tests/linerating/ieee738.py short 1 0 33315 30815 31315 61 1000 1300
+uv run tests/linerating/ieee738.py check 1 300000 600000 -500000 -200000 -300000 0 \
   279714 279714 279714 279714 279714
+uv run tests/linerating/figure.py Demos/LineRating/rating.svg
 ```
 
-The build checks every theorem and example with the kernel and builds the verified compiler and the compilation, and the second command prints the axioms.  The next commands write the module, check its file theorems, and build the Wasmtime host.  The driver's `rate` prints the rating 778 A until t = 900 s, `short` allows 1,300 A for 286 s, and `check` accepts the third row of the network table.  `cases` compared 1,565 cases with the mirror, 546 for `rate`, 508 for `short`, and 511 for `check`, with no difference.  The example modules import the body of `Nat.fold`, through which `LeanExe.loop` runs, with `import all Init.Data.Nat.Fold`, because core does not expose it to other modules and the kernel cannot otherwise evaluate a loop.  `LEANRUN_LOCAL=1` applies where systemd user scopes are unavailable and the user has authorized it, as [the repository instructions](../../AGENTS.md) state.  [The journal](journal.md) records the decisions and failures of the run.
+The build checks every theorem and example with the kernel and builds the verified compiler and the compilation.  `tests/verified/run.sh --cases linerating` writes `build/verified/linerating.wasm`, validates it with `wasm-tools`, runs the axiom audit of `tests/linerating/Axioms.lean`, and checks the file theorems, and the full `tests/verified/run.sh` runs the audit and the file check with those of the other modules.  The driver's `rate` prints the rating 778 A until t = 900 s, `short` allows 1,300 A for 286 s, and `check` accepts the third row of the network table.  `cases` compared 1,565 cases with the mirror, 546 for `rate`, 508 for `short`, and 511 for `check`, with no difference.  The mirror's `example` prints the standard's rating of 1,025 A, `table` and `network` print the tables of the line and grid modules, and `rate`, `short`, and `check` print the result words of the worked example's first row, its short-term row at 60 °C, and the network table's first row.  `figure.py` draws [the figure](#for-the-website) from the module's results.  The example modules import the body of `Nat.fold`, through which `LeanExe.loop` runs, with `import all Init.Data.Nat.Fold`, because core does not expose it to other modules and the kernel cannot otherwise evaluate a loop.  [The journal](journal.md) records the decisions and failures of the runs.
+
+## For the website
+
+![Left: the steady-state rating of a Drake conductor against the lower bound of the wind speed for a summer afternoon, a winter day, and a winter night, with the worked examples' ratings marked; right: the range of each line's DC flow over the test grid's box of injections against the limits of two ratings](rating.svg)
+
+Grid operators can raise the capacity of a transmission line by rating it from measured weather, since wind and cold air cool the conductor.  This program rates one overhead conductor from bounds on its temperature, the air temperature, the wind speed, and the sunlight.  It returns the largest current at which the conductor stays at or below its maximum temperature and the time for which a larger current keeps it there, and it checks that every power injection in a range keeps each line of a network within its limit.  Proofs checked by the Lean proof assistant show that at the rating the conductor stays at or below its maximum temperature under the heat balance of IEEE Std 738, for all weather within the bounds, and that the rating is the largest current that the program's test admits.  The standard's formulas for the cooling enter the proofs as a premise.  The proofs cover the WebAssembly code that leanexe's verified compiler produces.
+
+Caption: Left, the module's steady-state rating of a Drake conductor against the lower bound of the wind speed for three snapshots, with the worked examples' ratings marked; right, the range of each line's DC flow over the test grid's box of injections, colored by the limit that the accepted check assigns it, against the limits of the ratings 778 A and 1,307 A at 230 kV.
+
+`uv run tests/linerating/figure.py Demos/LineRating/rating.svg`, after `tests/verified/run.sh --cases linerating`, draws the figure.  The left panel's ratings are the results of the module's `rate` at every 1 cm/s of the wind bound, each equal to the mirror's, and the right panel's flows come from the mirror's PTDFs, with the module's acceptance of the assignment drawn and its rejection, for line 0–1, of the summer limit on every line.  The script uses the colors, fonts, and light and dark styles of the site's figures, and the full check's item `linerating/figure` draws the figure again and requires it to equal this file.
 
 ## References
 
