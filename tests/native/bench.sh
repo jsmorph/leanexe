@@ -29,8 +29,7 @@
 # `--placements` one short run per placement, without waiting for the machine to become idle, to
 # check the commands; its results are not measurements.  CCOMP, CLIGHTGEN, and CCOMP_STDLIB are
 # as for tests/native/run.sh.  LEANRUN_MEMORY_HIGH is the memory limit of each step that runs
-# under tools/leanrun, 8G unless the caller sets it, since tools/Emit.lean loads a module as
-# tools/Subset.lean does.
+# under tools/leanrun, 8G unless the caller sets it, since tools/Emit.lean loads a module.
 # `--aligned` builds the native form with the translation option alignedAccess, whose load64 and
 # store64 omit the test of alignment.  native-verified rejects a module whose theorems do not
 # cover that translation, so the option needs every workload's module compiled with
