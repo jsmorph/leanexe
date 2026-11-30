@@ -644,7 +644,7 @@ build/tools/leanexe-wasmtime-host call build/verified/lcg.wasm advance i64 i64:3
 
 ### The Wasmtime host
 
-[`hosts/download-wasmtime.sh`](../hosts/download-wasmtime.sh) fetches the C API of Wasmtime 44.0.0, and [`hosts/build-wasmtime-host.sh`](../hosts/build-wasmtime-host.sh) builds `build/tools/leanexe-wasmtime-host` from [`hosts/wasmtime-host.c`](../hosts/wasmtime-host.c).  On an ARM Mac, [`tools/bootstrap-macos.sh`](../tools/bootstrap-macos.sh) installs the pinned tools in repository-local paths.  The host enables Cranelift's NaN canonicalization so that float results follow the deterministic profile.
+[`hosts/download-wasmtime.sh`](../hosts/download-wasmtime.sh) fetches the C API of Wasmtime 44.0.0, and [`hosts/build-wasmtime-host.sh`](../hosts/build-wasmtime-host.sh) builds `build/tools/leanexe-wasmtime-host` from [`hosts/wasmtime-host.c`](../hosts/wasmtime-host.c).  On an ARM Mac, the same two scripts fetch and build for `aarch64-macos`, and [`tools/leanrun`](../tools/leanrun) runs its command with the pinned toolchain and without the lock, the limits, or the time limit, since macOS has no systemd.  The host enables Cranelift's NaN canonicalization so that float results follow the deterministic profile.
 
 ```sh
 build/tools/leanexe-wasmtime-host call build/verified/gcd.wasm gcd i64 i64:48 i64:18
