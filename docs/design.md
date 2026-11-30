@@ -260,7 +260,7 @@ The theorems' semantics, premises, float arguments, frame, emitted files, WASI h
 
 - [ ] A proof of the I/O adapter.
 
-[The Talos conformance driver](../tests/talos/run.sh) runs the interpreter over the WebAssembly testsuite.  Its run passes 64,751 commands, with 346 skips and 27 decode errors on unsupported text forms, and its report equals the one that Talos commits.  No proof relates Talos to the WebAssembly specification, so the interpreter remains trusted.
+`make talos` runs the interpreter over the WebAssembly testsuite.  Its run passes 64,751 commands, with 346 skips and 27 decode errors on unsupported text forms, and its report equals the one that Talos commits.  No proof relates Talos to the WebAssembly specification, so the interpreter remains trusted.
 
 ## Commands
 

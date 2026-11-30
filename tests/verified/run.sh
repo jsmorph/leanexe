@@ -617,11 +617,6 @@ axiom_reports() {
   fi
 }
 if [ -z "$case_module" ] || [ "$case_module" = "slew" ]; then
-  if want slew-edges; then
-    inputs=$({ host_check_inputs slew; "${sum[@]}" tests/slew/edges.sh
-      lean_inputs tests/TestSupport/Slew/EdgesMain.lean; } | key)
-    check "slew edges" "$inputs" tests/slew/edges.sh "$out/slew.wasm"
-  fi
   check_axioms tests/slew/Axioms.lean elaborates
   if [ "$case_module" = "slew" ]; then
     check_file slew Demos.Slew.Verified Demos/Slew/File.lean

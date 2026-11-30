@@ -162,7 +162,6 @@ done <"$root/tests/wasi/byte-traps.tsv"
 printf 'Byte trap tests passed: %s cases\n' "$count"
 tests/wasi/codegen-run.sh
 tests/wasi/reflection-run.sh
-tests/wasi/script-host-run.sh
 tests/wasi/host.sh
 tests/wasi/acceptance-run.sh
 tests/wasi/readall-run.sh

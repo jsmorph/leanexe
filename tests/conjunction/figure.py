@@ -3,8 +3,7 @@
 # dependencies = ["matplotlib==3.11.2"]
 # ///
 """Draws the containment test of the conjunction program from REPORT, the report of
-tests/conjunction/reference.py that tests/conjunction/run.sh writes to
-build/conjunction/reference.txt.  For each input of `pc` and each of 16, 256, and 4,096 panels, a
+tests/conjunction/reference.py.  For each input of `pc` and each of 16, 256, and 4,096 panels, a
 bar runs from (lo - ref)/ref to (hi - ref)/ref, the relative errors of the interval's ends, where
 ref is the reference value that reference.py computes at 50 digits.  A bar that crosses or touches
 the line at 0 shows an interval that contains the reference value.

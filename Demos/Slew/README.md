@@ -330,7 +330,7 @@ tools/leanrun --timeout 10m lake env lean --run tests/TestSupport/Slew/CasesMain
 ```
 
 `tests/verified/run.sh --cases slew` writes and validates `build/verified/slew.wasm`, runs
-[the edge test](../../tests/slew/edges.sh), runs [the axiom audit](../../tests/slew/Axioms.lean),
+[the axiom audit](../../tests/slew/Axioms.lean),
 which fails on any axiom other than the three, checks the file theorems, and compares the module
 with native Lean on the generated cases.  The full `tests/verified/run.sh` runs the same steps and
 checks the file theorems in its loop over the written modules.  Among Lake's build messages, a
@@ -386,7 +386,7 @@ the upper settling time, the lower `maxEdge`, the goal's norm, a waypoint's norm
 norm, and a cosine below -1.  The cases also call the `atan2` export on all 225 pairs of 15
 special values and on 1,000 random arguments.
 
-[The edge test](../../tests/slew/edges.sh) compares the module's `edgeOk` export with native Lean
+`make slew-edges` compares the module's `edgeOk` export with native Lean
 on 100,000 single-cone edges from [the edge generator](../../tests/TestSupport/Slew/Edges.lean), all
 in one session of the host, the program in `build/tools/leanexe-wasmtime-host` that calls a
 module's exports through Wasmtime.  The edges are 40,000 random rotations, 30,000 cones that graze a

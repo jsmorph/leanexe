@@ -75,7 +75,7 @@ The proofs of the enclosing program use no accuracy theorem of `pow` and no encl
 
 ## Tests
 
-`tests/sgp4/run.sh` runs both programs in native Lean on the near-Earth element sets of the verification file of the Vallado code and compares them with the 221 states that the reference code printed.
+`make sgp4` runs both programs in native Lean on the near-Earth element sets of the verification file of the Vallado code and compares them with the 221 states that the reference code printed.
 
 | Measure | Result |
 |---|---|

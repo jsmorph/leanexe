@@ -159,4 +159,4 @@ Status 6 holds when `mrt < 1`.
 
 ## Tests
 
-`tests/sgp4/run.sh` compares both programs with the reference states of the verification file of the Vallado code for its near-Earth element sets.  Each position of the binary64 program must lie within `10⁻⁸` km of the reference, which is printed to `10⁻⁸` km, and each velocity within `10⁻⁹` km/s.  Each coordinate of the reference and of the binary64 program must lie within `2·10⁻⁸` km or `10⁻⁹` km/s of its interval.  The verification file holds no state for the last times of three element sets, and each program's status at each of those times must differ from 0.
+`make sgp4` compares both programs with the reference states of the verification file of the Vallado code for its near-Earth element sets.  Each position of the binary64 program must lie within `10⁻⁸` km of the reference, which is printed to `10⁻⁸` km, and each velocity within `10⁻⁹` km/s.  Each coordinate of the reference and of the binary64 program must lie within `2·10⁻⁸` km or `10⁻⁹` km/s of its interval.  The verification file holds no state for the last times of three element sets, and each program's status at each of those times must differ from 0.

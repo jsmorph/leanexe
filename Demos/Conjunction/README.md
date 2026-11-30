@@ -232,7 +232,7 @@ checks the file theorems.  The cases hold 16 valid inputs and 13 rejected ones o
 five panel counts and five thresholds, and 7 valid and 12 rejected inputs of the message form,
 each with four panel counts and three thresholds.
 
-[`tests/conjunction/run.sh`](../../tests/conjunction/run.sh) runs the containment test.
+`make conjunction` runs the containment test.
 [The reference](../../tests/conjunction/reference.py) integrates the density over the disk in
 polar coordinates with `mpmath` at 50 digits, independently of the reduction to one dimension,
 and requires the value to lie in the interval.  The inputs hold isotropic and elongated
@@ -267,8 +267,10 @@ conditional mean is 0 on every panel, keeps its interval bit for bit.
 
 ![The intervals of the containment test at 16, 256, and 4,096 panels for each of the 16 inputs, each drawn as a bar from the relative error of its lower endpoint to that of its upper endpoint, and every bar crossing or touching the reference value at 0](containment.svg)
 
+`.lake/build/bin/verified-cases-conjunction --bits | uv run tests/conjunction/reference.py /dev/stdin >build/conjunction/reference.txt`
+writes the report of the containment test, and
 `uv run tests/conjunction/figure.py build/conjunction/reference.txt Demos/Conjunction/containment.svg`
-draws the figure from the report that `tests/conjunction/run.sh` writes, and it exits with status 1
+draws the figure from it.  It exits with status 1
 when a result is rejected or a reference value lies outside its interval.  Each bar runs from
 `(lo - ref)/ref` to `(hi - ref)/ref`, which the script computes as exact fractions of the report's
 decimals, so a bar that crosses or touches 0 is an interval that contains the reference value.
