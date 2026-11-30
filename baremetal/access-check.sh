@@ -8,14 +8,8 @@
 # 64-byte single-copy atomic and Read-Check-Write instructions always require alignment.
 # Usage: baremetal/access-check.sh FILE.s...
 set -euo pipefail
-if [ "$#" -eq 0 ]; then
-  echo "usage: baremetal/access-check.sh FILE.s..." >&2
-  exit 2
-fi
+[ -f $1 ]
 classes='ld(a)?x[rp]|st(l)?x[rp]|ldar|ldapr|ldapur|ldlar|stlr|stllr|stlur|swp|cas'
 classes+='|ld(add|clr|eor|set|smax|smin|umax|umin)|st(add|clr|eor|set|smax|smin|umax|umin)'
 classes+='|setg|set[pme]|cpy|ld64b|st64b|rcw'
-if grep -n -i -E "^[[:space:]]*($classes)[a-z0-9]*[[:space:]]" "$@"; then
-  echo "baremetal/access-check.sh: the instructions above require aligned accesses" >&2
-  exit 1
-fi
+! grep -n -i -E "^[[:space:]]*($classes)[a-z0-9]*[[:space:]]" "$@"

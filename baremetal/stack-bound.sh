@@ -16,23 +16,19 @@
 # of ROOT, or of every function, one per line, followed by the name.
 # Usage: baremetal/stack-bound.sh [-r ROOT] [-l LIMIT] DEPTHS FILE.s...
 set -euo pipefail
-usage() {
-  echo "usage: baremetal/stack-bound.sh [-r ROOT] [-l LIMIT] DEPTHS FILE.s..." >&2
-  exit 2
-}
 root=""
 limit=""
 while getopts "r:l:" opt; do
   case "$opt" in
     r) root=$OPTARG ;;
     l) limit=$OPTARG ;;
-    *) usage ;;
+    *) exit 2 ;;
   esac
 done
 shift $((OPTIND - 1))
-[ "$#" -ge 2 ] || usage
 depths=$1
 shift
+[ -f $1 ]
 awk -v depths="$depths" -v root="$root" -v limit="$limit" -v maxdepth=1000 '
 function fail(msg) { print "stack-bound: " msg > "/dev/stderr"; failed = 1 }
 

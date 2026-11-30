@@ -26,11 +26,6 @@
 # one per line, followed by the name.
 # Usage: baremetal/armv7m/stack-bound.sh [-r ROOT] [-l LIMIT] [-d DISASM] DEPTHS FILE.s...
 set -euo pipefail
-usage() {
-  echo "usage: baremetal/armv7m/stack-bound.sh [-r ROOT] [-l LIMIT] [-d DISASM] DEPTHS" \
-    "FILE.s..." >&2
-  exit 2
-}
 root=""
 limit=""
 disasm=/dev/null
@@ -39,13 +34,13 @@ while getopts "r:l:d:" opt; do
     r) root=$OPTARG ;;
     l) limit=$OPTARG ;;
     d) disasm=$OPTARG ;;
-    *) usage ;;
+    *) exit 2 ;;
   esac
 done
 shift $((OPTIND - 1))
-[ "$#" -ge 2 ] || usage
 depths=$1
 shift
+[ -f $1 ]
 awk -v depths="$depths" -v disasm="$disasm" -v root="$root" -v limit="$limit" -v maxdepth=1000 '
 function fail(msg) { print "stack-bound: " msg > "/dev/stderr"; failed = 1 }
 
