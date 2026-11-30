@@ -3,7 +3,7 @@
 # ACCEL selects the accelerator: tcg, the default, or kvm.  Under TCG, QEMU emulates a
 # Cortex-A57 and the startup code exits through semihosting, so QEMU's exit status is the
 # program's.  Under KVM, the guest runs on the host's AArch64 CPU, where semihosting is
-# unavailable, so bm_defines holds -DPSCI_EXIT for tools/baremetal/build.sh: the startup code
+# unavailable, so bm_defines holds -DPSCI_EXIT for baremetal/build.sh: the startup code
 # turns the machine off through PSCI SYSTEM_OFF after its report, QEMU must exit with status 0,
 # and the program's status is the one that the report gives, N for "R:exit N", 255 for
 # "R:exception", and 254 for "R:level".  QEMU names qemu-system-aarch64.

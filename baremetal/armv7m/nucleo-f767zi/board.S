@@ -1,5 +1,5 @@
 /* The board code of the NUCLEO-F767ZI, whose STM32F767ZI has a Cortex-M7 with a double-precision
-   FPU, for tools/baremetal/armv7m/start.S, outside every proof.  No run on a board has tested it.
+   FPU, for baremetal/armv7m/start.S, outside every proof.  No run on a board has tested it.
    The addresses and bits come from ST's device header stm32f767xx.h (repository
    STMicroelectronics/cmsis-device-f7), the size of the vector table from ST's startup_stm32f767xx.s
    in the same repository, the alternate function of PD8 and PD9 from ST's pin data (repository

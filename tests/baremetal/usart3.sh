@@ -10,7 +10,7 @@
 # check-usart3 compares the whole program with the program of the theorem.  Given DIR, the script
 # skips these steps and takes NAME.c and NAME.depth from DIR, as an earlier run wrote them.  DIR
 # must lie outside OUT, which the build empties.  Each program NAME is built with
-# tools/baremetal/armv7m/build.sh for the board nucleo-f767zi, whose stack bound and access check
+# baremetal/armv7m/build.sh for the board nucleo-f767zi, whose stack bound and access check
 # must hold, and OBJCOPY writes NAME.bin, the image's loadable sections from 0x08000000, the start
 # of the board's flash.  The images guard and ldrd are the echo built with GUARD_TEST, a store to
 # the word below the stack, and with UNALIGNED_LDRD_TEST, an LDRD from an odd address, without the
@@ -31,7 +31,7 @@
 #
 # "usart3.sh nrst NAME DEVICE" writes NAME.bin to the board's flash at 0x08000000 with st-flash,
 # reads the flash back and compares its first bytes with the file, and resets the board with
-# tools/baremetal/stlink_nrst.py, with its messages in NAME.nrst, which sets the debug registers
+# baremetal/stlink_nrst.py, with its messages in NAME.nrst, which sets the debug registers
 # that a system reset keeps to their power-on values, leaves debug mode, and pulses NRST.  It then
 # plays the far end as "run" does, and for guard and ldrd it resets the board 2 s after the host
 # script starts.
@@ -168,7 +168,7 @@ write_flash() {
 # Resets the board through NRST with the debug registers at their power-on values, with the
 # messages of stlink_nrst.py in $1.nrst.
 nrst_reset() {
-  "$uv" run "$root/tools/baremetal/stlink_nrst.py" >"$out/$1.nrst" 2>&1 || {
+  "$uv" run "$root/baremetal/stlink_nrst.py" >"$out/$1.nrst" 2>&1 || {
     echo "fail: stlink_nrst.py: $(tail -n 2 "$out/$1.nrst" | paste -sd' ' | head -c 400)"
     return 1; }
   tail -n 1 "$out/$1.nrst"
@@ -203,7 +203,7 @@ case $1 in
     status=0
     for c in "$dir"/*.c; do
       name=$(basename "${c%.c}")
-      if BOARD=nucleo-f767zi STACK_DEPTHS=$dir/$name.depth "$root/tools/baremetal/armv7m/build.sh" \
+      if BOARD=nucleo-f767zi STACK_DEPTHS=$dir/$name.depth "$root/baremetal/armv7m/build.sh" \
           "$out/$name.elf" "$c" >"$out/$name.build" 2>&1 &&
           "$objcopy" -O binary "$out/$name.elf" "$out/$name.bin"; then
         echo "built: $name: $(wc -c <"$out/$name.bin") bytes of flash;" \
@@ -217,7 +217,7 @@ case $1 in
     for image in guard:GUARD_TEST ldrd:UNALIGNED_LDRD_TEST; do
       name=${image%%:*}
       define=${image#*:}
-      if BOARD=nucleo-f767zi "$root/tools/baremetal/armv7m/build.sh" "$out/$name.elf" \
+      if BOARD=nucleo-f767zi "$root/baremetal/armv7m/build.sh" "$out/$name.elf" \
           "$dir/echo.c" -- "-D$define" >"$out/$name.build" 2>&1 &&
           "$objcopy" -O binary "$out/$name.elf" "$out/$name.bin"; then
         echo "built: $name: the echo with $define, $(wc -c <"$out/$name.bin") bytes of flash"

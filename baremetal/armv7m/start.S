@@ -1,5 +1,5 @@
 /* The startup code of a CompCert program on a Cortex-M7, outside every proof.  The board's
-   directory, tools/baremetal/armv7m/BOARD, holds link.ld, the board's memory layout, and board.S,
+   directory, baremetal/armv7m/BOARD, holds link.ld, the board's memory layout, and board.S,
    which defines the vector table __vectors, whose first two words are the initial main stack
    pointer, __exc_stack_top, and the reset entry _start, and whose other words send every
    exception to fault; board_init, which sets up the board's devices; board_exit, which ends the

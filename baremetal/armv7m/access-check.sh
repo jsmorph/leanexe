@@ -9,10 +9,10 @@
 # B1.4.1, page B1-516), or when it reads a literal at a pc-relative address that objdump gives
 # and that is a multiple of 4.  The script prints the number of instructions of each kind and
 # fails when another instruction of the class remains, printing it with its function.
-# Usage: tools/baremetal/armv7m/access-check.sh DISASM
+# Usage: baremetal/armv7m/access-check.sh DISASM
 set -euo pipefail
 if [ "$#" -ne 1 ]; then
-  echo "usage: tools/baremetal/armv7m/access-check.sh DISASM" >&2
+  echo "usage: baremetal/armv7m/access-check.sh DISASM" >&2
   exit 2
 fi
 awk '

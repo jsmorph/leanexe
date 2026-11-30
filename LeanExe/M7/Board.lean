@@ -9,7 +9,7 @@ public import LeanExe.M7.Setup
 /-!
 The NUCLEO-F767ZI's STM32F767ZI for the Cortex-M7 back end: its memories and devices, the
 layout of an image in its flash, and the initialization of `board_init` in
-`tools/baremetal/armv7m/nucleo-f767zi/board.S`, as accesses that Lean writes into the image.
+`baremetal/armv7m/nucleo-f767zi/board.S`, as accesses that Lean writes into the image.
 
 The flash of 2 MiB lies at `0x08000000` on the AXIM interface and at `0x00200000` on the ITCM
 interface, and DTCM's 128 KiB at `0x20000000` (RM0410 Rev 4, section 2.2.2, Figure 2, and section

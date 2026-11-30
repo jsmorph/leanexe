@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The startup code of tools/baremetal under QEMU's virt machine for AArch64, with the checks that
+# The startup code of baremetal under QEMU's virt machine for AArch64, with the checks that
 # reproduce the experiments of docs/native-bare-metal.md, under the accelerator that ACCEL
 # selects as tests/baremetal/qemu.sh describes.  tests/baremetal/probe.c must print the words of
 # probe.expected and exit with status 42, and its object may name no undefined symbol but
@@ -16,11 +16,11 @@
 # entry.expected, since under KVM the value at entry is the one that KVM's reset gives.  Under
 # TCG, on the machines with the virtualization extensions and with the security extensions,
 # which enter the image at EL2 and EL3, it must report the level and exit with status 254.
-# QEMU's device tree must place the PL011 at the address of lx_out in tools/baremetal/link.ld
+# QEMU's device tree must place the PL011 at the address of lx_out in baremetal/link.ld
 # and the RAM at __ram_start with the size of __ram_end - __ram_start, and must name PSCI with
 # the method hvc, which PSCI_EXIT uses.  The reports' stack high-water marks, 16,048 bytes for
 # probe.c and 32 for entry.c, are those of main and its callees as CompCert 3.18 compiles them.
-# CCOMP and CCOMP_STDLIB are as for tools/baremetal/build.sh, and NM and DTC name nm for AArch64
+# CCOMP and CCOMP_STDLIB are as for baremetal/build.sh, and NM and DTC name nm for AArch64
 # objects and the device-tree compiler.  The products lie in OUT, build/baremetal/run unless set.
 # Usage: tests/baremetal/run.sh
 set -euo pipefail
@@ -43,7 +43,7 @@ fail() {
 build() {
   local image=$1 source=$2
   shift 2
-  "$root/tools/baremetal/build.sh" "$out/$image" "$here/$source" -- "${bm_defines[@]}" "$@"
+  "$root/baremetal/build.sh" "$out/$image" "$here/$source" -- "${bm_defines[@]}" "$@"
 }
 
 # Runs the image $1 on the machine $2, virt by default, and leaves its UART output in
@@ -133,7 +133,7 @@ fi
 
 "$qemu" -machine "virt,dumpdtb=$out/virt.dtb" "${bm_cpu[@]}" -m 1G -display none \
   -monitor none </dev/null
-ld=$root/tools/baremetal/link.ld
+ld=$root/baremetal/link.ld
 uart=$(sed -n 's/^ *lx_out = 0x0*\([0-9a-fA-F]*\);$/\1/p' "$ld")
 ram=$(sed -n 's/^ *__ram_start = 0x0*\([0-9a-fA-F]*\);$/\1/p' "$ld")
 ramend=$(sed -n 's/^ *__ram_end = \(0x[0-9a-fA-F]*\);$/\1/p' "$ld")

@@ -3,7 +3,7 @@
 # native-bare writes each program's C text, its translation followed by lx_in, lx_out, and the
 # main that reads the input, and clightgen reads each C text back; native-bare check-in compares
 # the whole program with the program of the theorem.  Each program is built with
-# tools/baremetal/build.sh, whose stack bound must hold, and runs once per input file in its own
+# baremetal/build.sh, whose stack bound must hold, and runs once per input file in its own
 # QEMU process, whose stack's high-water mark, which the startup code's report measures from the
 # exception stack, must not exceed the bound of main, with QEMU's generic loader placing the file
 # at lx_in, 0x70000000: the length in eight bytes, the lowest first, then the message.  For
@@ -46,7 +46,7 @@ input() {
 }
 
 name=sha256in
-if ! STACK_DEPTHS=$out/$name.depth tools/baremetal/build.sh "$out/$name.elf" "$out/$name.c" -- \
+if ! STACK_DEPTHS=$out/$name.depth baremetal/build.sh "$out/$name.elf" "$out/$name.c" -- \
     "${bm_defines[@]}" >"$out/$name.build" 2>&1; then
   echo "fail: $name: $(head -n 3 "$out/$name.build" | paste -sd' ')"
   exit 1

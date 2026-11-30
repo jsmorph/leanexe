@@ -38,7 +38,7 @@ With --dry-run the script prints the commands and opens no device.  It prints ea
 bytes and each value that it reads, then one line, a summary or the cause of the failure, and exits
 with status 0 or 1.
 
-Usage: uv run tools/baremetal/stlink_nrst.py [--dry-run]
+Usage: uv run baremetal/stlink_nrst.py [--dry-run]
 """
 
 import argparse

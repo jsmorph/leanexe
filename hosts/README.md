@@ -21,6 +21,6 @@ the commands.
 [native test support](../tests/TestSupport/Native/Verified.lean).  Its build command prints C,
 compares `clightgen`'s result with the translation, and invokes CompCert.  The
 [translator design](../docs/native-translator.md) states the theorem and host assumptions.
-[The bare-metal build](../tools/baremetal/build.sh) adds startup and reporting code, links the image,
+[The bare-metal build](../baremetal/build.sh) adds startup and reporting code, links the image,
 and checks its stack bound and instructions.  [The bare-metal design](../docs/native-bare-metal.md)
 explains that procedure and the QEMU execution tests.

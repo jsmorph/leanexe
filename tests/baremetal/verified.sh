@@ -2,9 +2,9 @@
 # The cases of tests/native/verified.sh under QEMU's virt machine for AArch64, without libc or an
 # operating system (docs/native-bare-metal.md, milestone B1).  native-verified writes the C text,
 # the export tables, and the exports of each module of tests/verified/modules.txt.  CompCert
-# compiles them, each translation with -fno-common, as tools/baremetal/build.sh compiles its inputs,
+# compiles them, each translation with -fno-common, as baremetal/build.sh compiles its inputs,
 # with hosts/native-host.c, whose main becomes host_main, and with the C library of
-# tools/baremetal/libc, and tools/baremetal/build.sh links them with the startup code and a stack
+# baremetal/libc, and baremetal/build.sh links them with the startup code and a stack
 # of STACK_SIZE bytes, 0x400000 by default.  The host reads its command line from a block that
 # QEMU's generic loader places at 0x7F000000, in which an array that a case passes as a file
 # appears as the list of its words and a byte string as its bytes in hexadecimal, since the host
@@ -13,18 +13,18 @@
 # allocation counters, and the module cases of euler and of shapes on sums under the rules of
 # tests/modules/run.sh.  A case also fails when it reports an exception or a stack high-water mark
 # of the whole stack.  CompCert also compiles each module to assembly, from which
-# tools/baremetal/stack-bound.sh computes the bound of every function with the list of the
+# baremetal/stack-bound.sh computes the bound of every function with the list of the
 # functions that take the call depth that native-verified writes, and the call functions of the
 # export tables, compiled with LX_STACK_MARK, report the stack that each call of a module function
 # used: a case fails when a call used more than its function's bound (docs/native-bare-metal.md,
 # test 3).  A module does not build when the tool cannot bound its stack or when
-# tools/baremetal/access-check.sh finds an instruction in its assembly that requires an aligned
+# baremetal/access-check.sh finds an instruction in its assembly that requires an aligned
 # access.  The script prints, for each module, the cases that pass, that fail, and that do not run
 # because the translation lacks their export, the largest high-water mark, and the largest stack of
 # a call with its bound, then each failure, the modules without a translation, and the modules that
 # CompCert cannot compile or link, with the first lines of the error.  It fails unless every case
 # that runs passes and every translated module builds.  CCOMP and CCOMP_STDLIB are as for
-# tools/baremetal/build.sh, and QEMU names qemu-system-aarch64.  The cases come from the compiled
+# baremetal/build.sh, and QEMU names qemu-system-aarch64.  The cases come from the compiled
 # generators verified-cases and native-module-cases, as in tests/native/verified.sh.  Before it
 # loads any module, it builds every module it loads and the executables it runs in one `lake build`
 # under tools/leanrun, with the caller's LEANRUN_THREADS and LEANRUN_MEMORY_HIGH, since
@@ -83,10 +83,10 @@ tools/leanrun --timeout 12h lake --log-level error build "${targets[@]}"
 rm -rf "$out"
 mkdir -p "$out"
 
-"$ccomp" "${stdlib[@]}" -I tools/baremetal/libc -I hosts -Dmain=host_main \
+"$ccomp" "${stdlib[@]}" -I baremetal/libc -I hosts -Dmain=host_main \
   -Werror=implicit-function-declaration -c hosts/native-host.c \
   -o "$out/host.o"
-"$ccomp" "${stdlib[@]}" -I tools/baremetal/libc -c tools/baremetal/libc/libc.c -o "$out/libc.o"
+"$ccomp" "${stdlib[@]}" -I baremetal/libc -c baremetal/libc/libc.c -o "$out/libc.o"
 
 modules=0
 untranslated=""
@@ -107,10 +107,10 @@ while IFS=: read -r module constant name; do
   mkdir -p "$b"
   if ! { "$ccomp" "${stdlib[@]}" -fno-common -c "$out/$name.c" -o "$b/module.o" &&
       "$ccomp" "${stdlib[@]}" -fno-common -S "$out/$name.c" -o "$b/module.s" &&
-      tools/baremetal/stack-bound.sh "$out/$name.depth" "$b/module.s" >"$b/bounds.txt" &&
-      tools/baremetal/access-check.sh "$b/module.s" &&
+      baremetal/stack-bound.sh "$out/$name.depth" "$b/module.s" >"$b/bounds.txt" &&
+      baremetal/access-check.sh "$b/module.s" &&
       "$ccomp" "${stdlib[@]}" -I hosts -DLX_STACK_MARK -c "$out/${name}_glue.c" -o "$b/glue.o" &&
-      tools/baremetal/build.sh "$b/host.elf" "$out/host.o" "$out/libc.o" "$b/glue.o" \
+      baremetal/build.sh "$b/host.elf" "$out/host.o" "$out/libc.o" "$b/glue.o" \
         "$b/module.o"; } >"$b/build.err" 2>&1; then
     unbuilt+=("$name: $(head -n 3 "$b/build.err" | paste -sd' ')")
     rm -f "$out/$name.exports"

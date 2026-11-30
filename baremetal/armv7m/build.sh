@@ -22,10 +22,10 @@
 # the image's stack, from __stack_bottom to __stack_top, writing the bound as OUT.bound, and unless
 # access-check.sh of this directory shows each instruction of the image that requires a
 # word-aligned address safe, writing its summary as OUT.access.
-# Usage: tools/baremetal/armv7m/build.sh OUT INPUT... [-- -DNAME...]
+# Usage: baremetal/armv7m/build.sh OUT INPUT... [-- -DNAME...]
 set -euo pipefail
 usage() {
-  echo "usage: tools/baremetal/armv7m/build.sh OUT INPUT... [-- -DNAME...]" >&2
+  echo "usage: baremetal/armv7m/build.sh OUT INPUT... [-- -DNAME...]" >&2
   exit 2
 }
 [ "$#" -ge 2 ] || usage
@@ -43,7 +43,7 @@ fi
 here=$(cd "$(dirname "$0")" && pwd)
 board=$here/${BOARD:-mps2-an500}
 if [ ! -f "$board/board.S" ] || [ ! -f "$board/link.ld" ]; then
-  echo "tools/baremetal/armv7m/build.sh: $board has no board.S and link.ld" >&2
+  echo "baremetal/armv7m/build.sh: $board has no board.S and link.ld" >&2
   exit 2
 fi
 ccomp=${CCOMP:-ccomp}
@@ -75,7 +75,7 @@ for input in "${inputs[@]}"; do
       objects+=("$input")
       ;;
     *)
-      echo "tools/baremetal/armv7m/build.sh: $input is neither a C file nor an object" >&2
+      echo "baremetal/armv7m/build.sh: $input is neither a C file nor an object" >&2
       exit 2
       ;;
   esac
@@ -102,7 +102,7 @@ if [ -n "${STACK_DEPTHS:-}" ]; then
         asm+=("$s")
         ;;
       *)
-        echo "tools/baremetal/armv7m/build.sh: with STACK_DEPTHS, $input is not a C file" >&2
+        echo "baremetal/armv7m/build.sh: with STACK_DEPTHS, $input is not a C file" >&2
         rm -f "$out"
         exit 2
         ;;

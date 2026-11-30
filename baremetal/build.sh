@@ -12,13 +12,13 @@
 # after -- are passed to the preprocessor of the startup code, for example -DNO_FPEN.  When
 # STACK_DEPTHS names the list of the functions that take the call depth, as native-verified and
 # native-bare write it, every input must be a C file: the script also compiles each to assembly
-# beside OUT, named as its object with .s for .o, and fails unless tools/baremetal/stack-bound.sh
+# beside OUT, named as its object with .s for .o, and fails unless baremetal/stack-bound.sh
 # bounds the stack of main within STACK_SIZE, writing the bound as OUT.bound, and unless
-# tools/baremetal/access-check.sh finds no instruction that requires an aligned access.
-# Usage: tools/baremetal/build.sh OUT INPUT... [-- -DNAME...]
+# baremetal/access-check.sh finds no instruction that requires an aligned access.
+# Usage: baremetal/build.sh OUT INPUT... [-- -DNAME...]
 set -euo pipefail
 usage() {
-  echo "usage: tools/baremetal/build.sh OUT INPUT... [-- -DNAME...]" >&2
+  echo "usage: baremetal/build.sh OUT INPUT... [-- -DNAME...]" >&2
   exit 2
 }
 [ "$#" -ge 2 ] || usage
@@ -54,7 +54,7 @@ for input in "${inputs[@]}"; do
       objects+=("$input")
       ;;
     *)
-      echo "tools/baremetal/build.sh: $input is neither a C file nor an object" >&2
+      echo "baremetal/build.sh: $input is neither a C file nor an object" >&2
       exit 2
       ;;
   esac
@@ -69,7 +69,7 @@ if [ -n "${STACK_DEPTHS:-}" ]; then
         asm+=("$s")
         ;;
       *)
-        echo "tools/baremetal/build.sh: with STACK_DEPTHS, $input is not a C file" >&2
+        echo "baremetal/build.sh: with STACK_DEPTHS, $input is not a C file" >&2
         exit 2
         ;;
     esac

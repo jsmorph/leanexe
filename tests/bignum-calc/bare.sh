@@ -5,7 +5,7 @@
 # The script builds Demos.BignumCalc.Bare, the theorem of the whole program.
 # tests/bignum-calc/EmitNative.lean writes message.c, the translation of messageCompiled.module
 # followed by lx_in, lx_out, and the main of inMain around calcWords, clightgen reads it back, and
-# EmitNative.lean compares that reading with the program of calc_program.  tools/baremetal/build.sh
+# EmitNative.lean compares that reading with the program of calc_program.  baremetal/build.sh
 # compiles the program with the startup code and links it for QEMU's virt machine, failing unless
 # its stack bound holds.  messages.mjs writes each message, NAME.in, and the bytes that the program
 # must write, NAME.want, the line of Node's BigInt packed in words after their count.  QEMU's
@@ -41,7 +41,7 @@ defines=()
 if [ "${#bm_defines[@]}" -gt 0 ]; then
   defines=(-- "${bm_defines[@]}")
 fi
-STACK_DEPTHS=$out/message.depth tools/baremetal/build.sh "$out/message.elf" "$out/message.c" \
+STACK_DEPTHS=$out/message.depth baremetal/build.sh "$out/message.elf" "$out/message.c" \
   "${defines[@]}"
 bound=$(cut -d' ' -f1 "$out/message.elf.bound")
 msgs=$out/messages

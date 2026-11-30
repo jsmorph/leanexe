@@ -21,7 +21,7 @@ SSRAM3, 4 MiB at `0x20000000`, as Normal memory, and the 65,536 words of the APB
 their base.  The initialization sets UART0's `BAUDDIV`, index `0x1004`, to 16, the minimum, and
 its `CTRL`, index `0x1002`, to 3, the transmitter and receiver enables, without which QEMU's model
 sends no byte and takes none (`hw/char/cmsdk-apb-uart.c`, lines 115 to 124, 194 to 203, and 249
-to 260), as `board_init` of `tools/baremetal/armv7m/mps2-an500/board.S` does.
+to 260), as `board_init` of `baremetal/armv7m/mps2-an500/board.S` does.
 -/
 
 namespace TestSupport.M7.Qemu

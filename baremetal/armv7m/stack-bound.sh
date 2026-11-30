@@ -24,10 +24,10 @@
 # nor DISASM define or calls through a register, or when the bound of ROOT exceeds LIMIT bytes.
 # It prints the bound of ROOT, or of every function of the files and of DISASM that they reach,
 # one per line, followed by the name.
-# Usage: tools/baremetal/armv7m/stack-bound.sh [-r ROOT] [-l LIMIT] [-d DISASM] DEPTHS FILE.s...
+# Usage: baremetal/armv7m/stack-bound.sh [-r ROOT] [-l LIMIT] [-d DISASM] DEPTHS FILE.s...
 set -euo pipefail
 usage() {
-  echo "usage: tools/baremetal/armv7m/stack-bound.sh [-r ROOT] [-l LIMIT] [-d DISASM] DEPTHS" \
+  echo "usage: baremetal/armv7m/stack-bound.sh [-r ROOT] [-l LIMIT] [-d DISASM] DEPTHS" \
     "FILE.s..." >&2
   exit 2
 }

@@ -9,7 +9,7 @@ The co-simulation of the AArch64 model of `LeanExe/A64/Machine.lean` against QEM
 processor.  `harness` writes an assembly file of cases, each an instruction of one of the model's
 forms with a state drawn from SplitMix64: the registers, the floating-point registers D0 to D31,
 the stack pointer, the flags, and a window of 64 bytes of memory.  The file's `main` runs every
-case on QEMU's `virt` machine under the startup code of `tools/baremetal/start.S` and then calls
+case on QEMU's `virt` machine under the startup code of `baremetal/start.S` and then calls
 `cosim_print` of `tests/baremetal/a64cosim.c`, which prints each case's state before and after its
 instruction.  A case copies its window into `cosim_win`, adds the window's address to the
 registers that address memory, sets the target register of a `RET` to the address of a landing

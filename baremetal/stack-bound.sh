@@ -14,10 +14,10 @@
 # its recursion would have no bound, when a function calls one that the files do not define or
 # calls through a register, or when the bound of ROOT exceeds LIMIT bytes.  It prints the bound
 # of ROOT, or of every function, one per line, followed by the name.
-# Usage: tools/baremetal/stack-bound.sh [-r ROOT] [-l LIMIT] DEPTHS FILE.s...
+# Usage: baremetal/stack-bound.sh [-r ROOT] [-l LIMIT] DEPTHS FILE.s...
 set -euo pipefail
 usage() {
-  echo "usage: tools/baremetal/stack-bound.sh [-r ROOT] [-l LIMIT] DEPTHS FILE.s..." >&2
+  echo "usage: baremetal/stack-bound.sh [-r ROOT] [-l LIMIT] DEPTHS FILE.s..." >&2
   exit 2
 }
 root=""

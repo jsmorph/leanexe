@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The startup code of tools/baremetal/armv7m and the controller programs on QEMU's mps2-an500, a
+# The startup code of baremetal/armv7m and the controller programs on QEMU's mps2-an500, a
 # Cortex-M7.  native-bare emit-ctl writes each program's C text, its translation followed by
 # lx_in, lx_out, and the main that runs the step forever, the names of the functions that take the
 # call depth, the eight bytes of lx_in, and the bytes of the first windows, which the step's Lean
@@ -10,7 +10,7 @@
 # run wrote them.  DIR must lie outside OUT, which the script empties.
 #
 # QEMU's memory map, from its monitor's "info mtree", must place ZBT SSRAM1 and SSRAM2 and 3 at
-# the CODE and SRAM regions of tools/baremetal/armv7m/mps2-an500/link.ld, PSRAM's 16 MiB at
+# the CODE and SRAM regions of baremetal/armv7m/mps2-an500/link.ld, PSRAM's 16 MiB at
 # lx_in, and UART0 at lx_out.  tests/baremetal/m7probe.c must print the words of
 # m7probe.expected and exit with status 42 through semihosting, with a high-water mark of 16,032
 # bytes, which must equal the static bound of its main, and its object may name no undefined
@@ -25,7 +25,7 @@
 # MMFAR.  Each of these faults ends with status 255.  With the UART's transmitter and receiver
 # disabled, it must write nothing and exit with status 42.
 #
-# Each program NAME is built with tools/baremetal/armv7m/build.sh, whose stack bound and access
+# Each program NAME is built with baremetal/armv7m/build.sh, whose stack bound and access
 # check must hold, and runs in its own QEMU process, with QEMU's generic loader placing NAME.in at
 # lx_in.  main never returns, so once the UART output reaches the size of NAME.expected, eight
 # bytes per window, QEMU stops and must exit with status 0, and the output must equal
@@ -41,7 +41,7 @@ if [ "$#" -gt 1 ]; then
 fi
 root=$(cd "$(dirname "$0")/../.." && pwd)
 here=$root/tests/baremetal
-tools=$root/tools/baremetal/armv7m
+tools=$root/baremetal/armv7m
 out=$(realpath -m "${OUT:-$root/build/baremetal/m7}")
 dir=$out
 if [ "$#" -eq 1 ]; then

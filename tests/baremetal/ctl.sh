@@ -6,7 +6,7 @@
 # text back, and native-bare check-ctl compares the whole program with the program of the
 # theorem.  Each window of main reads lx_in[0] to lx_in[7] by volatile byte loads as a word, the
 # lowest byte first, calls the step on the state and the word, and writes the eight bytes of the
-# new state to lx_out, the lowest first.  Each program is built with tools/baremetal/build.sh,
+# new state to lx_out, the lowest first.  Each program is built with baremetal/build.sh,
 # whose stack bound must hold, and runs in its own QEMU process, with QEMU's generic loader
 # placing NAME.in at lx_in, 0x70000000.  main never returns, so the startup code's report, with
 # the stack's high-water mark, never comes.  Once the UART output reaches the size of
@@ -49,7 +49,7 @@ le64() {
 status=0
 for c in "$out"/*.c; do
   name=$(basename "${c%.c}")
-  if ! STACK_DEPTHS=$out/$name.depth tools/baremetal/build.sh "$out/$name.elf" "$c" -- \
+  if ! STACK_DEPTHS=$out/$name.depth baremetal/build.sh "$out/$name.elf" "$c" -- \
       "${bm_defines[@]}" >"$out/$name.build" 2>&1; then
     echo "fail: $name: $(head -n 3 "$out/$name.build" | paste -sd' ')"
     status=1

@@ -21,7 +21,7 @@ constant from the compiled Lean module that defines it, as `tools/Emit.lean` doe
   that take the call depth, one per line, as `DIR/NAME.depth`; for a module outside the subset or
   one that does not translate, it writes nothing and exits with status 3.  Compiled with
   `LX_STACK_MARK`, the call functions of the export tables measure the stack of each call with
-  `lx_stack_mark` and `lx_stack_used` of `tools/baremetal/start.S` and report it with
+  `lx_stack_mark` and `lx_stack_used` of `baremetal/start.S` and report it with
   `lx_stack_report`.
 * `check MODULE CONSTANT NAME DIR` compares the translation with the Clight that `clightgen`
   wrote for `DIR/NAME.c` as `DIR/NAME.v`.

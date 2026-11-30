@@ -7,7 +7,7 @@
 # native-bare check-req compares the whole program with the program of the theorem.  Given DIR, the
 # script skips these steps and takes NAME.c and NAME.depth from DIR, as an earlier run wrote them.
 #
-# Each program NAME is built with tools/baremetal/armv7m/build.sh, whose stack bound and access
+# Each program NAME is built with baremetal/armv7m/build.sh, whose stack bound and access
 # check must hold, and whose linker script places lx_reg at the APB devices, Timer0 at index 0 and
 # UART0 at index 0x1000.  A host script then runs it in QEMU with UART0 on a socket, plays the far
 # end of the UART, checks the program's answers, and stops QEMU.  For the programs echo and
@@ -34,7 +34,7 @@ if [ "$#" -gt 1 ]; then
 fi
 root=$(cd "$(dirname "$0")/../.." && pwd)
 here=$root/tests/baremetal
-tools=$root/tools/baremetal/armv7m
+tools=$root/baremetal/armv7m
 out=${OUT:-$root/build/baremetal/req}
 clightgen=${CLIGHTGEN:-clightgen}
 qemu=${QEMU:-qemu-system-arm}

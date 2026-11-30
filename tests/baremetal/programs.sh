@@ -4,8 +4,8 @@
 # followed by lx_out and main, and the bytes that main must write, which are those of the Lean
 # function's result and of Talos's.  clightgen reads each C text back, and native-bare check
 # compares the whole program, CompCert's declarations and main included, with the program of the
-# theorem.  Each program is built with tools/baremetal/build.sh and run in its own QEMU process:
-# the build fails unless tools/baremetal/stack-bound.sh bounds the stack of main within the
+# theorem.  Each program is built with baremetal/build.sh and run in its own QEMU process:
+# the build fails unless baremetal/stack-bound.sh bounds the stack of main within the
 # stack size, and the stack's high-water mark, which the startup code's report measures from the
 # exception stack, must not exceed the bound of main.  Its UART output must begin with the
 # expected bytes, followed by the startup code's report of the expected exit status, which must be
@@ -33,7 +33,7 @@ tools/leanrun --timeout 30m lake env .lake/build/bin/native-bare check "$out"
 status=0
 for c in "$out"/*.c; do
   name=$(basename "${c%.c}")
-  if ! STACK_DEPTHS=$out/$name.depth tools/baremetal/build.sh "$out/$name.elf" "$c" -- \
+  if ! STACK_DEPTHS=$out/$name.depth baremetal/build.sh "$out/$name.elf" "$c" -- \
       "${bm_defines[@]}" >"$out/$name.build" 2>&1; then
     echo "fail: $name: $(head -n 3 "$out/$name.build" | paste -sd' ')"
     status=1

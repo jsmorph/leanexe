@@ -94,7 +94,7 @@
 # "m7-board.sh replay bms" checks the logs against the specification with bms-replay.
 # The reset of st-flash leaves DHCSR.C_DEBUGEN and DBGMCU_APB1_FZ as the probe set them, which the
 # theorems' run conditions exclude.  "m7-board.sh nrst NAME DEVICE" writes NAME.bin and compares
-# the read-back as "run" does, without st-flash's reset, runs tools/baremetal/stlink_nrst.py, with
+# the read-back as "run" does, without st-flash's reset, runs baremetal/stlink_nrst.py, with
 # its messages in NAME.nrst, and then does what "run" does after the reset.  The tool sets the
 # debug registers that a system reset keeps to their power-on values, leaves debug mode, and
 # pulses NRST, so that the run starts from an NRST reset with no debugger attached.
@@ -218,7 +218,7 @@ flash() {
 # messages of stlink_nrst.py in $1.nrst of OUT.
 nrst_reset() {
   echo "$(stamp) stlink_nrst.py" >"$out/$1.nrst"
-  "$uv" run "$root/tools/baremetal/stlink_nrst.py" >>"$out/$1.nrst" 2>&1 || {
+  "$uv" run "$root/baremetal/stlink_nrst.py" >>"$out/$1.nrst" 2>&1 || {
     echo "fail: stlink_nrst.py: $(tail -n 2 "$out/$1.nrst" | paste -sd' ' | head -c 400)"
     return 1; }
   tail -n 1 "$out/$1.nrst"
@@ -448,7 +448,7 @@ EOF
             echo "fail: usbreset $USBRESET: $(tail -n 1 "$out/$2.nrst")"; exit 1; }
           sleep 2
         fi
-        bms_reset="$uv run $root/tools/baremetal/stlink_nrst.py"
+        bms_reset="$uv run $root/baremetal/stlink_nrst.py"
         [ -z "${USBRESET:-}" ] ||
           bms_reset="sh -c '$bms_reset && usbreset $USBRESET && sleep 2'"
         ;;

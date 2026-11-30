@@ -1,4 +1,4 @@
-/* The board code of QEMU's mps2-an500, a Cortex-M7, for tools/baremetal/armv7m/start.S, outside
+/* The board code of QEMU's mps2-an500, a Cortex-M7, for baremetal/armv7m/start.S, outside
    every proof.  The vector table at address 0 has the 16 system entries and the 32 interrupts
    that QEMU gives the AN500 (hw/arm/mps2.c, line 234).  QEMU reads its first two words at reset
    from VTOR, whose reset value is 0 (QEMU 8.2.2, target/arm/cpu.c, lines 429 to 457, and
