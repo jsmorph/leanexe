@@ -10,6 +10,7 @@ out=build/ptx
 host=build/tools/leanexe-cuda-host
 mkdir -p $out
 arch=$($host info | sed -n 's/^compute capability \([0-9]*\)\.\([0-9]*\)$/sm_\1\2/p')
+[ $arch ]
 while read -r module constant name; do
   lake env lean -j1 --run tools/EmitPtx.lean $module $constant $out/$name.ptx </dev/null
   ${CUDA_HOME:-/usr/local/cuda}/bin/ptxas -arch=$arch -O3 --fmad=false $out/$name.ptx -o $out/$name.cubin
@@ -41,6 +42,7 @@ EOF
 lake env lean -j1 --run tests/ptx/Cases.lean >$out/cases.txt 2>$out/cases.err </dev/null
 for image in cubin ptx; do
   while IFS='|' read -r kernel blocks output inputs _; do
-    echo "$kernel|$blocks|$output|$inputs|$($host run $out/$kernel.$image main $blocks $output $inputs </dev/null)"
+    got=$($host run $out/$kernel.$image main $blocks $output $inputs </dev/null)
+    echo "$kernel|$blocks|$output|$inputs|$got"
   done <$out/cases.txt | diff $out/cases.txt -
 done

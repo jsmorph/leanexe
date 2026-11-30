@@ -4,7 +4,7 @@ public import TestSupport.Gate.GateCases
 
 @[expose] public section
 
-/-! The cases of the module `gate` alone, for `make file-gate cases-gate`.  With the
+/-! The cases of the module `gate` alone, which `make case-lines` collects.  With the
 argument `--bits`, it prints the lines that `tests/gate/gate.py` reads. -/
 
 def main (args : List String) : IO Unit :=

@@ -4,7 +4,7 @@ public import TestSupport.Conjunction.Cases
 
 @[expose] public section
 
-/-! The cases of the module `conjunction` alone, for `make file-conjunction cases-conjunction`.
+/-! The cases of the module `conjunction` alone, which `verified-cases` also prints.
 With the argument `--bits`, it prints the lines that `tests/conjunction/reference.py` reads, and
 with `--message` those that `tests/conjunction/message.py` reads. -/
 

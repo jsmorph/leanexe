@@ -8,7 +8,7 @@ end of the shorter operand, whose default element is 0, and the Lean runtime rep
 read, which slows a run of this size; the equations of the proofs relate the program to the
 specification, and `TestSupport.Bignum.Cases` evaluates the program on cases of the divisions that
 the module does not export.
-Usage: lake env lean --run tests/bignum/Native.lean cases.txt lean.txt
+Usage: .lake/build/bin/bignum-lines cases.txt lean.txt
 -/
 
 open Library.Numerics.Bignum
@@ -57,7 +57,7 @@ def specLine (line : String) : String :=
   | _ => "unknown"
 
 def main (args : List String) : IO Unit := do
-  let [casesPath, outPath] := args | throw (IO.userError "usage: Native.lean cases.txt lean.txt")
+  let [casesPath, outPath] := args | throw (IO.userError "usage: bignum-lines cases.txt lean.txt")
   let lines := (← IO.FS.lines casesPath).filter (· ≠ "")
   let out := lines.map specLine
   IO.FS.writeFile outPath ("\n".intercalate out.toList ++ "\n")

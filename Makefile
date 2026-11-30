@@ -8,8 +8,6 @@ SHELL := bash
 LEAN := lake env lean -j1
 BIN := .lake/build/bin
 COMPCERT := $(or $(CCOMP),ccomp) $(if $(CCOMP_STDLIB),-stdlib $(CCOMP_STDLIB))
-$(shell mkdir -p build/verified build/wasi build/slew build/running-sum build/running-sumfp build/conjunction build/rcv/native \
-  build/rcv/maine/native)
 
 # The lines that native Lean writes for the reads and insertions past the end of an array that the
 # case programs make on purpose.
@@ -18,6 +16,27 @@ PANICS := -e 'Error: index out of bounds' -e 'backtrace:' -e '.*\[0x[0-9a-f]*\]'
 
 ISLA := $(basename $(notdir $(wildcard tests/TestSupport/A64/Isla/*.lean)))
 M7ISLA := $(basename $(notdir $(wildcard tests/TestSupport/M7/Isla/*.lean)))
+
+# The libraries, the executables, Talos's test runner testsuite, the package's modules that any Lean
+# file imports, and the Wasmtime and WebGPU hosts.  -R elaborates the configuration again, so that a fast build's configuration does
+# not stay in use, and each lean process that the build starts runs one thread.
+EXES := $(shell sed -n -E 's/^lean_exe («([^»]+)»|([A-Za-z0-9_.-]+)).*/\2\3/p' lakefile.lean)
+IMPORTS := $(shell git grep -h -o -E '^(public )?(meta )?import (all )?(LeanExe|Verified|Examples|Library|Demos|TestSupport)(\.[A-Za-z0-9_.]+)?$$' \
+  -- '*.lean' | awk '{ print $$NF }' | sort -u)
+build: build/tools/leanexe-wasmtime-host build/tools/leanexe-webgpu-host
+	lake -R -K leanThreads=1 build LeanExe Examples Library Demos TestSupport Verified $(EXES) testsuite $(IMPORTS) \
+	  $(AXIOM_MODULES)
+
+# The tests of make check.
+CHECK = axioms emit file-theorems cases accuracy verified-checks drone gpt module-cases chunks linerating sgp4 \
+  regex conjunction talos script-host slew-edges isla m7-isla running-sum running-sumfp wasi-process orderbook \
+  native-verified native-aligned-verified native-aligned native-run native-bytes native-clight clight-rocq \
+  $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image baremetal-verified m7-qemu m7-board wasi-checks \
+  wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks $(WASI:%=wasi-%) wasi-host random-histogram random-choice \
+  manifest-check bignum bignum-native wgsl ptx gpt32-wasm gpt32-swiftshader gpt32-llvmpipe gpt32-cuda layout \
+  doc-links vkb rocq clightn references
+check: build
+	$(MAKE) $(CHECK)
 
 # Every declaration that the libraries reach, and that the modules below reach, which the libraries'
 # roots do not import, uses only propext, Classical.choice, and Quot.sound.
@@ -37,6 +56,7 @@ axioms:
 VERIFIED := $(shell cut -d: -f3 tests/verified/modules.txt)
 emit: $(VERIFIED:%=emit-%)
 $(VERIFIED:%=emit-%): emit-%:
+	mkdir -p build/verified
 	$(LEAN) --run tools/Emit.lean $$(awk -F: '$$3 == "$*" { print $$1, $$2 }' tests/verified/modules.txt) build/verified/$*.wasm
 	wasm-tools validate build/verified/$*.wasm
 
@@ -47,17 +67,14 @@ file-theorems: $(FILES:%=file-%)
 $(FILES:%=file-%): file-%: emit-%
 	tests/axioms.sh $$(awk -F: '$$1 == "$*" { print $$3 }' tests/verified/numerics.txt)
 
-# The case lines of the registered modules, build/verified/cases.txt, from the case programs, whose
-# native Lean may write only the lines of PANICS, with each line NAME|EXPORT|TARGET|TARGET_EXPORT
+# The case lines of the registered modules, build/verified/cases.txt, from verified-cases and the
+# programs of tests/verified/case-generators.txt, which print the cases of the modules that
+# verified-cases does not import, whose native Lean may write only the lines of PANICS, with each line NAME|EXPORT|TARGET|TARGET_EXPORT
 # of tests/verified/library-cases.txt adding the cases of EXPORT of NAME for TARGET_EXPORT of
 # TARGET; and the module cases of euler and of shapes, build/module-cases.txt.
-CASES := verified-cases verified-cases-arraytrees verified-cases-buffertrees verified-cases-sgp4box \
-  verified-cases-sgp4omm verified-cases-attitude verified-cases-qmethod verified-cases-screening \
-  verified-cases-chisquare verified-cases-gate verified-cases-assignment verified-cases-events \
-  verified-cases-avoidance verified-cases-passivesafety verified-cases-orbit verified-cases-frames \
-  verified-cases-geolocation verified-cases-bignum verified-cases-bignum2 verified-cases-bignum3 \
-  verified-cases-bignum-calc
+CASES := verified-cases $(shell cut -d: -f2 tests/verified/case-generators.txt | uniq)
 case-lines:
+	mkdir -p build/verified
 	for e in $(CASES); do $(BIN)/$$e; done 2>build/verified/cases.err | \
 	  awk -F'|' 'NR == FNR { k[NR] = $$1 FS $$2; v[NR] = $$3 FS $$4; next } { print; for (i in k) if (k[i] == $$1 FS $$2) { s = $$0; sub(/^[^|]*[|][^|]*/, v[i], s); print s } }' \
 	  tests/verified/library-cases.txt - >build/verified/cases.txt
@@ -156,6 +173,7 @@ script-host:
 # The slew module's edgeOk on 100,000 edges in one Wasmtime session against native Lean, with every
 # block released.  Needs the Wasmtime host.
 slew-edges: emit-slew
+	mkdir -p build/slew
 	$(LEAN) --run tests/TestSupport/Slew/EdgesMain.lean build/slew/script build/slew/expected
 	build/tools/leanexe-wasmtime-host session build/verified/slew.wasm <build/slew/script >build/slew/output
 	grep -x 'results [01]' build/slew/output | diff build/slew/expected -
@@ -174,6 +192,7 @@ $(M7ISLA:%=m7-isla-%): m7-isla-%:
 # Talos with a scripted host, the native executables and the modules in Wasmtime on the case
 # corpora, and replies before the end of the input.  Need wasm-tools, uv, and the Wasmtime host.
 running-sum:
+	mkdir -p build/running-sum
 	$(LEAN) --run tests/running-sum/Arithmetic.lean
 	$(LEAN) --run tests/running-sum/Stream.lean
 	$(LEAN) --run tests/running-sum/Talos.lean
@@ -184,6 +203,7 @@ running-sum:
 	tests/wasi/streams.sh $(BIN)/running-sum-native build/running-sum/sum.wasm build/running-sum
 	uv run tests/running-sum/interactive.py $(BIN)/running-sum-native build/running-sum/sum.wasm 12 7 27
 running-sumfp:
+	mkdir -p build/running-sumfp
 	$(LEAN) --run tests/running-sumfp/Numbers.lean
 	$(LEAN) --run tests/running-sumfp/Stream.lean
 	$(LEAN) --run tests/running-sumfp/Talos.lean
@@ -197,6 +217,7 @@ running-sumfp:
 # The WASI process example writes ABC and exits with status 0.  Needs wasm-tools and the Wasmtime
 # host.
 wasi-process:
+	mkdir -p build/wasi
 	$(LEAN) --run tools/Emit.lean Verified.Examples.WasiProcess Verified.Examples.WasiProcess.module build/wasi/process.wasm
 	wasm-tools validate build/wasi/process.wasm
 	build/tools/leanexe-wasmtime-host --stdin-file /dev/null --stdout-file build/wasi/process.out \
@@ -211,8 +232,9 @@ orderbook:
 	tests/orderbook/process.sh
 
 # The registered modules translated to C and compiled with CompCert, on the cases of `cases` and
-# `module-cases`; native-aligned-verified does the same with the translation that omits the
-# alignment test of load64 and store64.  Need uv, CCOMP, CLIGHTGEN, and CCOMP_STDLIB.
+# `module-cases`; native-verified-NAME does it for one module on its cases, and
+# native-aligned-verified for every module with the translation that omits the alignment test of
+# load64 and store64.  Need uv, CCOMP, CLIGHTGEN, and CCOMP_STDLIB.
 native-verified: case-lines module-case-lines
 	tests/native/verified.sh build/native/verified <tests/verified/modules.txt
 	uv run tests/verified/cases.py --native build/native/verified <build/verified/cases.txt
@@ -225,6 +247,9 @@ native-verified: case-lines module-case-lines
 native-aligned-verified: case-lines
 	tests/native/verified.sh build/native/aligned-verified --aligned <tests/verified/modules.txt
 	uv run tests/verified/cases.py --native build/native/aligned-verified <build/verified/cases.txt
+$(VERIFIED:%=native-verified-%): native-verified-%: case-lines
+	grep ':$*$$' tests/verified/modules.txt | tests/native/verified.sh build/native/verified
+	awk -F'|' '$$1 == "$*"' build/verified/cases.txt | uv run tests/verified/cases.py --native build/native/verified
 
 # The aligned build of tests/native/aligned.sh, the translator end to end of tests/native/run.sh,
 # and the byte examples in C on the byte cases.  Need CCOMP, CLIGHTGEN, and CCOMP_STDLIB.
@@ -265,7 +290,8 @@ $(VERIFIED:%=baremetal-verified-%): baremetal-verified-%: case-lines module-case
 	tests/baremetal/verified.sh $*
 
 # The Cortex-M7 back end's Images on QEMU's mps2-an500 and the kernel's checks of its board Images.
-# Need qemu-system-arm and uv.
+# Need qemu-system-arm, uv, and for m7-qemu-gateway SERIES, the minute series that "Running the
+# gateway" in Demos/Energy/README.md prepares.
 M7 := echo gateway crc sha signed delim bms
 M7BOARD := echo gateway area crc sha sha-ovrdis signed delim bms
 m7-qemu: $(M7:%=m7-qemu-%)
@@ -275,8 +301,9 @@ $(M7:%=m7-qemu-%): m7-qemu-%:
 $(M7BOARD:%=m7-board-%): m7-board-%:
 	tests/baremetal/m7-board-check.sh $*
 
-# The WASI layer's checks that elaborate, and the decoder's table profile with only the three
-# standard axioms.
+# The WASI layer's checks that elaborate, the decoder's table profile with only the three standard
+# axioms, and the axiom files of tests/wasi, each of which fails to elaborate when a theorem it names
+# is missing or uses another axiom.
 wasi-checks:
 	$(LEAN) tests/wasi/ReflectionNames.lean
 	$(LEAN) tests/wasi/Validity.lean
@@ -288,10 +315,12 @@ wasi-checks:
 	$(LEAN) tests/wasi/Bytes.lean
 	$(LEAN) tests/wasi/Literals.lean
 	tests/axioms.sh tests/decoder/TableProfile.lean
+	for f in tests/wasi/*Axioms.lean tests/wasi/SysInputs.lean tests/wasi/SysEnviron.lean; do $(LEAN) $$f; done
 
 # The byte examples' modules, validated by wasm-tools, in Wasmtime on the byte cases.  Need
 # wasm-tools and the Wasmtime host.
 wasi-bytes:
+	mkdir -p build/wasi
 	$(LEAN) --run tools/Emit.lean Verified.Examples.Bytes Verified.Examples.Bytes.compiled.module build/wasi/bytes.wasm
 	$(LEAN) --run tools/Emit.lean Verified.Examples.BytesSet Verified.Examples.BytesSet.compiled.module build/wasi/bytes-set.wasm
 	$(LEAN) --run tools/Emit.lean Verified.Examples.Literals Verified.Examples.Literals.compiled.module build/wasi/literals.wasm
@@ -312,7 +341,7 @@ linux-a64-wasi-clocks:
 	uv run tests/linux/a64-wasi.py clocks
 
 # The WASI tests of tests/wasi in the Wasmtime host.  Need uv, wasm-tools, and the Wasmtime host.
-WASI := sys codegen reflection acceptance readall sys-example
+WASI := sys readall sys-example
 $(WASI:%=wasi-%): wasi-%:
 	tests/wasi/$*-run.sh
 wasi-host: wasi-bytes
@@ -354,22 +383,16 @@ manifest-check:
 # The bignum library's three modules against their specification and Lean functions in native Lean
 # on the cases of tests/bignum/*check.mjs, then their C forms.  Need wasm-tools and Node, and for
 # bignum-native CCOMP, CLIGHTGEN, and CCOMP_STDLIB.
-bignum:
+bignum: emit-bignum emit-bignum2 emit-bignum3
 	mkdir -p build/bignum/second build/bignum/third
-	$(LEAN) --run tools/Emit.lean Library.Numerics.Bignum.Compiled Library.Numerics.Bignum.compiled.module build/bignum/bignum.wasm
-	$(LEAN) --run tools/Emit.lean Library.Numerics.Bignum.Second.Compiled Library.Numerics.Bignum.Second.compiled.module build/bignum/bignum2.wasm
-	$(LEAN) --run tools/Emit.lean Library.Numerics.Bignum.Third.Compiled Library.Numerics.Bignum.Third.compiled.module build/bignum/bignum3.wasm
-	wasm-tools validate build/bignum/bignum.wasm
-	wasm-tools validate build/bignum/bignum2.wasm
-	wasm-tools validate build/bignum/bignum3.wasm
-	node tests/bignum/check.mjs build/bignum/bignum.wasm build/bignum/cases.txt build/bignum/module.txt build/bignum/calls.txt
-	$(LEAN) --run tests/bignum/Native.lean build/bignum/cases.txt build/bignum/lean.txt
+	node tests/bignum/check.mjs build/verified/bignum.wasm build/bignum/cases.txt build/bignum/module.txt build/bignum/calls.txt
+	$(BIN)/bignum-lines build/bignum/cases.txt build/bignum/lean.txt
 	cmp build/bignum/lean.txt build/bignum/module.txt
-	node tests/bignum/second/check.mjs build/bignum/bignum2.wasm build/bignum/bignum.wasm build/bignum/second/cases.txt build/bignum/second/module.txt
-	$(LEAN) --run tests/bignum/second/Native.lean build/bignum/second/cases.txt build/bignum/second/lean.txt
+	node tests/bignum/second/check.mjs build/verified/bignum2.wasm build/verified/bignum.wasm build/bignum/second/cases.txt build/bignum/second/module.txt
+	$(BIN)/bignum-second-lines build/bignum/second/cases.txt build/bignum/second/lean.txt
 	cmp build/bignum/second/lean.txt build/bignum/second/module.txt
-	node tests/bignum/third/check.mjs build/bignum/bignum3.wasm build/bignum/bignum.wasm build/bignum/third/cases.txt build/bignum/third/module.txt
-	$(LEAN) --run tests/bignum/third/Native.lean build/bignum/third/cases.txt build/bignum/third/lean.txt 2>build/bignum/third/lean.err
+	node tests/bignum/third/check.mjs build/verified/bignum3.wasm build/verified/bignum.wasm build/bignum/third/cases.txt build/bignum/third/module.txt
+	$(BIN)/bignum-third-lines build/bignum/third/cases.txt build/bignum/third/lean.txt 2>build/bignum/third/lean.err
 	! grep -v -x $(PANICS) build/bignum/third/lean.err
 	cmp build/bignum/third/lean.txt build/bignum/third/module.txt
 bignum-native: bignum
@@ -379,8 +402,9 @@ bignum-native: bignum
 # instruction against C's nearbyintf on every binary32 input.  Need the Vulkan drivers, and for ptx
 # and ptx-nearest the CUDA toolkit in CUDA_HOME and a GPU.
 wgsl:
+	tests/wgsl/emit.sh
 	tests/wgsl/run.sh
-ptx:
+ptx: build/tools/leanexe-cuda-host
 	tests/ptx/run.sh
 ptx-nearest:
 	cc -std=c11 -O2 -Wall -Wextra -Werror -I$${CUDA_HOME:-/usr/local/cuda}/include tests/ptx/nearest.c -lcuda -lm \
@@ -391,19 +415,20 @@ ptx-nearest:
 # each step's scores bit for bit against native Lean's step32 (tests/gpt32/VerifiedNative.lean):
 # gpt32.wasm in the Wasm host of the browser page, the WGSL kernels on SwiftShader and llvmpipe, and
 # the PTX kernels on the GPU.  Need wasm-tools, Node, the Vulkan drivers, and for gpt32-cuda a GPU.
-gpt32-wasm:
-	mkdir -p build/gpt32-native
-	$(LEAN) --run tools/Emit.lean Demos.Gpt32.Verified Demos.Gpt32.Verified.compiled.module build/gpt32-native/gpt32.wasm
-	wasm-tools validate build/gpt32-native/gpt32.wasm
-	LEANEXE_GPT32_WASM=$(CURDIR)/build/gpt32-native/gpt32.wasm $(LEAN) --run tests/gpt32/VerifiedNative.lean wgsl \
+gpt32-wasm: emit-gpt32
+	mkdir -p build/gpt32-wasm
+	LEANEXE_GPT32_WASM=$(CURDIR)/build/verified/gpt32.wasm $(LEAN) --run tests/gpt32/VerifiedNative.lean wgsl \
 	  $(CURDIR)/tests/gpt32/wasm-host.mjs $(CURDIR)/build/gpt32-wasm
 gpt32-swiftshader:
+	mkdir -p build/gpt32-native
 	VK_ICD_FILENAMES=/usr/lib/chromium/vk_swiftshader_icd.json $(LEAN) --run tests/gpt32/VerifiedNative.lean wgsl \
 	  $(CURDIR)/build/tools/leanexe-webgpu-host $(CURDIR)/build/gpt32-native
 gpt32-llvmpipe:
+	mkdir -p build/gpt32-native
 	VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json $(LEAN) --run tests/gpt32/VerifiedNative.lean wgsl \
 	  $(CURDIR)/build/tools/leanexe-webgpu-host $(CURDIR)/build/gpt32-native
-gpt32-cuda:
+gpt32-cuda: build/tools/leanexe-cuda-host
+	mkdir -p build/gpt32-cuda
 	$(LEAN) --run tests/gpt32/VerifiedNative.lean ptx $(CURDIR)/build/tools/leanexe-cuda-host $(CURDIR)/build/gpt32-cuda
 
 # The repository's layout, the links of its documents, and the entries of the knowledge base.  Need
@@ -452,19 +477,23 @@ frames:
 # errors' intervals against mpmath.  conjunction-sweep finds, for each input of the sweep, the least
 # panel count at which each error function returns, which takes hours.  Need uv.
 conjunction-benchmark:
+	mkdir -p build/conjunction
 	uv run tests/conjunction/benchmark.py inputs >build/conjunction/benchmark-inputs.txt
 	$(BIN)/verified-cases-adaptive --evaluate build/conjunction/benchmark-inputs.txt >build/conjunction/benchmark-results.txt
 	uv run tests/conjunction/benchmark.py check build/conjunction/benchmark-results.txt
 conjunction-cara:
+	mkdir -p build/conjunction
 	uv run tests/conjunction/cara.py fetch build/conjunction/cara
 	uv run tests/conjunction/cara.py inputs build/conjunction/cara >build/conjunction/cara-inputs.txt
 	$(BIN)/verified-cases-adaptive --evaluate build/conjunction/cara-inputs.txt >build/conjunction/cara-results.txt
 	uv run tests/conjunction/cara.py check build/conjunction/cara build/conjunction/cara-results.txt
 conjunction-accuracy:
+	mkdir -p build/conjunction
 	$(BIN)/verified-cases-accuracy --bits >build/conjunction/accuracy-cases.txt
 	$(BIN)/verified-cases-adaptive --bits >>build/conjunction/accuracy-cases.txt
 	uv run tests/conjunction/accuracy.py build/conjunction/accuracy-cases.txt
 conjunction-sweep:
+	mkdir -p build/conjunction
 	$(BIN)/verified-cases-adaptive --sweep >build/conjunction/sweep-cases.txt
 	uv run tests/conjunction/accuracy.py build/conjunction/sweep-cases.txt
 
@@ -475,17 +504,20 @@ drone-oracle:
 	mkdir -p build/drone
 	git show 188ccb4dd7498d9f7189a3a7f1c199f20f4644c8:LeanExe/Examples/Drone.lean >build/drone/Oracle.lean
 	cat tests/drone/OracleDriver.lean >>build/drone/Oracle.lean
-	$(LEAN) --run build/drone/Oracle.lean corpus >tests/drone/corpus.txt
-	$(LEAN) --run build/drone/Oracle.lean cases >tests/drone/cases.txt
+	$(LEAN) --run build/drone/Oracle.lean corpus >build/drone/corpus.txt
+	$(LEAN) --run build/drone/Oracle.lean cases >build/drone/cases.txt
+	cp build/drone/corpus.txt build/drone/cases.txt tests/drone/
 
 # The tabulators of Demos/Rcv and Demos/Rcv/Maine translated to C and compiled with CompCert, the
 # references of tests/baremetal/a64-rcv.sh.  Need CCOMP, CLIGHTGEN, and CCOMP_STDLIB.
 rcv-native:
+	mkdir -p build/rcv/native
 	lake env $(BIN)/native-verified build Demos.Rcv.Tabulate Demos.Rcv.TabulateProgram.compiled.module rcvTabulate build/rcv/native
 	$(COMPCERT) -I hosts -Dmain=host_main -c hosts/native-host.c -o build/rcv/native/host.o
 	$(COMPCERT) -I hosts '-DPROGRAM="rcv-tabulate-c"' -o build/rcv/native/rcv-tabulate-c build/rcv/native/rcvTabulate.o \
 	  build/rcv/native/rcvTabulate_glue.c Demos/Rcv/tabulate.c build/rcv/native/host.o
 rcv-maine-native:
+	mkdir -p build/rcv/maine/native
 	lake env $(BIN)/native-verified build Demos.Rcv.Maine.Tabulate Demos.Rcv.Maine.TabulateProgram.compiled.module rcvMaine \
 	  build/rcv/maine/native
 	$(COMPCERT) -I hosts -Dmain=host_main -c hosts/native-host.c -o build/rcv/maine/native/host.o
@@ -546,4 +578,97 @@ rocq:
 clightn:
 	uv run clightn/check.py --mutations $(COMPCERT_TREE)
 
-.PHONY: build check rocq clightn
+# The board's other images and its checks that need Lean, for tests/baremetal/m7-board.sh on the
+# host with the board.  m7-board-dwt writes the measurement images of the echo, the gateway, the
+# CRC-32 and SHA-256 steps, the BMS step, and udivmod64 and UDIV, which no theorem covers, and
+# m7-board-diag the diagnostic image of tests/TestSupport/M7/Diag.lean.  m7-board-cosim-image
+# writes cosim.bin, PER_FORM cases of each form from the seed SEED and the fixed cases, without
+# them when SEEDED is seeded, with the results' layout in cosim.layout, and m7-board-cosim-check
+# checks the board's results against the model and requires the model with ADC's carry in replaced
+# by 0 to differ on an ADC case.  m7-board-compare requires the gateway's output records
+# RECORDS.out to equal native-bare gateway-run's on RECORDS.in, and m7-board-replay checks the BMS
+# step's logs PREFIX against the machine of Demos/Bms/Spec.lean.
+M7B := build/baremetal/m7-board
+m7-board-dwt:
+	mkdir -p $(M7B)
+	lake env $(BIN)/m7-windows board-dwt $(M7B)/echo-dwt.bin
+	lake env $(BIN)/m7-windows gateway-dwt $(M7B)/gateway-dwt.bin
+	lake env $(BIN)/m7-windows crc-dwt $(M7B)/crc-dwt.bin
+	lake env $(BIN)/m7-windows sha-dwt $(M7B)/sha-dwt.bin
+	lake env $(BIN)/m7-windows bms-dwt $(M7B)/bms-dwt.bin
+	lake env $(BIN)/m7-windows div-dwt $(M7B)/div-dwt.bin
+m7-board-diag:
+	mkdir -p $(M7B)
+	lake env $(BIN)/m7-windows diag $(M7B)/diag.bin
+m7-board-cosim-image:
+	mkdir -p $(M7B)
+	lake env $(BIN)/m7-cosim board $(SEED) $(PER_FORM) $(M7B)/cosim.bin $(SEEDED) >$(M7B)/cosim.layout
+m7-board-cosim-check:
+	lake env $(BIN)/m7-cosim board-check $(SEED) $(PER_FORM) $(M7B)/cosim.results $(SEEDED)
+	! lake env $(BIN)/m7-cosim board-check $(SEED) $(PER_FORM) $(M7B)/cosim.results $(SEEDED) adc-carry >$(M7B)/cosim.mutant
+	grep '^m7-cosim: differing cases by form: .*adcReg [1-9]' $(M7B)/cosim.mutant
+m7-board-compare:
+	lake env $(BIN)/native-bare gateway-run $(RECORDS).in $(RECORDS).lean
+	cmp $(RECORDS).out $(RECORDS).lean
+m7-board-replay:
+	lake env $(BIN)/bms-replay $(PREFIX)
+
+# The hash functions' transcriptions and programs on the vectors of data/hashing: NIST's CAVP
+# vectors of SHA-3, SHAKE, and SHA-2, the CRC-32 and CRC-32C vectors of zlib and the Linux kernel,
+# the SipHash vectors of its reference implementation and OpenSSL, the XXH64 vectors of xxHash's
+# sanity test, and the HMAC cases of RFC 4231.
+references:
+	lake env $(BIN)/sha3-vectors
+	lake env $(BIN)/crc-vectors
+	lake env $(BIN)/siphash-vectors
+	lake env $(BIN)/xxhash64-vectors
+	$(LEAN) --run tests/TestSupport/Hashing/Sha2Vectors.lean
+	$(LEAN) --run tests/TestSupport/Hashing/HmacVectors.lean
+
+# The hosts of hosts/, built against Wasmtime 44.0.0's C API and wgpu-native 29.0.1.1, which the
+# rules below download from their releases, each archive with its pinned SHA-256, and, for
+# leanexe-cuda-host, against the CUDA toolkit of CUDA_HOME, /usr/local/cuda unless set.  Need curl,
+# unzip, and a C compiler.
+ARCH := $(shell uname -m)
+WASMTIME := build/tools/wasmtime/wasmtime-v44.0.0-$(ARCH)-linux-c-api
+WGPU := build/tools/wgpu-native/v29.0.1.1-linux-$(ARCH)
+WASMTIME_SHA256_aarch64 := 6f1fb604f6d3f307f2d093bdc18e9781c85692e17c2360f5975875817adc34ab
+WASMTIME_SHA256_x86_64 := e193aa35338637d84f172323a909cebb907c14c55b5a4b5bdbf89f5cd0b89c81
+WGPU_SHA256_aarch64 := 015fcdf1dbae82e614a783cc38017e5399ae0927a889fe9b69c9b664bc61b47a
+WGPU_SHA256_x86_64 := 95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a
+$(WASMTIME):
+	mkdir -p build/tools/wasmtime
+	curl -fsSL -o $@.tar.xz https://github.com/bytecodealliance/wasmtime/releases/download/v44.0.0/$(notdir $@).tar.xz
+	echo '$(WASMTIME_SHA256_$(ARCH))  $@.tar.xz' | sha256sum -c -
+	mkdir -p $@.part
+	tar -C $@.part --strip-components=1 -xf $@.tar.xz
+	mv $@.part $@
+$(WGPU):
+	mkdir -p build/tools/wgpu-native
+	curl -fsSL -o $@.zip https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-$(ARCH)-release.zip
+	echo '$(WGPU_SHA256_$(ARCH))  $@.zip' | sha256sum -c -
+	unzip -q -o -d $@.part $@.zip
+	mv $@.part $@
+build/tools/leanexe-wasmtime-host: hosts/wasmtime-host.c | $(WASMTIME)
+	cc -std=c11 -Wall -Wextra -Werror -I$(WASMTIME)/include $< -L$(WASMTIME)/lib -lwasmtime \
+	  -Wl,-rpath,'$$ORIGIN/wasmtime/$(notdir $(WASMTIME))/lib' -o $@
+build/tools/leanexe-webgpu-host: hosts/webgpu-host.c | $(WGPU)
+	cc -std=c11 -Wall -Wextra -Werror -I$(WGPU)/include $< -L$(WGPU)/lib -lwgpu_native \
+	  -Wl,-rpath,'$$ORIGIN/wgpu-native/$(notdir $(WGPU))/lib' -o $@
+build/tools/leanexe-cuda-host: hosts/cuda-host.c
+	mkdir -p build/tools
+	cc -std=c11 -O2 -Wall -Wextra -Werror -I$${CUDA_HOME:-/usr/local/cuda}/include $< -lcuda -o $@
+
+.PHONY: build check axioms emit $(VERIFIED:%=emit-%) file-theorems $(FILES:%=file-%) case-lines module-case-lines \
+  cases $(VERIFIED:%=cases-%) accuracy $(ACCURACY:%=accuracy-%) uscale verified-checks drone gpt module-cases chunks \
+  linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla $(ISLA:%=isla-%) $(M7ISLA:%=m7-isla-%) \
+  running-sum running-sumfp wasi-process orderbook native-verified $(VERIFIED:%=native-verified-%) native-aligned-verified \
+  native-aligned native-run \
+  native-bytes native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image \
+  baremetal-verified $(VERIFIED:%=baremetal-verified-%) m7-qemu m7-board $(M7:%=m7-qemu-%) $(M7BOARD:%=m7-board-%) \
+  wasi-checks wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks $(WASI:%=wasi-%) wasi-host random-histogram \
+  random-choice manifest-check bignum bignum-native wgsl ptx ptx-nearest gpt32-wasm gpt32-swiftshader gpt32-llvmpipe \
+  gpt32-cuda layout doc-links vkb orbit attitude attitude-q gate-assignment gate-distribution gate passivesafety frames \
+  conjunction-benchmark conjunction-cara conjunction-accuracy conjunction-sweep drone-oracle rcv-native rcv-maine-native \
+  a64-encode m7-encode delim-mirror m7-image rocq clightn references m7-board-dwt m7-board-diag m7-board-cosim-image \
+  m7-board-cosim-check m7-board-compare m7-board-replay

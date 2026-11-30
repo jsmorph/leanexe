@@ -6,11 +6,11 @@ Evaluates the third iteration's divisions and printers in native Lean on the cas
 `check.mjs` writes, beside the first iteration's `natDivModChecked`, `intTDivModChecked`,
 `intEDivModChecked`, and `intToText` and the specification, whose `Nat` and `Int` use GMP in the
 runtime.  A case fails when the new function differs from either, and the script prints the new
-function's result in the form in which `check.mjs` prints the module's, so that `run.sh` compares
-the two files.  The first iteration's Algorithm D reads past the end of a dividend that is shorter
+function's result in the form in which `check.mjs` prints the module's, so that `make bignum`
+compares the two files.  The first iteration's Algorithm D reads past the end of a dividend that is shorter
 than the divisor, which the runtime reports on the standard error; the reads give 0, as the
 specification of `xs[i]!` states, and the results are unaffected.
-Usage: lake env lean --run tests/bignum/third/Native.lean cases.txt lean.txt
+Usage: .lake/build/bin/bignum-third-lines cases.txt lean.txt
 -/
 
 open Library.Numerics.Bignum
@@ -64,7 +64,7 @@ def caseLine (line : String) : Except String String :=
   | _ => .error "unknown case"
 
 def main (args : List String) : IO Unit := do
-  let [casesPath, outPath] := args | throw (IO.userError "usage: Native.lean cases.txt lean.txt")
+  let [casesPath, outPath] := args | throw (IO.userError "usage: bignum-third-lines cases.txt lean.txt")
   let lines := (← IO.FS.lines casesPath).filter (· ≠ "")
   let mut out := #[]
   for l in lines do

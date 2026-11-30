@@ -116,7 +116,7 @@ public import Verified.Examples.Patterns
 @[expose] public section
 
 /-! The cases of the verified compiler's examples, computed by native Lean, one line per case:
-`module|export|result kind|host arguments|expected result`, as `tests/verified/run.sh` reads
+`module|export|result kind|host arguments|expected result`, as `tests/verified/cases.py` reads
 them, with a sixth field for the cases that check the allocation counters: the number of blocks
 live after the call, the arrays of the result and the host's arrays at borrowed parameters, and a
 seventh field for the cases that bound the number of allocations, the host's included.  The

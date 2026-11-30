@@ -6,8 +6,8 @@ Evaluates the second iteration's products and readers in native Lean on the case
 `check.mjs` writes, beside the first iteration's `natMul`, `intMul`, and `intOfText` and the
 specification, whose `Nat` and `Int` use GMP in the runtime.  A case fails when the new function
 differs from either, and the script prints the new function's result in the form in which
-`check.mjs` prints the module's, so that `run.sh` compares the two files.
-Usage: lake env lean --run tests/bignum/second/Native.lean cases.txt lean.txt
+`check.mjs` prints the module's, so that `make bignum` compares the two files.
+Usage: .lake/build/bin/bignum-second-lines cases.txt lean.txt
 -/
 
 open Library.Numerics.Bignum
@@ -50,7 +50,7 @@ def caseLine (line : String) : Except String String :=
   | _ => .error "unknown case"
 
 def main (args : List String) : IO Unit := do
-  let [casesPath, outPath] := args | throw (IO.userError "usage: Native.lean cases.txt lean.txt")
+  let [casesPath, outPath] := args | throw (IO.userError "usage: bignum-second-lines cases.txt lean.txt")
   let lines := (← IO.FS.lines casesPath).filter (· ≠ "")
   let mut out := #[]
   for l in lines do

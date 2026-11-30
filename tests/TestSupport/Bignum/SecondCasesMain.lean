@@ -4,6 +4,6 @@ public import TestSupport.Bignum.Cases
 
 @[expose] public section
 
-/-! The cases of the module `bignum2` alone, for `make file-bignum2 cases-bignum2`. -/
+/-! The cases of the module `bignum2` alone, which `make case-lines` collects. -/
 
 def main : IO Unit := TestSupport.Bignum.Cases.bignum2
