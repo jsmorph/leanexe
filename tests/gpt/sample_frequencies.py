@@ -6,7 +6,7 @@
 sampling.
 
 Run with `uv run tests/gpt/sample_frequencies.py [path/to/gpt.wasm]`.  Without a path the
-module is the verified compiler's build/verified/gpt.wasm, which tests/verified/run.sh writes.
+module is the verified compiler's build/verified/gpt.wasm, which `make emit-gpt` writes.
 For several score arrays, values of k, and temperatures, the script calls `sampleTopK` 20,000
 times in one host session, passing the generator state from each call to the next, and compares the
 count of each token with the expected count: zero for tokens below the k-th largest score,

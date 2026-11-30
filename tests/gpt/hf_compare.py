@@ -13,7 +13,7 @@
 """Compares gpt.wasm's `forward` with Hugging Face's GPT2LMHeadModel in float64.
 
 Run with `uv run tests/gpt/hf_compare.py [path/to/gpt.wasm]`.  Without a path the module is
-the verified compiler's build/verified/gpt.wasm, which tests/verified/run.sh writes.  The model
+the verified compiler's build/verified/gpt.wasm, which `make emit-gpt` writes.  The model
 uses the explicit ("eager") attention, no dropout, and every parameter drawn from a normal
 distribution with standard deviation 0.5, with 1 added to the layer-norm gains.  The
 same arrays and token ids are passed to `forward`, with `c_attn` split into its `q`, `k`, and

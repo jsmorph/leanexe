@@ -6,8 +6,8 @@
 from the manifest's bytes and the files' bytes to the output lines and the status, the theorem
 and the specification of each stage, the parts trusted without proof, and an example with a
 changed file.  Every statement comes from Demos/ManifestCheck/README.md, the theorems and
-specifications that it names, docs/trusted-base.md, and tests/manifest-check/run.sh.  The format
-of OUT, SVG or PNG, follows its extension.
+specifications that it names, docs/trusted-base.md, the rule manifest-check of Makefile, and
+tests/demos.py.  The format of OUT, SVG or PNG, follows its extension.
 
 Usage: uv run tests/manifest-check/diagram.py OUT
 """

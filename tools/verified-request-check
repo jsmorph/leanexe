@@ -2,23 +2,18 @@
 # Checks a program made from an English request by the verified-request skill, whose module the
 # verified compiler writes.
 #
-#   tools/verified-request-check --spec NAME           print each sample with the specification's
+#   tools/verified-request-check --spec NAME           prints each sample with the specification's
 #                                                      output
-#   tools/verified-request-check --freeze NAME         record the hashes of the reviewed Spec.lean
-#                                                      and Samples.lean
-#   tools/verified-request-check --run NAME [EXPORT]   emit the module and run the samples in
+#   tools/verified-request-check --freeze NAME         records the hashes of the reviewed Spec.lean
+#                                                      and Samples.lean in spec.sha256
+#   tools/verified-request-check --run NAME [EXPORT]   emits the module and runs the samples in
 #                                                      Wasmtime, without proofs
-#   tools/verified-request-check NAME [EXPORT]         check the hashes, the call theorem, and the
-#                                                      samples
+#   tools/verified-request-check NAME [EXPORT]         checks the hashes, the call theorem, and the
+#                                                      samples in Wasmtime and in the translation to C
 #
-# NAME is the module name in lower camel case, such as treeLookup.  Its files are in
-# Examples/<Name>/, with <Name> the capitalized NAME: Spec.lean, Samples.lean, Program.lean,
-# Proof.lean, Compiled.lean, and the request, review, journal, README, and hash record.  --spec
-# and --freeze read only Spec.lean and Samples.lean, and --freeze writes their hashes to
-# spec.sha256 in that directory.  EXPORT, compute by default, is the export whose function index K
-# the theorem names.
-#
-# The check writes the call theorem
+# NAME is the module name in lower camel case, such as treeLookup, and its files are in
+# Examples/<Name>/, with <Name> the capitalized NAME.  EXPORT, compute by default, is the export
+# whose function index K the theorem names.  The check writes the call theorem
 #
 #   Verified.CallSpec Examples.<Name>.compiled.module Examples.<Name>.compiled.tables K
 #     Examples.<Name>.expected Examples.<Name>.compiled.<EXPORT>.bound
@@ -26,358 +21,117 @@
 # itself and requires Examples.<Name>.<EXPORT>_callSpec to prove it with no axioms beyond
 # propext, Classical.choice, and Quot.sound.  From a ready store with room for the generated
 # bound, the call returns expected of its arguments without a trap and leaves a ready store.  The
-# check also proves in the kernel that EXPORT is function K, emits
-# build/verified-request/<NAME>/<NAME>.wasm, and runs the samples in Wasmtime against expected.
+# check also proves in the kernel that EXPORT is function K.
 #
-# The statement is elaborated in a file that imports the run's modules, so before any build, the
-# check and --run refuse a run whose Lean files in Examples/<Name>/ declare a global or scoped
-# instance, notation, macro, syntax, or elaborator, or code that runs at import, as the function
-# refuse_extensions below lists.  A form after local stays in its file and passes.
+# The statement is elaborated in a file that imports the run's modules, so the check and --run
+# refuse a run whose Lean files declare, outside comments and strings and other than after local,
+# an instance, notation, macro, syntax, elaborator, or code that runs at import.
 #
-# When ccomp and clightgen are found, the check then builds the module's translation to C with
-# native-verified build, links it with hosts/native-host.c, as tests/native/verified.sh does, and
-# runs the samples in the native program.  CCOMP, CLIGHTGEN, and CCOMP_STDLIB are as for
-# tests/native/verified.sh.  A tool that CCOMP or CLIGHTGEN names and that is not found fails the
-# check.  When neither variable is set and either tool is not on the search path, the check says
-# so and runs no native sample.
+# The samples run in build/tools/leanexe-wasmtime-host, which make builds, and in the check also
+# in the translation to C that native-verified writes, linked with hosts/native-host.c.  Each
+# result must equal the specification's, which TestSupport.Host.lines writes.
+# Needs CompCert 3.18's ccomp and clightgen, which CCOMP, CLIGHTGEN, and CCOMP_STDLIB may name.
 set -euo pipefail
-root=$(cd "$(dirname "$0")/.." && pwd)
-cd "$root"
-export PATH="$HOME/.elan/bin:$PATH"
-
-fail() { echo "verified-request-check: $*" >&2; exit 1; }
-usage="usage: tools/verified-request-check [--spec|--freeze|--run] NAME [EXPORT]"
-
 mode=check
-case ${1:-} in
-  --spec) mode=spec; shift ;;
-  --freeze) mode=freeze; shift ;;
-  --run) mode=run; shift ;;
-  -*) fail "$usage" ;;
-esac
-{ [ "$#" -ge 1 ] && [ "$#" -le 2 ]; } || fail "$usage"
+case $1 in --spec | --freeze | --run) mode=${1#--}; shift ;; esac
 name=$1
-export_name=${2:-compute}
-[[ $name =~ ^[a-z][A-Za-z0-9]*$ ]] ||
-  fail "NAME must be lower camel case, such as treeLookup: $name"
-[[ $export_name =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] ||
-  fail "EXPORT must be a Lean identifier: $export_name"
-Name=${name^}
-ns=Examples.$Name
-demo=Examples/$Name
-[ -d "$demo" ] || fail "$demo does not exist"
-
+export=${2:-compute}
+ns=Examples.${name^}
+demo=Examples/${name^}
 work=tmp/verified-request-check/$name
 out=build/verified-request/$name
 host=build/tools/leanexe-wasmtime-host
-mkdir -p "$work" "$out"
-
-lean() { tools/leanrun --timeout 60m --lock-timeout 3600 lake "$@"; }
-
-# The modules that tools/Emit.lean imports, less the toolchain's own.
-emit_imports() {
-  sed -n -E 's/^(public )?(meta )?import (all )?([A-Za-z0-9_.]+).*/\4/p' tools/Emit.lean |
-    { grep -v -E '^(Init|Std|Lean|Lake)(\.|$)' || true; }
-}
-
-# Refuses declarations in the run's Lean files that could change how the check's statement
-# elaborates: an instance, a notation, a macro, syntax, an elaborator, an attribute that adds one
-# of these, or code that runs at import.  The words count outside comments and strings, as whole
-# names that no dot joins to another.  A word after local passes, since a local form stays in its
-# file.  A word after scoped fails, since the check opens namespaces in which a scoped form takes
-# effect.  The message names each file and line.
-refuse_extensions() {
-  local files found
-  files=("$demo"/*.lean)
-  [ -e "${files[0]}" ] || return 0
-  found=$(awk -v q="'" -v dq='"' -v ident="[A-Za-z_][A-Za-z0-9_'!?.]*" '
-    BEGIN {
-      n = split("instance default_instance notation notation3 infix infixl infixr prefix " \
-        "postfix macro macro_rules syntax declare_syntax_cat elab elab_rules " \
-        "term_elab command_elab unif_hint initialize builtin_initialize", list, " ")
-      for (j = 1; j <= n; j++) forbidden[list[j]] = 1
+mkdir -p $work $out/native
+if [ $mode = freeze ]; then
+  sha256sum $demo/Spec.lean $demo/Samples.lean >$demo/spec.sha256
+  exit
+fi
+[ $mode != check ] || sha256sum --quiet -c $demo/spec.sha256
+[ $mode = spec ] || awk -v q="'" -v dq='"' -v ident="[A-Za-z_][A-Za-z0-9_'!?.]*" '
+  BEGIN {
+    split("instance default_instance notation notation3 infix infixl infixr prefix postfix macro " \
+      "macro_rules syntax declare_syntax_cat elab elab_rules term_elab command_elab unif_hint " \
+      "initialize builtin_initialize", list, " ")
+    for (j in list) forbidden[list[j]] = 1
+  }
+  FNR == 1 { depth = 0; instr = 0; prev = "" }
+  {
+    line = $0; code = ""; i = 1
+    while (i <= length(line)) {
+      c = substr(line, i, 1); c2 = substr(line, i, 2)
+      if (depth > 0) {
+        if (c2 == "/-") { depth++; i += 2 } else if (c2 == "-/") { depth--; i += 2 } else i++
+        code = code " "
+      } else if (instr) {
+        if (c == "\\") i += 2; else { if (c == dq) instr = 0; i++ }
+        code = code " "
+      } else if (c2 == "/-") { depth = 1; i += 2; code = code " " }
+      else if (c2 == "--") break
+      else if (c == dq) { instr = 1; i++; code = code " " }
+      else if (substr(line, i, 3) == q dq q) { i += 3; code = code " " }
+      else { i++; code = code c }
     }
-    FNR == 1 { depth = 0; instr = 0; prev = "" }
-    {
-      line = $0; code = ""; i = 1; len = length(line)
-      while (i <= len) {
-        c = substr(line, i, 1); c2 = substr(line, i, 2)
-        if (depth > 0) {
-          if (c2 == "/-") { depth++; i += 2; code = code "  " }
-          else if (c2 == "-/") { depth--; i += 2; code = code "  " }
-          else { i++; code = code " " }
-        } else if (instr) {
-          if (c == "\\") { i += 2; code = code "  " }
-          else { if (c == dq) instr = 0; i++; code = code " " }
-        } else if (c2 == "/-") { depth = 1; i += 2; code = code "  " }
-        else if (c2 == "--") { break }
-        else if (c == dq) { instr = 1; i++; code = code " " }
-        else if (substr(line, i, 3) == q dq q) { i += 3; code = code "   " }
-        else { i++; code = code c }
-      }
-      rest = code
-      while (match(rest, ident)) {
-        tok = substr(rest, RSTART, RLENGTH)
-        rest = substr(rest, RSTART + RLENGTH)
-        if (tok in forbidden && prev != "local")
-          printf "%s:%d: %s %s\n", FILENAME, FNR, (prev == "scoped" ? "scoped" : "global"), tok
-        prev = tok
-      }
-    }' "${files[@]}")
-  if [ -n "$found" ]; then
-    sed 's/^/verified-request-check: /' <<<"$found" >&2
-    fail "the run's files may declare no global or scoped instance, notation, macro, syntax," \
-      "or elaborator, and no code that runs at import, since such a declaration can change" \
-      "the meaning of the statement that the check elaborates"
-  fi
-}
-
-build() {
-  lean build "$@" >"$work/build.log" 2>&1 ||
-    fail "build: $(grep -m5 error "$work/build.log" || tail -n 5 "$work/build.log")"
-  ! grep -q 'declaration uses `sorry`' "$work/build.log" || fail "build: a proof uses sorry"
-}
-
-# The samples with the specification's outputs, one line each in the format of
-# tests/modules/run.sh: module|export|result kind|arguments|result.
-lines() {
-  cat >"$work/Lines.lean" <<EOF
+    while (match(code, ident)) {
+      tok = substr(code, RSTART, RLENGTH)
+      code = substr(code, RSTART + RLENGTH)
+      if (tok in forbidden && prev != "local") print FILENAME ":" FNR ": " tok
+      prev = tok
+    }
+  }' $demo/*.lean | diff /dev/null -
+case $mode in
+  spec) lake build $ns.Spec $ns.Samples TestSupport.Host ;;
+  run) lake build $ns.Compiled $ns.Spec $ns.Samples TestSupport.Host LeanExe.Encoding LeanExe.Encoding.Decode ;;
+  check) lake build $ns.Compiled $ns.Spec $ns.Samples TestSupport.Host LeanExe.Encoding LeanExe.Encoding.Decode \
+    Verified.Call native-verified ;;
+esac
+cat >$work/Lines.lean <<EOF
 import TestSupport.Host
 import $ns.Spec
 import $ns.Samples
 
 def main : IO Unit := do
-  for line in TestSupport.Host.lines "$name" "$export_name" $ns.expected $ns.samples do
+  for line in TestSupport.Host.lines "$name" "$export" $ns.expected $ns.samples do
     IO.println line
 EOF
-  lean env lean --run "$work/Lines.lean" >"$work/lines.txt" 2>"$work/lines.err" ||
-    fail "samples: $(cat "$work/lines.err")"
-  [ -s "$work/lines.txt" ] || fail "samples: $ns.samples is empty"
-}
-
-# The shape of expected, from the host kinds of the first sample, for the report: params holds
-# word or array for each parameter, and result the same for the result.
-read_shape() {
-  local kind args arg argv
-  IFS='|' read -r _ _ kind args _ <"$work/lines.txt"
-  read -ra argv <<<"$args"
-  params=()
-  for arg in "${argv[@]}"; do
-    case ${arg%%:*} in
-      i64) params+=(word) ;;
-      array-u64) params+=(array) ;;
-      *) fail "samples: argument kind ${arg%%:*}" ;;
-    esac
-  done
-  case $kind in
-    i64) result=word ;;
-    array-u64) result=array ;;
-    *) fail "samples: result kind $kind" ;;
-  esac
-  [ "${#params[@]}" -gt 0 ] || fail "samples: no argument"
-}
-
-# The Lean type of a word or an array.
-type_of() {
-  case $1 in
-    word) echo UInt64 ;;
-    array) echo "Array UInt64" ;;
-  esac
-}
-
-# The type of expected in Lean's notation.
-shape_text() {
-  local p text=""
-  for p in "${params[@]}"; do
-    text+="${text:+ × }$(type_of "$p")"
-  done
-  echo "$text → $(type_of "$result")"
-}
-
-# The statement of the call theorem: Verified.CallSpec of Verified/Call.lean for the module and
-# its tables, function $k, expected, and the generated bound of the export's definition.  One
-# predicate covers every shape that Represent describes, so the shape serves only the report.
-statement() {
-  echo "    Verified.CallSpec $ns.compiled.module $ns.compiled.tables $k $ns.expected"
-  echo "      $ns.compiled.$export_name.bound"
-}
-
-# The function index k of the export.
-read_index() {
-  local info
-  cat >"$work/Index.lean" <<EOF
-import $ns.Compiled
-#eval ($ns.compiled.module.exports.find? (·.name == "$export_name")).map (·.funcIdx)
-EOF
-  info=$(lean env lean "$work/Index.lean" 2>&1) || fail "entry: $info"
-  [[ $info =~ ^some\ ([0-9]+)$ ]] || fail "entry: no export $export_name: $info"
-  k=${BASH_REMATCH[1]}
-}
-
-# The axioms that the report of #print axioms in the text $1 lists, separated by commas, or nothing
-# when the theorem depends on none.  Fails when the text holds no report.
-axioms_of() {
-  local report
-  report=$(awk '
-    /depends on axioms: \[/ {
-      r = $0
-      while (r !~ /\]/ && (getline line) > 0) r = r " " line
-      sub(/^.*depends on axioms: \[/, "", r)
-      sub(/\].*$/, "", r)
-      gsub(/ +/, " ", r)
-      print r
-      exit
-    }' <<<"$1")
-  if [ -n "$report" ]; then
-    echo "$report"
-  elif ! grep -q "does not depend on any axioms" <<<"$1"; then
-    fail "theorem: no axiom report: $1"
-  fi
-}
-
-check_theorem() {
-  local check_out a axioms
-  cat >"$work/Check.lean" <<EOF
+lake env lean --run $work/Lines.lean >$work/lines.txt
+[ -s $work/lines.txt ]
+if [ $mode = spec ]; then
+  awk -F'|' '{ print $4 " -> " $5 }' $work/lines.txt
+  exit
+fi
+if [ $mode = check ]; then
+  echo "import $ns.Compiled
+#eval ($ns.compiled.module.exports.find? (·.name == \"$export\")).map (·.funcIdx)" >$work/Index.lean
+  k=$(lake env lean $work/Index.lean | sed -n 's/^some //p')
+  cat >$work/Check.lean <<EOF
 import Verified.Call
 import $ns.Compiled
 import $ns.Spec
 
 theorem requestCall :
-$(statement) :=
-  $ns.${export_name}_callSpec
+    Verified.CallSpec $ns.compiled.module $ns.compiled.tables $k $ns.expected
+      $ns.compiled.$export.bound :=
+  $ns.${export}_callSpec
 
-example : ({ name := "$export_name", funcIdx := $k } : Wasm.Export) ∈
-    $ns.compiled.module.exports := by
+example : ({ name := "$export", funcIdx := $k } : Wasm.Export) ∈ $ns.compiled.module.exports := by
   decide +kernel
 
 #print axioms requestCall
 EOF
-  check_out=$(lean env lean "$work/Check.lean" 2>&1) || fail "theorem: $work/Check.lean: $check_out"
-  axioms=$(axioms_of "$check_out")
-  for a in ${axioms//,/ }; do
-    case $a in
-      propext | Classical.choice | Quot.sound) ;;
-      *) fail "theorem: axiom $a" ;;
-    esac
-  done
-  echo "theorem: ${export_name}_callSpec proves Verified.CallSpec for $export_name, function $k," \
-    "$(shape_text), with the generated bound; axioms: ${axioms:-none}"
-}
-
-emit() {
-  lean env lean --run tools/Emit.lean "$ns.Compiled" "$ns.compiled.module" "$out/$name.wasm" \
-    >/dev/null 2>"$work/emit.err" || fail "emit: $(cat "$work/emit.err")"
-  echo "module: $out/$name.wasm, $(wc -c <"$out/$name.wasm" | tr -d ' ') bytes"
-}
-
-# Runs every sample with the command "$@" followed by the export, the result kind, and the
-# arguments, and compares each result, as the host prints it, with the specification's, which
-# TestSupport.Host renders in the same form.  $1 names the run in the report.
-run_samples() {
-  local label=$1 passed=0 failed=0 fn kind args expected got argv
-  shift
-  while IFS='|' read -r _ fn kind args expected; do
-    read -ra argv <<<"$args"
-    if got=$("$@" "$fn" "$kind" "${argv[@]}" </dev/null 2>"$work/call.err"); then
-      if [ "$got" = "$expected" ]; then
-        passed=$((passed + 1))
-        continue
-      fi
-      echo "fail: $args: $got, expected $expected"
-    else
-      echo "fail: $args: $(cat "$work/call.err"), expected $expected"
-    fi
-    failed=$((failed + 1))
-  done <"$work/lines.txt"
-  echo "$label: $passed passed, $failed failed"
-  [ "$failed" -eq 0 ] || exit 1
-}
-
-require_host() {
-  [ -x "$host" ] || fail "$host does not exist; build it with hosts/build-wasmtime-host.sh"
-  [ ! hosts/wasmtime-host.c -nt "$host" ] ||
-    fail "$host is older than hosts/wasmtime-host.c; build it with hosts/build-wasmtime-host.sh"
-}
-
-# Whether the native samples run: both CompCert tools found.  A missing tool that the environment
-# names fails the check.
-ccomp=${CCOMP:-ccomp}
-clightgen=${CLIGHTGEN:-clightgen}
-stdlib=()
-if [ -n "${CCOMP_STDLIB:-}" ]; then
-  stdlib=(-stdlib "$CCOMP_STDLIB")
+  tests/axioms.sh $work/Check.lean
 fi
-native_missing() {
-  local tool missing=""
-  for tool in "$ccomp" "$clightgen"; do
-    command -v "$tool" >/dev/null || missing+=" $tool"
-  done
-  echo "$missing"
-}
-
-native_samples() {
-  local dir=$out/native status=0
-  mkdir -p "$dir"
-  CLIGHTGEN=$clightgen CCOMP=$ccomp tools/leanrun --timeout 60m --lock-timeout 3600 lake env \
-    .lake/build/bin/native-verified build "$ns.Compiled" "$ns.compiled.module" "$name" "$dir" \
-    >"$work/native.log" 2>&1 || status=$?
-  case $status in
-    0) ;;
-    3) fail "native: the module has no translation to C: $(cat "$work/native.log")" ;;
-    *) fail "native: $(cat "$work/native.log")" ;;
-  esac
-  grep -qxF "$export_name" "$dir/$name.exports" ||
-    fail "native: the translation does not contain $export_name"
-  "$ccomp" "${stdlib[@]}" -I hosts -o "$dir/$name" "$dir/$name.o" "$dir/${name}_glue.c" \
-    hosts/native-host.c >"$work/link.log" 2>&1 || fail "native: link: $(cat "$work/link.log")"
-  run_samples "native samples" "$dir/$name" call
-}
-
-case $mode in
-  spec)
-    build "$ns.Spec" "$ns.Samples" TestSupport.Host
-    lines
-    while IFS='|' read -r _ _ _ args expected; do
-      echo "$args -> $expected"
-    done <"$work/lines.txt"
-    ;;
-  freeze)
-    sha256sum "$demo/Spec.lean" "$demo/Samples.lean" >"$demo/spec.sha256"
-    cat "$demo/spec.sha256"
-    ;;
-  run)
-    refuse_extensions
-    require_host
-    build "$ns.Compiled" "$ns.Spec" "$ns.Samples" TestSupport.Host $(emit_imports)
-    lines
-    emit
-    run_samples samples "$host" call "$out/$name.wasm"
-    ;;
-  check)
-    [ -f "$demo/spec.sha256" ] || fail "no review: $demo/spec.sha256 does not exist"
-    sha256sum --quiet -c "$demo/spec.sha256" ||
-      fail "Spec.lean or Samples.lean changed after the review"
-    refuse_extensions
-    require_host
-    missing=$(native_missing)
-    if [ -n "$missing" ] && [ -n "${CCOMP:-}${CLIGHTGEN:-}" ]; then
-      fail "native: not found:$missing"
-    fi
-    targets=("$ns.Compiled" "$ns.Spec" "$ns.Samples" TestSupport.Host $(emit_imports))
-    if [ -z "$missing" ]; then
-      targets+=(native-verified)
-    fi
-    build "${targets[@]}"
-    lines
-    read_shape
-    read_index
-    check_theorem
-    emit
-    run_samples samples "$host" call "$out/$name.wasm"
-    if [ -z "$missing" ]; then
-      native_samples
-    else
-      echo "native samples: not run: not found:$missing"
-    fi
-    ;;
-esac
+make -s $host
+lake env lean --run tools/Emit.lean $ns.Compiled $ns.compiled.module $out/$name.wasm
+awk -F'|' '{ print $4 " " $5 }' $work/lines.txt >$work/expected.txt
+while IFS='|' read -r _ fn kind args _; do
+  got=$($host call $out/$name.wasm $fn $kind $args </dev/null)
+  echo "$args $got"
+done <$work/lines.txt | diff $work/expected.txt -
+[ $mode = check ] || exit 0
+lake env .lake/build/bin/native-verified build $ns.Compiled $ns.compiled.module $name $out/native
+${CCOMP:-ccomp} ${CCOMP_STDLIB:+-stdlib $CCOMP_STDLIB} -I hosts -o $out/native/$name $out/native/$name.o \
+  $out/native/${name}_glue.c hosts/native-host.c
+while IFS='|' read -r _ fn kind args _; do
+  got=$($out/native/$name call $fn $kind $args </dev/null)
+  echo "$args $got"
+done <$work/lines.txt | diff $work/expected.txt -

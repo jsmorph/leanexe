@@ -8,7 +8,7 @@ Analysis Tools, https://github.com/nasa/CARA_Analysis_Tools, at commit COMMIT.
 The tools are under the NASA Open Source Agreement 1.3, whose section 3A requires that any
 redistributed part of the software remain under that agreement with a copy of it.  The repository
 therefore holds none of their numbers.  `fetch DIR` downloads the files of FILES from the commit
-into DIR, `build/conjunction/cara` in tests/conjunction/cara.sh, and requires each file's size and
+into DIR, `build/conjunction/cara` in `make conjunction-cara`, and requires each file's size and
 SHA-256 to equal those of FILES: a file already present with them is kept, and a download that
 differs stays beside its target with the suffix `.mismatch` and fails the command.
 

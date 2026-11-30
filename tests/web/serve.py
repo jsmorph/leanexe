@@ -10,12 +10,11 @@ which computes the probability of collision of an encounter with the module conj
 
 Run with `uv run tests/web/serve.py [--host H] [--port P]` (default 127.0.0.1:8000).  The pages
 use the verified compiler's kernels and modules: the kernel texts and the cases that
-`tests/wgsl/run.sh` writes to build/wgsl, build/verified/gpt32.wasm, the sampler's module
+`tests/wgsl/emit.sh` writes to build/wgsl, build/verified/gpt32.wasm, the sampler's module
 build/verified/gpt.wasm, build/verified/rcvTabulate.wasm, build/verified/rcvMaine.wasm, and
-build/verified/conjunction.wasm.  At
-start the server writes what is missing: it runs `tests/wgsl/run.sh --emit-only` if a kernel text
-or the cases are missing, emits each missing Wasm module, and builds the program printer
-`gpt32-lines`.  The GPT-2 page also needs
+build/verified/conjunction.wasm.  At start the server writes what is missing in a built tree: it
+runs `tests/wgsl/emit.sh` if a kernel text or the cases are missing, `make emit-NAME` for each
+missing module, and `lake build gpt32-lines` for the program printer.  The GPT-2 page also needs
 the weight files that `uv run tests/gpt32/generate.py --export` writes to build/gpt2-32.
 tests/web/README.md describes the pages.  The GPT-2 page gets each step's host commands from
 `gpt32-lines`, which prints the programs of Demos/Gpt32/HostProgram.lean, and the server tokenizes
@@ -47,49 +46,29 @@ LINES = ROOT / '.lake/build/bin/gpt32-lines'
 REPO = 'openai-community/gpt2'
 REVISION = '607a30d783dfa663caf39e06633721c8d4cfcd7e'
 SHAPE = ['12', '3072', '12565', '50257', '12']
-# The kernels that the pages load, as tests/wgsl/run.sh names them.
+# The kernels that the pages load, as tests/wgsl/emit.sh names them.
 KERNELS = ['scale', 'axpyArray', 'matVec', 'condMix', 'exp', 'embed', 'layerNorm', 'linear',
            'append', 'scores', 'headMax', 'headSum', 'probs', 'mix', 'add', 'gelu', 'logits']
-# The directory where tests/wgsl/run.sh writes the kernels and the cases.
+# The directory where tests/wgsl/emit.sh writes the kernels and the cases.
 WGSL = ROOT / 'build/wgsl'
-# gpt32.wasm, the sampler's gpt.wasm, the tabulator's rcvTabulate.wasm and rcvMaine.wasm, and the
-# conjunction program's conjunction.wasm, each with its Lean module, its constant, and the runner's
-# limits for the build and the emission.  The build of the tabulator's Oakland module reached 5.9 GB
-# of memory with 18 threads.
-MODULES = [(ROOT / 'build/verified/gpt32.wasm', 'Demos.Gpt32.Verified',
-            'Demos.Gpt32.Verified.compiled.module', []),
-           (ROOT / 'build/verified/gpt.wasm', 'Demos.Gpt.Verified',
-            'Demos.Gpt.Verified.compiled.module', []),
-           (ROOT / 'build/verified/rcvTabulate.wasm', 'Demos.Rcv.Tabulate',
-            'Demos.Rcv.TabulateProgram.compiled.module', ['--timeout', '2h', '--memory-high', '8G']),
-           (ROOT / 'build/verified/rcvMaine.wasm', 'Demos.Rcv.Maine.Tabulate',
-            'Demos.Rcv.Maine.TabulateProgram.compiled.module',
-            ['--timeout', '2h', '--memory-high', '8G']),
-           (ROOT / 'build/verified/conjunction.wasm', 'Demos.Conjunction.Verified',
-            'Demos.Conjunction.compiled.module', ['--timeout', '2h', '--memory-high', '8G'])]
+# The registered modules that the pages load, gpt32.wasm, the sampler's gpt.wasm, the tabulator's
+# rcvTabulate.wasm and rcvMaine.wasm, and the conjunction program's conjunction.wasm, which
+# make emit-NAME writes to build/verified/NAME.wasm.
+MODULES = [ROOT / f'build/verified/{name}.wasm' for name in ['gpt32', 'gpt', 'rcvTabulate', 'rcvMaine', 'conjunction']]
 TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
          '.wgsl': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
          '.wasm': 'application/wasm', '.bin': 'application/octet-stream',
          '.json': 'application/json'}
 
 
-def leanrun(*args, limits=()):
-    subprocess.run([str(ROOT / 'tools/leanrun'), '--timeout', '30m', *limits, *args], cwd=ROOT,
-                   check=True)
-
-
 def prepare():
     if not all((WGSL / name).is_file() for name in ['cases.txt'] + [f'{k}.wgsl' for k in KERNELS]):
-        subprocess.run([str(ROOT / 'tests/wgsl/run.sh'), '--emit-only'], cwd=ROOT, check=True)
-    for path, module, constant, limits in MODULES:
-        if not path.is_file():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            leanrun('lake', '--log-level', 'error', 'build', 'LeanExe.Encoding.Decode', module,
-                    limits=limits)
-            leanrun('lake', 'env', 'lean', '--run', 'tools/Emit.lean', module, constant, str(path),
-                    limits=limits)
+        subprocess.run(['tests/wgsl/emit.sh'], cwd=ROOT, check=True)
+    missing = [f'emit-{path.stem}' for path in MODULES if not path.is_file()]
+    if missing:
+        subprocess.run(['make', *missing], cwd=ROOT, check=True)
     if not LINES.is_file():
-        leanrun('lake', 'build', 'gpt32-lines')
+        subprocess.run(['lake', 'build', 'gpt32-lines'], cwd=ROOT, check=True)
     if not (WEIGHTS / 'revision').is_file():
         print(f'{WEIGHTS} has no weights; the GPT-2 page needs '
               '`uv run tests/gpt32/generate.py --export`', flush=True)
@@ -243,8 +222,8 @@ def main():
     args = parser.parse_args()
     prepare()
     tokenizer = GPT2TokenizerFast.from_pretrained(REPO, revision=REVISION)
-    (wasm, *_), (sampler, *_), *tabulators, (conjunction, *_) = MODULES
-    tabulators = {path.name: path for path, *_ in tabulators}
+    wasm, sampler, *tabulators, conjunction = MODULES
+    tabulators = {path.name: path for path in tabulators}
     server = http.server.ThreadingHTTPServer(
         (args.host, args.port),
         handler(Lines(), tokenizer, WGSL, wasm, sampler, tabulators, conjunction))

@@ -3,7 +3,7 @@
 # dependencies = []
 # ///
 
-"""Writes the inputs of tests/native/bench.sh into the directory given as the argument.
+"""Writes the inputs of tests/native/bench.py into the directory given as the argument.
 
 The files hold little-endian 64-bit words from a fixed linear congruential sequence: 1 MiB of
 words for the hashes, 4,096 words to sort, and the vectors and the matrix of GPT-2's width 768

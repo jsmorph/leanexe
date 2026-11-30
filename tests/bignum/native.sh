@@ -3,9 +3,9 @@
 # module, EmitNative.lean writes the C text of its translation, clightgen reads it back, and
 # EmitNative.lean compares that reading with the program of the theorems; ccomp compiles the
 # translation with the module's host program, which calls the exports on the cases that
-# tests/bignum/run.sh wrote under build/bignum, and the output must equal the WebAssembly module's.
+# make bignum wrote under build/bignum, and the output must equal the WebAssembly module's.
 # On a machine other than AArch64 the programs run under qemu-aarch64 with the sysroot
-# QEMU_LD_PREFIX, /usr/aarch64-linux-gnu unless set.  Run after tests/bignum/run.sh.  Needs CCOMP,
+# QEMU_LD_PREFIX, /usr/aarch64-linux-gnu unless set.  Run after make bignum.  Needs CCOMP,
 # CLIGHTGEN, and CCOMP_STDLIB of one AArch64 CompCert 3.18 tree with the change to Pallocframe of
 # docs/trusted-base.md.
 set -euo pipefail

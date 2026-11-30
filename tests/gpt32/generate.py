@@ -21,7 +21,7 @@ The script writes the pinned openai-community/gpt2 checkpoint to build/gpt2-32/ 
 of binary32 values (8 bytes per value), one file per array: the token embedding in four chunks
 of at most 12,565 rows, the positional embedding, and each layer's arrays, with `c_attn` split
 into its `q`, `k`, and `v` columns.  It runs Demos/Gpt32/Generate.lean, which writes the kernels
-to build/wgsl, the directory of the kernels of `tests/wgsl/run.sh`, or to build/gpt32-ptx, sends
+to build/wgsl, the directory of the kernels of `tests/wgsl/emit.sh`, or to build/gpt32-ptx, sends
 the host the commands of `Demos.Gpt32.generate_host`, chooses each token with `greedy32`, and
 saves the scores of each step to build/gpt2-32/scores-DRIVER.bin.  With `cuda` it records the
 SHA-256 of each cubin in build/gpt32-ptx/cubins.sha256.  For each step the script runs Hugging
@@ -124,12 +124,12 @@ def main():
         target, host, kernels = 'ptx', CUDA_HOST, PTX
     else:
         if not GPT32_WASM.exists():
-            sys.exit(f'{GPT32_WASM} is missing; tests/verified/run.sh writes it')
+            sys.exit(f'{GPT32_WASM} is missing; make emit-gpt32 writes it')
         target, host, kernels = 'wgsl', WASM_HOST, WGSL
         env['LEANEXE_GPT32_WASM'] = str(GPT32_WASM)
     start = time.time()
     run = subprocess.run(
-        [str(ROOT / 'tools/leanrun'), '--timeout', '6h', 'lake', 'env', 'lean', '--run',
+        ['lake', 'env', 'lean', '--run',
          'Demos/Gpt32/Generate.lean', target, str(host), str(OUT), str(kernels), str(scores_path),
          str(NH), str(F), str(CHUNK), str(VOCAB), str(LAYERS), str(args.tokens)] +
         [str(i) for i in prompt],

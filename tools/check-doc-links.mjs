@@ -184,7 +184,7 @@ export function checkDocuments(root, files) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const files = [...new Set(execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
     { encoding: 'utf8' }).split('\0').filter(Boolean))];
-  const result = checkDocuments(process.cwd(), files);
-  console.log(JSON.stringify(result, null, 2));
-  if (result.problems.length) process.exitCode = 1;
+  const { problems } = checkDocuments(process.cwd(), files);
+  for (const problem of problems) console.error(problem);
+  if (problems.length) process.exitCode = 1;
 }
