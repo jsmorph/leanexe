@@ -1,4 +1,4 @@
-/* The command `bench` of the host of a translated module, for tests/native/bench.sh, which links
+/* The command `bench` of the host of a translated module, for tests/native/bench.py, which links
    this file with its translation, its export tables, and hosts/native-host.c compiled with
    -Dmain=host_main.  `bench SECONDS MAX FUNC RESULT [ARG...]`, which hosts/wasmtime-host.c also
    takes, calls the export once to warm up, and then repeatedly until SECONDS have passed or MAX
