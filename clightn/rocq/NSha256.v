@@ -1,5 +1,5 @@
 (* The bare-metal program of shaCheck 0x636261, the SHA-256 digest of abc: from the statement
-   sha256_terminates of the instance that clightn/check.sh writes from clightgen's Coq file
+   sha256_terminates of the instance that clightn/check.py writes from clightgen's Coq file
    sha256.v, which Lean proves in clightn/lean/Sha256.lean, sha256_asm gives by
    NInst.terminates_asm a termination of the Asm program with the trace of the bytes of the array
    of the digest's words and the result 0, or with no event and the code of unreachable. *)

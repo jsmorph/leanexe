@@ -1,5 +1,5 @@
 (* The program with input around the export sha256 of the hashing library: from the statement
-   sha_reads of the instance that clightn/check.sh writes from clightgen's Coq file sha.v, which
+   sha_reads of the instance that clightn/check.py writes from clightgen's Coq file sha.v, which
    Lean proves in clightn/lean/Sha.lean, sha_asm gives by NInst.reads_asm that for every sequence
    sigma of the values that its volatile loads read the Asm program terminates with a trace that
    reads sigma, and that every behavior of the Asm program is such a termination. *)

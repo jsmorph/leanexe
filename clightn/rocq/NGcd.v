@@ -1,5 +1,5 @@
 (* The bare-metal program of gcd 1071 462: from the statement gcd_terminates of the instance that
-   clightn/check.sh writes from clightgen's Coq file gcd.v, which Lean proves in
+   clightn/check.py writes from clightgen's Coq file gcd.v, which Lean proves in
    clightn/lean/Gcd.lean, gcd_asm gives the termination of the Asm program with the trace of the
    bytes of the result and the result 0 by NInst.terminates_asm. *)
 Require Import Coqlib Errors AST Integers Events Smallstep Behaviors Ctypes Clight ClightBigstep.

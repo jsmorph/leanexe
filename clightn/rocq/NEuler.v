@@ -1,5 +1,5 @@
 (* The bare-metal program of the Euler solver on a grid of 16 cells, solve 4: from the statement
-   euler_terminates of the instance that clightn/check.sh writes from clightgen's Coq file
+   euler_terminates of the instance that clightn/check.py writes from clightgen's Coq file
    euler.v, which Lean proves in clightn/lean/Euler.lean, euler_asm gives by NInst.terminates_asm
    a termination of the Asm program with the trace of the bytes of the solver's packed result and
    the result 0, or with no event and the code of unreachable.  The theorem assumes the

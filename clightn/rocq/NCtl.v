@@ -1,5 +1,5 @@
 (* The controller program around the step ctlStep of tests/TestSupport/Bare/Ctl.lean: from the
-   statement ctl_reacts of the instance that clightn/check.sh writes from clightgen's Coq file
+   statement ctl_reacts of the instance that clightn/check.py writes from clightgen's Coq file
    ctl.v, which Lean proves in clightn/lean/Ctl.lean, ctl_asm gives by NInst.reacts_asm windows W
    of every sequence sigma of the values that the volatile loads read such that the Asm program
    reacts with the infinite trace of the windows W sigma, which read sigma, and every behavior of

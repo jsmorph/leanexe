@@ -4,7 +4,7 @@ import LeanExe.Native.ClightN.Read
 import ClightNSha256.Sha256Spec
 
 /-!
-The statement `sha256_terminates` of the instance that `clightn/check.sh` writes for the
+The statement `sha256_terminates` of the instance that `clightn/check.py` writes for the
 bare-metal program of `shaCheck 0x636261`, the SHA-256 digest of `abc`: N's program judgment holds
 of the definitions and `main` of `clightgen`'s file either with one volatile store to `lx_out` of
 each byte of the array of the digest's four words and the result 0, or with no event and the code

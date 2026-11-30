@@ -1,5 +1,5 @@
 (* The energy controller's program, the gateway of Demos/Energy/Loop.lean with requests over UART0
-   of mps2-an500: from the statement gateway_reacts of the instance that clightn/check.sh writes
+   of mps2-an500: from the statement gateway_reacts of the instance that clightn/check.py writes
    from clightgen's Coq file gateway.v, which Lean proves in clightn/lean/Gateway.lean,
    gateway_asm gives by NInst.reacts_asm windows W of every sequence sigma of the values that the
    volatile loads read such that the Asm program reacts with the infinite trace of the windows

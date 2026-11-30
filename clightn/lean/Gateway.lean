@@ -4,7 +4,7 @@ import LeanExe.Native.ClightN.Read
 import ClightNGateway.GatewaySpec
 
 /-!
-The statement `gateway_reacts` of the instance that `clightn/check.sh` writes for the energy
+The statement `gateway_reacts` of the instance that `clightn/check.py` writes for the energy
 controller's program, the gateway of `Demos/Energy/Loop.lean` with requests over UART0 of
 `mps2-an500`, from the state `gwInit`: there are functions `W` and `P` of the sequence `σ` of the
 values of the volatile loads such that, for every `σ`, N's judgment `nreacts` holds of the

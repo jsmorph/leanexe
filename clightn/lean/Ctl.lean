@@ -4,7 +4,7 @@ import LeanExe.Native.ClightN.Read
 import ClightNCtl.CtlSpec
 
 /-!
-The statement `ctl_reacts` of the instance that `clightn/check.sh` writes for the controller
+The statement `ctl_reacts` of the instance that `clightn/check.py` writes for the controller
 program around the step `ctlStep` of `tests/TestSupport/Bare/Ctl.lean`, from the state 0: there
 are functions `W` and `P` of the sequence `σ` of the values of the volatile loads such that, for
 every `σ`, N's judgment `nreacts` holds of the definitions and `main` of `clightgen`'s file with

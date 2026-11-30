@@ -1,5 +1,5 @@
 (* The program with requests around the echo cmsdkTick of tests/TestSupport/Bare/Req.lean: from
-   the statement echo_reacts of the instance that clightn/check.sh writes from clightgen's Coq
+   the statement echo_reacts of the instance that clightn/check.py writes from clightgen's Coq
    file echo.v, which Lean proves in clightn/lean/Echo.lean, echo_asm gives by NInst.reacts_asm
    windows W of every sequence sigma of the values that the volatile loads read such that the Asm
    program reacts with the infinite trace of the windows W sigma, which read sigma, and every
