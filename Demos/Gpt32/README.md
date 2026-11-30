@@ -117,7 +117,7 @@ devices that `--devices` names: the verified `gpt32.wasm`, both Vulkan drivers, 
 by default all but CUDA.  It compares every score bit and each greedy token with native `step32`.
 For CUDA, the driver writes the PTX text of each kernel and compiles it with `ptxas -O3
 --fmad=false`, and the script records the SHA-256 of each cubin.  Its Wasm session adapter,
-[`tools/gpt32-wasm-host.mjs`](../../tools/gpt32-wasm-host.mjs), uses the Wasm host of the browser
+[`tests/gpt32/wasm-host.mjs`](../../tests/gpt32/wasm-host.mjs), uses the Wasm host of the browser
 page, [`hosts.js`](../../tests/gpt32/browser/hosts.js).
 [`tests/gpt32/generate.py`](../../tests/gpt32/generate.py) writes the pinned checkpoint's weights
 to `build/gpt2-32/`, 949 MiB, and generates text greedily on the device that `--driver` names: a

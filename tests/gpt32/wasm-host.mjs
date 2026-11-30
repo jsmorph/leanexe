@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { readFile, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
-import { WasmHost, parse, parseWords } from '../tests/gpt32/browser/hosts.js';
+import { WasmHost, parse, parseWords } from './browser/hosts.js';
 
 if (process.argv.length !== 3 || process.argv[2] !== 'session')
-  throw Error('usage: gpt32-wasm-host.mjs session');
+  throw Error('usage: wasm-host.mjs session');
 const modulePath = process.env.LEANEXE_GPT32_WASM;
 if (!modulePath) throw Error('LEANEXE_GPT32_WASM must name the Wasm module');
 const { instance } = await WebAssembly.instantiate(await readFile(modulePath));

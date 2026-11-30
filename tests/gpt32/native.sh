@@ -32,7 +32,7 @@ for device in "${list[@]}"; do
         Demos.Gpt32.Verified Demos.Gpt32.Verified.compiled.module "$wasm")
       wasm-tools validate "$wasm"
       (cd "$root" && LEANEXE_GPT32_WASM="$wasm" tools/leanrun --timeout 30m lake env lean --run \
-        "$source" wgsl "$root/tools/gpt32-wasm-host.mjs" "$build/gpt32-wasm")
+        "$source" wgsl "$root/tests/gpt32/wasm-host.mjs" "$build/gpt32-wasm")
       ;;
     swiftshader | llvmpipe)
       if [ "$device" = swiftshader ]; then

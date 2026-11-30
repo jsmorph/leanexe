@@ -13,7 +13,7 @@
 """Generates text with GPT-2 124M in binary32, every step in the verified compiler's kernels
 of Demos/Gpt32/Verified.lean, run in session mode by build/tools/leanexe-webgpu-host on a Vulkan
 driver (WGSL), by build/tools/leanexe-cuda-host on an NVIDIA GPU (PTX), or by
-tools/gpt32-wasm-host.mjs with the verified build/verified/gpt32.wasm.
+tests/gpt32/wasm-host.mjs with the verified build/verified/gpt32.wasm.
 
 Run with `uv run tests/gpt32/generate.py [--driver swiftshader|llvmpipe|cuda|wasm] [--tokens N]
 [--compare DRIVER] [PROMPT]`, or with `--export` to write the weight files and stop.
@@ -43,7 +43,7 @@ from transformers import GPT2LMHeadModel, GPT2TokenizerFast
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WEBGPU_HOST = ROOT / 'build/tools/leanexe-webgpu-host'
 CUDA_HOST = ROOT / 'build/tools/leanexe-cuda-host'
-WASM_HOST = ROOT / 'tools/gpt32-wasm-host.mjs'
+WASM_HOST = ROOT / 'tests/gpt32/wasm-host.mjs'
 GPT32_WASM = ROOT / 'build/verified/gpt32.wasm'
 WGSL = ROOT / 'build/wgsl'
 PTX = ROOT / 'build/gpt32-ptx'

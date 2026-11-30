@@ -9,9 +9,9 @@
 # which Talos's continuous integration compares in the same way.  The runner reads the suite at the
 # relative path vendor/testsuite, so it runs from the checkout.  Its temporary directory, its
 # output run.txt, and its report report.txt lie in build/talos.  The runner splits each script with
-# wasm-tools json-from-wast, and Talos's report holds only for the pinned version, so the script
-# puts the directory of WASM_TOOLS, when it is set, first on PATH and checks the version of the
-# wasm-tools that PATH gives.
+# wasm-tools json-from-wast, and Talos's report holds only for the version in .wasm-tools-version,
+# so the script puts the directory of WASM_TOOLS, when it is set, first on PATH and requires that
+# version of the wasm-tools that PATH gives.
 # Usage: tests/talos/run.sh
 set -euo pipefail
 if [ -n "${WASM_TOOLS:-}" ]; then
@@ -33,7 +33,12 @@ if [ "${suite:0:1}" != " " ]; then
   echo "talos: run git -C .lake/packages/WasmInterpreterLean submodule update --init vendor/testsuite" >&2
   exit 2
 fi
-env -u WASM_TOOLS tools/check-wasm-tools-version.sh
+want=$(<.wasm-tools-version)
+have=$(wasm-tools --version | awk '{ print $2 }')
+if [ "$have" != "$want" ]; then
+  echo "talos: wasm-tools is version $have, and Talos's report holds for $want" >&2
+  exit 2
+fi
 tools/leanrun --timeout 3h lake build testsuite
 mkdir -p "$out"
 cd "$talos"
