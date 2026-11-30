@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # The full check on one Linux machine.  It builds every library and executable in one `lake build`,
 # then runs the commands that `commands` lists, JOBS at a time, each in the repository's root, and
-# fails if the build or any command fails.  build/all/N.log holds the output of command N, and
-# build/all/summary.txt has one line a command: pass or FAIL, its seconds, the peak resident memory
-# of its largest process in KB, and its text.
+# fails if the build or any command fails.  Each command keeps one processor busy: a driver that
+# can run several processes at once is listed with one, and the build gives each of its JOBS lean
+# processes one thread.  JOBS therefore bounds the processes that compete for processors, which the
+# group's CPU quota does not: a thread that the quota holds back still counts in the load.
+# build/all/N.log holds the output of command N, and build/all/summary.txt has one line a command:
+# pass or FAIL, its seconds, the peak resident memory of its largest process in KB, its processor
+# use as a percentage of one processor, and its text.
 #
 # Every command runs in the systemd group lean.slice, as every command of tools/leanrun does, so
 # the group's limits bound the total memory and CPU of the check.  The machine's owner sets them
@@ -27,7 +31,7 @@ tests/native/verified.sh && tests/native/verified.sh --aligned
 tests/native/aligned.sh
 tests/native/run.sh
 tests/native/bytes.sh
-tests/native/clight.sh 7 300 aarch64 && JOBS=4 tests/native/clight-rocq.sh build/native/clight/7 "\$COMPCERT_TREE"
+tests/native/clight.sh 7 300 aarch64 && JOBS=1 tests/native/clight-rocq.sh build/native/clight/7 "\$COMPCERT_TREE"
 tests/wasi/run.sh
 tests/wasi/sys-run.sh
 RUNNERS='wasm native qemu' tests/random-histogram/run.sh
@@ -73,11 +77,9 @@ EOF
   for f in SHA3_224 SHA3_256 SHA3_384 SHA3_512 SHAKE128 SHAKE256; do
     echo "tools/leanrun --timeout 2h .lake/build/bin/sha3-vectors --only $f"
   done
-  # The bare-metal cases of the registered modules, in eight groups of modules.
-  for k in 0 1 2 3 4 5 6 7; do
-    modules=$(grep -v -e '^#' -e '^$' tests/verified/modules.txt | cut -d: -f3 |
-      awk -v k=$k 'NR % 8 == k { printf " --module %s", $0 }')
-    echo "JOBS=3 tests/baremetal/verified.sh --out $work/baremetal-$k$modules"
+  # The bare-metal cases of the registered modules, in sixteen slices, one QEMU process at a time each.
+  for k in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    echo "JOBS=1 tests/baremetal/verified.sh --out $work/baremetal-$k --slice $k/16"
   done
   # The Isla theorems, a module to a line.
   for f in tests/TestSupport/A64/Isla/*.lean; do
@@ -117,7 +119,7 @@ extra="TestSupport.A64.IslaSvc TestSupport.Bignum.Cases Demos.BignumCalc.Bare De
 start=$SECONDS
 if ! LEANRUN_LOCKDIR="$PWD/$out/locks/build" tools/leanrun --timeout 12h --threads "$jobs" \
     --cpus "$jobs" --memory-high "$((limit / 1073741824 - 2))G" \
-    lake build LeanExe Examples Demos Verified Library TestSupport $exes \
+    lake build -K leanThreads=1 LeanExe Examples Demos Verified Library TestSupport $exes \
     $(tests/verified/run.sh --targets) $extra >"$out/build.log" 2>&1; then
   echo "tests/all.sh: the build failed after $((SECONDS - start)) s: $out/build.log" >&2
   exit 1
@@ -129,14 +131,14 @@ while IFS= read -r cmd; do
   n=$((n + 1))
   (
     start=$SECONDS
-    if LEANRUN_LOCKDIR="$PWD/$out/locks/$n" /usr/bin/time -o "$out/$n.kb" -f %M \
+    if LEANRUN_LOCKDIR="$PWD/$out/locks/$n" /usr/bin/time -o "$out/$n.kb" -f '%M KB %P' \
         systemd-run --user --scope --slice=lean.slice --quiet --collect \
         timeout 8h bash -c "$cmd" >"$out/$n.log" 2>&1; then
       status=pass
     else
       status=FAIL
     fi
-    echo "$status $((SECONDS - start)) s $(tail -n 1 "$out/$n.kb") KB: $n: $cmd" >>"$out/summary.txt"
+    echo "$status $((SECONDS - start)) s $(tail -n 1 "$out/$n.kb"): $n: $cmd" >>"$out/summary.txt"
   ) &
   while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do
     wait -n
