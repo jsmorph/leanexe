@@ -48,6 +48,7 @@ mkdir $out/native $out/qemu
 (cd $out/native && ../frame) </dev/null
 (cd $out/qemu && qemu-aarch64 ../frame --qemu) </dev/null
 uv run python -I tools/linux-calls.py --frame-faults $out/faults >$out/faults.txt
+[ -s $out/faults.txt ]
 while read -r name expected where; do
   ${CC:-cc} -O1 -static -o $out/faults/$name $out/faults/$name.c
   mkdir $out/faults/$name.native $out/faults/$name.qemu

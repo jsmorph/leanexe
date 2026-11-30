@@ -9,7 +9,8 @@
 # wasi-calls.py --frame-faults must give the status that the generator predicts, with an alignment
 # trap for 1.  Each module of the rejection sweep of the enum and flags parameters that
 # wasi-calls.py --reject-sweep writes must end with a conversion trap or an exit as the sweep's list
-# says; tests/wasi/SysSweep.lean checks that list and must reject it with one expectation flipped.
+# says, in a directory of its own, and the list must hold both outcomes.  tests/wasi/SysSweep.lean
+# checks that list and must reject it with one expectation flipped.
 # A clock outside the clock enum must end with 1 and Wasmtime's enum trap.
 # Needs uv, wasm-tools, and the Wasmtime host.
 set -euo pipefail
@@ -55,7 +56,10 @@ $host --arg prog --arg a --arg "b c" --arg "" run $out/frame.wasm </dev/null
 $host --arg prog --arg $(head -c 4096 /dev/zero | tr '\0' x) run $out/frame.wasm </dev/null
 $host --dir $out/dir $frame run $out/frame-all.wasm </dev/null
 uv run tools/wasi-calls.py --frame-faults $out/faults >$out/faults.txt
+[ -s $out/faults.txt ]
 uv run tools/wasi-calls.py --reject-sweep $out/sweep >$out/sweep.txt
+awk '{ k[$2] } END { exit !("trap" in k && "errno" in k) }' $out/sweep.txt
+mkdir $out/sweep-dir
 lake env lean -j1 --run tests/wasi/SysSweep.lean $out/sweep.txt
 sed '1s/ errno / trap /;t;1s/ trap / errno /' $out/sweep.txt >$out/sweep-flipped.txt
 {
@@ -71,7 +75,7 @@ sed '1s/ errno / trap /;t;1s/ trap / errno /' $out/sweep.txt >$out/sweep-flipped
   done <$out/faults.txt
   while read -r name expected _; do
     wasm-tools parse $out/sweep/$name.wat -o $out/sweep/$name.wasm
-    $host --dir $out/dir --stdout-file $out/sweep/$name.stdout --control-file $out/sweep/$name.control \
+    $host --dir $out/sweep-dir --stdout-file $out/sweep/$name.stdout --control-file $out/sweep/$name.control \
       run $out/sweep/$name.wasm </dev/null 2>$out/sweep/$name.err || true
     if [ $expected = trap ]; then
       grep -q 'at convert' $out/sweep/$name.err || echo "sweep $name: no conversion trap"
