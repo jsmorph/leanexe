@@ -42,7 +42,7 @@ Code WASMF's theorems `NAME_file` and `NAME_file_decode` state that a file's byt
 |---|---|---|---|
 | Items of the module's code | Every row of [code WASM](#wasm-webassembly-modules-of-the-verified-compiler) except emission | As there | Section above |
 | `binary_file%` | Term elaborator that reads the bytes of a file, relative to the source file, at elaboration time | Six-line elaborator.  The kernel compares the bytes with the encoding. | `LeanExe/Pipeline/FileBytes.lean:15-22` |
-| File identity | Theorem describes the file at the time of its check | `tests/verified/run.sh` writes each file and then checks its file module and the module's axioms | `tests/verified/run.sh:7-10`, [the scope of the theorem](design.md#scope-of-the-theorem) |
+| File identity | Theorem describes the file at the time of its check | `make emit` writes each file and then checks its file module and the module's axioms | `tests/verified/run.sh:7-10`, [the scope of the theorem](design.md#scope-of-the-theorem) |
 | Coverage | Every module of the module registry except `byHand` of `Modes`, which the file-theorem registry lists | Other emitted files depend on the emission step of code WASM, among them `byHand` of `Modes`, which has no `p.module` | [`tests/verified/numerics.txt`](../tests/verified/numerics.txt) |
 
 ## WASI: WASI Preview 1 modules

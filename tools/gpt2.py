@@ -161,7 +161,7 @@ def main():
         if not path.exists():
             raise SystemExit(f'gpt2: missing {path.relative_to(ROOT)}; create it with {how}')
     if not args.wasm.exists():
-        raise SystemExit(f'gpt2: missing {args.wasm}; tests/verified/run.sh --cases gpt writes '
+        raise SystemExit(f'gpt2: missing {args.wasm}; make file-gpt cases-gpt writes '
                          'build/verified/gpt.wasm')
     if (WEIGHTS / 'revision').read_text() != REVISION:
         raise SystemExit('gpt2: build/gpt2-124m holds another revision; '

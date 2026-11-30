@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/floats.wasm`: the file holds
+/-! Checked after `make emit-floats` writes `build/verified/floats.wasm`: the file holds
 `encode Floats.compiled.module`, and it decodes to the module of `Floats.compiled.bytes`. -/
 
 namespace Verified.Examples.FloatsFile

@@ -111,7 +111,7 @@ In the first row fallback keeps every limit, so `within_of_fallback` gives `With
 
 ## Theorems
 
-[The specification](Spec.lean) defines the model in integers and reals, independently of the program and its word layout.  `ModelUntil` states [assumptions](#assumptions-and-the-gateways-rules) A1 and A3 to A5 from `t_m` to a time `t`, and `AdmittedUntil` adds A2.  `WithinOrFallback` states each site limit at `t`, or the model's worst case for an immediate return to fallback, whichever lies further out.  `tests/verified/run.sh` runs [the axiom audit](../../tests/energy/Axioms.lean) and fails unless every audited theorem depends only on `propext`, `Classical.choice`, and `Quot.sound`, and the kernel-evaluated examples depend only on `propext`.
+[The specification](Spec.lean) defines the model in integers and reals, independently of the program and its word layout.  `ModelUntil` states [assumptions](#assumptions-and-the-gateways-rules) A1 and A3 to A5 from `t_m` to a time `t`, and `AdmittedUntil` adds A2.  `WithinOrFallback` states each site limit at `t`, or the model's worst case for an immediate return to fallback, whichever lies further out.  `make axioms` runs the axiom check and fails unless every audited theorem depends only on `propext`, `Classical.choice`, and `Quot.sound`, and the kernel-evaluated examples depend only on `propext`.
 
 | Theorem | File | Hypotheses | Conclusion |
 |---|---|---|---|
@@ -184,7 +184,7 @@ The state holds the expected sequence number, the largest clock seen, whether a 
 
 A request to return to fallback records fallback, changed at `c`, and ends the window.  The command leaves in the tick of its snapshot, so the profile's send deadline `a` plays no part.  [The authorizer over fields](Fields.lean), `authorizeFlat`, decides each snapshot with the authorizer's code over the fields of a profile structure `Prof` of 15 words and a snapshot structure `Snap` of 13, so the compiled tick builds no array and reads no table.  `authorizeFlat_eq` states that `authorizeFlat (Prof.of site) s` equals `authorizeWith site s.words`, and the gateway's profile `siteProf` equals `Prof.of site` by `rfl`, so every theorem about `authorizeWith site` applies to the gateway's decisions.
 
-[The gateway's theorems](GatewayTheorems.lean) state properties G1 to G4 of one tick from a state `g` and a record `i`, where `tickClock g i` is the tick's clock and `tickStart g i` the state after the expiry check.  `gateway_cases` lists the cases of a tick with the state and the output of each, from which `gateway_command`, `gateway_fault`, and `gateway_record` follow.  [The audit](../../tests/energy/Axioms.lean) includes them with the authorizer's theorems.
+[The gateway's theorems](GatewayTheorems.lean) state properties G1 to G4 of one tick from a state `g` and a record `i`, where `tickClock g i` is the tick's clock and `tickStart g i` the state after the expiry check.  `gateway_cases` lists the cases of a tick with the state and the output of each, from which `gateway_command`, `gateway_fault`, and `gateway_record` follow.  The audit includes them with the authorizer's theorems.
 
 | Property | Theorems | Statement for one tick |
 |---|---|---|
@@ -214,7 +214,7 @@ The gateway's theorems concern the machine `gateway` and the bytes that its prog
 ```sh
 tools/leanrun --timeout 60m lake build Demos.Energy.Theorems Demos.Energy.Examples \
   Demos.Energy.GatewayRun Demos.Energy.Loop
-tests/verified/run.sh --cases energy
+make file-energy cases-energy
 build/tools/leanexe-wasmtime-host call build/verified/energy.wasm authorize list:i64,i64,i64,i64 \
   array-u64:1,0,14400000,15120000,0,4294967296,4294967296,3000,4000,0,3000,4294966296,4294967796
 lake exe verified-cases-energy > cases.txt

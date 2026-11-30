@@ -42,16 +42,15 @@ mkdir -p build/verified
 tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
   Examples.SumArray.Compiled Examples.SumArray.compiledFolds.module build/verified/folds.wasm
 build/tools/leanexe-wasmtime-host call build/verified/folds.wasm productArray i64 array-u64:2,3,7
-tests/verified/run.sh --cases sumArray
-tests/verified/run.sh --cases folds
+make file-sumArray cases-sumArray
+make file-folds cases-folds
 tests/native/verified.sh --module sumArray
 tests/native/verified.sh --module folds
 ```
 
 The first commands build the verified compilations and their theorems, write the module of
 `productArray` and `xorArray`, and call it in the Wasmtime host, with the setup of [the repository
-README](../../README.md#commands).  The call prints 42, the product of 2, 3, and 7.  [The verified
-driver](../../tests/verified/run.sh) runs the arrays of [`Cases.lean`](Cases.lean), including the
+README](../../README.md#commands).  The call prints 42, the product of 2, 3, and 7.  `make cases` runs the arrays of [`Cases.lean`](Cases.lean), including the
 empty array and words near 2^64, in Wasmtime against native Lean for each export, and [the native
 driver](../../tests/native/verified.sh) runs them on the modules' translations to C, compiled with
 CompCert.  The cases state one block that stays allocated, the input array.  Without `--cases`, the

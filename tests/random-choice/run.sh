@@ -75,7 +75,7 @@
 # exit_group.  The file theorems of the executable are checked in
 # tests/linux/a64-wasi.sh, which writes the executable from the same module with the same commands.
 #
-# The pure module's samples run in `tests/verified/run.sh --cases randomChoice`.
+# The pure module's samples run in `make file-randomChoice cases-randomChoice`.
 # Usage: tests/random-choice/run.sh
 set -eu
 set -f

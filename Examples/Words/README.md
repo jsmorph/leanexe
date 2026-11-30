@@ -51,14 +51,14 @@ tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean Verified.Example
 build/tools/leanexe-wasmtime-host call build/verified/recursivetypes.wasm range chain-u64 i64:4
 build/tools/leanexe-wasmtime-host call build/verified/recursivetypes.wasm sumAcc i64 i64:10 \
   chain-u64:1,2,3
-tests/verified/run.sh --cases recursivetypes
+make file-recursivetypes cases-recursivetypes
 tests/native/verified.sh --module recursivetypes
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the
 Wasmtime host, and run the drivers, with the setup of [the repository
 README](../../README.md#commands).  The first call prints `[0, 1, 2, 3]`, and the second prints 16,
-the accumulator 10 plus 1, 2, and 3.  [The verified driver](../../tests/verified/run.sh) compares
+the accumulator 10 plus 1, 2, and 3.  `make cases` compares
 the cases of [the recursive-type cases](../../Verified/Examples/RecursiveTypesCases.lean), among
 them a list of 4,096 words and `range` at 1,000 and 4,096, between the Wasmtime host and native
 Lean, and it checks the blocks left allocated and the number of allocations.  [The native

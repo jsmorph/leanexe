@@ -33,11 +33,11 @@ In the proof of `sieveFrom_spec`, the flags when the sieve reaches `p` are those
 
 ```sh
 tools/leanrun --timeout 60m lake build Library.Numerics.Arithmetic.Sieve.Compiled
-tests/verified/run.sh --cases sieve
+make file-sieve cases-sieve
 tests/native/verified.sh --module sieve
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../../README.md#commands).  The cases come from `sieveInputs` in [the case inputs](../../../../tests/TestSupport/Modules/Sieve.lean): every `N` from 0 to 30, the squares of the primes from 7 to 37 and of 1,009 and the numbers on either side of each, 64, 128, 1,024, 4,096, 65,536, and 65,537, the powers of 10 from 100 to 1,000,000, whose result holds 78,498 primes, 1,000,004, and 2,000,003.  [The verified library cases](../../../../tests/TestSupport/LibraryCases.lean) print each result with `expected`, whose primality test is Mathlib's.  [The verified driver](../../../../tests/verified/run.sh) runs the cases in Wasmtime and checks that a call makes at most two allocations and leaves one block, the result, and [the native driver](../../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.  Four more cases expect a trap: `N = 2^29 - 1`, whose flags exceed the memory cap, and `2^29`, `2^32`, and `2^64 - 1`, for which the flags would also hold `2^29` words or more, where the code traps by the rule that the verified compiler's manual states.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../../README.md#commands).  The cases come from `sieveInputs` in [the case inputs](../../../../tests/TestSupport/Modules/Sieve.lean): every `N` from 0 to 30, the squares of the primes from 7 to 37 and of 1,009 and the numbers on either side of each, 64, 128, 1,024, 4,096, 65,536, and 65,537, the powers of 10 from 100 to 1,000,000, whose result holds 78,498 primes, 1,000,004, and 2,000,003.  [The verified library cases](../../../../tests/TestSupport/LibraryCases.lean) print each result with `expected`, whose primality test is Mathlib's.  `make cases` runs the cases in Wasmtime and checks that a call makes at most two allocations and leaves one block, the result, and [the native driver](../../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.  Four more cases expect a trap: `N = 2^29 - 1`, whose flags exceed the memory cap, and `2^29`, `2^32`, and `2^64 - 1`, for which the flags would also hold `2^29` words or more, where the code traps by the rule that the verified compiler's manual states.
 
 ## References
 

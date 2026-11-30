@@ -267,7 +267,7 @@ build/tools/leanexe-wasmtime-host --random-bytes build/random-choice/fixed/large
 build/random-choice/command.elf 6 10
 qemu-aarch64 build/random-choice/command.elf 6 10
 tests/linux/a64-wasi.sh
-tests/verified/run.sh --cases randomChoice
+make file-randomChoice cases-randomChoice
 tests/native/verified.sh --module randomChoice
 tests/baremetal/verified.sh --module randomChoice
 ```
@@ -348,8 +348,7 @@ the output's size, since each pass writes its lines from the one output buffer.
 
 `tests/linux/a64-wasi.sh` writes the executable from the module that `tools/Emit.lean` emits and
 elaborates [the executable's theorems](../../tests/TestSupport/A64/ImageFilesRandomChoice.lean)
-beside it, which requires the three axioms of each.  [The verified
-driver](../../tests/verified/run.sh) runs the 159 samples of [the verified
+beside it, which requires the three axioms of each.  `make cases` runs the 159 samples of [the verified
 cases](../../Verified/Examples/Cases.lean), those of the pure core and of `putPicks`, in Wasmtime
 against the specifications, and it checks [the file theorems](File.lean), which state that the
 file that it writes holds the module.  [The native driver](../../tests/native/verified.sh) runs the

@@ -1,0 +1,1034 @@
+alloc 1 8008
+write-u64 1 0 1000
+alloc 2 8
+write-u64 2 0 0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+arg-ptr 2
+arg-ptr 1
+call appendBlock 1
+keep 3 result:0
+arg-ptr 3
+arg-ptr 1
+call appendBlock 1
+keep 2 result:0
+memory-size
+arg-ptr 2
+call release 0
+arg-ptr 1
+call release 0
+stats

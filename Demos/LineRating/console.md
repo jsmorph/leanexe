@@ -122,7 +122,7 @@ The branch `fix/linerating-grid` proves the WSCC table from the grid's reactance
 
 ### Procedure for each change
 
-Each change to a program follows the existing procedure of the demo.  The implementation edits the specification, the program, and the proofs; builds them with `tools/leanrun`; adds examples by `decide +kernel`, with `import all Init.Data.Nat.Fold` in example modules; and extends `tests/linerating/Axioms.lean`, whose every theorem must depend only on `propext`, `Classical.choice`, and `Quot.sound`.  A change of the compilation's function list changes the function indices of the exports, which `Module.lean` states, so the export theorems need new indices.  The implementation then updates `ieee738.py` and `linerating.py` to the new layouts, runs `uv run tests/linerating/linerating.py cases --random 500` until the module agrees with the mirror on every case, and updates the README and the journal.
+Each change to a program follows the existing procedure of the demo.  The implementation edits the specification, the program, and the proofs; builds them with `tools/leanrun`; adds examples by `decide +kernel`, with `import all Init.Data.Nat.Fold` in example modules; and extends `make axioms`, whose every theorem must depend only on `propext`, `Classical.choice`, and `Quot.sound`.  A change of the compilation's function list changes the function indices of the exports, which `Module.lean` states, so the export theorems need new indices.  The implementation then updates `ieee738.py` and `linerating.py` to the new layouts, runs `uv run tests/linerating/linerating.py cases --random 500` until the module agrees with the mirror on every case, and updates the README and the journal.
 
 ## Simulation
 

@@ -109,7 +109,7 @@ tools/leanrun --timeout 10m lake env lean Demos/Euler/File.lean
 build/tools/leanexe-wasmtime-host call build/verified/euler.wasm solve array-u64 i64:2
 uv run tools/euler-run.py build/verified/euler.wasm first 192 build/euler/first-192
 tools/leanrun --timeout 60m lake build euler-native
-tests/verified/run.sh --cases euler
+make file-euler cases-euler
 ```
 
 The commands build the proofs, write the module, check its file theorems, run a 2 × 2 solve and a
@@ -122,8 +122,8 @@ grid size twice, the four densities, and the four pressures.
 count, and records the runtime and the peak resident size.  `euler-native N FILE` runs the
 first-order solver as native Lean, and `euler-native N FILE TRIALS` the reconstructed solver.
 
-`tests/verified/run.sh --cases euler` builds, writes, and validates the module, and it runs
-[`tests/modules/run.sh`](../../tests/modules/run.sh) with `--module euler`, which compares 3,096
+`make file-euler cases-euler` builds, writes, and validates the module, and it runs
+`make module-cases` with `--module euler`, which compares 3,096
 cases of [`Cases.lean`](Cases.lean), from single flux evaluations to whole solves on small grids,
 between the Wasmtime host and native Lean.  `tests/native/verified.sh --module euler` runs the same
 cases on the module's translation to C compiled with CompCert.

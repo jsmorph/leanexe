@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/listloops.wasm`: the file holds
+/-! Checked after `make emit-listloops` writes `build/verified/listloops.wasm`: the file holds
 `encode ListLoops.compiled.module`, and it decodes to the module of `ListLoops.compiled.bytes`. -/
 
 namespace Verified.Examples.ListLoopsFile

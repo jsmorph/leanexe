@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/slew.wasm`, with
+/-! Checked after `make emit-slew` writes `build/verified/slew.wasm`, with
 `tools/leanrun --timeout 10m lake env lean Demos/Slew/File.lean`: the file holds
 `encode compiled.module`, which `compiled.encoded` states as literal bytes, so it decodes to the
 module whose `plan` export `compiled.plan.implements` describes.  The file's bytes are a term

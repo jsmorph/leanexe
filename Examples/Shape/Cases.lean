@@ -6,7 +6,7 @@ public import TestSupport.Host
 @[expose] public section
 
 /-! The module cases of `shapes`, one line per case in the format of
-`tests/modules/run.sh`. -/
+`make module-cases`. -/
 
 namespace Examples.Shape
 

@@ -1,0 +1,103 @@
+alloc 1 8
+write-u64 1 0 0
+alloc 2 56
+write-u64 2 0 6
+alloc 3 40
+write-u64 3 0 4
+alloc 4 40
+write-u64 4 0 4
+alloc 5 40
+write-u64 5 0 4
+alloc 6 72
+write-u64 6 0 8
+alloc 7 40
+write-u64 7 0 4
+alloc 8 72
+write-u64 8 0 8
+alloc 9 40
+write-u64 9 0 4
+alloc 10 72
+write-u64 10 0 8
+alloc 11 40
+write-u64 11 0 4
+alloc 12 72
+write-u64 12 0 8
+alloc 13 40
+write-u64 13 0 4
+alloc 14 40
+write-u64 14 0 4
+alloc 15 40
+write-u64 15 0 4
+alloc 16 104
+write-u64 16 0 12
+alloc 17 56
+write-u64 17 0 6
+alloc 18 104
+write-u64 18 0 12
+alloc 19 40
+write-u64 19 0 4
+arg-ptr 1
+arg-ptr 2
+arg-ptr 3
+arg-ptr 4
+arg-ptr 5
+arg-ptr 6
+arg-ptr 7
+arg-ptr 8
+arg-ptr 9
+arg-ptr 10
+arg-ptr 11
+arg-ptr 12
+arg-ptr 13
+arg-ptr 14
+arg-ptr 15
+arg-ptr 16
+arg-ptr 17
+arg-ptr 18
+arg-ptr 19
+arg-u64 1
+arg-u64 2
+arg-u64 2
+arg-u64 1
+arg-u64 3
+arg-f64 4532020583610935537
+call step 1
+arg-u64 result:0
+call release 0
+arg-ptr 2
+call release 0
+arg-ptr 3
+call release 0
+arg-ptr 4
+call release 0
+arg-ptr 5
+call release 0
+arg-ptr 6
+call release 0
+arg-ptr 7
+call release 0
+arg-ptr 8
+call release 0
+arg-ptr 9
+call release 0
+arg-ptr 10
+call release 0
+arg-ptr 11
+call release 0
+arg-ptr 12
+call release 0
+arg-ptr 13
+call release 0
+arg-ptr 14
+call release 0
+arg-ptr 15
+call release 0
+arg-ptr 16
+call release 0
+arg-ptr 17
+call release 0
+arg-ptr 18
+call release 0
+arg-ptr 19
+call release 0
+stats

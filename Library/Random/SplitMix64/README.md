@@ -44,7 +44,7 @@ build/tools/leanexe-wasmtime-host call build/verified/prng.wasm splitMix list:i6
 build/tools/leanexe-wasmtime-host call build/verified/prng.wasm unitFloat f64 \
   i64:16294208416658607535
 uv run tests/prng/compare.py
-tests/verified/run.sh --cases prng
+make file-prng cases-prng
 tests/native/verified.sh --module prng
 ```
 
@@ -57,8 +57,7 @@ bits of 0.8833108082136426.
 
 [`tests/prng/compare.py`](../../../tests/prng/compare.py) reads `build/verified/prng.wasm` when
 given no path, and it checks one step from 106 seeds, 1,000 successive steps from seeds 0 and 42,
-and `unitFloat` on 40 words against a Python transcription of the reference code.  [The verified
-driver](../../../tests/verified/run.sh) compares 96 calls of each function with native Lean in
+and `unitFloat` on 40 words against a Python transcription of the reference code.  `make cases` compares 96 calls of each function with native Lean in
 Wasmtime, from 0, 1, and four seeds whose advance wraps or reaches zero, 40 arbitrary words, and 50
 successive states from 0, and checks that no call allocates.  The seeds are `splitMixSeeds` of [the
 verified library cases](../../../tests/TestSupport/LibraryCases.lean), and [the native

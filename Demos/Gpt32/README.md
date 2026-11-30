@@ -16,7 +16,7 @@ float constants, and kernel runs.
 ## Verified compiler
 
 [The verified compilation](Verified.lean) compiles the kernel functions with `verified_compile`,
-and `tests/verified/run.sh` writes the module to `build/verified/gpt32.wasm`.  For each function
+and `make emit` writes the module to `build/verified/gpt32.wasm`.  For each function
 `f`, the generated theorems `compiled.f.implements`, `compiled.f.trapFree`, and
 `compiled.f.bound_eq` state execution, trap-free execution under the allocation bound, and that
 bound, and `compiled.bytes` states that the module's bytes decode to the module.  The compilation
@@ -82,7 +82,7 @@ proved about the browser page.  The proofs do not cover the host processes, file
 ```sh
 tools/leanrun --timeout 20m lake build Demos.Gpt32.VerifiedHost Demos.Gpt32.VerifiedPtxHost
 hosts/build-webgpu-host.sh
-tests/verified/run.sh --cases gpt32
+make file-gpt32 cases-gpt32
 tests/wgsl/run.sh
 tests/gpt32/native.sh
 uv run tests/gpt32/generate.py --tokens 8 "The meaning of life is"
@@ -101,7 +101,7 @@ tests/gpt32/native.sh --devices cuda
 uv run tests/gpt32/generate.py --driver cuda --tokens 16
 ```
 
-`tests/verified/run.sh --cases gpt32` writes the module and compares it with native Lean on the Wasm
+`make file-gpt32 cases-gpt32` writes the module and compares it with native Lean on the Wasm
 cases of [the checked kernel corpus](VerifiedCases.lean).  The corpus covers empty and short arrays,
 signed zeros, subnormals, infinities, and NaNs, and its Wasm cases also check allocations and
 retained blocks.  Without `--cases`, the verified driver also checks `File.lean` against the file

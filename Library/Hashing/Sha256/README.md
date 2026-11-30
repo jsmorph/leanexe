@@ -43,7 +43,7 @@ The compression is proved against the specification's round and 64-word schedule
 ```sh
 tools/leanrun --timeout 2h lake build Library.Hashing.Sha256.Master Library.Hashing.Sha256.StreamProof
 tools/leanrun --timeout 6h lake env lean --run tests/TestSupport/Hashing/Sha2Vectors.lean --only SHA256,SHA224
-tests/verified/run.sh --cases sha256
+make file-sha256 cases-sha256
 tools/leanrun --timeout 10m lake env lean Library/Hashing/Sha256/File.lean
 ```
 

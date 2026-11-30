@@ -177,7 +177,7 @@ The tests use oracles written apart from the programs, in Python with PEP 723 me
 | Lambert round trip | Random states of every conic, propagated for less than one revolution | Izzo's solution recovers the initial and final velocities within `10⁻³⁰` relative |
 | Lambert near-parabolic transfers | Izzo's equation at 50 digits, with Battin's form near `x = 1`, for `T*` within `10⁻³`, `10⁻⁶`, and `10⁻⁹` of the parabolic time | Status 0, containment of `x*`, `v1`, and `v2`, and an interval of `x` at most `10⁻⁶` wide at `10⁻³` and `10⁻⁴` wide closer |
 | Lambert statuses | Transfer angle π, a plane that contains `k`, `T* = 4·10²³`, and a negative time | Statuses 2, 2, 3, and 1 |
-| Modules | `tests/verified/run.sh --cases gibbs` and `--cases lambert` | Each export agrees with native Lean bit for bit, the axiom audit passes, and the file theorems check |
+| Modules | `make file-gibbs cases-gibbs` and `--cases lambert` | Each export agrees with native Lean bit for bit, the axiom audit passes, and the file theorems check |
 
 ## What lies outside the theorems
 

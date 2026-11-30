@@ -39,14 +39,14 @@ tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
   Examples.Piecewise.Compiled Examples.Piecewise.compiled.module build/verified/piecewise.wasm
 build/tools/leanexe-wasmtime-host call build/verified/piecewise.wasm piecewise f64 \
   f64:13830554455654793216 f64:0 f64:4607182418800017408
-tests/verified/run.sh --cases piecewise
+make file-piecewise cases-piecewise
 tests/native/verified.sh --module piecewise
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the
 Wasmtime host, and run the tests, with the setup of [the repository README](../../README.md#commands).
 The arguments are -1.0, 0.0, and 1.0, and the call prints 13826050856027422720, the bits of -0.5.
-[The verified driver](../../tests/verified/run.sh) runs the inputs of [`Cases.lean`](Cases.lean),
+`make cases` runs the inputs of [`Cases.lean`](Cases.lean),
 among them `x == lo` with signed zeros and NaN in each argument, in Wasmtime against native Lean,
 and [the native driver](../../tests/native/verified.sh) runs them on the module's translation to C,
 compiled with CompCert.  The cases state that a call allocates no block.

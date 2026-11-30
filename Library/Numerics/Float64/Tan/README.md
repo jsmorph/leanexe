@@ -62,7 +62,7 @@ The theorems are in [the tangent theorem module](TanTheorem.lean), [the accuracy
 | `TanFile.tan_file` | `build/verified/tan.wasm` holds `encode Tan.compiled.module`. |
 | `tan_file_decode` | The file decodes to the module of `tan_bytes_accuracy`, whose bytes it uses, so its axiom report covers that theorem. |
 
-Each proof module has `#print axioms` lines for its results.  [The library aggregate](../../../../Library.lean) includes `TanTheorem`, so `lake build Verified Library` checks the proof.  `tests/verified/run.sh` writes `build/verified/tan.wasm`, builds `Library.Numerics.Float64.Tan.TanTheorem`, checks `TanFile.lean` against the file through the `tan` entry of `tests/verified/numerics.txt`, and fails unless both file theorems report exactly the three permitted axioms.  A run of the script prints the three axioms for `tan_within` and every declaration of `TanTheorem` and passes the file check of `tan.wasm`.
+Each proof module has `#print axioms` lines for its results.  [The library aggregate](../../../../Library.lean) includes `TanTheorem`, so `lake build Verified Library` checks the proof.  `make emit-tan` writes `build/verified/tan.wasm`, builds `Library.Numerics.Float64.Tan.TanTheorem`, checks `TanFile.lean` against the file through the `tan` entry of `tests/verified/numerics.txt`, and fails unless both file theorems report exactly the three permitted axioms.  A run of the script prints the three axioms for `tan_within` and every declaration of `TanTheorem` and passes the file check of `tan.wasm`.
 
 ## Proof
 

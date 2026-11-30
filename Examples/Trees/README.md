@@ -100,7 +100,7 @@ build/tools/leanexe-wasmtime-host call build/verified/recursivetypes.wasm size i
   tree-u64:5,1,.,.,9,.,.
 build/tools/leanexe-wasmtime-host call-stats build/verified/recursivetypes.wasm incr tree-u64 \
   tree-u64:5,1,.,.,9,.,.
-tests/verified/run.sh --cases recursivetypes
+make file-recursivetypes cases-recursivetypes
 tests/native/verified.sh --module recursivetypes
 tools/leanrun --timeout 60m lake build Examples.Trees.Compiled
 tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean Examples.Trees.Compiled \
@@ -109,7 +109,7 @@ build/tools/leanexe-wasmtime-host call-stats build/verified/exampleTrees.wasm dr
   tree-u64:5,1,.,.,9,.,.
 build/tools/leanexe-wasmtime-host call-stats build/verified/exampleTrees.wasm addRoot tree-u64 \
   tree-u64:5,1,.,.,9,.,. tree-u64:7,2,.,.,3,.,.
-tests/verified/run.sh --cases exampleTrees
+make file-exampleTrees cases-exampleTrees
 tests/native/verified.sh --module exampleTrees
 ```
 
@@ -123,7 +123,7 @@ releases the right child.  The fourth prints `12,2,.,.,3,.,.` and `stats 6 3`: t
 root record holds the sum of the root keys over the second tree's children, and the code releases
 the first tree's children and the second tree's root record.
 
-[The verified driver](../../tests/verified/run.sh) compares the cases of [the recursive-type
+`make cases` compares the cases of [the recursive-type
 cases](../../Verified/Examples/RecursiveTypesCases.lean), which build their trees with the helpers
 of [`Cases.lean`](Cases.lean), between the Wasmtime host and native Lean, and it checks the blocks
 left allocated and the number of allocations.  Through [the library case

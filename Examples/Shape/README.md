@@ -47,15 +47,14 @@ tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
   Verified.Examples.Sums Verified.Examples.Sums.compiled.module build/verified/sums.wasm
 build/tools/leanexe-wasmtime-host call build/verified/sums.wasm totalArea f64 \
   array-u64:0,2,0,1,3,4,2,0,0
-tests/verified/run.sh --cases sums
+make file-sums cases-sums
 tests/native/verified.sh --module sums
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the
 Wasmtime host, and run the drivers, with the setup of [the repository
 README](../../README.md#commands).  The array encodes a circle of radius 2, a 3-by-4 rectangle, and
-a point, and the call prints 4627448617123184640, the bits of 24.0.  [The verified
-driver](../../tests/verified/run.sh) runs `tests/modules/run.sh --module shapes
+a point, and the call prints 4627448617123184640, the bits of 24.0.  `make cases` runs `tests/modules/run.sh --module shapes
 build/verified/sums.wasm`, which computes the 226 cases of [`Cases.lean`](Cases.lean), written for
 the module name `shapes`, with native Lean and compares each with the Wasmtime host's result.
 

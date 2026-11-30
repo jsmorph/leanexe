@@ -47,7 +47,7 @@ The executable `sha3-vectors`, built from [the vector check](../../../tests/Test
 tools/leanrun --timeout 2h lake build Library.Hashing.Sha3.Bytes sha3-vectors
 tools/leanrun --timeout 30m .lake/build/bin/sha3-vectors --no-spec
 tools/leanrun --timeout 4h .lake/build/bin/sha3-vectors --no-program
-tests/verified/run.sh --cases sha3
+make file-sha3 cases-sha3
 tools/leanrun --timeout 10m lake env lean Library/Hashing/Sha3/File.lean
 ```
 

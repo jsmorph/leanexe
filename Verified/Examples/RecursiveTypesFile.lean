@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/recursivetypes.wasm`: the file
+/-! Checked after `make emit-recursivetypes` writes `build/verified/recursivetypes.wasm`: the file
 holds `encode RecursiveTypes.compiled.module`, and it decodes to the module of
 `RecursiveTypes.compiled.bytes`. -/
 

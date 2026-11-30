@@ -38,8 +38,8 @@ The proofs reuse the prefix theorems of the two families: `hashFrom_toVec32` and
 ```sh
 tools/leanrun --timeout 2h lake build Library.Hashing.Hmac.Bytes TestSupport.Hashing.Packing
 tools/leanrun --timeout 30m lake env lean --run tests/TestSupport/Hashing/HmacVectors.lean
-tests/verified/run.sh --cases hmac_sha256
-tests/verified/run.sh --cases hmac_sha512
+make file-hmac_sha256 cases-hmac_sha256
+make file-hmac_sha512 cases-hmac_sha512
 tools/leanrun --timeout 10m lake env lean Library/Hashing/Hmac/File256.lean
 tools/leanrun --timeout 10m lake env lean Library/Hashing/Hmac/File512.lean
 ```

@@ -65,7 +65,7 @@ A script that compares the port with the C sources at the pinned commit finds th
 
 ## Theorems
 
-`verified_compile` generates `Asinh.compiled` with its `bytes`, `initial`, and `implements` theorems, which state that the compiled module computes the Lean definitions, as [the verified compiler manual](../../../../docs/verified-manual.md#generated-declarations) describes.  `tests/verified/run.sh` writes and validates `asinh.wasm`, runs the accuracy check, and checks the file theorems through the `asinh` entry of `tests/verified/numerics.txt`.  `x` is a Lean `Float` and `a = value x.toBits` its real value.  Each theorem reports only `propext`, `Classical.choice`, and `Quot.sound`.
+`verified_compile` generates `Asinh.compiled` with its `bytes`, `initial`, and `implements` theorems, which state that the compiled module computes the Lean definitions, as [the verified compiler manual](../../../../docs/verified-manual.md#generated-declarations) describes.  `make emit` writes and validates `asinh.wasm`, runs the accuracy check, and checks the file theorems through the `asinh` entry of `tests/verified/numerics.txt`.  `x` is a Lean `Float` and `a = value x.toBits` its real value.  Each theorem reports only `propext`, `Classical.choice`, and `Quot.sound`.
 
 | Theorem | Statement |
 |---|---|

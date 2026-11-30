@@ -10,7 +10,7 @@
 # (Verified/Examples/Cases.lean), with the library entries of tests/verified/library-cases.txt,
 # which tests/verified/run.sh checks with Wasmtime.  With --module NAME, they are the lines of
 # NAME's case executable in tests/verified/case-generators.txt, the one that
-# tests/verified/run.sh --cases NAME runs, or of verified-cases when the table names none.  A case
+# make file-NAME cases-NAME runs, or of verified-cases when the table names none.  A case
 # runs when the translation contains its export, and a module outside the subset, which has no
 # translation, runs none of its cases.  A case that runs must give the line that the Wasmtime host
 # gives, with the same rules for traps and allocation counters.  The module cases that tests/verified/run.sh checks for the corpus, those of

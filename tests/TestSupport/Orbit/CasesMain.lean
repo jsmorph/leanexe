@@ -4,7 +4,7 @@ public import TestSupport.Orbit.Cases
 
 @[expose] public section
 
-/-! The cases of the modules `gibbs` and `lambert`, for `tests/verified/run.sh --cases gibbs` and
+/-! The cases of the modules `gibbs` and `lambert`, for `make file-gibbs cases-gibbs` and
 `--cases lambert`.  With the argument `--gibbs` or `--lambert`, it serves
 `tests/orbit/reference.py`. -/
 

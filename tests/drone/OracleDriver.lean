@@ -3,7 +3,7 @@
 implementation's `LeanExe/Examples/Drone.lean` and runs the result natively.  With the argument
 `corpus`, each output line is a terrain and the reference `compute` of it, as comma-separated words
 joined by `|`.  With `cases`, each line is a call of one of the reference functions in the case
-format of `tests/modules/run.sh`: `drone|export|result kind|host arguments|the reference result`.
+format of `make module-cases`: `drone|export|result kind|host arguments|the reference result`.
 -/
 
 open LeanExe.Examples.Drone

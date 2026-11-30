@@ -48,13 +48,13 @@ tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
   Examples.RemoveZero.Compiled Examples.RemoveZero.compiled.module build/verified/removeZero.wasm
 build/tools/leanexe-wasmtime-host call build/verified/removeZero.wasm compute array-u64 \
   array-u64:7,0,9,0
-tests/verified/run.sh --cases removeZero
+make file-removeZero cases-removeZero
 tests/native/verified.sh --module removeZero
 ```
 
 The first commands build the verified compilation and its theorems, write the module, and call it in
 the Wasmtime host, with the setup of [the repository README](../../README.md#commands).  The call
-prints `[7, 9, 0]`.  [The verified driver](../../tests/verified/run.sh) runs `compute` on the inputs
+prints `[7, 9, 0]`.  `make cases` runs `compute` on the inputs
 of [`Cases.lean`](Cases.lean) against `expected`, and `firstZero` on each input with three counts,
 in Wasmtime with the allocation counters.  The inputs include the empty array, arrays of zeros, a
 zero first and last, and nine words.  [The native driver](../../tests/native/verified.sh) runs the

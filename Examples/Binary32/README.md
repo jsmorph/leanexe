@@ -57,7 +57,7 @@ build/tools/leanexe-wasmtime-host call build/verified/binary32.wasm axpy32 f32 \
 tools/leanrun --timeout 10m lake env lean --run tools/EmitWgsl.lean \
   Examples.Binary32.Compiled Examples.Binary32.verifiedCondMix32Kernel \
   build/wgsl/verifiedCondMix32.wgsl
-tests/verified/run.sh --cases binary32
+make file-binary32 cases-binary32
 tests/native/verified.sh --module binary32
 tests/wgsl/run.sh --verified
 tests/wgsl/run.sh
@@ -66,7 +66,7 @@ tests/wgsl/run.sh
 The first commands build the verified compilation and its theorems, write the module, call it in the
 Wasmtime host, and print one kernel, with the setup of [the repository
 README](../../README.md#commands).  The call computes `2 * 3 + 1` from the binary32 bits of 2, 3,
-and 1 and prints 1088421888, the bits of 7.0.  [The verified driver](../../tests/verified/run.sh)
+and 1 and prints 1088421888, the bits of 7.0.  `make cases`
 runs, in Wasmtime with the allocation counters, 388 cases of `axpy32`, `hypot32`, `ratio32`,
 `piecewise32`, `scale32`, `axpyArray32`, and `matVec32` and 56 cases of `condMix32`, with the inputs
 of [`Cases.lean`](Cases.lean).  [The native driver](../../tests/native/verified.sh) runs them on the

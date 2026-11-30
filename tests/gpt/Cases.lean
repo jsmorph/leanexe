@@ -2,7 +2,7 @@ import Demos.Gpt.Program
 
 /-! Test cases for `gpt.wasm`, computed by native Lean.  Each line is
 `export|result type|host arguments|expected result`, with arrays and floats given as
-bit patterns; `tests/gpt/run.sh` passes the arguments to the Wasmtime host and compares
+bit patterns; `make gpt` passes the arguments to the Wasmtime host and compares
 its output with the expected result.  Run with `lake env lean --run`. -/
 
 open Demos.Gpt

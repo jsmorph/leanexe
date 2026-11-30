@@ -68,8 +68,8 @@ The vector check also runs the bitwise functions on every message from the CRC o
 tools/leanrun --timeout 1h lake build Library.Hashing.Crc.Bytes Library.Hashing.Crc.Bitwise.Compiled \
   TestSupport.M7.CrcBitwise crc-vectors
 tools/leanrun --timeout 10m .lake/build/bin/crc-vectors
-tests/verified/run.sh --cases crc
-tests/verified/run.sh --cases crcBitwise
+make file-crc cases-crc
+make file-crcBitwise cases-crcBitwise
 tests/native/verified.sh --module crcBitwise
 tools/leanrun --timeout 10m lake env lean Library/Hashing/Crc/File.lean
 tools/leanrun --timeout 10m lake env lean Library/Hashing/Crc/Bitwise/File.lean

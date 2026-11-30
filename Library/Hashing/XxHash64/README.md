@@ -34,7 +34,7 @@ The executable `xxhash64-vectors`, built from [the vector check](../../../tests/
 ```sh
 tools/leanrun --timeout 1h lake build Library.Hashing.XxHash64.Bytes xxhash64-vectors
 tools/leanrun --timeout 10m .lake/build/bin/xxhash64-vectors
-tests/verified/run.sh --cases xxhash64
+make file-xxhash64 cases-xxhash64
 tools/leanrun --timeout 10m lake env lean Library/Hashing/XxHash64/File.lean
 ```
 

@@ -56,7 +56,7 @@ A call allocates at most five blocks and releases them before it returns: the sc
 ```sh
 tools/leanrun --timeout 3h lake build Library.Regex.Bytes TestSupport.Regex.CasesMain
 make regex
-tests/verified/run.sh --cases regex
+make file-regex cases-regex
 tools/leanrun --timeout 10m lake env lean Library/Regex/File.lean
 ```
 

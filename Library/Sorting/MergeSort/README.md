@@ -34,11 +34,11 @@ The proof states each pass on lists with `passList w l`, which merges each pair 
 
 ```sh
 tools/leanrun --timeout 60m lake build Library.Sorting.MergeSort.Compiled
-tests/verified/run.sh --cases mergeSort
+make file-mergeSort cases-mergeSort
 tests/native/verified.sh --module mergeSort
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `mergeInputs` in [the case inputs](../../../tests/TestSupport/Modules/MergeSort.lean): the arrays of heapsort's cases, which cover every length from 0 to 40, and four more: 1,025 arbitrary words, whose last pass merges a run of 1,024 words with a run of one, 513 words of 13 values, and 300 and 1,025 words in decreasing order, in which every merge writes all of its second run, a short last run included, before its first.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each array with `expected`.  [The verified driver](../../../tests/verified/run.sh) runs the cases in Wasmtime and checks the file theorems, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `mergeInputs` in [the case inputs](../../../tests/TestSupport/Modules/MergeSort.lean): the arrays of heapsort's cases, which cover every length from 0 to 40, and four more: 1,025 arbitrary words, whose last pass merges a run of 1,024 words with a run of one, 513 words of 13 values, and 300 and 1,025 words in decreasing order, in which every merge writes all of its second run, a short last run included, before its first.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each array with `expected`.  `make cases` runs the cases in Wasmtime and checks the file theorems, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
 
 ## References
 

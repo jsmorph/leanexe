@@ -247,7 +247,7 @@ lesson as a proposal in the same form in `journal.md`.
    The sixth field is the number of blocks that stay allocated after the call: one for each array
    argument, which the host allocates, and one for an array result.  A program from two words to a
    word has the line `s!"NAME|compute|i64|i64:{a} i64:{b}|{_root_.Examples.Name.expected (a,
-   b)}|0"`.  Run `tests/verified/run.sh --cases NAME`, and `tests/native/verified.sh --module NAME`
+   b)}|0"`.  Run `make file-NAME cases-NAME`, and `tests/native/verified.sh --module NAME`
    where CompCert is installed.  The registry entry gives the module its native coverage: the
    native driver translates every module of the registry to C, compiles it with CompCert, and runs
    its cases.

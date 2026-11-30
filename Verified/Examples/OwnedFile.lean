@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/owned.wasm`: the file holds
+/-! Checked after `make emit-owned` writes `build/verified/owned.wasm`: the file holds
 `encode Owned.compiled.module`, and it decodes to the module of `Owned.compiled.bytes`. -/
 
 namespace Verified.Examples.OwnedFile

@@ -37,11 +37,11 @@ When the table holds `n` keys, a search inspects at most `n + 1` slots, and at m
 
 ```sh
 tools/leanrun --timeout 60m lake build Library.HashTables.LinearProbing.Compiled
-tests/verified/run.sh --cases hashTable
+make file-hashTable cases-hashTable
 tests/native/verified.sh --module hashTable
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `probeInputs` in [the case inputs](../../../tests/TestSupport/Modules/LinearProbing.lean): tables of 0, 1, and 2 slots, keys with the same home slot, a cluster that wraps from the last slot to the first, a deletion that moves some keys of a cluster and leaves others, a full table, repeated and absent keys, several deletion codes, and long sequences of arbitrary operations.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each input with `expected`.  [The verified driver](../../../tests/verified/run.sh) runs the cases in Wasmtime and checks the file theorems, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `probeInputs` in [the case inputs](../../../tests/TestSupport/Modules/LinearProbing.lean): tables of 0, 1, and 2 slots, keys with the same home slot, a cluster that wraps from the last slot to the first, a deletion that moves some keys of a cluster and leaves others, a full table, repeated and absent keys, several deletion codes, and long sequences of arbitrary operations.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each input with `expected`.  `make cases` runs the cases in Wasmtime and checks the file theorems, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
 
 ## References
 

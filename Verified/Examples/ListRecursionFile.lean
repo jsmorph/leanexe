@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/listrecursion.wasm`: the file holds
+/-! Checked after `make emit-listrecursion` writes `build/verified/listrecursion.wasm`: the file holds
 `encode ListRecursion.compiled.module`, and it decodes to the module of
 `ListRecursion.compiled.bytes`. -/
 

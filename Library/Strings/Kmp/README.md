@@ -34,11 +34,11 @@ The proof works with the bytes as functions of natural numbers.  From a length `
 
 ```sh
 tools/leanrun --timeout 60m lake build Library.Strings.Kmp.Compiled
-tests/verified/run.sh --cases kmp
+make file-kmp cases-kmp
 tests/native/verified.sh --module kmp
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `kmpInputs` in [the case inputs](../../../tests/TestSupport/Modules/Kmp.lean): short texts with empty, long, overlapping, and repeated patterns, bytes 0, 127, 128, and 255 and bytes that differ only in bit 7, patterns and texts that cross a word, lengths beyond and within the bytes of the arrays, fall-back chains of up to 9 steps on one byte, Fibonacci words, random texts over 2 and 4 byte values with patterns cut from them, and 8,000 bytes of one value.  Each case expects `expected`, which tests every position directly.  [The verified driver](../../../tests/verified/run.sh) runs the cases in Wasmtime and checks that a call leaves three blocks, the host's two arrays and the result, after at most four allocations, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `kmpInputs` in [the case inputs](../../../tests/TestSupport/Modules/Kmp.lean): short texts with empty, long, overlapping, and repeated patterns, bytes 0, 127, 128, and 255 and bytes that differ only in bit 7, patterns and texts that cross a word, lengths beyond and within the bytes of the arrays, fall-back chains of up to 9 steps on one byte, Fibonacci words, random texts over 2 and 4 byte values with patterns cut from them, and 8,000 bytes of one value.  Each case expects `expected`, which tests every position directly.  `make cases` runs the cases in Wasmtime and checks that a call leaves three blocks, the host's two arrays and the result, after at most four allocations, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
 
 ## References
 

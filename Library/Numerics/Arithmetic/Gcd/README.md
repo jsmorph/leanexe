@@ -44,14 +44,13 @@ tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
   Library.Numerics.Arithmetic.Gcd.Compiled Library.Numerics.Arithmetic.Gcd.compiled.module \
   build/verified/gcd.wasm
 build/tools/leanexe-wasmtime-host call build/verified/gcd.wasm gcd i64 i64:60 i64:42
-tests/verified/run.sh --cases gcd
+make file-gcd cases-gcd
 tests/native/verified.sh --module gcd
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the
 Wasmtime host, and run the tests, with the setup of [the repository
-README](../../../../README.md#commands).  The call prints 6.  [The verified
-driver](../../../../tests/verified/run.sh) runs 49 pairs in Wasmtime against `expected` and checks
+README](../../../../README.md#commands).  The call prints 6.  `make cases` runs 49 pairs in Wasmtime against `expected` and checks
 that no call allocates.  The pairs, `gcdPairs` of [the GCD case
 inputs](../../../../tests/TestSupport/Modules/Gcd.lean), include `(0, 0)`, `(5, 0)`, and `(1, 2^64 −
 1)`, and [the verified library cases](../../../../tests/TestSupport/LibraryCases.lean) print each

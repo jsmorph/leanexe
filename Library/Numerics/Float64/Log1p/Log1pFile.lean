@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/log1p.wasm`, with
+/-! Checked after `make emit-log1p` writes `build/verified/log1p.wasm`, with
 `tools/leanrun --timeout 10m lake env lean Library/Numerics/Float64/Log1p/Log1pFile.lean`: the file holds
 `encode Log1p.compiled.module`, so it decodes to the module of
 `Log1pBytes.log1p_bytes_accuracy`. -/

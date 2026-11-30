@@ -48,14 +48,13 @@ tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
   Library.Numerics.Arithmetic.PrimeFactors.Compiled \
   Library.Numerics.Arithmetic.PrimeFactors.compiled.module build/verified/primeFactors.wasm
 build/tools/leanexe-wasmtime-host call build/verified/primeFactors.wasm compute i64 i64:60
-tests/verified/run.sh --cases primeFactors
+make file-primeFactors cases-primeFactors
 tests/native/verified.sh --module primeFactors
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the
 Wasmtime host, and run the tests, with the setup of [the repository
-README](../../../../README.md#commands).  The call prints 4, since 60 = 2 · 2 · 3 · 5.  [The
-verified driver](../../../../tests/verified/run.sh) runs 13 inputs in Wasmtime against `expected`
+README](../../../../README.md#commands).  The call prints 4, since 60 = 2 · 2 · 3 · 5.  `make cases` runs 13 inputs in Wasmtime against `expected`
 and checks that no call allocates.  The inputs, `primeFactorInputs` of [the prime-factor case
 inputs](../../../../tests/TestSupport/Modules/PrimeFactors.lean), include 0, 1, 2^63, and 2^64 − 1,
 and [the verified library cases](../../../../tests/TestSupport/LibraryCases.lean) print each with

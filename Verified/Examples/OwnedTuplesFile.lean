@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/ownedtuples.wasm`: the file holds
+/-! Checked after `make emit-ownedtuples` writes `build/verified/ownedtuples.wasm`: the file holds
 `encode OwnedTuples.module`, and it decodes to `OwnedTuples.module`, which has no bytes theorem. -/
 
 namespace Verified.Examples.OwnedTuplesFile

@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/prng.wasm`: the file holds
+/-! Checked after `make emit-prng` writes `build/verified/prng.wasm`: the file holds
 `encode compiled.module`, and it decodes to the module of `compiled.bytes`. -/
 
 namespace Library.Random.SplitMix64.File

@@ -45,14 +45,13 @@ tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
   Examples.Increment.Compiled Examples.Increment.compiled.module build/verified/increment.wasm
 build/tools/leanexe-wasmtime-host call build/verified/increment.wasm compute array-u64 \
   array-u64:0,41,18446744073709551615
-tests/verified/run.sh --cases increment
+make file-increment cases-increment
 tests/native/verified.sh --module increment
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the
 Wasmtime host, and run the tests, with the setup of [the repository README](../../README.md#commands).
-The call prints `[1, 42, 0]`: the last word wraps.  [The verified
-driver](../../tests/verified/run.sh) runs the inputs of [`Cases.lean`](Cases.lean), among them the
+The call prints `[1, 42, 0]`: the last word wraps.  `make cases` runs the inputs of [`Cases.lean`](Cases.lean), among them the
 empty array, arrays of eight and nine words, and words that wrap, in Wasmtime against `expected`
 with the allocation counters.  [The native driver](../../tests/native/verified.sh) runs them on the
 module's translation to C, compiled with CompCert, and takes CompCert's `ccomp`, `clightgen`, and

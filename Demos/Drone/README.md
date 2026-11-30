@@ -52,12 +52,12 @@ check](../../docs/verified-manual.md#the-full-check) fails on a report that name
 natively and writes 116 terrains with its output in
 [`tests/drone/corpus.txt`](../../tests/drone/corpus.txt) and 1,975 calls of its other functions,
 including 138 rows of its forward passes, in [`tests/drone/cases.txt`](../../tests/drone/cases.txt).
-[`tests/drone/run.sh`](../../tests/drone/run.sh) runs `build/verified/drone.wasm`, which
-`tests/verified/run.sh` writes, in the Wasmtime host on every terrain of the corpus and every call
+`make drone` runs `build/verified/drone.wasm`, which
+`make emit` writes, in the Wasmtime host on every terrain of the corpus and every call
 of the case file, and every output matches the reference word for word.  The corpus includes the
 five terrains of the figures in [the drone verification
 report](https://github.com/jsmorph/leanexe-papers/blob/main/paper/drone-verification-report/README.md).
-`tests/verified/run.sh --cases drone` writes and validates that module and compares it in Wasmtime
+`make file-drone cases-drone` writes and validates that module and compares it in Wasmtime
 with native Lean on the `drone` cases of [the verified cases](../../Verified/Examples/Cases.lean).
 The cases call `compute` on the terrains of the corpus, each of which must leave only the host's
 terrain and the result allocated, and each other export on terrains, rows, and tables from native
@@ -66,12 +66,12 @@ module's translation to C, compiled with CompCert.
 
 ```sh
 tools/leanrun --timeout 60m lake build Demos.Drone.VerifiedCall LeanExe.Pipeline.FileBytes
-tests/verified/run.sh --cases drone
+make file-drone cases-drone
 tests/native/verified.sh --module drone
 tools/leanrun --timeout 10m lake env lean Demos/Drone/File.lean
 build/tools/leanexe-wasmtime-host call build/verified/drone.wasm compute array-u64 \
   array-u64:0,100,50,0
-tests/drone/run.sh
+make drone
 ```
 
 The commands build the theorems and the module that the file theorems import, write and test the module,

@@ -183,7 +183,7 @@ intervals are a few rounding steps wide.
 ## Theorems
 
 Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and
-`Quot.sound`, which [the axiom audit](../../tests/conjunction/Axioms.lean) reports.  The real
+`Quot.sound`, which the axiom check reports.  The real
 value of a float is the real number that it represents.
 [The verified compiler manual](../../docs/verified-manual.md#the-implements-and-trapfree-theorems)
 defines the terms of the generated theorems.
@@ -225,7 +225,7 @@ intervals of the inputs, and `pcMessage_enclosure` is `pcTail_sound` for the set
 
 ## Tests
 
-`tests/verified/run.sh --cases conjunction` writes the module, validates it, compares `pc`,
+`make file-conjunction cases-conjunction` writes the module, validates it, compares `pc`,
 `assess`, `pcMessage`, and `assessMessage` with native Lean on
 [the generated cases](../../tests/TestSupport/Conjunction/Cases.lean), runs the axiom audit, and
 checks the file theorems.  The cases hold 16 valid inputs and 13 rejected ones of `pc`, each with
@@ -419,7 +419,7 @@ place.
 `Model.RadiusIn P q lo hi` states that `0 ≤ lo ≤ hi`, that exactly one `R ≥ 0` has `P R = q`, and
 that this `R` lies in `[lo, hi]`.  Every theorem in the table depends only on the axioms
 `propext`, `Classical.choice`, and `Quot.sound`, which
-[the axiom audit](../../tests/conjunction/AccuracyAxioms.lean) reports.
+the axiom check reports.
 
 | Theorem | File | Hypotheses | Conclusion |
 |---|---|---|---|
@@ -450,7 +450,7 @@ two radii, and its continuity from `Model.pc_eq` and Mathlib's continuity of par
 
 ### Tests of the radius program
 
-`tests/verified/run.sh --cases accuracy` writes the module, validates it, compares
+`make file-accuracy cases-accuracy` writes the module, validates it, compares
 `circularError` and `linearError` with native Lean on [the generated cases](../../tests/TestSupport/Conjunction/AccuracyCases.lean),
 runs the axiom audit, and checks the file theorems.  The 237 cases hold the circular inputs at
 `p` of 0.9 and 0.99 with 16 and 256 panels and 0 and 20 halvings, the linear inputs with 0, 10,
@@ -551,7 +551,7 @@ the search of `circularError` with `pcAdaptive` in place of `pc`.
 ### Theorems of the adaptive program
 
 Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and
-`Quot.sound`, which [the axiom audit](../../tests/conjunction/AdaptiveAxioms.lean) reports.
+`Quot.sound`, which the axiom check reports.
 
 | Theorem | File | Hypotheses | Conclusion |
 |---|---|---|---|
@@ -578,7 +578,7 @@ programs.
 
 ### Tests of the adaptive program
 
-`tests/verified/run.sh --cases adaptive` writes the module, validates it, compares `pcAdaptive` and
+`make file-adaptive cases-adaptive` writes the module, validates it, compares `pcAdaptive` and
 `circularErrorAdaptive` with native Lean on
 [the generated cases](../../tests/TestSupport/Conjunction/AdaptiveCases.lean), runs the axiom
 audit, and checks the file theorems.  The 388 cases hold the inputs of the module test of `pc`, an

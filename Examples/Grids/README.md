@@ -46,7 +46,7 @@ tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
 build/tools/leanexe-wasmtime-host call build/verified/exampleGrids.wasm flags array-u64 i64:6
 build/tools/leanexe-wasmtime-host call build/verified/exampleGrids.wasm totalDensity f64 \
   array-u64:4607182418800017408,0,0,4607182418800017408,4611686018427387904,0,0,4607182418800017408
-tests/verified/run.sh --cases exampleGrids
+make file-exampleGrids cases-exampleGrids
 tests/native/verified.sh --module exampleGrids
 ```
 
@@ -54,7 +54,7 @@ The commands build the verified compilation and its theorems, write the module, 
 Wasmtime host, and run the tests, with the setup of [the repository
 README](../../README.md#commands).  `flags 6` prints `[0, 1, 0, 0, 1, 0]`, the `Bool` array of `i %
 3 == 1`.  The second call passes two `Conserved` records, densities 1.0 and 2.0, as eight words, and
-prints 4613937818241073152, the bits of 3.0.  [The verified driver](../../tests/verified/run.sh)
+prints 4613937818241073152, the bits of 3.0.  `make cases`
 runs the inputs of [`Cases.lean`](Cases.lean), reads past the end included, in Wasmtime against
 native Lean, and [the native driver](../../tests/native/verified.sh) runs them on the module's
 translation to C, compiled with CompCert.  The cases state one block left allocated by each

@@ -41,14 +41,13 @@ tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
   Examples.Lookup.Compiled Examples.Lookup.compiled.module build/verified/lookup.wasm
 build/tools/leanexe-wasmtime-host call build/verified/lookup.wasm compute array-u64 \
   array-u64:42,1,10,42,20,42,30,4,40,5,50,6,60,7,70,8,80,9,90,10,100
-tests/verified/run.sh --cases lookup
+make file-lookup cases-lookup
 tests/native/verified.sh --module lookup
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the
 Wasmtime host, and run the tests, with the setup of [the repository README](../../README.md#commands).
-The query 42 first matches the second pair, and the call prints `[20, 1]`.  [The verified
-driver](../../tests/verified/run.sh) runs the inputs of [`Cases.lean`](Cases.lean), among them the
+The query 42 first matches the second pair, and the call prints `[20, 1]`.  `make cases` runs the inputs of [`Cases.lean`](Cases.lean), among them the
 input of the call above, a missing key, a match at the first and last pairs, repeated keys, and
 inputs of 0, 20, and 22 words, in Wasmtime against `expected` with the allocation counters.  [The
 native driver](../../tests/native/verified.sh) runs them on the module's translation to C, compiled

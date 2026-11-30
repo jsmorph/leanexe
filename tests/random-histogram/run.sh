@@ -52,7 +52,7 @@
 # second call finds 7 of its 8 bytes, so the run writes nothing and exits with status 29; N of 1
 # with no bytes, status 29; and `abc` with no bytes, a refusal with status 2 before any call.
 #
-# The pure module's samples run in `tests/verified/run.sh --cases randomHistogram`.
+# The pure module's samples run in `make file-randomHistogram cases-randomHistogram`.
 # Usage: tests/random-histogram/run.sh
 set -eu
 set -f

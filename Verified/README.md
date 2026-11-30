@@ -334,17 +334,17 @@ calls in a step.
 The [copy cases](Examples/TreeCopyCases.lean) cover lists, branching trees, null children, arbitrary
 words, and chains through 4,096 records.  They also check detached headers with 1 and 64 slots
 and header allocation from memory reused after releasing a list.
-`tests/verified/run.sh --cases treecopy` compares the
+`make file-treecopy cases-treecopy` compares the
 [copy test module](Examples/TreeCopy.lean) with native Lean and checks allocation and live-block counts.
 The [typed constructor and matching module](Examples/TreeCore.lean) derives its correctness from
 the universal compiler theorem.  Its [cases](Examples/TreeCases.lean) exercise owned and borrowed
 construction, field access, rebuilding, duplication, word updates, and typed folds, including
 retained aliases and last-use header reuse.  The fold cases cover wrapping arithmetic, captured
-array reads, per-step allocation, and release of owned inputs.  `tests/verified/run.sh --cases treecore`
+array reads, per-step allocation, and release of owned inputs.  `make file-treecore cases-treecore`
 runs those cases.
 The [list-tail cases](Examples/ListTailCases.lean) check borrowed summation and consumed reversal
 through 4,096 cells, beyond the guarded call-depth limit.  Reversal reuses each matched header.
-`tests/verified/run.sh --cases listtail` checks their results, allocations, and retained blocks.
+`make file-listtail cases-listtail` checks their results, allocations, and retained blocks.
 
 ## Recursion
 
@@ -575,7 +575,7 @@ The [library example](Examples/CompositionBase.lean) compiles word addition and 
 The [larger module](Examples/Composition.lean) reuses that program, adds typed callers, and
 derives the library functions' execution theorems from prefix composition.  Its
 [cases](Examples/CompositionCases.lean) check results and zero allocation through
-`tests/verified/run.sh --cases composition`.
+`make file-composition cases-composition`.
 
 [Scalar calibration](ScalarCalibration.lean) derives `ImplementsPureA` from the compiler's
 meaning theorem and store-independent execution.  [Sequence rules](ScalarTransport.lean),

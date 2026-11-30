@@ -381,7 +381,7 @@ build/tools/leanexe-wasmtime-host --dir build/manifest-check/dir --arg check --a
 build/manifest-check/command.elf good.sha256 3< build/manifest-check/dir
 qemu-aarch64 build/manifest-check/command.elf good.sha256 3< build/manifest-check/dir
 tests/linux/a64-wasi.sh
-tests/verified/run.sh --cases manifestCheck
+make file-manifestCheck cases-manifestCheck
 tests/native/verified.sh --module manifestCheck
 tests/baremetal/verified.sh --module manifestCheck
 ```
@@ -440,7 +440,7 @@ from the module that `tools/Emit.lean` emits, with the commands of the demo's dr
 elaborates [the executable's theorems](../../tests/TestSupport/A64/ImageFilesManifestCheck.lean)
 beside it, which requires that each use only the three axioms.
 
-[The verified driver](../../tests/verified/run.sh) runs the 99 samples of [the verified
+`make cases` runs the 99 samples of [the verified
 cases](../../Verified/Examples/Cases.lean) in Wasmtime against the specifications, and each case
 requires the blocks that stay allocated after the call: the manifest's and the result's for
 `parse`, the manifest's for `hexMatches`, and the name's and the result's for `render`.  It checks

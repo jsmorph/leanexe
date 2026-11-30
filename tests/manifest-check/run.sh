@@ -53,7 +53,7 @@
 # checked in tests/linux/a64-wasi.sh, which writes the executable from the same module with the same
 # commands.
 #
-# The pure module's samples run in `tests/verified/run.sh --cases manifestCheck`.
+# The pure module's samples run in `make file-manifestCheck cases-manifestCheck`.
 # Usage: tests/manifest-check/run.sh
 set -eu
 set -f

@@ -51,7 +51,7 @@ module assignment
 
 ## Theorems
 
-Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and `Quot.sound`, which the axiom audits of [`chisquare`](../../tests/gate/ChiSquareAxioms.lean), [`gate`](../../tests/gate/GateAxioms.lean), and [`assignment`](../../tests/gate/AssignmentAxioms.lean) report.  The real value of a float is the real number that it represents.  [The verified compiler manual](../../docs/verified-manual.md#the-implements-and-trapfree-theorems) defines the terms of the generated theorems.
+Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and `Quot.sound`, which the axiom audits of `chisquare`, `gate`, and `assignment` report.  The real value of a float is the real number that it represents.  [The verified compiler manual](../../docs/verified-manual.md#the-implements-and-trapfree-theorems) defines the terms of the generated theorems.
 
 | Theorem | File | Hypotheses | Conclusion |
 |---|---|---|---|
@@ -76,7 +76,7 @@ The proof of the tail follows the program: each interval contains its real quant
 
 ## Tests
 
-`tests/verified/run.sh --cases chisquare`, `--cases gate`, and `--cases assignment` write the modules, validate them, compare them with native Lean on the generated cases, run the axiom audits, and check the file theorems.  The module cases of `assignment` omit the instance of size 100, whose costs exceed the length of one argument of the host's command line.
+`make file-chisquare cases-chisquare`, `--cases gate`, and `--cases assignment` write the modules, validate them, compare them with native Lean on the generated cases, run the axiom audits, and check the file theorems.  The module cases of `assignment` omit the instance of size 100, whose costs exceed the length of one argument of the host's command line.
 
 [`tests/gate/distribution.sh`](../../tests/gate/distribution.sh) compares `cdf`, `tail`, and `quantile` with mpmath's regularized incomplete gamma functions at 50 digits, on every `k` from 1 to 12 and `k` of 15, 30, 64, 100, 999, and 1,000, at points from −1 through the subnormal range and the quantiles of common gates to `1e300`, and on quantiles at probabilities from `1e-300` to `1 - 2⁻⁵³`.  All 1,209 checks pass: every input in range gives status 0 with an interval that contains the reference, and every width meets the bound of [the requirements](requirements.md#the-distribution-function-and-the-tail), with `u = 2⁻⁵³`: the tail's relative width from 0 to 1,450 is at most `8 (k + x + 10) u`, the distribution function's absolute width at most `4 (k + 10) u`, and the quantile's relative width at `p ≥ 1e-6` at most `2 (k + 10) u / min(p, 1 - p)`.  The largest width is 0.68 times its bound.
 

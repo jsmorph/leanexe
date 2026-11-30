@@ -37,7 +37,7 @@ The executable `siphash-vectors`, built from [the vector check](../../../tests/T
 ```sh
 tools/leanrun --timeout 1h lake build Library.Hashing.SipHash.Bytes siphash-vectors
 tools/leanrun --timeout 10m .lake/build/bin/siphash-vectors
-tests/verified/run.sh --cases siphash
+make file-siphash cases-siphash
 tools/leanrun --timeout 10m lake env lean Library/Hashing/SipHash/File.lean
 ```
 

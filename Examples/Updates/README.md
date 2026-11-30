@@ -43,7 +43,7 @@ build/tools/leanexe-wasmtime-host call build/verified/exampleUpdates.wasm pushTw
   array-u64:1,2 i64:3 i64:4
 build/tools/leanexe-wasmtime-host call build/verified/exampleUpdates.wasm insertErase array-u64 \
   array-u64:1,2,3 i64:1 i64:0 i64:9
-tests/verified/run.sh --cases exampleUpdates
+make file-exampleUpdates cases-exampleUpdates
 tests/native/verified.sh --module exampleUpdates
 ```
 
@@ -54,7 +54,7 @@ position 1 and then removes position 0, and prints `[9, 2, 3]`.
 
 [The verified compiler's cases](../../Verified/Examples/Cases.lean) take the arguments `pushArgs`
 and `updateArgs` of [`Cases.lean`](Cases.lean), with positions inside and past the end of each
-array, and [the verified driver](../../tests/verified/run.sh) compares the results in Wasmtime with
+array, and `make cases` compares the results in Wasmtime with
 native Lean.  [The native driver](../../tests/native/verified.sh) runs the same cases on the
 module's translation to C, compiled with CompCert.  The cases state one block left allocated by
 `pushTwo` and `insertErase`, which consume the host's array, and two by `setTwice` and `pushCopy`,

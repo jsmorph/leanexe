@@ -271,7 +271,7 @@ build/tools/leanexe-wasmtime-host --random-bytes build/random-histogram/fixed/re
 build/random-histogram/command.elf 1000
 qemu-aarch64 build/random-histogram/command.elf 1000
 tests/linux/a64-wasi.sh
-tests/verified/run.sh --cases randomHistogram
+make file-randomHistogram cases-randomHistogram
 tests/native/verified.sh --module randomHistogram
 tests/baremetal/verified.sh --module randomHistogram
 ```
@@ -335,7 +335,7 @@ the 12 words of the case with chosen residues and writes `2`, `1`, `0`, `1`, `1`
 
 `tests/linux/a64-wasi.sh` writes the executable from the module that `tools/Emit.lean` emits and
 elaborates the executable's theorems beside it, which requires the three axioms of each.
-[The verified driver](../../tests/verified/run.sh) runs the 74 samples of [the verified
+`make cases` runs the 74 samples of [the verified
 cases](../../Verified/Examples/Cases.lean) in Wasmtime against the specifications, and each case of
 `histogram` and `render` requires two blocks to stay allocated after the call, the argument's and
 the result's.  It also checks [the file theorems](File.lean), which state that the file that it

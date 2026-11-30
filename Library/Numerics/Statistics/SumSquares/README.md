@@ -34,14 +34,14 @@ tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
   Library.Numerics.Statistics.SumSquares.compiled.module build/verified/sumSquares.wasm
 build/tools/leanexe-wasmtime-host call build/verified/sumSquares.wasm sumSquares f64 \
   array-u64:4607182418800017408,4611686018427387904,4613937818241073152
-tests/verified/run.sh --cases sumSquares
+make file-sumSquares cases-sumSquares
 tests/native/verified.sh --module sumSquares
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the
 Wasmtime host, and run the tests, with the setup of [the repository
 README](../../../../README.md#commands).  The array is `[1.0, 2.0, 3.0]`, and the call prints
-4624070917402656768, the bits of 14.0.  [The verified driver](../../../../tests/verified/run.sh)
+4624070917402656768, the bits of 14.0.  `make cases`
 runs 52 arrays in Wasmtime against native Lean and checks that no call allocates beyond the host's
 array.  The arrays are `floatArrays` of [the host's test
 support](../../../../tests/TestSupport/Host.lean), and they include the empty array, infinities,

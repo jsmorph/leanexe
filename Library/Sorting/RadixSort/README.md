@@ -36,11 +36,11 @@ In the proof of `pass_spec`, the positions `pos s src j` form a bijection of the
 
 ```sh
 tools/leanrun --timeout 60m lake build Library.Sorting.RadixSort.Compiled
-tests/verified/run.sh --cases radixSort
+make file-radixSort cases-radixSort
 tests/native/verified.sh --module radixSort
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `radixInputs` in [the case inputs](../../../tests/TestSupport/Modules/RadixSort.lean): the inputs of quicksort, which include those of straight insertion and heapsort, for each byte 300 words that differ only in that byte and 300 words whose higher bytes are fixed, eight arrays of 300 words whose bytes are 0 or 255, 2,000 words whose bytes lie in 0 to 3, 2,000 words whose middle bytes are 0, and 17,000 words with the same lowest byte.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each array with `expected`.  [The verified driver](../../../tests/verified/run.sh) runs the cases in Wasmtime and checks that a call makes at most three allocations, the host's input array, the second array, and the counts, and leaves one block, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `radixInputs` in [the case inputs](../../../tests/TestSupport/Modules/RadixSort.lean): the inputs of quicksort, which include those of straight insertion and heapsort, for each byte 300 words that differ only in that byte and 300 words whose higher bytes are fixed, eight arrays of 300 words whose bytes are 0 or 255, 2,000 words whose bytes lie in 0 to 3, 2,000 words whose middle bytes are 0, and 17,000 words with the same lowest byte.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each array with `expected`.  `make cases` runs the cases in Wasmtime and checks that a call makes at most three allocations, the host's input array, the second array, and the counts, and leaves one block, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
 
 ## References
 

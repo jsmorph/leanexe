@@ -47,7 +47,7 @@ words.  [The journal](journal.md) records the run.
 tools/verified-request-check runningMax
 build/tools/leanexe-wasmtime-host call build/verified-request/runningMax/runningMax.wasm compute \
   array-u64 array-u64:3,1,4,1,5,9,2,6
-tests/verified/run.sh --cases runningMax
+make file-runningMax cases-runningMax
 tests/native/verified.sh --module runningMax
 ```
 
@@ -56,7 +56,7 @@ samples, writes the statement of `compute_callSpec`, requires the theorem to pro
 axioms, and runs the 21 samples in Wasmtime and, with CompCert's `ccomp` and `clightgen`, in the
 module's translation to C.  It prints the theorem line, the module, `samples: 21 passed, 0
 failed`, and `native samples: 21 passed, 0 failed`.  The call prints `[3, 3, 4, 4, 5, 9, 9, 9]`.
-[The verified driver](../../tests/verified/run.sh) runs the samples of [the verified
+`make cases` runs the samples of [the verified
 cases](../../Verified/Examples/Cases.lean) in Wasmtime against `expected` and requires two blocks to
 stay allocated after each call, the input and the result.  [The native
 driver](../../tests/native/verified.sh) runs the same cases on the module's translation to C,

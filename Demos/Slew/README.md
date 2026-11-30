@@ -141,7 +141,7 @@ has at most 1,025 edges.
 ## Theorems
 
 Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and
-`Quot.sound`, which [the axiom audit](../../tests/slew/Axioms.lean) and the file check confirm.
+`Quot.sound`, which the axiom check and the file check confirm.
 For an input `xs`, status 1 means `(plan xs)[0] = 1`, and `q_g`, `n_g`, and `θ_g` are the
 quaternion, axis, and angle of segment `g` of the output, with the goal quaternion as `q_K`.
 The real value of a float is the real number that it represents, and the real value of a
@@ -323,14 +323,14 @@ module of the planner except the file theorems, which read the written module.
 hosts/download-wasmtime.sh
 hosts/build-wasmtime-host.sh
 tools/leanrun --timeout 60m lake build Demos.Slew.Optimal Demos.Slew.Premise Demos.Slew.Bound
-tests/verified/run.sh --cases slew
+make file-slew cases-slew
 tools/leanrun --timeout 10m lake env lean Demos/Slew/File.lean
 tools/leanrun --timeout 30m lake build TestSupport.Slew.CasesMain
 tools/leanrun --timeout 10m lake env lean --run tests/TestSupport/Slew/CasesMain.lean --summary
 ```
 
-`tests/verified/run.sh --cases slew` writes and validates `build/verified/slew.wasm`, runs
-[the axiom audit](../../tests/slew/Axioms.lean),
+`make file-slew cases-slew` writes and validates `build/verified/slew.wasm`, runs
+the axiom check,
 which fails on any axiom other than the three, checks the file theorems, and compares the module
 with native Lean on the generated cases.  The full `tests/verified/run.sh` runs the same steps and
 checks the file theorems in its loop over the written modules.  Among Lake's build messages, a
@@ -352,7 +352,7 @@ verified: passed 2077 failed 0
 `CasesMain.lean --summary` prints the count of each class's statuses, as the table of
 [the tests](#tests) gives them.  In runs on an aarch64 Linux machine with the proof modules
 built, the generator took 14 s, the edge test 9 s, and the whole of
-`tests/verified/run.sh --cases slew` 92 s.  In the host, a call took at most 51 ms for a plan of 500
+`make file-slew cases-slew` 92 s.  In the host, a call took at most 51 ms for a plan of 500
 waypoints and 18 to 28 ms for a call of `atan2`, which measures the start of the host and the
 compilation of the module.  These times come from single runs and vary by machine.
 

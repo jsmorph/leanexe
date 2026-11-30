@@ -31,11 +31,11 @@ The proof of `euclid_spec` follows the recursion of `euclid`, and `linear_combin
 
 ```sh
 tools/leanrun --timeout 60m lake build Library.Numerics.Arithmetic.ModInverse.Compiled
-tests/verified/run.sh --cases modInverse
+make file-modInverse cases-modInverse
 tests/native/verified.sh --module modInverse
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../../README.md#commands).  The cases come from `inverseInputs` in [the case inputs](../../../../tests/TestSupport/Modules/ModInverse.lean): the moduli 0 and 1 with several words, small moduli with every `a` below them and a few above, and large moduli, among them the primes `2^61 - 1` and `2^64 - 59`, the odd modulus `2^64 - 1`, and the even modulus `2^63`, with 0, 1, 2, `m - 1`, `m`, `m + 1`, `2^64 - 1`, and arbitrary words.  The inputs also contain `a = F₉₂` with `m = F₉₃`, which takes the largest number of division steps of any pair of words, and the same two numbers in the other order.  [The verified library cases](../../../../tests/TestSupport/LibraryCases.lean) print each pair with `expected`.  [The verified driver](../../../../tests/verified/run.sh) runs the cases in Wasmtime, checks that no call allocates, and checks the file theorems, and [the native driver](../../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../../README.md#commands).  The cases come from `inverseInputs` in [the case inputs](../../../../tests/TestSupport/Modules/ModInverse.lean): the moduli 0 and 1 with several words, small moduli with every `a` below them and a few above, and large moduli, among them the primes `2^61 - 1` and `2^64 - 59`, the odd modulus `2^64 - 1`, and the even modulus `2^63`, with 0, 1, 2, `m - 1`, `m`, `m + 1`, `2^64 - 1`, and arbitrary words.  The inputs also contain `a = F₉₂` with `m = F₉₃`, which takes the largest number of division steps of any pair of words, and the same two numbers in the other order.  [The verified library cases](../../../../tests/TestSupport/LibraryCases.lean) print each pair with `expected`.  `make cases` runs the cases in Wasmtime, checks that no call allocates, and checks the file theorems, and [the native driver](../../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
 
 ## References
 

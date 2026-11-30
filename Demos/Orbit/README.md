@@ -43,7 +43,7 @@ Gibbs' program evaluates the formula of Curtis and Vallado, `√(μ/(N · D)) (D
 
 ## Theorems
 
-Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and `Quot.sound`, which [the axiom audit](../../tests/orbit/Axioms.lean) reports.
+Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and `Quot.sound`, which the axiom check reports.
 
 | Theorem | File | Statement |
 |---|---|---|
@@ -99,7 +99,7 @@ For Lambert's problem, the test covers transfer angles from 5° to 355°, ratios
 
 The first run of the test found intervals of `x` up to 0.63 wide for exact inputs at `T* = 1.2`: a bisection probed a point within one unit in the last place of 1, where the closed forms of `T` decide nothing, and moved its other point past the root.  The starting bracket at 1 removes the cause, with no change to the invariants of the searches.
 
-`tests/verified/run.sh --cases gibbs` and `--cases lambert` compare each module with native Lean bit for bit on the cases of [the case file](../../tests/TestSupport/Orbit/Cases.lean), run [the axiom audit](../../tests/orbit/Axioms.lean), and check the file theorems.
+`make file-gibbs cases-gibbs` and `--cases lambert` compare each module with native Lean bit for bit on the cases of [the case file](../../tests/TestSupport/Orbit/Cases.lean), run the axiom check, and check the file theorems.
 
 | Module | Size | Calls compared | Compilation |
 |---|---|---|---|

@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/calls.wasm`: the file holds
+/-! Checked after `make emit-calls` writes `build/verified/calls.wasm`: the file holds
 `encode Calls.compiled.module`, and it decodes to the module of `Calls.compiled.bytes`. -/
 
 namespace Verified.Examples.CallsFile

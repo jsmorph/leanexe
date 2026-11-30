@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/libminmod.wasm`: the file holds
+/-! Checked after `make emit-libminmod` writes `build/verified/libminmod.wasm`: the file holds
 `encode compiled.module`, and it decodes to the module of `compiled.bytes`. -/
 
 namespace Library.Numerics.Limiters.Minmod.File

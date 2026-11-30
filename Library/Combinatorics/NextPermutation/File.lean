@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/nextPermutation.wasm`: the file
+/-! Checked after `make emit-nextPermutation` writes `build/verified/nextPermutation.wasm`: the file
 holds `encode compiled.module`, and it decodes to the module of `compiled.bytes`. -/
 
 namespace Library.Combinatorics.NextPermutation.File

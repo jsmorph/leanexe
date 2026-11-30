@@ -31,7 +31,7 @@ theorem mss_master :
         (((xs.toList.map Int64.toInt).inits.map List.tails).flatten.map List.sum).foldr max 0)
 ```
 
-The export `mss`, called from a ready store on an array of `Int64` values whose absolute values sum to less than `2^63`, returns without a trap a value whose integer is the maximum segment sum of the values read as integers.  It follows from the compiler's theorem without a trap, `compiled.mss.trapFree`, and `mss_toInt`.  [The file theorems](File.lean) check that `build/verified/libmss.wasm`, which `tests/verified/run.sh` writes, holds the module's bytes.
+The export `mss`, called from a ready store on an array of `Int64` values whose absolute values sum to less than `2^63`, returns without a trap a value whose integer is the maximum segment sum of the values read as integers.  It follows from the compiler's theorem without a trap, `compiled.mss.trapFree`, and `mss_toInt`.  [The file theorems](File.lean) check that `build/verified/libmss.wasm`, which `make emit` writes, holds the module's bytes.
 
 ## The AArch64 Image
 

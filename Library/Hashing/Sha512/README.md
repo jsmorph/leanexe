@@ -50,7 +50,7 @@ Each export takes the message array and then the byte count `n`.  The theorems r
 ```sh
 tools/leanrun --timeout 2h lake build Library.Hashing.Sha512.Bytes
 tools/leanrun --timeout 6h lake env lean --run tests/TestSupport/Hashing/Sha2Vectors.lean
-tests/verified/run.sh --cases sha512
+make file-sha512 cases-sha512
 tools/leanrun --timeout 10m lake env lean Library/Hashing/Sha512/File.lean
 ```
 
