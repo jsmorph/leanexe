@@ -40,126 +40,98 @@
 # The branches leave TCR_EL2 symbolic, as traces.sh leaves TCR_EL1.
 #
 # Usage: tests/isla/linux-traces.sh vhe|el1 [DIR [FORM...]]
-# DIR defaults to tests/isla/linux-PROFILE.  For each form, the script writes DIR/FORM.opcode and
-# DIR/FORM.trace and prints "FORM SECONDS KIB".  Isla prints the fields of a struct value in an
-# order that changes from run to run, and the script writes each trace through
-# tests/isla/canonical-trace.py, which sorts them by name.  ISLA_IR names the directory of the IR
+# DIR defaults to tests/isla/linux-PROFILE, and the forms FORM, when given, limit the run.  Under
+# el1 the script traces svc alone.  For each form, the script writes DIR/FORM.opcode and
+# DIR/FORM.trace.  Isla prints the fields of a struct value in an order that changes from run to
+# run, and tests/isla/canonical-trace.py sorts them by name.  ISLA_IR names the directory of the IR
 # copies, ~/isla-probe/ir unless set, which the commands of traces.sh make.
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd)
 profile=$1
-dir=${2:-$here/linux-$profile}
+dir=${2:-tests/isla/linux-$profile}
 shift $(($# < 2 ? $# : 2))
 probe=$HOME/isla-probe
-isla=$probe/isla-patched/target/release/isla-footprint
 export LD_LIBRARY_PATH=$probe/z3/install/lib
 case $profile in
   vhe) tge=1 el=2 ;;
   el1) tge=0 el=1 ;;
-  *)
-    echo "unknown profile $profile" >&2
-    exit 1 ;;
 esac
-mkdir -p "$dir"
-irdir=${ISLA_IR:-$probe/ir}
-sym() {
-  local r
-  for r in "$@"; do
-    printf '%s\0%s\0' -R "$r=undefined:%struct ${r}_Type"
-  done
-}
-bit() {
-  printf '%s\0%s\0' --reset-constraint "= ((_ extract $2 $2) $1.bits) #b$3"
-}
-field() {
-  printf '%s\0%s\0' --reset-constraint "= ((_ extract $2 $3) $1.bits) #b$4"
-}
-mapfile -d '' base < <(
-  printf '%s\0' -C "$probe/isla-patched/configs/armv9p4.toml" -f isla_footprint_no_init -s \
-    --simplify-registers --tree -I __isla_vector_gpr=true -I __supported_pa_size=40
-  while read -r setting; do
-    printf '%s\0%s\0' -I "$setting"
-  done < "$here/kvm/features"
-  printf '%s\0' -R PSTATE.EL=0b00 -R PSTATE.SP=0b0 \
-    -R "OSLSR_EL1={bits=0x0000000000000008}" -R "OSDLR_EL1={bits=0x0000000000000000}" \
-    -R "DBGPRCR_EL1={bits=0x0000000000000000}" -R "MDCCSR_EL0={bits=0x0000000000000000}" \
-    -R "_EDSCR={bits=0x02000002}" -R "VTCR_EL2={bits=0x0000000000000000}"
-  sym HCR_EL2 SCR_EL3
-  bit HCR_EL2 34 1
-  bit HCR_EL2 27 "$tge"
-  if [ "$profile" = el1 ]; then
-    bit HCR_EL2 31 1
-  fi
-  bit SCR_EL3 0 1
-  bit SCR_EL3 10 1)
-mapfile -d '' branch < <(sym "TCR_EL$el")
-mapfile -d '' fp < <(
-  sym CPTR_EL2 CPTR_EL3 ZCR_EL2 ZCR_EL3 SMCR_EL2 SMCR_EL3
-  field CPTR_EL2 21 20 11
-  field CPTR_EL2 17 16 01
-  bit CPTR_EL3 10 0
-  field ZCR_EL2 3 0 0000
-  field SMCR_EL3 3 0 0000
-  printf '%s\0' -R "FPCR={bits=0x0000000002000000}")
-mapfile -d '' svc < <(
-  sym MDCR_EL2 MDSCR_EL1 HFGITR_EL2 "SCTLR_EL$el" "TCR_EL$el"
-  printf '%s\0' -R "VBAR_EL$el=undefined:%bv64" --abstract MaybeZeroSVEUppers
-  bit MDCR_EL2 8 0
-  bit MDSCR_EL1 0 0
-  bit HFGITR_EL2 52 0)
-
-# run FORM IR OPCODE ARG...: OPCODE is the pattern that Isla's -i takes with --partial.
-run() {
-  local name=$1 ir=$2 opcode=$3
-  shift 3
-  if [ "$profile" = el1 ] && [ "$name" != svc ]; then
-    return
-  fi
-  if [ ${#only[@]} -gt 0 ] && ! printf '%s\n' "${only[@]}" | grep -qx "$name"; then
-    return
-  fi
-  printf '%s\n' "$opcode" > "$dir/$name.opcode"
-  /usr/bin/time -f "$name %e %M" -o "$dir/$name.time" \
-    systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 -p CPUQuota=100% \
-    timeout 1800 "$isla" -A "$irdir/$ir" "${base[@]}" "$@" --partial -i "$opcode" |
-    uv run "$here/canonical-trace.py" > "$dir/$name.trace"
-  cat "$dir/$name.time"
-  rm "$dir/$name.time"
-}
-only=("$@")
-ck=armv9p4-checked.ir
-fpir=armv9p4-checked-fp.ir
-
-run svc $ck 11010100000000000000000000000001 "${svc[@]}"
-run add-imm $ck "1001000100 imm12:12 Rn:5 Rd:5" -L AddWithCarry
-run sub-imm $ck "1101000100 imm12:12 Rn:5 Rd:5" -L AddWithCarry
-run subs-imm $ck "1111000100 imm12:12 Rn:5 Rd:5" -L AddWithCarry
-run b $ck "000101 imm26:26" "${branch[@]}"
-run bl $ck "100101 imm26:26" "${branch[@]}"
-run cbz $ck "10110100 imm19:19 Rt:5" "${branch[@]}"
-run cbnz $ck "10110101 imm19:19 Rt:5" "${branch[@]}"
-run ret $ck "1101011001011111000000 Rn:5 00000" "${branch[@]}"
-run b-cond $ck "01010100 imm19:19 0 cond:4" "${branch[@]}" -L ConditionHolds
-run fmov-dx $fpir "1001111001100111000000 Rn:5 Rd:5" "${fp[@]}"
-run fmov-xd $fpir "1001111001100110000000 Rn:5 Rd:5" "${fp[@]}"
-run fadd $fpir "00011110011 Rm:5 001010 Rn:5 Rd:5" "${fp[@]}" --abstract FPAdd64
-run fsub $fpir "00011110011 Rm:5 001110 Rn:5 Rd:5" "${fp[@]}" --abstract FPSub64
-run fmul $fpir "00011110011 Rm:5 000010 Rn:5 Rd:5" "${fp[@]}" --abstract FPMul64
-run fdiv $fpir "00011110011 Rm:5 000110 Rn:5 Rd:5" "${fp[@]}" --abstract FPDiv64
-run fsqrt $fpir "0001111001100001110000 Rn:5 Rd:5" "${fp[@]}" --abstract FPSqrt64
-run ucvtf $fpir "1001111001100011000000 Rn:5 Rd:5" "${fp[@]}" --abstract FixedToFP64
-run fcvtzu $fpir "1001111001111001000000 Rn:5 Rd:5" "${fp[@]}" --abstract FPToFixed64
-run fcmp $fpir "00011110011 Rm:5 001000 Rn:5 00000" "${fp[@]}" --abstract FPCompare
-run fmov-sw $fpir "0001111000100111000000 Rn:5 Rd:5" "${fp[@]}"
-run fmov-ws $fpir "0001111000100110000000 Rn:5 Rd:5" "${fp[@]}"
-run fadd-s $fpir "00011110001 Rm:5 001010 Rn:5 Rd:5" "${fp[@]}" --abstract FPAdd32
-run fsub-s $fpir "00011110001 Rm:5 001110 Rn:5 Rd:5" "${fp[@]}" --abstract FPSub32
-run fmul-s $fpir "00011110001 Rm:5 000010 Rn:5 Rd:5" "${fp[@]}" --abstract FPMul32
-run fdiv-s $fpir "00011110001 Rm:5 000110 Rn:5 Rd:5" "${fp[@]}" --abstract FPDiv32
-run fsqrt-s $fpir "0001111000100001110000 Rn:5 Rd:5" "${fp[@]}" --abstract FPSqrt32
-run frintn-s $fpir "0001111000100100010000 Rn:5 Rd:5" "${fp[@]}" --abstract FPRoundInt32
-run ucvtf-sx $fpir "1001111000100011000000 Rn:5 Rd:5" "${fp[@]}" --abstract FixedToFP64_32
-run scvtf-sw $fpir "0001111000100010000000 Rn:5 Rd:5" "${fp[@]}" --abstract FixedToFP32_32
-run fcvtzu-xs $fpir "1001111000111001000000 Rn:5 Rd:5" "${fp[@]}" --abstract FPToFixed32_64
-run fcvtzs-ws $fpir "0001111000111000000000 Rn:5 Rd:5" "${fp[@]}" --abstract FPToFixed32_32
-run fcmp-s $fpir "00011110001 Rm:5 001000 Rn:5 00000" "${fp[@]}" --abstract FPCompare
+mkdir -p $dir
+base=(-C $probe/isla-patched/configs/armv9p4.toml -f isla_footprint_no_init -s --simplify-registers --tree
+  -I __isla_vector_gpr=true -I __supported_pa_size=40)
+while read -r setting; do
+  base+=(-I "$setting")
+done <tests/isla/kvm/features
+base+=(-R PSTATE.EL=0b00 -R PSTATE.SP=0b0
+  -R "OSLSR_EL1={bits=0x0000000000000008}" -R "OSDLR_EL1={bits=0x0000000000000000}"
+  -R "DBGPRCR_EL1={bits=0x0000000000000000}" -R "MDCCSR_EL0={bits=0x0000000000000000}"
+  -R "_EDSCR={bits=0x02000002}" -R "VTCR_EL2={bits=0x0000000000000000}"
+  -R "HCR_EL2=undefined:%struct HCR_EL2_Type" -R "SCR_EL3=undefined:%struct SCR_EL3_Type"
+  --reset-constraint "= ((_ extract 34 34) HCR_EL2.bits) #b1"
+  --reset-constraint "= ((_ extract 27 27) HCR_EL2.bits) #b$tge")
+[ $profile = vhe ] || base+=(--reset-constraint "= ((_ extract 31 31) HCR_EL2.bits) #b1")
+base+=(--reset-constraint "= ((_ extract 0 0) SCR_EL3.bits) #b1"
+  --reset-constraint "= ((_ extract 10 10) SCR_EL3.bits) #b1")
+branch=(-R "TCR_EL$el=undefined:%struct TCR_EL${el}_Type")
+fp=(-R "CPTR_EL2=undefined:%struct CPTR_EL2_Type" -R "CPTR_EL3=undefined:%struct CPTR_EL3_Type"
+  -R "ZCR_EL2=undefined:%struct ZCR_EL2_Type" -R "ZCR_EL3=undefined:%struct ZCR_EL3_Type"
+  -R "SMCR_EL2=undefined:%struct SMCR_EL2_Type" -R "SMCR_EL3=undefined:%struct SMCR_EL3_Type"
+  --reset-constraint "= ((_ extract 21 20) CPTR_EL2.bits) #b11"
+  --reset-constraint "= ((_ extract 17 16) CPTR_EL2.bits) #b01"
+  --reset-constraint "= ((_ extract 10 10) CPTR_EL3.bits) #b0"
+  --reset-constraint "= ((_ extract 3 0) ZCR_EL2.bits) #b0000"
+  --reset-constraint "= ((_ extract 3 0) SMCR_EL3.bits) #b0000"
+  -R "FPCR={bits=0x0000000002000000}")
+svc=(-R "MDCR_EL2=undefined:%struct MDCR_EL2_Type" -R "MDSCR_EL1=undefined:%struct MDSCR_EL1_Type"
+  -R "HFGITR_EL2=undefined:%struct HFGITR_EL2_Type" -R "SCTLR_EL$el=undefined:%struct SCTLR_EL${el}_Type"
+  -R "TCR_EL$el=undefined:%struct TCR_EL${el}_Type" -R "VBAR_EL$el=undefined:%bv64" --abstract MaybeZeroSVEUppers
+  --reset-constraint "= ((_ extract 8 8) MDCR_EL2.bits) #b0"
+  --reset-constraint "= ((_ extract 0 0) MDSCR_EL1.bits) #b0"
+  --reset-constraint "= ((_ extract 52 52) HFGITR_EL2.bits) #b0")
+while IFS='|' read -r name ir group flag value opcode; do
+  [ $profile = vhe ] || [ $name = svc ] || continue
+  [ $# = 0 ] || printf '%s\n' "$@" | grep -qx $name || continue
+  case $group in
+    none) opts=() ;;
+    branch) opts=("${branch[@]}") ;;
+    fp) opts=("${fp[@]}") ;;
+    svc) opts=("${svc[@]}") ;;
+  esac
+  [ -z "$flag" ] || opts+=("$flag" "$value")
+  echo "$opcode" >$dir/$name.opcode
+  $probe/isla-patched/target/release/isla-footprint -A ${ISLA_IR:-$probe/ir}/armv9p4-$ir.ir "${base[@]}" "${opts[@]}" \
+    --partial -i "$opcode" </dev/null | uv run tests/isla/canonical-trace.py >$dir/$name.trace
+done <<'EOF'
+svc|checked|svc|||11010100000000000000000000000001
+add-imm|checked|none|-L|AddWithCarry|1001000100 imm12:12 Rn:5 Rd:5
+sub-imm|checked|none|-L|AddWithCarry|1101000100 imm12:12 Rn:5 Rd:5
+subs-imm|checked|none|-L|AddWithCarry|1111000100 imm12:12 Rn:5 Rd:5
+b|checked|branch|||000101 imm26:26
+bl|checked|branch|||100101 imm26:26
+cbz|checked|branch|||10110100 imm19:19 Rt:5
+cbnz|checked|branch|||10110101 imm19:19 Rt:5
+ret|checked|branch|||1101011001011111000000 Rn:5 00000
+b-cond|checked|branch|-L|ConditionHolds|01010100 imm19:19 0 cond:4
+fmov-dx|checked-fp|fp|||1001111001100111000000 Rn:5 Rd:5
+fmov-xd|checked-fp|fp|||1001111001100110000000 Rn:5 Rd:5
+fadd|checked-fp|fp|--abstract|FPAdd64|00011110011 Rm:5 001010 Rn:5 Rd:5
+fsub|checked-fp|fp|--abstract|FPSub64|00011110011 Rm:5 001110 Rn:5 Rd:5
+fmul|checked-fp|fp|--abstract|FPMul64|00011110011 Rm:5 000010 Rn:5 Rd:5
+fdiv|checked-fp|fp|--abstract|FPDiv64|00011110011 Rm:5 000110 Rn:5 Rd:5
+fsqrt|checked-fp|fp|--abstract|FPSqrt64|0001111001100001110000 Rn:5 Rd:5
+ucvtf|checked-fp|fp|--abstract|FixedToFP64|1001111001100011000000 Rn:5 Rd:5
+fcvtzu|checked-fp|fp|--abstract|FPToFixed64|1001111001111001000000 Rn:5 Rd:5
+fcmp|checked-fp|fp|--abstract|FPCompare|00011110011 Rm:5 001000 Rn:5 00000
+fmov-sw|checked-fp|fp|||0001111000100111000000 Rn:5 Rd:5
+fmov-ws|checked-fp|fp|||0001111000100110000000 Rn:5 Rd:5
+fadd-s|checked-fp|fp|--abstract|FPAdd32|00011110001 Rm:5 001010 Rn:5 Rd:5
+fsub-s|checked-fp|fp|--abstract|FPSub32|00011110001 Rm:5 001110 Rn:5 Rd:5
+fmul-s|checked-fp|fp|--abstract|FPMul32|00011110001 Rm:5 000010 Rn:5 Rd:5
+fdiv-s|checked-fp|fp|--abstract|FPDiv32|00011110001 Rm:5 000110 Rn:5 Rd:5
+fsqrt-s|checked-fp|fp|--abstract|FPSqrt32|0001111000100001110000 Rn:5 Rd:5
+frintn-s|checked-fp|fp|--abstract|FPRoundInt32|0001111000100100010000 Rn:5 Rd:5
+ucvtf-sx|checked-fp|fp|--abstract|FixedToFP64_32|1001111000100011000000 Rn:5 Rd:5
+scvtf-sw|checked-fp|fp|--abstract|FixedToFP32_32|0001111000100010000000 Rn:5 Rd:5
+fcvtzu-xs|checked-fp|fp|--abstract|FPToFixed32_64|1001111000111001000000 Rn:5 Rd:5
+fcvtzs-ws|checked-fp|fp|--abstract|FPToFixed32_32|0001111000111000000000 Rn:5 Rd:5
+fcmp-s|checked-fp|fp|--abstract|FPCompare|00011110001 Rm:5 001000 Rn:5 00000
+EOF
