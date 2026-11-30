@@ -261,7 +261,7 @@ a resolution that leaves the directory, as 63 (`perm`).  With `RESOLVE_BENEATH`,
 an absolute name, a `..` that leaves the directory, and a symbolic link, absolute or relative,
 whose target lies outside it, and `RESOLVE_NO_MAGICLINKS` refuses magic links such as those of
 `/proc/PID/fd`.  The repository's Wasmtime host preopens the directory with
-`wasi_config_preopen_dir` of [`tools/wasmtime-host.c`](../../tools/wasmtime-host.c), and Wasmtime
+`wasi_config_preopen_dir` of [`hosts/wasmtime-host.c`](../../hosts/wasmtime-host.c), and Wasmtime
 resolves names with cap-std, which confines them as well.  `Confined` therefore states the names
 that the command asks the host to open, relative to descriptor 3, and relies on the host's
 resolution for the rest, which no theorem of the repository states for Linux's kernel.  In the

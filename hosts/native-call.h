@@ -1,5 +1,5 @@
-/* The functions of tools/native-host.c that tools/native-bench.c calls.  A file that includes
-   this header includes tools/native-host.h first. */
+/* The functions of hosts/native-host.c that hosts/native-bench.c calls.  A file that includes
+   this header includes hosts/native-host.h first. */
 
 #include <stddef.h>
 

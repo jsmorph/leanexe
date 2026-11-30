@@ -22,11 +22,11 @@ command -v uv > /dev/null 2>&1 || { echo "process.sh: uv is not on the search pa
 command -v wasm-tools > /dev/null 2>&1 ||
   { echo "process.sh: wasm-tools is not on the search path" >&2; exit 2; }
 if [ ! -x "$host" ]; then
-  echo "process.sh: missing Wasmtime host $host; build it with tools/build-wasmtime-host.sh" >&2
+  echo "process.sh: missing Wasmtime host $host; build it with hosts/build-wasmtime-host.sh" >&2
   exit 2
 fi
-if [ tools/wasmtime-host.c -nt "$host" ]; then
-  echo "process.sh: $host is older than tools/wasmtime-host.c; rebuild it" >&2
+if [ hosts/wasmtime-host.c -nt "$host" ]; then
+  echo "process.sh: $host is older than hosts/wasmtime-host.c; rebuild it" >&2
   exit 2
 fi
 mkdir -p "$out/streams" "$out/ends" || exit 2

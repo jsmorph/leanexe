@@ -12,8 +12,8 @@ fi
 case_module=$2
 case_wasm=$3
 host=$root/build/tools/leanexe-wasmtime-host
-if [ ! -x "$host" ] || [ "$root/tools/wasmtime-host.c" -nt "$host" ]; then
-  echo "fail: $host is missing or older than tools/wasmtime-host.c; build it with tools/build-wasmtime-host.sh" >&2
+if [ ! -x "$host" ] || [ "$root/hosts/wasmtime-host.c" -nt "$host" ]; then
+  echo "fail: $host is missing or older than hosts/wasmtime-host.c; build it with hosts/build-wasmtime-host.sh" >&2
   exit 1
 fi
 (cd "$root" && tools/leanrun --timeout 30m lake --log-level error build TestSupport.Native.ModuleCases)

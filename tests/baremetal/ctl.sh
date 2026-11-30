@@ -29,7 +29,7 @@ source tests/baremetal/qemu.sh
 rm -rf "$out"
 mkdir -p "$out"
 
-[ -x "$host" ] || tools/build-wasmtime-host.sh
+[ -x "$host" ] || hosts/build-wasmtime-host.sh
 tools/leanrun --timeout 60m lake --log-level error build native-bare
 tools/leanrun --timeout 30m lake env .lake/build/bin/native-bare emit-ctl "$out"
 for c in "$out"/*.c; do

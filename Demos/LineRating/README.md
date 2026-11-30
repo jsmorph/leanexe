@@ -171,7 +171,7 @@ tools/leanrun --timeout 3h --threads 2 lake build Demos.LineRating.Theorems \
   Demos.LineRating.NetworkWscc Demos.LineRating.NetworkRamp \
   Demos.LineRating.NetworkRampExamples Demos.LineRating.AssessTheorems \
   Demos.LineRating.AssessExamples Demos.LineRating.Module
-tools/download-wasmtime.sh && tools/build-wasmtime-host.sh
+hosts/download-wasmtime.sh && hosts/build-wasmtime-host.sh
 tests/verified/run.sh --cases linerating
 uv run tests/linerating/linerating.py rate --conductor 60 --ambient 35 40 --wind 0.61 \
   --irradiance 1000

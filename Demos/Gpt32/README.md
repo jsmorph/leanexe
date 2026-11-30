@@ -81,7 +81,7 @@ proved about the browser page.  The proofs do not cover the host processes, file
 
 ```sh
 tools/leanrun --timeout 20m lake build Demos.Gpt32.VerifiedHost Demos.Gpt32.VerifiedPtxHost
-tools/build-webgpu-host.sh
+hosts/build-webgpu-host.sh
 tests/verified/run.sh --cases gpt32
 tests/wgsl/run.sh
 tests/gpt32/native.sh
@@ -95,7 +95,7 @@ On a machine with an NVIDIA GPU and the CUDA toolkit, these commands build the C
 PTX kernels, and generate text with them:
 
 ```sh
-tools/build-cuda-host.sh
+hosts/build-cuda-host.sh
 tests/ptx/run.sh
 tests/gpt32/native.sh --devices cuda
 uv run tests/gpt32/generate.py --driver cuda --tokens 16

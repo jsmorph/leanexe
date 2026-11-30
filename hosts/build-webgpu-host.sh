@@ -24,7 +24,7 @@ fi
 
 if [ ! -f "$LIB/include/webgpu/webgpu.h" ] || [ ! -f "$LIB/lib/libwgpu_native.so" ]; then
   printf '%s\n' "missing wgpu-native at $LIB" >&2
-  printf '%s\n' "run tools/download-wgpu-native.sh or set WGPU_NATIVE" >&2
+  printf '%s\n' "run hosts/download-wgpu-native.sh or set WGPU_NATIVE" >&2
   exit 1
 fi
 
@@ -35,7 +35,7 @@ cc \
   -Wextra \
   -Werror \
   -I"$LIB/include" \
-  "$ROOT/tools/webgpu-host.c" \
+  "$ROOT/hosts/webgpu-host.c" \
   -L"$LIB/lib" \
   -lwgpu_native \
   -Wl,-rpath,"$RPATH" \

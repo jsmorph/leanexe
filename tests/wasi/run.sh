@@ -22,8 +22,8 @@ if ! "$foundations_only"; then
     printf 'Missing native host: %s\n' "$host" >&2
     exit 1
   fi
-  if [ "$root/tools/wasmtime-host.c" -nt "$host" ]; then
-    printf 'Native host is older than tools/wasmtime-host.c; rebuild it with tools/build-wasmtime-host.sh\n' >&2
+  if [ "$root/hosts/wasmtime-host.c" -nt "$host" ]; then
+    printf 'Native host is older than hosts/wasmtime-host.c; rebuild it with hosts/build-wasmtime-host.sh\n' >&2
     exit 1
   fi
 fi

@@ -2,10 +2,10 @@
 # The cases of tests/verified, run on the modules translated to C and compiled with CompCert.
 # For each module of tests/verified/modules.txt, native-verified build
 # (tests/TestSupport/Native/Verified.lean) writes the C text of its translation, the export tables
-# of tools/native-host.h, and the exports that the translation contains, has clightgen read the C
+# of hosts/native-host.h, and the exports that the translation contains, has clightgen read the C
 # text back, compares that Clight with the translation, and compiles the text with ccomp only when
 # they match.  ccomp then
-# links the object with the export tables and tools/native-host.c, which takes the commands of the
+# links the object with the export tables and hosts/native-host.c, which takes the commands of the
 # Wasmtime host.  The cases are the lines of the compiled generator verified-cases
 # (Verified/Examples/Cases.lean), with the library entries of tests/verified/library-cases.txt,
 # which tests/verified/run.sh checks with Wasmtime.  With --module NAME, they are the lines of
@@ -99,8 +99,8 @@ while IFS=: read -r module constant name; do
   elif [ "$status" -ne 0 ]; then
     exit "$status"
   fi
-  "$ccomp" "${stdlib[@]}" -I "$root/tools" -o "$out/$name" "$out/$name.o" "$out/${name}_glue.c" \
-    "$root/tools/native-host.c"
+  "$ccomp" "${stdlib[@]}" -I "$root/hosts" -o "$out/$name" "$out/$name.o" "$out/${name}_glue.c" \
+    "$root/hosts/native-host.c"
 done <"$root/tests/verified/modules.txt"
 if [ "$modules" -eq 0 ]; then
   echo "fail: unknown module $only" >&2

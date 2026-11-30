@@ -1,4 +1,4 @@
-/* The parts of <stdlib.h> that tools/native-host.c uses, for its build without libc. */
+/* The parts of <stdlib.h> that hosts/native-host.c uses, for its build without libc. */
 #include <stddef.h>
 void exit(int status);
 void *malloc(size_t n);

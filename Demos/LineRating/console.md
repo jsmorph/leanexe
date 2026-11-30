@@ -55,7 +55,7 @@ The theorems relate the words to physical statements through premises about a co
 
 ### Calling the module from JavaScript
 
-The calling convention is that of the Wasmtime host in `tools/wasmtime-host.c`.  An array argument is a block from `alloc`: the length at offset 0 and the words at offsets 8, 16, and onward, little-endian.  The export takes the block's address as an `i64`, which JavaScript passes as a `BigInt`, and returns its tuple as a JavaScript array of `BigInt` values.  The caller releases the argument block after the call, since the call theorems state that a call borrows its arguments and moves no object.  The function `call` below ran in Node 26 against the module of `fix/linerating-azimuth`, instantiated from its bytes with `WebAssembly.instantiate`, and returned `[0n, 778n, 900n]`, the worked example's rating of 778 A until 900 s.
+The calling convention is that of the Wasmtime host in `hosts/wasmtime-host.c`.  An array argument is a block from `alloc`: the length at offset 0 and the words at offsets 8, 16, and onward, little-endian.  The export takes the block's address as an `i64`, which JavaScript passes as a `BigInt`, and returns its tuple as a JavaScript array of `BigInt` values.  The caller releases the argument block after the call, since the call theorems state that a call borrows its arguments and moves no object.  The function `call` below ran in Node 26 against the module of `fix/linerating-azimuth`, instantiated from its bytes with `WebAssembly.instantiate`, and returned `[0n, 778n, 900n]`, the worked example's rating of 778 A until 900 s.
 
 ```js
 const { instance } = await WebAssembly.instantiateStreaming(fetch(moduleUrl));

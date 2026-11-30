@@ -16,7 +16,7 @@ constant from the compiled Lean module that defines it, as `tools/Emit.lean` doe
 * `survey MODULE CONSTANT NAME` prints which functions of the module translate and why the
   others do not.
 * `emit MODULE CONSTANT NAME DIR` writes the C text of the translation as `DIR/NAME.c`, the export
-  tables of `tools/native-host.h` as `DIR/NAME_glue.c`, and the names of the exported functions that
+  tables of `hosts/native-host.h` as `DIR/NAME_glue.c`, and the names of the exported functions that
   the translation contains, one per line, as `DIR/NAME.exports`, and the C names of the functions
   that take the call depth, one per line, as `DIR/NAME.depth`; for a module outside the subset or
   one that does not translate, it writes nothing and exits with status 3.  Compiled with
@@ -120,7 +120,7 @@ def resultCType (n : String) : String :=
 def table (entries : List String) (empty : String) : String :=
   ",\n".intercalate (if entries.isEmpty then [empty] else entries) ++ "\n"
 
-/-- The tables of `tools/native-host.h` for the exported functions of `m` that `t` contains. -/
+/-- The tables of `hosts/native-host.h` for the exported functions of `m` that `t` contains. -/
 def glue (t : Translation) (m : Wasm.Module) : Except String String := do
   let exports := m.exports.filter fun e => t.funcs.contains e.funcIdx
   let mut protos := ""

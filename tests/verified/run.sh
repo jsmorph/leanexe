@@ -482,8 +482,8 @@ if [ -n "$reference" ]; then
   exit 0
 fi
 if [ "$list" -eq 0 ] && want_kind gpt module-cases: slew-edges cases: &&
-    { [ ! -x "$host" ] || [ "$root/tools/wasmtime-host.c" -nt "$host" ]; }; then
-  echo "fail: $host is missing or older than tools/wasmtime-host.c; build it with tools/build-wasmtime-host.sh" >&2
+    { [ ! -x "$host" ] || [ "$root/hosts/wasmtime-host.c" -nt "$host" ]; }; then
+  echo "fail: $host is missing or older than hosts/wasmtime-host.c; build it with hosts/build-wasmtime-host.sh" >&2
   exit 1
 fi
 # The host and, where ldd resolves it, the Wasmtime library that it loads, for the parts that run the

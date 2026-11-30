@@ -43,7 +43,7 @@ fi
 
 if [ ! -f "$C_API/include/wasmtime.h" ] || [ ! -f "$C_API/lib/$library" ]; then
   printf '%s\n' "missing Wasmtime C API at $C_API" >&2
-  printf '%s\n' "run tools/download-wasmtime.sh or set WASMTIME_C_API" >&2
+  printf '%s\n' "run hosts/download-wasmtime.sh or set WASMTIME_C_API" >&2
   exit 1
 fi
 
@@ -54,7 +54,7 @@ cc \
   -Wextra \
   -Werror \
   -I"$C_API/include" \
-  "$ROOT/tools/wasmtime-host.c" \
+  "$ROOT/hosts/wasmtime-host.c" \
   -L"$C_API/lib" \
   -lwasmtime \
   -Wl,-rpath,"$RPATH" \

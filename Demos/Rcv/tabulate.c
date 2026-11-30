@@ -4,7 +4,7 @@
    this file with the translation of `Demos.Rcv.TabulateProgram.compiled.module` into
    rcv-tabulate-c, and with the argument maine, with PROGRAM defined as "rcv-maine-c", with the
    translation of `Demos.Rcv.Maine.TabulateProgram.compiled.module` into rcv-maine-c.  Each links
-   the translation's export tables and tools/native-host.c compiled with -Dmain=host_main, and
+   the translation's export tables and hosts/native-host.c compiled with -Dmain=host_main, and
    PROGRAM names the executable in its messages.  The host's `bytes-file:` argument places the
    file's bytes in a block that the module's `alloc` returns, as the Wasmtime host does, and
    `host_invoke` reads `lx_status` after the call, so a trap ends the program with status 2 and

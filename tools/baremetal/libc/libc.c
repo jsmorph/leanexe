@@ -1,4 +1,4 @@
-/* The C library functions that tools/native-host.c uses, for its build without libc on QEMU's
+/* The C library functions that hosts/native-host.c uses, for its build without libc on QEMU's
    virt machine (docs/native-bare-metal.md, milestone B1).  Standard output is written to the UART
    through lx_out, and standard error too, with each line prefixed by "E:".  printf and fprintf
    support the conversions %s, %llu, %02x, and %d that the host uses.  malloc rounds each request up

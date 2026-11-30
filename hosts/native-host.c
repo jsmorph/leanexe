@@ -1,11 +1,11 @@
 /* The host of a module translated to C, for tests/native/verified.sh.  It takes the commands
-   `call` and `call-stats` of tools/wasmtime-host.c, with the same argument specs and result
+   `call` and `call-stats` of hosts/wasmtime-host.c, with the same argument specs and result
    kinds, and prints the same lines, so that the corpus of tests/verified runs unchanged.  It is
    compiled with ccomp together with the module's C text and its export tables
-   (tools/native-host.h).
+   (hosts/native-host.h).
 
-   tools/native-bench.c adds the command `bench` for tests/native/bench.sh, which compiles this
-   file with -Dmain=host_main and links it with the functions that tools/native-call.h declares.
+   hosts/native-bench.c adds the command `bench` for tests/native/bench.sh, which compiles this
+   file with -Dmain=host_main and links it with the functions that hosts/native-call.h declares.
 
    The host calls lx_init, then the export `reset` when the module has it.  Each call of an
    export is followed by a test of lx_status: a nonzero code is a trap, which the host reports
@@ -247,7 +247,7 @@ static u64 alloc_u64_array(const U64List *values) {
   return ptr;
 }
 
-/* The list `values` as a chain of records of two slots, as tools/wasmtime-host.c allocates it. */
+/* The list `values` as a chain of records of two slots, as hosts/wasmtime-host.c allocates it. */
 static u64 alloc_u64_chain(const U64List *values) {
   u64 ptr = 0;
   size_t i;
@@ -275,7 +275,7 @@ static void read_token(const char **text, char *token, size_t size) {
   token[len] = 0;
 }
 
-/* The tree of the preorder description at `*text`, as tools/wasmtime-host.c allocates it. */
+/* The tree of the preorder description at `*text`, as hosts/wasmtime-host.c allocates it. */
 static u64 alloc_u64_tree(const char **text) {
   char token[32];
   u64 key, left, right, cell;
@@ -300,7 +300,7 @@ static int record_header_valid(u64 width, u64 mask) {
   return width >= 1 && width <= 64 && (width == 64 || mask >> width == 0);
 }
 
-/* The tree of records of the preorder description at `*text`, as tools/wasmtime-host.c
+/* The tree of records of the preorder description at `*text`, as hosts/wasmtime-host.c
    allocates it. */
 static u64 alloc_records(const char **text) {
   char token[32];

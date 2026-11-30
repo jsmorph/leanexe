@@ -1,4 +1,4 @@
-// The page's host of linerating.wasm, with the call convention of tools/wasmtime-host.c: an array
+// The page's host of linerating.wasm, with the call convention of hosts/wasmtime-host.c: an array
 // argument is a block from `alloc` that holds the length at offset 0 and the words at offsets 8,
 // 16, and onward, little-endian; the export takes the block's address as an i64 and returns its
 // tuple, which JavaScript receives as an array of BigInt.  The call borrows the block, and the

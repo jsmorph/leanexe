@@ -6,7 +6,7 @@
 # Demos.Rcv.TabulateProgram.compiled.module or Demos.Rcv.Maine.TabulateProgram.compiled.module and
 # its export tables, has clightgen read the C text back, compares that Clight with the
 # translation, and compiles the text with ccomp only when they match.  ccomp then links the object
-# with the export tables, Demos/Rcv/tabulate.c, and tools/native-host.c compiled with
+# with the export tables, Demos/Rcv/tabulate.c, and hosts/native-host.c compiled with
 # -Dmain=host_main.  CCOMP, CLIGHTGEN, and CCOMP_STDLIB are as for tests/native/verified.sh.
 # Usage: tests/rcv/native.sh [maine]
 set -eu
@@ -42,7 +42,7 @@ rm -rf "$out"
 mkdir -p "$out"
 CLIGHTGEN=$clightgen CCOMP=$ccomp tools/leanrun --timeout 30m lake env \
   .lake/build/bin/native-verified build "$lib" "$module" "$name" "$out"
-"$ccomp" "$@" -I tools -Dmain=host_main -c tools/native-host.c -o "$out/host.o"
-"$ccomp" "$@" -I tools "-DPROGRAM=\"$program\"" -o "$out/$program" "$out/$name.o" \
+"$ccomp" "$@" -I hosts -Dmain=host_main -c hosts/native-host.c -o "$out/host.o"
+"$ccomp" "$@" -I hosts "-DPROGRAM=\"$program\"" -o "$out/$program" "$out/$name.o" \
   "$out/${name}_glue.c" Demos/Rcv/tabulate.c "$out/host.o"
 echo "native.sh: wrote $out/$program"

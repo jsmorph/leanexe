@@ -3,7 +3,7 @@
 # Verified.Examples.Bytes, Verified.Examples.BytesSet, and Verified.Examples.Literals, has
 # clightgen read each C text back, compares that Clight with the translation, and compiles the
 # text with ccomp only when they match; ccomp then links the object with its export tables and
-# tools/native-host.c.  The cases of tests/wasi/bytes.tsv, tests/wasi/bytes-set.tsv,
+# hosts/native-host.c.  The cases of tests/wasi/bytes.tsv, tests/wasi/bytes-set.tsv,
 # tests/wasi/literals.tsv, and tests/wasi/byte-traps.tsv, which tests/wasi/run.sh checks with
 # Wasmtime, must give the same lines and allocation counts natively, and each trap case must stop
 # at `unreachable`.  The build includes
@@ -33,8 +33,8 @@ for name in Bytes BytesSet Literals; do
   lower=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
   CLIGHTGEN=$clightgen CCOMP=$ccomp tools/leanrun --timeout 10m lake env \
     .lake/build/bin/native-verified build "$module" "$module.compiled.module" "$lower" "$out"
-  "$ccomp" "${stdlib[@]}" -I "$root/tools" -o "$out/$lower" "$out/$lower.o" \
-    "$out/${lower}_glue.c" "$root/tools/native-host.c"
+  "$ccomp" "${stdlib[@]}" -I "$root/hosts" -o "$out/$lower" "$out/$lower.o" \
+    "$out/${lower}_glue.c" "$root/hosts/native-host.c"
 done
 tab=$(printf '\t')
 status=0

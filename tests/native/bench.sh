@@ -76,8 +76,8 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 out=$root/build/native/bench
 host=$root/build/tools/leanexe-wasmtime-host
 cd "$root"
-if [ ! -x "$host" ] || [ "$root/tools/wasmtime-host.c" -nt "$host" ]; then
-  echo "fail: $host is missing or older than tools/wasmtime-host.c; build it with tools/build-wasmtime-host.sh" >&2
+if [ ! -x "$host" ] || [ "$root/hosts/wasmtime-host.c" -nt "$host" ]; then
+  echo "fail: $host is missing or older than hosts/wasmtime-host.c; build it with hosts/build-wasmtime-host.sh" >&2
   exit 1
 fi
 tools/leanrun --timeout 12h lake --log-level error build native-verified
@@ -86,9 +86,9 @@ mkdir -p "$out/inputs" "$out/native" "$out/wasm"
 # The inputs (tests/native/bench_inputs.py).
 uv run tests/native/bench_inputs.py "$out/inputs"
 
-# The programs.  The native host is tools/native-host.c, compiled with -Dmain=host_main, and
-# tools/native-bench.c, which adds `bench`.
-"$ccomp" "${stdlib[@]}" -I "$root/tools" -Dmain=host_main -c "$root/tools/native-host.c" \
+# The programs.  The native host is hosts/native-host.c, compiled with -Dmain=host_main, and
+# hosts/native-bench.c, which adds `bench`.
+"$ccomp" "${stdlib[@]}" -I "$root/hosts" -Dmain=host_main -c "$root/hosts/native-host.c" \
   -o "$out/native/host.o"
 for name in sha256 sha3 crc libsort euler gpt32; do
   line=$(grep ":$name\$" tests/verified/modules.txt)
@@ -97,8 +97,8 @@ for name in sha256 sha3 crc libsort euler gpt32; do
   constant=${rest%%:*}
   CLIGHTGEN=$clightgen CCOMP=$ccomp tools/leanrun --timeout 10m lake env \
     .lake/build/bin/native-verified build "${aligned[@]}" "$module" "$constant" "$name" "$out/native"
-  "$ccomp" "${stdlib[@]}" -I "$root/tools" -o "$out/native/$name" "$out/native/$name.o" \
-    "$out/native/${name}_glue.c" "$root/tools/native-bench.c" "$out/native/host.o"
+  "$ccomp" "${stdlib[@]}" -I "$root/hosts" -o "$out/native/$name" "$out/native/$name.o" \
+    "$out/native/${name}_glue.c" "$root/hosts/native-bench.c" "$out/native/host.o"
   tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean "$module" "$constant" \
     "$out/wasm/$name.wasm"
 done
@@ -111,9 +111,9 @@ if [ "$placements" -eq 1 ]; then
     printf '\t.text\n\t.balign 4\n\t.space %d\n' "$k" >"$out/native/placements/pad$k.s"
     "$ccomp" -c "$out/native/placements/pad$k.s" -o "$out/native/placements/pad$k.o"
     for name in sha256 sha3 crc libsort euler gpt32; do
-      "$ccomp" "${stdlib[@]}" -I "$root/tools" -o "$out/native/placements/$name-$k" \
+      "$ccomp" "${stdlib[@]}" -I "$root/hosts" -o "$out/native/placements/$name-$k" \
         "$out/native/placements/pad$k.o" "$out/native/$name.o" "$out/native/${name}_glue.c" \
-        "$root/tools/native-bench.c" "$out/native/host.o"
+        "$root/hosts/native-bench.c" "$out/native/host.o"
     done
   done
 fi

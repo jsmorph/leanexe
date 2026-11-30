@@ -3,7 +3,7 @@
 # operating system (docs/native-bare-metal.md, milestone B1).  native-verified writes the C text,
 # the export tables, and the exports of each module of tests/verified/modules.txt.  CompCert
 # compiles them, each translation with -fno-common, as tools/baremetal/build.sh compiles its inputs,
-# with tools/native-host.c, whose main becomes host_main, and with the C library of
+# with hosts/native-host.c, whose main becomes host_main, and with the C library of
 # tools/baremetal/libc, and tools/baremetal/build.sh links them with the startup code and a stack
 # of STACK_SIZE bytes, 0x400000 by default.  The host reads its command line from a block that
 # QEMU's generic loader places at 0x7F000000, in which an array that a case passes as a file
@@ -83,8 +83,8 @@ tools/leanrun --timeout 12h lake --log-level error build "${targets[@]}"
 rm -rf "$out"
 mkdir -p "$out"
 
-"$ccomp" "${stdlib[@]}" -I tools/baremetal/libc -I tools -Dmain=host_main \
-  -Werror=implicit-function-declaration -c tools/native-host.c \
+"$ccomp" "${stdlib[@]}" -I tools/baremetal/libc -I hosts -Dmain=host_main \
+  -Werror=implicit-function-declaration -c hosts/native-host.c \
   -o "$out/host.o"
 "$ccomp" "${stdlib[@]}" -I tools/baremetal/libc -c tools/baremetal/libc/libc.c -o "$out/libc.o"
 
@@ -109,7 +109,7 @@ while IFS=: read -r module constant name; do
       "$ccomp" "${stdlib[@]}" -fno-common -S "$out/$name.c" -o "$b/module.s" &&
       tools/baremetal/stack-bound.sh "$out/$name.depth" "$b/module.s" >"$b/bounds.txt" &&
       tools/baremetal/access-check.sh "$b/module.s" &&
-      "$ccomp" "${stdlib[@]}" -I tools -DLX_STACK_MARK -c "$out/${name}_glue.c" -o "$b/glue.o" &&
+      "$ccomp" "${stdlib[@]}" -I hosts -DLX_STACK_MARK -c "$out/${name}_glue.c" -o "$b/glue.o" &&
       tools/baremetal/build.sh "$b/host.elf" "$out/host.o" "$out/libc.o" "$b/glue.o" \
         "$b/module.o"; } >"$b/build.err" 2>&1; then
     unbuilt+=("$name: $(head -n 3 "$b/build.err" | paste -sd' ')")

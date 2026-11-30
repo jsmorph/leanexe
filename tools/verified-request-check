@@ -35,7 +35,7 @@
 # refuse_extensions below lists.  A form after local stays in its file and passes.
 #
 # When ccomp and clightgen are found, the check then builds the module's translation to C with
-# native-verified build, links it with tools/native-host.c, as tests/native/verified.sh does, and
+# native-verified build, links it with hosts/native-host.c, as tests/native/verified.sh does, and
 # runs the samples in the native program.  CCOMP, CLIGHTGEN, and CCOMP_STDLIB are as for
 # tests/native/verified.sh.  A tool that CCOMP or CLIGHTGEN names and that is not found fails the
 # check.  When neither variable is set and either tool is not on the search path, the check says
@@ -294,9 +294,9 @@ run_samples() {
 }
 
 require_host() {
-  [ -x "$host" ] || fail "$host does not exist; build it with tools/build-wasmtime-host.sh"
-  [ ! tools/wasmtime-host.c -nt "$host" ] ||
-    fail "$host is older than tools/wasmtime-host.c; build it with tools/build-wasmtime-host.sh"
+  [ -x "$host" ] || fail "$host does not exist; build it with hosts/build-wasmtime-host.sh"
+  [ ! hosts/wasmtime-host.c -nt "$host" ] ||
+    fail "$host is older than hosts/wasmtime-host.c; build it with hosts/build-wasmtime-host.sh"
 }
 
 # Whether the native samples run: both CompCert tools found.  A missing tool that the environment
@@ -328,8 +328,8 @@ native_samples() {
   esac
   grep -qxF "$export_name" "$dir/$name.exports" ||
     fail "native: the translation does not contain $export_name"
-  "$ccomp" "${stdlib[@]}" -I tools -o "$dir/$name" "$dir/$name.o" "$dir/${name}_glue.c" \
-    tools/native-host.c >"$work/link.log" 2>&1 || fail "native: link: $(cat "$work/link.log")"
+  "$ccomp" "${stdlib[@]}" -I hosts -o "$dir/$name" "$dir/$name.o" "$dir/${name}_glue.c" \
+    hosts/native-host.c >"$work/link.log" 2>&1 || fail "native: link: $(cat "$work/link.log")"
   run_samples "native samples" "$dir/$name" call
 }
 

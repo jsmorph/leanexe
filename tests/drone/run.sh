@@ -12,8 +12,8 @@ fi
 root=$(cd "$(dirname "$0")/../.." && pwd)
 wasm=${1:-$root/build/verified/drone.wasm}
 host=$root/build/tools/leanexe-wasmtime-host
-if [ ! -x "$host" ] || [ "$root/tools/wasmtime-host.c" -nt "$host" ]; then
-  echo "fail: $host is missing or older than tools/wasmtime-host.c; build it with tools/build-wasmtime-host.sh" >&2
+if [ ! -x "$host" ] || [ "$root/hosts/wasmtime-host.c" -nt "$host" ]; then
+  echo "fail: $host is missing or older than hosts/wasmtime-host.c; build it with hosts/build-wasmtime-host.sh" >&2
   exit 1
 fi
 total=0

@@ -75,7 +75,7 @@ module's translation to C, compiled with CompCert.
 `tests/wgsl/run.sh --verified` writes the verified kernels and the cases of
 [`VerifiedGpuCases.lean`](VerifiedGpuCases.lean), which use the same inputs, and runs them on the
 SwiftShader and llvmpipe Vulkan drivers through `leanexe-webgpu-host`, which
-[`tools/build-webgpu-host.sh`](../../tools/build-webgpu-host.sh) builds.  Without an option,
+[`hosts/build-webgpu-host.sh`](../../hosts/build-webgpu-host.sh) builds.  Without an option,
 `tests/wgsl/run.sh` writes the verified kernels under the names `scale`, `axpyArray`, `matVec`, and
 `condMix` and runs them on the cases of [`tests/wgsl/Cases.lean`](../../tests/wgsl/Cases.lean).
 The kernel page of `uv run tests/web/serve.py` loads these kernels and runs the cases on a

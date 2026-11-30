@@ -315,13 +315,13 @@ measured.  No theorem concerns the header's count of finalized nodes.
 
 The commands run from the repository root.  They require Lean through Elan at the version in
 [the toolchain file](../../lean-toolchain), `wasm-tools`, and the Wasmtime host that
-`tools/build-wasmtime-host.sh` builds after `tools/download-wasmtime.sh`, as
+`hosts/build-wasmtime-host.sh` builds after `hosts/download-wasmtime.sh`, as
 [the repository's commands](../../README.md#commands) describe.  The first build covers every
 module of the planner except the file theorems, which read the written module.
 
 ```sh
-tools/download-wasmtime.sh
-tools/build-wasmtime-host.sh
+hosts/download-wasmtime.sh
+hosts/build-wasmtime-host.sh
 tools/leanrun --timeout 60m lake build Demos.Slew.Optimal Demos.Slew.Premise Demos.Slew.Bound
 tests/verified/run.sh --cases slew
 tools/leanrun --timeout 10m lake env lean Demos/Slew/File.lean

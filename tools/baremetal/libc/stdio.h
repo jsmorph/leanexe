@@ -1,4 +1,4 @@
-/* The parts of <stdio.h> that tools/native-host.c uses, for its build without libc. */
+/* The parts of <stdio.h> that hosts/native-host.c uses, for its build without libc. */
 #include <stddef.h>
 typedef struct lx_file FILE;
 extern FILE *stdout;

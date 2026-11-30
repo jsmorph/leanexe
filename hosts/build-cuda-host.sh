@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Builds build/tools/leanexe-cuda-host from tools/cuda-host.c against the CUDA driver API.
+# Builds build/tools/leanexe-cuda-host from hosts/cuda-host.c against the CUDA driver API.
 # CUDA_HOME names the toolkit whose cuda.h the host uses (default /usr/local/cuda); the driver's
 # libcuda comes from the system.
 set -eu
@@ -14,5 +14,5 @@ if [ ! -f "$CUDA/include/cuda.h" ]; then
 fi
 
 mkdir -p "$(dirname -- "$OUT")"
-cc -std=c11 -O2 -Wall -Wextra -Werror -I"$CUDA/include" "$ROOT/tools/cuda-host.c" -lcuda -o "$OUT"
+cc -std=c11 -O2 -Wall -Wextra -Werror -I"$CUDA/include" "$ROOT/hosts/cuda-host.c" -lcuda -o "$OUT"
 printf '%s\n' "$OUT"

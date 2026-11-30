@@ -1,4 +1,4 @@
-/* The interface between tools/native-host.c and a translated module.  The module's C text
+/* The interface between hosts/native-host.c and a translated module.  The module's C text
    defines the lx_ globals, lx_init, and its functions; its export tables, which native-verified
    writes, list its exported functions and globals. */
 
