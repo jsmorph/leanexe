@@ -11,7 +11,7 @@ Theorems of `Agrees` for the multiply and divide forms of `LeanExe/M7/Machine.le
 UMULL, and UDIV, from the traces of `tests/isla/m7` under the profile `sys` of
 `LeanExe/M7/Isla/Profile.lean`.  Each theorem holds for every register of r0 to r7 in each field,
 every machine whose program counter plus 4 is below 2^32, every platform, and every sequence of
-device values.  `tests/isla/m7-theorems.sh` elaborates the module and prints the axioms of its
+device values.  `make m7-isla` elaborates the module and prints the axioms of its
 theorems.
 
 MLA and MLS sign-extend each operand to 128 bits, cut it to 64, and sign-extend it again, multiply

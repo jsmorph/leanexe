@@ -11,7 +11,7 @@ Theorems of `Agrees` for the shifts of `LeanExe/M7/Machine.lean`, `LSL.W` and `L
 register and by an immediate, from the traces of `tests/isla/m7` under the profile `sys` of
 `LeanExe/M7/Isla/Profile.lean`.  Each theorem holds for every register of r0 to r7 in each field,
 every shift amount, every machine whose program counter plus 4 is below 2^32, every platform, and
-every sequence of device values.  `tests/isla/m7-theorems.sh` elaborates the module and prints the
+every sequence of device values.  `make m7-isla` elaborates the module and prints the
 axioms of its theorems.
 
 A trace tests the shift amount before it shifts: the shifts by a register fork on an amount of 0,

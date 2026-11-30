@@ -111,20 +111,15 @@ profile uses `LEANRUN_THREADS=3` and `LEANRUN_MEMORY_HIGH=10G`, with a 12 GiB ma
 resource instructions](../../AGENTS.md#lean-process-limits) describe.
 
 ```sh
-tests/running-sumfp/run.sh
+make running-sumfp
 printf '12\n-5\n20\n' | .lake/build/bin/running-sumfp-native
 printf '12\n-5\n20\n' | build/tools/leanexe-wasmtime-host run build/running-sumfp/sumfp.wasm
 ```
 
-[The application driver](../../tests/running-sumfp/run.sh) builds the proofs, audits their axioms,
-checks fixed numerical outputs, exercises short and zero-byte transfers and committed failure
+`make running-sumfp` checks fixed numerical outputs, exercises short and zero-byte transfers and committed failure
 prefixes, compares native and Wasmtime output and status, checks interactive output before EOF,
 and checks the exit status after read and write errors.  Its numerical cases cover parser rounding,
-sequential addition, cancellation, subnormals, overflow, signed zero, NaNs, and infinities.  The
-driver runs all groups by default.  `--native-wasm` selects numeric and native stream tests,
-comparisons of native and Wasmtime runs, and the interactive and I/O-error tests.  `--talos-only`
-selects the scripted Talos cases.  Both groups build and audit the proofs.  An optional case name
-after `--talos-only` selects one case from [the scripted cases](../../tests/running-sumfp/Talos.lean).
+sequential addition, cancellation, subnormals, overflow, signed zero, NaNs, and infinities.
 
 | Execution backend | Coverage |
 |---|---|

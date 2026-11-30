@@ -10,7 +10,7 @@ Theorems of `Agrees` for the branches of `LeanExe/M7/Machine.lean`: `B.W` (T4), 
 `BL`, and `BX LR`, from the traces of `tests/isla/m7` under the profile `sys` of
 `LeanExe/M7/Isla/Profile.lean`.  Each theorem holds for every value of the offset's fields, every
 platform, and every sequence of device values, and the theorem of `B<cond>.W` holds for every
-condition from EQ to LE.  `tests/isla/m7-theorems.sh` elaborates the module and prints the axioms
+condition from EQ to LE.  `make m7-isla` elaborates the module and prints the axioms
 of its theorems.
 
 A taken branch writes `_PC` and sets `__BranchTaken`, so the program counter does not advance at

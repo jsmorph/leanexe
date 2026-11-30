@@ -7,7 +7,7 @@ public import LeanExe.A64.Isla.Profile
 /-!
 The profiles `tcg`, `kvm`, and `sme` hold the settings of the `features` files as the files stand
 when this module elaborates.  Lake builds `LeanExe/A64/Isla/Profile.lean` without tracking the
-files that `isla_features%` reads, and `tests/isla/theorems.sh` elaborates this module on every
+files that `isla_features%` reads, and `make isla` elaborates this module on every
 run, so a profile that an earlier version of a file built fails here.
 -/
 

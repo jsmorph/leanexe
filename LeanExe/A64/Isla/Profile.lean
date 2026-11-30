@@ -26,7 +26,7 @@ of the last source that sets it, and the registers that the `features` file sets
 settings that the traces used.  PATH is relative to the directory of the source file, as for Lean's
 `include_str` and `binary_file%`, so the module builds in the workspace of a project that requires
 leanexe, where Lake runs Lean in that project's root.  Lake does not rebuild this module when a file
-changes, and `tests/TestSupport/A64/Isla/Profiles.lean`, which `tests/isla/theorems.sh` elaborates
+changes, and `tests/TestSupport/A64/Isla/Profiles.lean`, which `make isla` elaborates
 on every run, checks the profiles against the files.  The reader `parseFeatures` is trusted as
 `parse` is.  A file lists the features in the order of `Feature`, so the values of its lines whose
 names begin with `FEAT_` are the first 258 elements of `FeatureImpl`.  Element 258 names no feature

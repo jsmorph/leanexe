@@ -18,7 +18,7 @@ natural numbers modulo a power of 2, as SMT-LIB defines it.
 `isla_trace% "PATH"` reads the footprint, relative to the directory in which Lean runs, when the
 term elaborates: the opcode from `PATH.opcode`, which holds the argument of `isla-footprint -i`,
 and the header and the trace from `PATH.trace`.  Lake does not track these files, so
-`tests/isla/theorems.sh` elaborates the modules that read them on every run.  The reader `parse`
+`make isla` elaborates the modules that read them on every run.  The reader `parse`
 is trusted: a theorem about the term holds of the files only as far as `parse` reads them
 correctly.  It rejects a trace that does not open with the declarations of the header's
 variables, in the header's order and widths, since Isla numbers the variables of a trace afresh,

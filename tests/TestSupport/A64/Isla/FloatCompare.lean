@@ -22,7 +22,7 @@ abstract call leaves out of the trace.
 The proofs walk the traces with the tactics of `LeanExe/A64/Isla/Walk.lean` and
 `LeanExe/A64/Isla/Float.lean`.  The forward lemma takes the path to `exec`'s state, and the backward
 lemma builds it, with the decoder's tests of `Rm`, which hold for every value of the field.
-`tests/isla/theorems.sh` elaborates the module and prints the axioms of its theorems.
+`make isla` elaborates the module and prints the axioms of its theorems.
 
 The theorems whose names end in `_vhe` state the same for the traces of `tests/isla/linux-vhe`,
 those of a Linux process at EL0 under the host's kernel, with the stack pointer `.el0` and the

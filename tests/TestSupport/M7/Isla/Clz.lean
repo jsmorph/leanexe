@@ -11,7 +11,7 @@ public import LeanExe.A64.Isla.TraceElab
 The theorem of `Agrees` for `CLZ Rd, Rm` of `LeanExe/M7/Machine.lean`, from the trace of
 `tests/isla/m7/clz` under the profile `sys` of `LeanExe/M7/Isla/Profile.lean`.  The theorem holds
 for every register of r0 to r7 in each field, every machine whose program counter plus 4 is below
-2^32, every platform, and every sequence of device values.  `tests/isla/m7-theorems.sh` elaborates
+2^32, every platform, and every sequence of device values.  `make m7-isla` elaborates
 the module and prints the axioms of its theorems.
 
 `CountLeadingZeroBits` of the Sail model tests the bits of Rm from bit 31 down and writes 31 less

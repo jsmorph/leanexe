@@ -13,7 +13,7 @@ Theorems of `Agrees` for the immediate and move forms of `LeanExe/M7/Machine.lea
 for every register of r0 to r7 in each register field, every value of the immediate fields, every
 machine whose program counter plus 4 is below 2^32, every platform, and every sequence of device
 values.  The model's immediates of `AND.W`, `EOR.W`, and `MOV.W` have `i:imm3` 0000, and the
-traces fix those bits, so `T32ExpandImm` gives the 8-bit field.  `tests/isla/m7-theorems.sh`
+traces fix those bits, so `T32ExpandImm` gives the 8-bit field.  `make m7-isla`
 elaborates the module and prints the axioms of its theorems.
 
 The proofs follow those of `tests/TestSupport/M7/Isla/Register.lean`: the forward direction takes

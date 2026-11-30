@@ -10,7 +10,7 @@ public import LeanExe.A64.Isla.TraceElab
 Theorems of `Agrees` for the register forms of `LeanExe/M7/Machine.lean`, from the traces of
 `tests/isla/m7` under the profile `sys` of `LeanExe/M7/Isla/Profile.lean`.  Each theorem holds for
 every register of r0 to r7 in each field, every machine whose program counter plus 4 is below
-2^32, every platform, and every sequence of device values.  `tests/isla/m7-theorems.sh`
+2^32, every platform, and every sequence of device values.  `make m7-isla`
 elaborates the module and prints the axioms of its theorems.
 
 The forward direction of a proof takes each path of the trace to its outcome, and the backward
