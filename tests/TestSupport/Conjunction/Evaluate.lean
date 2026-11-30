@@ -5,10 +5,10 @@ public import Demos.Conjunction.Adaptive
 @[expose] public section
 
 /-! `run FILE` evaluates `Demos.Conjunction.pc` and `Demos.Conjunction.Adaptive.pcAdaptive` in
-native Lean on the inputs of `FILE`, for `tests/conjunction/benchmark.sh`, which calls it as
-`verified-cases-adaptive --evaluate FILE`.  Each line of `FILE` holds `pc` or `adaptive`, a name
-without spaces, the bit patterns of `m1 m2 c11 c12 c22 r`, and `n`.  It prints each line followed
-by the status and the bit patterns of `lo` and `hi`. -/
+native Lean on the inputs of `FILE`, for `make conjunction-benchmark` and `make conjunction-cara`,
+which call it as `verified-cases-adaptive --evaluate FILE`.  Each line of `FILE` holds `pc` or
+`adaptive`, a name without spaces, the bit patterns of `m1 m2 c11 c12 c22 r`, and `n`.  It prints
+each line followed by the status and the bit patterns of `lo` and `hi`. -/
 
 namespace TestSupport.Conjunction.Evaluate
 

@@ -6,7 +6,7 @@ public import LeanExe.Pipeline.FileBytes
 @[expose] public section
 
 /-! Checked after `make file-qmethod cases-qmethod` writes `build/verified/qmethod.wasm`,
-with `tools/leanrun --timeout 10m lake env lean Demos/Attitude/QFile.lean`: the file holds
+with `lake env lean Demos/Attitude/QFile.lean`: the file holds
 `encode compiled.module`, and it decodes to the module of `compiled.bytes`. -/
 
 namespace Demos.Attitude.QMethod.File

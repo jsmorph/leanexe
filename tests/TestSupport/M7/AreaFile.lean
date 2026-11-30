@@ -7,9 +7,9 @@ public import LeanExe.M7.Proof.Board
 
 /-!
 The kernel's check of the image of `tests/TestSupport/M7/Area.lean` that `m7-windows area-board`
-writes, `area.bin`, and the setup's theorem over that file.  `tests/baremetal/m7-board.sh check
-area` elaborates this file in the directory of the image, so that `file_nat%` and `file_size%` read
-it, and no build target includes it.  The kernel evaluates `bootProgram` on the layout `areaBoot`
+writes, `area.bin`, and the setup's theorem over that file.  `make m7-board-area` elaborates this
+file in the directory of the image, so that `file_nat%` and `file_size%` read it, and no build
+target includes it.  The kernel evaluates `bootProgram` on the layout `areaBoot`
 of the CRC-32 step's module, whose setup holds the nonzero words of the area's prefix as
 immediates, and on the echo's module, index, and initial state, and checks that the file's bytes
 are those of the vector table and the instructions.

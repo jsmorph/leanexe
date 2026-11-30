@@ -44,11 +44,11 @@ The executable `sha3-vectors`, built from [the vector check](../../../tests/Test
 [The module cases](../../../tests/TestSupport/Hashing/Sha3Cases.lean) compare 384 calls in Wasmtime with native Lean: the four digests of messages whose lengths range from two bytes below to one byte above the block size of every rate, SHAKE outputs of lengths around the rates, counts beyond the array, and KECCAK-p of two states.  A hash case requires that the call keep the host's message and allocate nothing of its own, and a SHAKE case that it keep the message and its output and allocate nothing else.
 
 ```sh
-tools/leanrun --timeout 2h lake build Library.Hashing.Sha3.Bytes sha3-vectors
-tools/leanrun --timeout 30m .lake/build/bin/sha3-vectors --no-spec
-tools/leanrun --timeout 4h .lake/build/bin/sha3-vectors --no-program
+lake build Library.Hashing.Sha3.Bytes sha3-vectors
+lake env .lake/build/bin/sha3-vectors --no-spec
+lake env .lake/build/bin/sha3-vectors --no-program
 make file-sha3 cases-sha3
-tools/leanrun --timeout 10m lake env lean Library/Hashing/Sha3/File.lean
+lake env lean Library/Hashing/Sha3/File.lean
 ```
 
 ## References

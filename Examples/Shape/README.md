@@ -41,32 +41,31 @@ each shape as the words of its tuple.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Verified.Examples.Sums
+lake build Verified.Examples.Sums
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Verified.Examples.Sums Verified.Examples.Sums.compiled.module build/verified/sums.wasm
 build/tools/leanexe-wasmtime-host call build/verified/sums.wasm totalArea f64 \
   array-u64:0,2,0,1,3,4,2,0,0
-make file-sums cases-sums
-tests/native/verified.sh --module sums
+make file-sums cases-sums module-cases
+make native-verified-sums
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the
 Wasmtime host, and run the drivers, with the setup of [the repository
 README](../../README.md#commands).  The array encodes a circle of radius 2, a 3-by-4 rectangle, and
-a point, and the call prints 4627448617123184640, the bits of 24.0.  `make cases` runs `tests/modules/run.sh --module shapes
-build/verified/sums.wasm`, which computes the 226 cases of [`Cases.lean`](Cases.lean), written for
-the module name `shapes`, with native Lean and compares each with the Wasmtime host's result.
-
-The verified driver then compares the cases of `sums` in [the verified compiler's
-cases](../../Verified/Examples/Cases.lean), which cover the array, loop, and `Packet` functions with
-shapes written by `shapeArgs` and `shapeWords` of `Cases.lean`, and it checks the blocks left
-allocated and the number of allocations.  Without `--cases`, it also checks the file module against
-the written file and requires the axiom reports of the file theorems to name only `propext`,
-`Classical.choice`, and `Quot.sound`.  [The native driver](../../tests/native/verified.sh) runs both
-sets of cases on the module's translation to C, compiled with CompCert, for the exports that the
-translation contains, and it takes the cases of `Cases.lean` from [the native case
-generator](../../tests/TestSupport/Native/ModuleCases.lean).
+a point, and the call prints 4627448617123184640, the bits of 24.0.  `make cases-sums` compares the
+cases of `sums` in [the verified compiler's cases](../../Verified/Examples/Cases.lean), which cover
+the array, loop, and `Packet` functions with shapes written by `shapeArgs` and `shapeWords` of
+`Cases.lean`, and it checks the blocks left allocated and the number of allocations.  `make
+file-sums` checks the file module against the written file and requires the axiom reports of the
+file theorems to name only `propext`, `Classical.choice`, and `Quot.sound`.  `make module-cases`
+computes the 226 cases of [`Cases.lean`](Cases.lean), written for the module name `shapes`, with
+native Lean and compares each with the Wasmtime host's result on `build/verified/sums.wasm`, and it
+does the same for the Euler module's cases.  `make native-verified` runs both sets of cases on the
+module's translation to C, which [the native driver](../../tests/native/verified.sh) compiles with
+CompCert, for the exports that the translation contains, and it takes the cases of `Cases.lean`
+from [the native case generator](../../tests/TestSupport/Native/ModuleCases.lean).
 
 ## Related examples
 

@@ -65,7 +65,7 @@ A script that compares the port with the C sources at the pinned commit finds th
 
 ## Theorems
 
-`verified_compile` generates `Asinh.compiled` with its `bytes`, `initial`, and `implements` theorems, which state that the compiled module computes the Lean definitions, as [the verified compiler manual](../../../../docs/verified-manual.md#generated-declarations) describes.  `make emit` writes and validates `asinh.wasm`, runs the accuracy check, and checks the file theorems through the `asinh` entry of `tests/verified/numerics.txt`.  `x` is a Lean `Float` and `a = value x.toBits` its real value.  Each theorem reports only `propext`, `Classical.choice`, and `Quot.sound`.
+`verified_compile` generates `Asinh.compiled` with its `bytes`, `initial`, and `implements` theorems, which state that the compiled module computes the Lean definitions, as [the verified compiler manual](../../../../docs/verified-manual.md#generated-declarations) describes.  `make emit-asinh` writes and validates `asinh.wasm`, `make accuracy-AsinhAccuracy` runs the accuracy check, and `make file-asinh` checks the file theorems through the `asinh` entry of `tests/verified/numerics.txt`.  `x` is a Lean `Float` and `a = value x.toBits` its real value.  Each theorem reports only `propext`, `Classical.choice`, and `Quot.sound`.
 
 | Theorem | Statement |
 |---|---|
@@ -79,7 +79,7 @@ A script that compares the port with the C sources at the pinned commit finds th
 | `AsinhBytes.asinh_module_accuracy` | Conjunction of the byte theorems. |
 | `AsinhFile.asinh_file`, `asinh_file_decode` | `build/verified/asinh.wasm` holds `encode Asinh.compiled.module` and decodes to the module of `asinh_module_accuracy`. |
 
-A ready store satisfies the allocator invariant, holds `Log.logTable` at address 4096 and `Log.logTable2` at address 6152 as borrowed arrays, and has a memory cap of at most 65,535 pages (`Verified.Ready Asinh.compiled.module Asinh.compiled.tables`).  Each call leaves a ready store, so the byte theorems cover every sequence of calls to the entries from the initial store.  `asinh_file_decode` depends on `asinh_module_accuracy`, so its axiom report covers the byte theorems.  `tests/verified/run.sh` checks the file theorems against the `asinh.wasm` that `tools/Emit.lean` writes from `Asinh.compiled.module` in the same run.
+A ready store satisfies the allocator invariant, holds `Log.logTable` at address 4096 and `Log.logTable2` at address 6152 as borrowed arrays, and has a memory cap of at most 65,535 pages (`Verified.Ready Asinh.compiled.module Asinh.compiled.tables`).  Each call leaves a ready store, so the byte theorems cover every sequence of calls to the entries from the initial store.  `asinh_file_decode` depends on `asinh_module_accuracy`, so its axiom report covers the byte theorems.  `make file-asinh` checks the file theorems against the `asinh.wasm` that `tools/Emit.lean` writes from `Asinh.compiled.module` in the same run.
 
 ## Proof
 
@@ -117,7 +117,7 @@ The modules build in this order: the ProofKit modules `F64Near` and `F64SqrtHalf
 | `acosh` | 200,109 | 2 steps | 31,744 | 2 steps, 31,744 unequal |
 | `atanh` | 200,163 | 2 steps | 18,856 | 2 steps, 18,855 unequal |
 
-The table gives the results of a run of `tests/verified/run.sh`.  For `asinh` the two-step results lie at `-0x1.02657ff36d5f3p-2` (Tables 6, 7, and 9) and `-0x1.0240f2bdb3f25p-2` (Table 7), and a search found no other argument of the check two steps away.  The analysis of the proof found further inputs, outside the check, at which the compiled functions lie two steps from the reference: the words `0x3fe0a9ff5094e9cc` for `asinh`, `0x3fd9147494025dc1` for `atanh`, and `0x3ff000007ffee997` for `acosh`.  The references' truncation errors are stated in their docstrings and are not proved, and the references' Python models agreed with a 120-digit decimal computation at 3,000 random arguments each.  The proved bound, two steps for each function, equals the largest measured distance.
+The table gives the results of a run of the accuracy check.  For `asinh` the two-step results lie at `-0x1.02657ff36d5f3p-2` (Tables 6, 7, and 9) and `-0x1.0240f2bdb3f25p-2` (Table 7), and a search found no other argument of the check two steps away.  The analysis of the proof found further inputs, outside the check, at which the compiled functions lie two steps from the reference: the words `0x3fe0a9ff5094e9cc` for `asinh`, `0x3fd9147494025dc1` for `atanh`, and `0x3ff000007ffee997` for `acosh`.  The references' truncation errors are stated in their docstrings and are not proved, and the references' Python models agreed with a 120-digit decimal computation at 3,000 random arguments each.  The proved bound, two steps for each function, equals the largest measured distance.
 
 ## Limits
 

@@ -43,44 +43,45 @@ of three words, after the first row of 45 choices, and `output` builds at most 1
 placement of the terrain below address 8192 remains a premise.  Its 35 pages hold the 8192 bytes
 below that address and the 2,251,064 bytes of `compute_bound`.  It states no final page count,
 because no theorem of the verified compiler bounds the pages to which memory grows.  The axiom reports of `drone_compute_call` and its lemmas in [the call
-theorem](VerifiedCall.lean) name only `propext`, `Classical.choice`, and `Quot.sound`, and [the full
-check](../../docs/verified-manual.md#the-full-check) fails on a report that names another axiom.
+theorem](VerifiedCall.lean) name only `propext`, `Classical.choice`, and `Quot.sound`, and `make axioms`, a step
+of [the full check](../../docs/verified-manual.md#the-full-check), fails on a declaration that
+depends on another axiom.
 
 ## Building, running, and testing
 
-[`tests/drone/oracle.sh`](../../tests/drone/oracle.sh) runs a reference implementation of the planner
-natively and writes 116 terrains with its output in
-[`tests/drone/corpus.txt`](../../tests/drone/corpus.txt) and 1,975 calls of its other functions,
-including 138 rows of its forward passes, in [`tests/drone/cases.txt`](../../tests/drone/cases.txt).
-`make drone` runs `build/verified/drone.wasm`, which
-`make emit` writes, in the Wasmtime host on every terrain of the corpus and every call
-of the case file, and every output matches the reference word for word.  The corpus includes the
-five terrains of the figures in [the drone verification
+`make drone-oracle` runs a reference implementation of the planner natively and writes 116 terrains
+with its output in [`tests/drone/corpus.txt`](../../tests/drone/corpus.txt) and 1,975 calls of its
+other functions, including 138 rows of its forward passes, in
+[`tests/drone/cases.txt`](../../tests/drone/cases.txt).  `make drone` runs
+`build/verified/drone.wasm`, which `make emit` writes, in the Wasmtime host on every terrain of the
+corpus and every call of the case file, and every output matches the reference word for word.  The
+corpus includes the five terrains of the figures in [the drone verification
 report](https://github.com/jsmorph/leanexe-papers/blob/main/paper/drone-verification-report/README.md).
-`make file-drone cases-drone` writes and validates that module and compares it in Wasmtime
-with native Lean on the `drone` cases of [the verified cases](../../Verified/Examples/Cases.lean).
-The cases call `compute` on the terrains of the corpus, each of which must leave only the host's
-terrain and the result allocated, and each other export on terrains, rows, and tables from native
-runs of the planner.  [The native driver](../../tests/native/verified.sh) runs the same cases on the
-module's translation to C, compiled with CompCert.
+`make file-drone cases-drone` writes and validates that module and compares it in Wasmtime with
+native Lean on the `drone` cases of [the verified cases](../../Verified/Examples/Cases.lean).  The
+cases call `compute` on the terrains of the corpus, each of which must leave only the host's terrain
+and the result allocated, and each other export on terrains, rows, and tables from native runs of
+the planner.  `make native-verified-drone` runs the same cases on the module's translation to C,
+compiled with CompCert.
 
 ```sh
-tools/leanrun --timeout 60m lake build Demos.Drone.VerifiedCall LeanExe.Pipeline.FileBytes
+lake build Demos.Drone.VerifiedCall LeanExe.Pipeline.FileBytes
 make file-drone cases-drone
-tests/native/verified.sh --module drone
-tools/leanrun --timeout 10m lake env lean Demos/Drone/File.lean
+make native-verified-drone
+lake env lean Demos/Drone/File.lean
 build/tools/leanexe-wasmtime-host call build/verified/drone.wasm compute array-u64 \
   array-u64:0,100,50,0
 make drone
 ```
 
-The commands build the theorems and the module that the file theorems import, write and test the module,
-check the file theorems against the written file, call the module in the Wasmtime host, and run
-the comparison with the reference results, with the setup of [the repository
+The commands build the theorems and the module that the file theorems import, write and test the
+module, check the file theorems against the written file, call the module in the Wasmtime host, and
+run the comparison with the reference results, with the setup of [the repository
 README](../../README.md#commands).  The terrain has four stations of heights 0, 100, 50, and 0, and
 the call prints `[0, 0, 200, 10, 175, 10, 0, 0]`: the altitude and speed at each station.
-`tests/drone/oracle.sh` reads the reference implementation from the repository's history with `git
-show`, and the repository holds the corpus that it writes, so it runs only to regenerate the corpus.
+`make drone-oracle` reads the reference implementation from the repository's history with
+`git show`, and the repository holds the corpus that it writes, so it runs only to regenerate the
+corpus.
 
 ## Related examples
 

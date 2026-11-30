@@ -39,12 +39,12 @@ Each step's equation in the loops of Algorithms A, S, and M follows from the ide
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Numerics.MultiPrecision.Compiled
+lake build Library.Numerics.MultiPrecision.Compiled
 make file-multiPrecision cases-multiPrecision
-tests/native/verified.sh --module multiPrecision
+make native-verified-multiPrecision
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from [the case inputs](../../../tests/TestSupport/Modules/MultiPrecision.lean).  The tests apply addition, subtraction, and multiplication to the pairs of `mpInputs`: empty and zero numbers, carries and borrows through runs of digits, differences whose first argument is the smaller, products of the largest digits, every pair of lengths from 1 to 8 digits, and numbers of up to 150 digits.  The tests apply division to the pairs of `divInputs`: zero divisors, divisors of one significant digit, dividends shorter than the divisor, pairs that make step D6 add the divisor back or step D3 decrease the trial digit twice, divisors with and without a shift, and arbitrary pairs of up to 100 digits.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each pair with its results.  `make cases` runs the cases in Wasmtime and checks the file theorems, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from [the case inputs](../../../tests/TestSupport/Modules/MultiPrecision.lean).  The tests apply addition, subtraction, and multiplication to the pairs of `mpInputs`: empty and zero numbers, carries and borrows through runs of digits, differences whose first argument is the smaller, products of the largest digits, every pair of lengths from 1 to 8 digits, and numbers of up to 150 digits.  The tests apply division to the pairs of `divInputs`: zero divisors, divisors of one significant digit, dividends shorter than the divisor, pairs that make step D6 add the divisor back or step D3 decrease the trial digit twice, divisors with and without a shift, and arbitrary pairs of up to 100 digits.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each pair with its results.  `make cases-multiPrecision` runs the cases in Wasmtime, `make file-multiPrecision` checks the file theorems, and `make native-verified-multiPrecision` runs the cases on the module's translation to C, compiled with CompCert.
 
 ## References
 

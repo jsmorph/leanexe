@@ -34,14 +34,14 @@ which `compiled.listRange.bound_eq` states as a loop cost of 64 bytes at each st
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Lists.Compiled
+lake build Examples.Lists.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Lists.Compiled Examples.Lists.compiled.module build/verified/exampleLists.wasm
 build/tools/leanexe-wasmtime-host call build/verified/exampleLists.wasm listRange chain-u64 i64:4
 build/tools/leanexe-wasmtime-host call-stats build/verified/exampleLists.wasm sumRange i64 i64:100
 make file-exampleLists cases-exampleLists
-tests/native/verified.sh --module exampleLists
+make native-verified-exampleLists
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the

@@ -39,14 +39,14 @@ and `Quot.sound`.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Increment.Compiled
+lake build Examples.Increment.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Increment.Compiled Examples.Increment.compiled.module build/verified/increment.wasm
 build/tools/leanexe-wasmtime-host call build/verified/increment.wasm compute array-u64 \
   array-u64:0,41,18446744073709551615
 make file-increment cases-increment
-tests/native/verified.sh --module increment
+make native-verified-increment
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the

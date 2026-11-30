@@ -61,7 +61,7 @@ Every argument other than a day, a table, and the UTC seconds of `timeScales` is
 
 ## Theorems
 
-Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and `Quot.sound`, which the axiom check reports.  The real value of a float is the real number that it represents, `Within lo hi x` states that `x` lies between the values of `lo` and `hi`, and `Contains i x` that the interval `i` is accepted, has finite endpoints, and holds `x`.
+Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and `Quot.sound`, which `make axioms` checks.  The real value of a float is the real number that it represents, `Within lo hi x` states that `x` lies between the values of `lo` and `hi`, and `Contains i x` that the interval `i` is accepted, has finite endpoints, and holds `x`.
 
 | Theorem | File | Statement |
 |---|---|---|
@@ -83,9 +83,9 @@ Every theorem in the table depends only on the axioms `propext`, `Classical.choi
 
 ## Tests
 
-`make file-frames cases-frames` writes the module, validates it, compares every export with native Lean on [the cases](../../tests/TestSupport/Frames/Cases.lean), runs the axiom check, and checks the file theorems.  All 55 cases agree bit for bit, among them every rejecting status of each program.
+`make file-frames cases-frames` writes the module, validates it, compares every export with native Lean on [the cases](../../tests/TestSupport/Frames/Cases.lean), and checks the file theorems.  All 55 cases agree bit for bit, among them every rejecting status of each program.
 
-[`tests/frames/run.sh`](../../tests/frames/run.sh) runs the containment test.  [The oracle](../../tests/frames/oracle.py) evaluates the model in mpmath at 40 digits, apart from the programs: the sidereal time from `gstime`'s polynomial, the rotations from SOFA's matrices, the geodetic coordinates of a point by the fixed-point iteration `φ = atan2(z + e² N sin φ, p)`, and TAI − UTC by a binary search of the IERS's [`leap-seconds.list`](../../tests/frames/leap-seconds.list).  It first reproduces the values of SOFA's test suite for `iauGmst82`, `iauPom00`, `iauGc2gd`, `iauGd2gc`, `iauDat`, `iauUtctai`, `iauTaitt`, and `iauUtcut1`, from ERFA's copy of the suite, and requires its geodetic coordinates to satisfy `|φ| < π/2`, `N + h > 0`, and the position formula.  For each accepted result it samples the corners and 16 random points of the arguments' intervals and requires the oracle's value in the result, comparing angles modulo 2π, the sidereal angle's midpoint in `[0, 2π]`, and each longitude in the range of its formula.  For each case of the review's list it requires the stated status.
+`make frames` runs the containment test.  [The oracle](../../tests/frames/oracle.py) evaluates the model in mpmath at 40 digits, apart from the programs: the sidereal time from `gstime`'s polynomial, the rotations from SOFA's matrices, the geodetic coordinates of a point by the fixed-point iteration `φ = atan2(z + e² N sin φ, p)`, and TAI − UTC by a binary search of the IERS's [`leap-seconds.list`](../../tests/frames/leap-seconds.list).  It first reproduces the values of SOFA's test suite for `iauGmst82`, `iauPom00`, `iauGc2gd`, `iauGd2gc`, `iauDat`, `iauUtctai`, `iauTaitt`, and `iauUtcut1`, from ERFA's copy of the suite, and requires its geodetic coordinates to satisfy `|φ| < π/2`, `N + h > 0`, and the position formula.  For each accepted result it samples the corners and 16 random points of the arguments' intervals and requires the oracle's value in the result, comparing angles modulo 2π, the sidereal angle's midpoint in `[0, 2π]`, and each longitude in the range of its formula.  For each case of the review's list it requires the stated status.
 
 The oracle also compares every accepted result with ERFA's routines through `pyerfa`, a test-only dependency of the oracle: `gmst82`; `rz`, `pom00`, `rxr`, and `rxp`; `gd2gc` and `gc2gd` with WGS 84; and `jd2cal`, `dat`, `utctai`, `taitt`, and `utcut1`.  ERFA computes in binary64, so its value must lie in the interval widened by a bound on ERFA's own error, which the largest difference between ERFA and the mpmath model must stay below.
 

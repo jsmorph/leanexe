@@ -51,8 +51,8 @@ a module that exports `parse`, `hexMatches`, and `render` as functions 6, 8, and
 
 `uv run tests/manifest-check/diagram.py Demos/ManifestCheck/coverage.svg` draws the figure, which
 shows the stages of the command with the theorem and the specification of each, the host's inputs
-and the other parts trusted without proof, and the verdicts of the first two lines of the driver's
-manifest of mixed verdicts.
+and the other parts trusted without proof, and the verdicts of the first two lines of the manifest
+of mixed verdicts of `tests/demos.py`.
 
 ## The pure core computes its specification
 
@@ -256,19 +256,19 @@ whose `open_how` record, `openHowBytes`, holds the resolution flags `RESOLVE_BEN
 calls `openat2` up to four times, again after each `EAGAIN` of the first three (`openCalls`), which
 `run_openHow` of [the record's proof](../../Verified/ShimA64/OpenHow.lean) and `run_openLoop` and
 `openStub_sim` of [the stub's proof](../../Verified/ShimA64/Open.lean) prove.  The shim never falls
-back to `openat`: `ENOSYS` gives errno 29 (`io`), and `errnoOf` gives `EXDEV`, Linux's refusal of
-a resolution that leaves the directory, as 63 (`perm`).  With `RESOLVE_BENEATH`, openat2(2) refuses
-an absolute name, a `..` that leaves the directory, and a symbolic link, absolute or relative,
-whose target lies outside it, and `RESOLVE_NO_MAGICLINKS` refuses magic links such as those of
+back to `openat`: `ENOSYS` gives errno 29 (`io`), and `errnoOf` gives `EXDEV`, Linux's refusal of a
+resolution that leaves the directory, as 63 (`perm`).  With `RESOLVE_BENEATH`, openat2(2) refuses an
+absolute name, a `..` that leaves the directory, and a symbolic link, absolute or relative, whose
+target lies outside it, and `RESOLVE_NO_MAGICLINKS` refuses magic links such as those of
 `/proc/PID/fd`.  The repository's Wasmtime host preopens the directory with
 `wasi_config_preopen_dir` of [`hosts/wasmtime-host.c`](../../hosts/wasmtime-host.c), and Wasmtime
 resolves names with cap-std, which confines them as well.  `Confined` therefore states the names
 that the command asks the host to open, relative to descriptor 3, and relies on the host's
-resolution for the rest, which no theorem of the repository states for Linux's kernel.  In the
-driver's runs a manifest named with a `..` that leaves the directory gives status 63 (`perm`), and
-a line that names a file through such a `..`, by an absolute name, or through a link out of the
-directory gives FAILED, where `sha256sum -c` reads the file.  The driver's traces of the native
-executable show Linux refusing the `openat2` of each of these line names with `EXDEV`.
+resolution for the rest, which no theorem of the repository states for Linux's kernel.  In the runs
+of `tests/demos.py` a manifest named with a `..` that leaves the directory gives status 63 (`perm`),
+and a line that names a file through such a `..`, by an absolute name, or through a link out of the
+directory gives FAILED, where `sha256sum -c` reads the file.  Its traces of the native executable
+show Linux refusing the `openat2` of each of these line names with `EXDEV`.
 
 ## The native executable checks the manifest
 
@@ -375,28 +375,27 @@ reasons over its events.
 ## Building, running, and testing
 
 ```sh
-tests/manifest-check/run.sh
+make manifest-check
 build/tools/leanexe-wasmtime-host --dir build/manifest-check/dir --arg check --arg good.sha256 \
   run build/manifest-check/command.wasm
 build/manifest-check/command.elf good.sha256 3< build/manifest-check/dir
 qemu-aarch64 build/manifest-check/command.elf good.sha256 3< build/manifest-check/dir
-tests/linux/a64-wasi.sh
+make linux-a64-wasi
 make file-manifestCheck cases-manifestCheck
-tests/native/verified.sh --module manifestCheck
-tests/baremetal/verified.sh --module manifestCheck
+make native-verified-manifestCheck
+make baremetal-verified-manifestCheck
 ```
 
-[The demo's driver](../../tests/manifest-check/run.sh) checks the hashes of the reviewed
-specification and samples, builds the demo's modules, elaborates [the theorem
-statements](../../tests/manifest-check/Axioms.lean), which requires that each theorem use only the
-three axioms, emits and validates the command's module, and writes its executable with `a64-wasi
-wasm`, which fails when `genWasiElf` rejects the module.  It then runs the command in the Wasmtime
-host over a preopened test directory, on the host's processor, which must be AArch64 Linux, with the
-directory open as descriptor 3, and under `qemu-aarch64`, QEMU's user-mode emulator, or `QEMU_USER`
-when set, which must be QEMU 9.2 or later, the first release that implements `openat2`.  `RUNNERS`
-selects among the three.  In each runner, the runs on a manifest of matching files and on a
-manifest of mixed verdicts must write the verdicts of GNU `sha256sum -c` on the same manifest and
-exit with its status, 0 and 1, except that each name that leaves the directory, which
+`make manifest-check` checks the hashes of the reviewed specification and samples, elaborates [the
+theorem statements](../../tests/manifest-check/Axioms.lean), which requires that each theorem use
+only the three axioms, emits and validates the command's module, and writes its executable with
+`a64-wasi wasm`, which fails when `genWasiElf` rejects the module.
+[`tests/demos.py`](../../tests/demos.py) then runs the command in the Wasmtime host over a preopened
+test directory, on the host's processor, which must be AArch64 Linux, with the directory open as
+descriptor 3, and under `qemu-aarch64`, QEMU's user-mode emulator, which must be QEMU 9.2 or later,
+the first release that implements `openat2`.  In each runner, the runs on a manifest of matching
+files and on a manifest of mixed verdicts must write the verdicts of GNU `sha256sum -c` on the same
+manifest and exit with its status, 0 and 1, except that each name that leaves the directory, which
 `sha256sum -c` reads and finds OK, must give FAILED.  The two manifests cover matching files, a
 changed file, a missing file, an empty file, a file of 5 MiB and 17 bytes that takes 82 reads, a
 name with spaces, a binary-mode line, a last line without a newline, links inside and outside the
@@ -406,15 +405,15 @@ manifest, no argument, and two arguments must give status 1 and no output, the s
 manifest outside the directory status 63 (`perm`), and a standard output on `/dev/full` status 51
 (`nospc`), the errno of the write that failed.  No run writes to stderr.
 
-Natively, the driver runs the manifests of matching files and of mixed verdicts under strace.  The
-traces hold only `openat`, `openat2`, `read`, `statx`, `close`, `write`, and `exit_group`.  The one
-`openat` is the startup's check, which opens `.` relative to descriptor 3 with `O_DIRECTORY`, and
-every `openat2` opens a name beneath descriptor 3 with `O_RDONLY | O_CLOEXEC` and the resolution
-`RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS`.  Every `statx` passes the empty path with
-`AT_EMPTY_PATH` and the mask `STATX_ALL`, every `write` names descriptor 1, and every `read`,
-`statx`, and `close` names the descriptor that the last open returned, which a `close` closes
-before the next open and before the exit.  The `openat2` of `../outside/secret.txt`, of the
-absolute name, and of the link out of the directory fails in the kernel with `EXDEV`.
+Natively, `tests/demos.py` runs the manifests of matching files and of mixed verdicts under strace.
+The traces hold only `openat`, `openat2`, `read`, `statx`, `close`, `write`, and `exit_group`.  The
+one `openat` is the startup's check, which opens `.` relative to descriptor 3 with `O_DIRECTORY`,
+and every `openat2` opens a name beneath descriptor 3 with `O_RDONLY | O_CLOEXEC` and the resolution
+`RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS`.  Every `statx` passes the empty path with `AT_EMPTY_PATH`
+and the mask `STATX_ALL`, every `write` names descriptor 1, and every `read`, `statx`, and `close`
+names the descriptor that the last open returned, which a `close` closes before the next open and
+before the exit.  The `openat2` of `../outside/secret.txt`, of the absolute name, and of the link
+out of the directory fails in the kernel with `EXDEV`.
 
 Five more native runs on the manifest of matching files replace results with strace's injection.
 When the first read of `a.txt` fails with `EIO`, `a.txt` gives FAILED, the other lines OK, and the
@@ -423,30 +422,30 @@ and the run writes the verdicts of a run without injection.  When the first four
 the run stops after them with status 29 (`io`), the shim's errno for `EAGAIN`.  When the manifest's
 `close` fails with `EIO`, the run writes nothing and exits with status 29.  When every `write`
 returns 0, the run makes 11 writes of the 10 bytes of `a.txt`'s line and exits with status 77.  On
-AArch64 Linux, with `QEMU_USER=~/qemu-9.2/bin/qemu-aarch64`, QEMU 9.2.4 built from source, the
-driver prints `manifest check axiom check passed for 23 theorems`, the module's size, 17,882 bytes,
-the executable's size, 74,248 bytes, and its SHA-256,
-204e28743ab1d9e40136218d1da96786b265fffd8c76bdb22315c10fe02d5c12, and
-`manifest check: 34 runs passed, 39 verdicts agree with sha256sum -c`.
+AArch64 Linux with QEMU 9.2.4 built from source, a run of the demo's former driver,
+`tests/manifest-check/run.sh`, checked the axioms of 23 theorems and passed 34 runs, whose 39
+verdicts agree with `sha256sum -c`.  The module had 17,882 bytes, and the executable 74,248 bytes
+with the SHA-256 204e28743ab1d9e40136218d1da96786b265fffd8c76bdb22315c10fe02d5c12.
 
-The second command runs the module on the manifest `good.sha256` of the driver's test directory,
-after the driver has written both, and the third and fourth run the executable on it natively and
-under a `qemu-aarch64` of version 9.2 or later, with the directory open as descriptor 3.  Each
+The second command runs the module on the manifest `good.sha256` of the test directory, after
+`make manifest-check` has written both, and the third and fourth run the executable on it natively
+and under a `qemu-aarch64` of version 9.2 or later, with the directory open as descriptor 3.  Each
 writes `a.txt: OK`, `empty: OK`, `name with spaces: OK`, `big.bin: OK`, `sub/../a.txt: OK`, and
 `inside-link: OK`, one to a line, and exits with status 0.  The manifest's last line has no final
 newline, and its `big.bin` line is in binary mode.
 [`tests/linux/a64-wasi.sh`](../../tests/linux/a64-wasi.sh) writes the executable as `manifest.elf`
-from the module that `tools/Emit.lean` emits, with the commands of the demo's driver, and
+from the module that `tools/Emit.lean` emits, with the commands of `make manifest-check`, and
 elaborates [the executable's theorems](../../tests/TestSupport/A64/ImageFilesManifestCheck.lean)
 beside it, which requires that each use only the three axioms.
 
-`make cases` runs the 99 samples of [the verified
+`make cases-manifestCheck` runs the 99 samples of [the verified
 cases](../../Verified/Examples/Cases.lean) in Wasmtime against the specifications, and each case
-requires the blocks that stay allocated after the call: the manifest's and the result's for
-`parse`, the manifest's for `hexMatches`, and the name's and the result's for `render`.  It checks
-[the file theorems](File.lean), which state that `build/verified/manifestCheck.wasm`, which it
-writes, holds the module.  The native driver runs the same cases on the module's translation to C,
-compiled with CompCert, and the bare-metal driver on that translation under QEMU without an
+requires the blocks that stay allocated after the call: the manifest's and the result's for `parse`,
+the manifest's for `hexMatches`, and the name's and the result's for `render`.
+`make file-manifestCheck` checks [the file theorems](File.lean), which state that
+`build/verified/manifestCheck.wasm`, which it writes, holds the module.
+`make native-verified-manifestCheck` runs the same cases on the module's translation to C, compiled
+with CompCert, and `make baremetal-verified-manifestCheck` on that translation under QEMU without an
 operating system.
 
 ## Related examples

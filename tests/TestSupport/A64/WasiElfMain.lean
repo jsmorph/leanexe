@@ -19,7 +19,7 @@ executable of the module whose binary IN holds, with `_start` at the function th
 exports under that name and the memory's cap and the stack's room of the commands.  The command
 `a64-wasi module IN OUT CAP ...` writes, for each triple, the executable of the module file IN with
 a memory's cap of CAP pages to OUT, and prints the area's address, as
-`tests/linux/a64-wasi-clocks.sh` uses.  Each prints the generator's error and exits with status 1
+`tests/linux/a64-wasi.py clocks` uses.  Each prints the generator's error and exits with status 1
 when the generator rejects a module.
 -/
 

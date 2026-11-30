@@ -37,12 +37,12 @@ Williams's heap keeps its least element at the root, and his procedures, like Kn
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Queues.BinaryHeap.Compiled
+lake build Library.Queues.BinaryHeap.Compiled
 make file-heapQueue cases-heapQueue
-tests/native/verified.sh --module heapQueue
+make native-verified-heapQueue
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `heapInputs` in [the case inputs](../../../tests/TestSupport/Modules/BinaryHeap.lean): the empty input, an unpaired word, removals from the empty queue, repeated words, the words 0, `2^63`, and `2^64 - 1`, removal codes other than 1, a heap that shrinks and grows again in the same array, insertions in increasing and decreasing order, and long sequences of arbitrary operations.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each input with `expected`.  `make cases` runs the cases in Wasmtime and checks the file theorems, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `heapInputs` in [the case inputs](../../../tests/TestSupport/Modules/BinaryHeap.lean): the empty input, an unpaired word, removals from the empty queue, repeated words, the words 0, `2^63`, and `2^64 - 1`, removal codes other than 1, a heap that shrinks and grows again in the same array, insertions in increasing and decreasing order, and long sequences of arbitrary operations.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each input with `expected`.  `make cases-heapQueue` runs the cases in Wasmtime, `make file-heapQueue` checks the file theorems, and `make native-verified-heapQueue` runs the cases on the module's translation to C, compiled with CompCert.
 
 ## References
 

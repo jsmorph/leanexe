@@ -7,7 +7,7 @@ public import TestSupport.M7.SignedLoop
 /-!
 The kernel's check of the image of the signed step of `sgUsart3Tick` for the NUCLEO-F767ZI that
 `m7-windows signed-board` writes, `signed.bin`, and the theorems over that file.
-`tests/baremetal/m7-board.sh check signed` elaborates this file in the directory of the image, so
+`make m7-board-signed` elaborates this file in the directory of the image, so
 that `file_nat%` and `file_size%` read it, and no build target includes it.  The kernel evaluates
 `bootProgram` on `sgUsart3Tick`'s module and index and the words of the initial state `sgInit`,
 with the board's layout and initialization, and checks that the file's bytes are those of the

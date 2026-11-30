@@ -56,7 +56,7 @@ A dispatcher that ramps the generators from one schedule to another passes throu
 
 ## Theorems
 
-`make axioms` prints the axioms of every example and of every theorem below except `secure_flows`, which `checkWith_sound` uses, and the file theorems.  Each report names only `propext`, `Classical.choice`, and `Quot.sound`, or `propext` alone for `line_valid`, `grid_valid`, and `wscc_valid`, and the file check of `tests/verified/run.sh` requires the file theorems' reports to name only those three axioms.
+`make axioms` checks the axioms of every example and of every theorem below but the file theorems: each depends only on `propext`, `Classical.choice`, and `Quot.sound`, or on `propext` alone for `line_valid`, `grid_valid`, and `wscc_valid`.  `make file-linerating` requires the file theorems' reports to name only those three axioms.
 
 | Theorem | File | Hypotheses | Conclusion |
 |---|---|---|---|
@@ -166,13 +166,13 @@ The module statements describe execution in Talos's semantics, and the agreement
 ## Building and testing
 
 ```sh
-tools/leanrun --timeout 3h --threads 2 lake build Demos.LineRating.Theorems \
+lake build Demos.LineRating.Theorems \
   Demos.LineRating.Examples Demos.LineRating.NetworkTheorems Demos.LineRating.NetworkExamples \
   Demos.LineRating.NetworkWscc Demos.LineRating.NetworkRamp \
   Demos.LineRating.NetworkRampExamples Demos.LineRating.AssessTheorems \
   Demos.LineRating.AssessExamples Demos.LineRating.Module
-hosts/download-wasmtime.sh && hosts/build-wasmtime-host.sh
-make file-linerating cases-linerating
+make build/tools/leanexe-wasmtime-host
+make file-linerating
 uv run tests/linerating/linerating.py rate --conductor 60 --ambient 35 40 --wind 0.61 \
   --irradiance 1000
 uv run tests/linerating/linerating.py short --conductor 60 --ambient 35 40 --wind 0.61 \
@@ -202,7 +202,7 @@ uv run tests/linerating/ieee738.py check 1 300000 600000 -500000 -200000 -300000
 uv run tests/linerating/figure.py Demos/LineRating/rating.svg
 ```
 
-The build checks every theorem and example with the kernel and builds the verified compiler and the compilation.  `make file-linerating cases-linerating` writes `build/verified/linerating.wasm`, validates it with `wasm-tools`, runs the axiom audit of `make axioms`, and checks the file theorems, and the full `tests/verified/run.sh` runs the audit and the file check with those of the other modules.  The driver's `rate` prints the rating 778 A until t = 900 s, `short` allows 1,300 A for 286 s, `check` accepts the third row of the network table, `check --grid wscc` reports the overload of line 5–7 of the second row of the WSCC table, `assess` accepts the cold day's window with every line at 1,307 A and 281,875 kW, the second `rate` prints the console scenario's 959 A until t = 61,200 s on line 7–8, and the third 975 A on line 4–6.  `cases` compared 3,459 cases with the mirror, 1,392 for `rate`, 521 for `short`, 511 for `check`, 512 for `checkWscc`, and 523 for `assess`, and 1,039 least attack angles with the scan, with no difference.  The mirror's `example` prints the standard's rating of 1,025 A, `table` and `network` print the tables of the line and grid modules, `test` compares the WSCC table and the flows of the console's dispatch with the console's design, and `rate`, `short`, and `check` print the result words of the worked example's first row, its short-term row at 60 °C, and the network table's first row.  `figure.py` draws [the figure](#for-the-website) from the module's results.  The example modules import the body of `Nat.fold`, through which `LeanExe.loop` runs, with `import all Init.Data.Nat.Fold`, because core does not expose it to other modules and the kernel cannot otherwise evaluate a loop.  [The journal](journal.md) records the decisions and failures of the runs.
+The build checks every theorem and example with the kernel and builds the verified compiler and the compilation.  `make file-linerating` writes `build/verified/linerating.wasm`, validates it with `wasm-tools`, and checks the file theorems, and `make file-theorems` runs the file check with those of the other modules.  The driver's `rate` prints the rating 778 A until t = 900 s, `short` allows 1,300 A for 286 s, `check` accepts the third row of the network table, `check --grid wscc` reports the overload of line 5–7 of the second row of the WSCC table, `assess` accepts the cold day's window with every line at 1,307 A and 281,875 kW, the second `rate` prints the console scenario's 959 A until t = 61,200 s on line 7–8, and the third 975 A on line 4–6.  `cases` compared 3,459 cases with the mirror, 1,392 for `rate`, 521 for `short`, 511 for `check`, 512 for `checkWscc`, and 523 for `assess`, and 1,039 least attack angles with the scan, with no difference.  The mirror's `example` prints the standard's rating of 1,025 A, `table` and `network` print the tables of the line and grid modules, `test` compares the WSCC table and the flows of the console's dispatch with the console's design, and `rate`, `short`, and `check` print the result words of the worked example's first row, its short-term row at 60 °C, and the network table's first row.  `figure.py` draws [the figure](#for-the-website) from the module's results.  The example modules import the body of `Nat.fold`, through which `LeanExe.loop` runs, with `import all Init.Data.Nat.Fold`, because core does not expose it to other modules and the kernel cannot otherwise evaluate a loop.  [The journal](journal.md) records the decisions and failures of the runs.
 
 ## For the website
 
@@ -212,7 +212,7 @@ Grid operators can raise the capacity of a transmission line by rating it from m
 
 Caption: Left, the module's steady-state rating of a Drake conductor against the lower bound of the wind speed for three snapshots, with the worked examples' ratings marked; right, the range of each line's DC flow over the test grid's box of injections, colored by its limit in the assignment that the check accepts, against the limits of the ratings 778 A and 1,307 A at 230 kV.
 
-`uv run tests/linerating/figure.py Demos/LineRating/rating.svg`, after `make file-linerating cases-linerating`, draws the figure.  The left panel's ratings are the results of the module's `rate` at every 1 cm/s of the wind bound, each equal to the mirror's, and the right panel's flows come from the mirror's PTDFs.  The script requires the module to accept the drawn assignment of limits and to reject, at line 0–1, the summer limit on every line.  The script uses the colors, fonts, and light and dark styles of the site's figures, and the full check's item `linerating/figure` draws the figure again and requires it to equal this file.
+`uv run tests/linerating/figure.py Demos/LineRating/rating.svg`, after `make file-linerating`, draws the figure.  The left panel's ratings are the results of the module's `rate` at every 1 cm/s of the wind bound, each equal to the mirror's, and the right panel's flows come from the mirror's PTDFs.  The script requires the module to accept the drawn assignment of limits and to reject, at line 0–1, the summer limit on every line.  The script uses the colors, fonts, and light and dark styles of the site's figures, and `make linerating` draws the figure again and requires it to equal this file.
 
 ## References
 

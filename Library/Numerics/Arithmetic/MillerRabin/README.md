@@ -32,12 +32,12 @@ The product of two residues modulo a word can need 128 bits, so the modular arit
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Numerics.Arithmetic.MillerRabin.Compiled
+lake build Library.Numerics.Arithmetic.MillerRabin.Compiled
 make file-millerRabin cases-millerRabin
-tests/native/verified.sh --module millerRabin
+make native-verified-millerRabin
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../../README.md#commands).  The cases come from `powInputs` and `testInputs` in [the case inputs](../../../../tests/TestSupport/Modules/MillerRabin.lean): moduli 0 and 1, the exponents 0 and `2^64 - 1`, moduli near `2^64`, even numbers with bases for which `x^(n - 1)` is 1 modulo `n`, small primes and composites, the Carmichael number 561, strong pseudoprimes that pass at `j = 0`, 1, and 3, primes that pass at `j` up to 58, the bases 0, 1, `n - 1`, and `n` for a prime near `2^64`, numbers whose `n - 1` has 32 and 63 factors 2, a square root of 1 modulo `2^63 + 1` other than 1 and `n - 1`, primes near `2^61` and `2^64`, and arbitrary words.  The specification states `x^n mod m`, which no machine can evaluate for exponents near `2^64`, so the case inputs compute the expected values with `refPow`, repeated squaring, and theorems in the same file show that `powModRef` and `testRef` equal `powModSpec` and `testSpec`.  `make cases` runs the cases in Wasmtime, checks that no call allocates, and checks the file theorems, and [the native driver](../../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../../README.md#commands).  The cases come from `powInputs` and `testInputs` in [the case inputs](../../../../tests/TestSupport/Modules/MillerRabin.lean): moduli 0 and 1, the exponents 0 and `2^64 - 1`, moduli near `2^64`, even numbers with bases for which `x^(n - 1)` is 1 modulo `n`, small primes and composites, the Carmichael number 561, strong pseudoprimes that pass at `j = 0`, 1, and 3, primes that pass at `j` up to 58, the bases 0, 1, `n - 1`, and `n` for a prime near `2^64`, numbers whose `n - 1` has 32 and 63 factors 2, a square root of 1 modulo `2^63 + 1` other than 1 and `n - 1`, primes near `2^61` and `2^64`, and arbitrary words.  The specification states `x^n mod m`, which no machine can evaluate for exponents near `2^64`, so the case inputs compute the expected values with `refPow`, repeated squaring, and theorems in the same file show that `powModRef` and `testRef` equal `powModSpec` and `testSpec`.  `make cases-millerRabin` runs the cases in Wasmtime and checks that no call allocates, `make file-millerRabin` checks the file theorems, and `make native-verified-millerRabin` runs the cases on the module's translation to C, compiled with CompCert.
 
 ## References
 

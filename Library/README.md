@@ -50,10 +50,9 @@ The theorems that `verified_compile` generates state that the module computes it
 ## Builds and tests
 
 ```sh
-tools/source-layout
-tools/check-doc-links.mjs
-tools/leanrun --timeout 30m lake build Library.Native
-tools/leanrun --timeout 30m lake build Library.Sorting.Insertion.Compiled
+make layout doc-links
+lake build Library.Native
+lake build Library.Sorting.Insertion.Compiled
 ```
 
-The static checks cover import rules, registry paths, and local documentation links.  `Library.Native` builds the native definitions.  [The full check](../docs/verified-manual.md#the-full-check) gives the complete library build and its resource settings.  The [cold-cache procedure](../docs/verified-manual.md#memory-heavy-numerical-proofs) builds the memory-heavy proofs one at a time before the parallel build of the aggregate.  `tests/verified/run.sh` reads the module registries, emits and validates the modules, compares their cases with native Lean, checks the file theorems, and runs the accuracy checks.  The full check also runs the GPU tests.
+The static checks cover import rules, registry paths, and local documentation links.  `Library.Native` builds the native definitions.  `make build` builds the complete library, and `make check` runs [the full check](../docs/verified-manual.md#the-full-check).  The [cold-cache procedure](../docs/verified-manual.md#memory-heavy-numerical-proofs) builds the memory-heavy proofs one at a time before the parallel build of the aggregate.  `make emit` writes and validates the registered modules, `make cases` compares their cases with native Lean, `make file-theorems` checks the file theorems, and `make accuracy` runs the accuracy checks.  The full check also runs the GPU tests.

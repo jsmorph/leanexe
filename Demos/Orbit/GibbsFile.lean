@@ -6,7 +6,7 @@ public import LeanExe.Pipeline.FileBytes
 @[expose] public section
 
 /-! Checked after `make emit-gibbs` writes `build/verified/gibbs.wasm`, with
-`tools/leanrun --timeout 10m lake env lean Demos/Orbit/GibbsFile.lean`: the file holds
+`lake env lean Demos/Orbit/GibbsFile.lean`: the file holds
 `encode gibbsCompiled.module`, and it decodes to the module of `gibbsCompiled.bytes`. -/
 
 namespace Demos.Orbit.GibbsFile

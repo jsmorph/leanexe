@@ -158,13 +158,14 @@ pass: the proof shows it, and `body_bounded` states the bound of the whole body.
 
 ## The native executable writes the counts
 
-`genWasiElf` writes the command's AArch64 Linux executable of 69,632 bytes from the module, with
-the stubs of the shim for the stream functions, `args_sizes_get`, `args_get`, and `random_get`, and
-a linear memory of 4,096 pages.  `tests/linux/a64-wasi.sh` writes it as `histogram.elf` and
-elaborates the theorems of the file beside it, and the demo's driver writes it from the same module
-with the same commands as `build/random-histogram/command.elf` and runs it.  The theorems of the
-next table lie in [the executable's theorems](../../tests/TestSupport/A64/ImageFilesRandomHistogram.lean),
-[the footprints](Native.lean), and [the corollary under the shim](NativeCounts.lean).
+`genWasiElf` writes the command's AArch64 Linux executable of 69,632 bytes from the module, with the
+stubs of the shim for the stream functions, `args_sizes_get`, `args_get`, and `random_get`, and a
+linear memory of 4,096 pages.  `tests/linux/a64-wasi.sh` writes it as `histogram.elf` and elaborates
+the theorems of the file beside it, and `make random-histogram` writes it from the same module with
+the same commands as `build/random-histogram/command.elf` and runs it.  The theorems of the next
+table lie in [the executable's
+theorems](../../tests/TestSupport/A64/ImageFilesRandomHistogram.lean), [the
+footprints](Native.lean), and [the corollary under the shim](NativeCounts.lean).
 
 | Theorem | Statement |
 |---|---|
@@ -264,28 +265,27 @@ theorem gives the process's run, and the proof reasons over its events.
 ## Building, running, and testing
 
 ```sh
-tests/random-histogram/run.sh
+make random-histogram
 build/tools/leanexe-wasmtime-host --arg histogram --arg 1000 run build/random-histogram/command.wasm
 build/tools/leanexe-wasmtime-host --random-bytes build/random-histogram/fixed/residues.bytes \
   --arg histogram --arg 12 run build/random-histogram/command.wasm
 build/random-histogram/command.elf 1000
 qemu-aarch64 build/random-histogram/command.elf 1000
-tests/linux/a64-wasi.sh
+make linux-a64-wasi
 make file-randomHistogram cases-randomHistogram
-tests/native/verified.sh --module randomHistogram
-tests/baremetal/verified.sh --module randomHistogram
+make native-verified-randomHistogram
+make baremetal-verified-randomHistogram
 ```
 
-[The demo's driver](../../tests/random-histogram/run.sh) checks the hashes of the reviewed
-specification and samples, builds the demo's modules, elaborates [the theorem
-statements](../../tests/random-histogram/Axioms.lean) and requires the three axioms, emits and
-validates the command's module, and writes its executable with `a64-wasi wasm`, which fails when
-`genWasiElf` rejects the module.  It then runs the command in the Wasmtime host, on the host's
-processor, which must be AArch64 Linux, and under `qemu-aarch64`, which `RUNNERS` selects.  The runs
-with no argument, `0`, `abc`, `-5`, `+5`, and `99999999999999999999` write nothing and exit with
-status 2.  The runs with N of 1, 9, 10, 512, 513, 1,000, and 1,000,000, with `007`, and with `5`
-followed by `extra` exit with status 0 and write ten decimal counts that sum to N, 7 for `007` and
-5 for `5 extra`.  A run with N of 1,000 and standard output `/dev/full` exits with status 51,
+`make random-histogram` checks the hashes of the reviewed specification and samples, elaborates [the
+theorem statements](../../tests/random-histogram/Axioms.lean) and requires the three axioms, emits
+and validates the command's module, and writes its executable with `a64-wasi wasm`, which fails when
+`genWasiElf` rejects the module.  [`tests/demos.py`](../../tests/demos.py) then runs the command in
+the Wasmtime host, on the host's processor, which must be AArch64 Linux, and under `qemu-aarch64`.
+The runs with no argument, `0`, `abc`, `-5`, `+5`, and `99999999999999999999` write nothing and exit
+with status 2.  The runs with N of 1, 9, 10, 512, 513, 1,000, and 1,000,000, with `007`, and with
+`5` followed by `extra` exit with status 0 and write ten decimal counts that sum to N, 7 for `007`
+and 5 for `5 extra`.  A run with N of 1,000 and standard output `/dev/full` exits with status 51,
 `nospc`.  Natively and under QEMU, a run with N of 1,000 whose standard output appends to a file of
 500 bytes under a file size limit of 512 bytes, with `SIGXFSZ` ignored, exits with status 22,
 `fbig`, and leaves the file at 512 bytes, the last 12 of them digits and newlines.  None of these
@@ -303,46 +303,46 @@ with `abc` under strace makes only `exit_group`.
 
 strace's injection skips the call and leaves the buffer as it was, so the shim takes the buffer's
 earlier bytes as those of the short count, which `Counts` admits, since a reply may hold any bytes.
-No run of the driver gets a short count from Linux.  In a run outside the driver with a signal
-pending at each `getrandom`, which strace's `-e inject=getrandom:signal=SIGCONT` delivers, Linux
-7.0 returned all 4,096 and 3,904 bytes of the two calls of a run with N of 1,000, as
-`get_random_bytes_user` gives for reads of at most 4,096 bytes.  The same injection cut the
-5,000-byte `getrandom` of `clockrandom.elf` of `tests/linux/a64-wasi.sh` to 4,096 bytes, and the
-shim asked for the other 904 bytes at the buffer's address plus 4,096.
+No run of the former driver, `tests/random-histogram/run.sh`, got a short count from Linux.  In a
+run outside it with a signal pending at each `getrandom`, which strace's
+`-e inject=getrandom:signal=SIGCONT` delivers, Linux 7.0 returned all 4,096 and 3,904 bytes of the
+two calls of a run with N of 1,000, as `get_random_bytes_user` gives for reads of at most 4,096
+bytes.  The same injection cut the 5,000-byte `getrandom` of `clockrandom.elf` of
+`tests/linux/a64-wasi.sh` to 4,096 bytes, and the shim asked for the other 904 bytes at the buffer's
+address plus 4,096.
 
 These runs draw their random bytes from the operating system, so they check the counts only for
-their number, form, and sum.  The driver therefore also runs the module in the Wasmtime host with
-`--random-bytes FILE`, under which each call of `random_get` takes the next bytes of FILE and
+their number, form, and sum.  `tests/demos.py` therefore also runs the module in the Wasmtime host
+with `--random-bytes FILE`, under which each call of `random_get` takes the next bytes of FILE and
 returns errno 29, `io`, when fewer bytes remain than it asks for.  [The expected
-outputs](../../tests/random-histogram/Expected.lean) evaluate `parseSpec`, `words`,
-`histogramSpec`, and `renderSpec`, with the calls that `Draws` states, on each case's arguments and
-bytes, and each run must write that output byte for byte and exit with that status.  The cases are
-N of 12 with words chosen for the residues, among them words with the top bit set; N of 1,025 with
-8,200 bytes of a fixed generator, which calls of 4,096, 4,096, and 8 bytes take; N of 512 with 4,196
-bytes, of which one call takes 4,096; N of 513 with 4,103 bytes, whose second call finds 7 of its 8
-bytes, so the run writes nothing and exits with status 29; N of 1 with no bytes, status 29; and
-`abc` with no bytes, a refusal with status 2 before any call.  The driver prints
-`random histogram axiom check passed for 14 theorems`, the executable's size, and
-`random histogram: 60 runs passed`.
+outputs](../../tests/random-histogram/Expected.lean) evaluate `parseSpec`, `words`, `histogramSpec`,
+and `renderSpec`, with the calls that `Draws` states, on each case's arguments and bytes, and each
+run must write that output byte for byte and exit with that status.  The cases are N of 12 with
+words chosen for the residues, among them words with the top bit set; N of 1,025 with 8,200 bytes of
+a fixed generator, which calls of 4,096, 4,096, and 8 bytes take; N of 512 with 4,196 bytes, of
+which one call takes 4,096; N of 513 with 4,103 bytes, whose second call finds 7 of its 8 bytes, so
+the run writes nothing and exits with status 29; N of 1 with no bytes, status 29; and `abc` with no
+bytes, a refusal with status 2 before any call.  A run of the former driver checked the axioms of 14
+theorems and passed 60 runs.
 
 The second, fourth, and fifth commands run the module, the executable, and the executable under
-QEMU's user-mode emulator with N of 1,000, after the driver has written them.  Each writes ten
-lines, the counts of the words whose residue mod 10 is 0, 1, and so on to 9, each in decimal without
-a leading zero, which sum to N, and exits with status 0.  One run of the executable wrote `110`,
-`93`, `92`, `106`, `106`, `93`, `94`, `90`, `102`, and `114`.  The third command runs the module on
-the 12 words of the case with chosen residues and writes `2`, `1`, `0`, `1`, `1`, `2`, `1`, `1`,
-`1`, and `2`.
+QEMU's user-mode emulator with N of 1,000, after `make random-histogram` has written them.  Each
+writes ten lines, the counts of the words whose residue mod 10 is 0, 1, and so on to 9, each in
+decimal without a leading zero, which sum to N, and exits with status 0.  One run of the executable
+wrote `110`, `93`, `92`, `106`, `106`, `93`, `94`, `90`, `102`, and `114`.  The third command runs
+the module on the 12 words of the case with chosen residues and writes `2`, `1`, `0`, `1`, `1`, `2`,
+`1`, `1`, `1`, and `2`.
 
 `tests/linux/a64-wasi.sh` writes the executable from the module that `tools/Emit.lean` emits and
 elaborates the executable's theorems beside it, which requires the three axioms of each.
-`make cases` runs the 74 samples of [the verified
+`make cases-randomHistogram` runs the 74 samples of [the verified
 cases](../../Verified/Examples/Cases.lean) in Wasmtime against the specifications, and each case of
 `histogram` and `render` requires two blocks to stay allocated after the call, the argument's and
-the result's.  It also checks [the file theorems](File.lean), which state that the file that it
-writes holds the module.  [The native driver](../../tests/native/verified.sh) runs the same cases
-on the module's translation to C, compiled with CompCert, and [the bare-metal
-driver](../../tests/baremetal/verified.sh) runs them on that translation under QEMU without an
-operating system.  Each driver requires every case to pass.
+the result's.  `make file-randomHistogram` checks [the file theorems](File.lean), which state that
+the file that it writes holds the module.  `make native-verified-randomHistogram` runs the same
+cases on the module's translation to C, compiled with CompCert, and
+`make baremetal-verified-randomHistogram` runs them on that translation under QEMU without an
+operating system.  Each requires every case to pass.
 
 ## Related examples
 

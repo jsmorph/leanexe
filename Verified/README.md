@@ -759,9 +759,10 @@ constructs a scalar module-typing proof through the [validity proof generator](.
 Each accepted module receives `Spec.Validity.Module`, checked encoding and decoding, and native
 entry refinement in its `bytes` theorem.  These proofs use Talos and the specified host relations.
 Real engine instantiation, host conformance, file emission, and host progress remain external
-assumptions.  The [execution tests](../tests/wasi/run.sh) run Wasmtime, scripted hosts, and
-emitted modules, and [the flat call tests](../tests/wasi/sys-run.sh) check the call table against
-the witx and run every flat call in Wasmtime.
+assumptions.  The WASI tests, `make wasi-checks`, `make wasi-bytes`, `make wasi-host`, and `make
+wasi-NAME`, run Wasmtime, scripted hosts, and emitted modules, and [the flat call
+tests](../tests/wasi/sys-run.sh) of `make wasi-sys` check the call table against the witx and run
+every flat call in Wasmtime.
 
 ### The Linux shim
 

@@ -103,13 +103,13 @@ rejected.  The test expects `build/decode-test` to hold the extracted modules of
 the testsuite scripts in the CodeLib checkout.
 
 ```sh
-tools/leanrun --timeout 60m lake env lean --run tests/decoder/DecodeTest.lean \
+lake env lean --run tests/decoder/DecodeTest.lean \
   "$(command -v wasm-tools)" build/decode-test
 ```
 
 [`tools/Emit.lean`](../../tools/Emit.lean) also checks, for each module it
-writes, that the decoder reads the bytes back as the module.  The test drivers,
-such as `tests/verified/run.sh`, run the written files in Wasmtime.
+writes, that the decoder reads the bytes back as the module.  The tests, such
+as `make cases`, run the written files in Wasmtime.
 [The table-profile proofs](../../tests/decoder/TableProfile.lean) check the
 table-free empty module's exact bytes, the admitted table's round trip,
 table-export bounds, and rejection of unsupported table types, limits,

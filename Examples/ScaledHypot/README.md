@@ -34,14 +34,14 @@ error relative to the exact length.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.ScaledHypot.Compiled
+lake build Examples.ScaledHypot.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.ScaledHypot.Compiled Examples.ScaledHypot.compiled.module build/verified/scaledHypot.wasm
 build/tools/leanexe-wasmtime-host call build/verified/scaledHypot.wasm scaledHypot f64 \
   f64:4613937818241073152 f64:4616189618054758400 f64:4617315517961601024
 make file-scaledHypot cases-scaledHypot
-tests/native/verified.sh --module scaledHypot
+make native-verified-scaledHypot
 ```
 
 The first commands build the verified compilation and its theorems, write the module, and call it in

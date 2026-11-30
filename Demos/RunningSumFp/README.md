@@ -106,9 +106,7 @@ with the modeled floating-point and host semantics require external execution te
 
 Commands run from the repository root, and [the host
 setup](../../docs/verified-manual.md#the-wasmtime-host) provides the pinned Wasmtime host and its
-deterministic floating-point profile.  On an 8-CPU host with about 12 GiB of memory, the tested
-profile uses `LEANRUN_THREADS=3` and `LEANRUN_MEMORY_HIGH=10G`, with a 12 GiB maximum, which [the
-resource instructions](../../AGENTS.md#lean-process-limits) describe.
+deterministic floating-point profile.
 
 ```sh
 make running-sumfp

@@ -2,7 +2,7 @@
 
 [`tests/web/serve.py`](serve.py) serves pages that run this project's WGSL kernels on a browser's
 WebGPU and its verified modules in the browser's WebAssembly engine.  The kernel test page runs the
-cases that [`tests/wgsl/run.sh`](../wgsl/run.sh) writes and compares every output word with native
+cases that [`tests/wgsl/emit.sh`](../wgsl/emit.sh) writes and compares every output word with native
 Lean's.  The GPT-2 page runs GPT-2 124M in binary32, with each kernel on WebGPU, in `gpt32.wasm` on
 the CPU, or on both with their scores compared.  The recount page recounts a ranked-choice contest
 from a canonical ballot file on the reader's computer with the tabulator's Oakland module
@@ -24,22 +24,20 @@ uv run tests/gpt32/generate.py --export
 uv run tests/web/serve.py
 ```
 
-The address http://127.0.0.1:8000/ links to the pages.  At start, the server writes what is missing
-from `build/`.  When `build/wgsl` lacks a kernel text that the pages load or `cases.txt`, it runs
-`tests/wgsl/run.sh --emit-only`, which writes the verified compiler's kernels and the cases of
-[`tests/wgsl/Cases.lean`](../wgsl/Cases.lean) and of [the verified GPT-2
-corpus](../../Demos/Gpt32/VerifiedCases.lean).  It also writes the verified modules
-`build/verified/gpt32.wasm`, the sampler's module `build/verified/gpt.wasm`, and the tabulator's
-modules `build/verified/rcvTabulate.wasm` and `build/verified/rcvMaine.wasm`, and the conjunction
-program's module `build/verified/conjunction.wasm`, whose builds and emissions it runs under
-`tools/leanrun` with 8 GiB of memory and two hours each, and it builds the
-program printer `gpt32-lines`.  The server
-writes only missing files.  After a change to a kernel, to the cases, or to the GPT-2 programs,
-[`tests/wgsl/run.sh`](../wgsl/run.sh) rewrites the kernel directory, and the server writes again
-any file that has been deleted.  The pages serve what the kernel directory holds: after
-`tests/wgsl/run.sh --verified`, the kernel page runs that option's cases.
+The address http://127.0.0.1:8000/ links to the pages.  At start, in a tree that `make build` has
+built, the server writes what is missing from `build/`.  When `build/wgsl` lacks a kernel text that
+the pages load or `cases.txt`, it runs [`tests/wgsl/emit.sh`](../wgsl/emit.sh), which writes the
+verified compiler's kernels and the cases of [`tests/wgsl/Cases.lean`](../wgsl/Cases.lean), of [the
+verified GPT-2 corpus](../../Demos/Gpt32/VerifiedCases.lean), and of [the WGSL examples'
+cases](../../Verified/Examples/WgslCasesMain.lean).  It runs `make emit-NAME` for each missing
+verified module: `build/verified/gpt32.wasm`, the sampler's module `build/verified/gpt.wasm`, the
+tabulator's modules `build/verified/rcvTabulate.wasm` and `build/verified/rcvMaine.wasm`, and the
+conjunction program's module `build/verified/conjunction.wasm`.  It runs `lake build gpt32-lines`
+when the program printer `gpt32-lines` is missing.  The server writes only missing files.  After a
+change to a kernel, to the cases, or to the GPT-2 programs, [`tests/wgsl/emit.sh`](../wgsl/emit.sh)
+rewrites the kernel directory, and the server writes again any file that has been deleted.
 [`tests/gpt32/generate.py`](../gpt32/generate.py) writes the texts of the verified GPT-2 kernels to
-`build/wgsl` under the names that `tests/wgsl/run.sh` gives them.
+`build/wgsl` under the names that `tests/wgsl/emit.sh` gives them.
 
 Browsers expose WebGPU only to secure contexts, which include http://127.0.0.1 and http://localhost
 but not a plain-HTTP address of another machine.  A browser on another machine reaches the pages at
@@ -50,11 +48,14 @@ lists it.  `--port` chooses another port.
 
 ## Kernel tests: `/kernels/`
 
-The page runs the cases of `cases.txt` on the kernels that the cases name.  These are the 694
-cases of [`tests/wgsl/Cases.lean`](../wgsl/Cases.lean) and of [the verified GPT-2
-corpus](../../Demos/Gpt32/VerifiedCases.lean), on the verified compiler's kernels of [the binary32
-example](../../Examples/Binary32/Compiled.lean) under the names `scale`, `axpyArray`, `matVec`, and
-`condMix`, and of [the binary32 GPT-2 compilation](../../Demos/Gpt32/Verified.lean).  The page
+The page runs the cases of `cases.txt` on the kernels that the cases name.  These are the cases
+of [`tests/wgsl/Cases.lean`](../wgsl/Cases.lean), of [the verified GPT-2
+corpus](../../Demos/Gpt32/VerifiedCases.lean), and of [the WGSL examples'
+cases](../../Verified/Examples/WgslCasesMain.lean), on the verified compiler's kernels of [the
+binary32 example](../../Examples/Binary32/Compiled.lean) under the names `scale`, `axpyArray`,
+`matVec`, and `condMix` and under their own names, of [the WGSL
+examples](../../Verified/Examples/Wgsl.lean), and of [the binary32 GPT-2
+compilation](../../Demos/Gpt32/Verified.lean).  The page
 binds and dispatches each case as `leanexe-webgpu-host run` does for
 [`tests/wgsl/run.sh`](../wgsl/run.sh), reads the output buffer, and compares each word with native
 Lean's.  The cases include subnormal values, infinities, NaNs, and arrays of up to 4,096 elements.

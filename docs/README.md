@@ -13,7 +13,7 @@ These documents describe leanexe's design, its verified compiler and back ends, 
 
 | Document | Content |
 |---|---|
-| [Verified Compiler Manual](verified-manual.md) | The compiler's one theorem for every program, the `implements` and `trapFree` theorems, the pure dialect, `verified_compile` and its generated theorems, allocation and depth bounds, the Wasmtime and WebGPU hosts, testing, examples, and `tools/leanrun` |
+| [Verified Compiler Manual](verified-manual.md) | The compiler's one theorem for every program, the `implements` and `trapFree` theorems, the pure dialect, `verified_compile` and its generated theorems, allocation and depth bounds, the Wasmtime and WebGPU hosts, testing, examples, and builds |
 | [Verified WASI Manual](wasi.md) | `verified_compile_wasi`: Lean actions compiled to WebAssembly modules that import WASI Preview 1, with proofs that relate the exports' runs to the actions and their ordered I/O effects |
 | [Verified compiler: WASI Preview 1 design](verified-wasi-design.md) | The design behind the WASI manual: the pinned WASI specification, the Lean API, packed memory and the ABI, the observable semantics and host assumptions, and the module construction and its proofs |
 

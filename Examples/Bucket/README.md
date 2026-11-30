@@ -34,14 +34,14 @@ width of 0 gives an infinite or NaN quotient, which the conversion maps to 2^64 
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Bucket.Compiled
+lake build Examples.Bucket.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Bucket.Compiled Examples.Bucket.compiled.module build/verified/bucket.wasm
 build/tools/leanexe-wasmtime-host call build/verified/bucket.wasm bucket i64 \
   f64:4612811918334230528 f64:0 f64:4607182418800017408
 make file-bucket cases-bucket
-tests/native/verified.sh --module bucket
+make native-verified-bucket
 ```
 
 The first commands build the verified compilation and its theorems, write the module, and call it in

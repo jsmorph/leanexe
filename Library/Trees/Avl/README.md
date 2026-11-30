@@ -32,12 +32,12 @@
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Trees.Avl.Compiled
+lake build Library.Trees.Avl.Compiled
 make file-avlTree cases-avlTree
-tests/native/verified.sh --module avlTree
+make native-verified-avlTree
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `avlInputs` in [the case inputs](../../../tests/TestSupport/Modules/Avl.lean): the trees that Algorithm A builds from every order of one, two, four, five, and seven keys and from four longer sequences, which together hold every case of steps A7 to A9 at the root and one and two levels below it, a tree whose keys lie on both sides of `2^63`, balanced trees of 300, 3,000, and 5,000 keys, chains of 3,000 nodes and small trees whose factors do not match their heights, and two trees that are not search trees.  Each tree of at most 16 nodes takes its keys, and a larger tree its first, middle, and last keys, each with the words next to it, and every tree takes the words 0, 1, `2^63 - 1`, `2^63`, and `2^64 - 1`.  `make cases` runs the cases in Wasmtime, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `avlInputs` in [the case inputs](../../../tests/TestSupport/Modules/Avl.lean): the trees that Algorithm A builds from every order of one, two, four, five, and seven keys and from four longer sequences, which together hold every case of steps A7 to A9 at the root and one and two levels below it, a tree whose keys lie on both sides of `2^63`, balanced trees of 300, 3,000, and 5,000 keys, chains of 3,000 nodes and small trees whose factors do not match their heights, and two trees that are not search trees.  Each tree of at most 16 nodes takes its keys, and a larger tree its first, middle, and last keys, each with the words next to it, and every tree takes the words 0, 1, `2^63 - 1`, `2^63`, and `2^64 - 1`.  `make cases-avlTree` runs the cases in Wasmtime, and `make native-verified-avlTree` runs them on the module's translation to C, compiled with CompCert.
 
 ## References
 

@@ -59,7 +59,7 @@ The theorems hold for every sequence `x` of segment results, starting from the s
 [`Stream.lean`](Stream.lean) carries the theorems to every byte stream: `machine` has the type of the machine of [the delimited framing](../../LeanExe/Requests/Delimited.lean), so `delimAnswers machine maxSegment init bs` is the specification of the answers to the bytes `bs`, and every theorem above holds for `inputs bs`.  M5 and M8 drop the requirements' hypothesis that the record passes the communication checks, since a record that fails them gets `FAULT` by M3.  [`Cases.lean`](Cases.lean) evaluates the specification when it builds: the two test vectors, the machine's answer to the scan vector, the schedule's scenarios that the machine decides, limits at and beyond their values, and the agreement of the history terms with the machine's state on a run through every state.
 
 ```sh
-tools/leanrun --timeout 30m lake build Demos.Bms.Theorems Demos.Bms.Stream Demos.Bms.Cases
+lake build Demos.Bms.Theorems Demos.Bms.Stream Demos.Bms.Cases
 ```
 
 ## The program
@@ -102,7 +102,7 @@ B3a bounds the windows other than the window of a delimiter after a non-empty se
 | Run | Scenarios | Answers equal to the mirror and to `bms-replay` | Further checks |
 |---|---|---|---|
 | `m7-qemu.sh bms` | 33 passed, 4 skipped | 261 | The kernel's check of `bms-cmsdk-qemu.bin` |
-| `m7-board.sh emulate bms` | 33 passed, 4 skipped | 260 | No unexpected warning in Renode's log |
+| Renode 1.17.0, through the removed `m7-board.sh emulate bms` | 33 passed, 4 skipped | 260 | No unexpected warning in Renode's log |
 | `USBRESET=0483:374b m7-board.sh nrst bms /dev/ttyACM0` | 37 passed | 288, in 5 parts between board resets | `USART_CR3` read `0x00001000` over SWD after the run |
 | `USBRESET=0483:374b m7-board.sh measure bms /dev/ttyACM0` | 33 passed, 4 skipped | 256 | `USART_CR3` read `0x00001000` |
 
@@ -120,15 +120,13 @@ The measurement image `bms-dwt.bin` records each window's cycles, classified by 
 
 The board's run confirms the requirements' timing values.  The time from the sampling of a record to its current answer was at most 133.6 ms in normal operation, against the estimate of 156.7 ms.  The answer arrived 7.5 to 11.5 ms after the line times of the record and the answer, of which the window of a delimiter takes 7.6 ms, while the estimate allows 20 ms for the window and the latency.  A lease outlasted its renewal by at least 244.3 ms in normal operation, against the estimate of 166.6 ms, and by 146.0 ms after a lost delimiter, against about 64.6 ms.  The bridge sampled and sent its first byte at most 7.6 ms late, against `T_sample` of 20 ms, and released the relays at most 1.3 ms after a lease's end, against `T_act` of 20 ms, so `T_ans` of 100 ms, `T_lease` of 500 ms, `T_sample`, and `T_act` stand.
 
-The commands below build the modules, check the images, and run them.  `m7-board.sh check` and `m7-qemu.sh` need 24 GB for the kernel's checks of the files, and the compilation of the step takes 8 minutes.  The board's runs need the board and no Lean, so `m7-board.sh replay` checks their logs on a machine with Lean.
+The commands below build the modules, check the images, and run them.  `make m7-board-bms` and `make m7-qemu-bms` need 24 GB for the kernel's checks of the files, and the compilation of the step takes 8 minutes.  The board's runs need the board and no Lean, so `make m7-board-replay` checks their logs on a machine with Lean.
 
 ```sh
-tools/leanrun --timeout 60m --memory-high 12G lake build Demos.Bms.Abs Demos.Bms.Compiled \
+lake build Demos.Bms.Abs Demos.Bms.Compiled \
   TestSupport.M7.BmsLoop bms-replay
-tests/baremetal/m7-qemu.sh bms
-tests/baremetal/m7-board.sh check bms
-RENODE=renode tests/baremetal/m7-board.sh emulate bms
-USBRESET=0483:374b tests/baremetal/m7-board.sh nrst bms /dev/ttyACM0
-USBRESET=0483:374b tests/baremetal/m7-board.sh measure bms /dev/ttyACM0
-tests/baremetal/m7-board.sh replay build/baremetal/m7-board/bms
+make m7-qemu-bms m7-board-bms m7-board-dwt
+USBRESET=0483:374b tests/baremetal/m7-board.sh nrst build/baremetal/m7-board/bms.bin bms /dev/ttyACM0
+USBRESET=0483:374b tests/baremetal/m7-board.sh measure build/baremetal/m7-board/bms-dwt.bin bms /dev/ttyACM0
+make m7-board-replay PREFIX=build/baremetal/m7-board/bms
 ```

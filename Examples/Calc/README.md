@@ -40,16 +40,16 @@ the `Flat` class.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Calc.Compiled
+lake build Examples.Calc.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Calc.Compiled Examples.Calc.compiled.module build/verified/calculator.wasm
 build/tools/leanexe-wasmtime-host call build/verified/calculator.wasm calcRun \
   list:i64,i64,i64 array-u64:0,5,2,4,1,6
 build/tools/leanexe-wasmtime-host call build/verified/calculator.wasm undo \
   list:i64,i64,i64 i64:14 i64:3 i64:1 i64:6
 make file-calculator cases-calculator
-tests/native/verified.sh --module calculator
+make native-verified-calculator
 ```
 
 The first commands build the verified compilation and its theorems, write the module, and call it in

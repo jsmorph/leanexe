@@ -1,5 +1,5 @@
 
-/-! The cases of the drone corpus.  `tests/drone/oracle.sh` appends this file to the reference
+/-! The cases of the drone corpus.  `make drone-oracle` appends this file to the reference
 implementation's `LeanExe/Examples/Drone.lean` and runs the result natively.  With the argument
 `corpus`, each output line is a terrain and the reference `compute` of it, as comma-separated words
 joined by `|`.  With `cases`, each line is a call of one of the reference functions in the case

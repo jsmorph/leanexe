@@ -6,7 +6,7 @@ public import LeanExe.Pipeline.FileBytes
 @[expose] public section
 
 /-! Checked after `make emit-sinh` writes `build/verified/sinh.wasm`, with
-`tools/leanrun --timeout 10m lake env lean Library/Numerics/Float64/Sinh/SinhFile.lean`: the file holds
+`lake env lean Library/Numerics/Float64/Sinh/SinhFile.lean`: the file holds
 `encode Sinh.compiled.module`, so it decodes to the module of `SinhBytes.sinh_module_accuracy`,
 which states the byte theorems of both `sinh` and `cosh`. -/
 

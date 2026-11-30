@@ -37,15 +37,15 @@ builds](../../docs/verified-manual.md#loops-and-builds) states.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.SumArray.Compiled
+lake build Examples.SumArray.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.SumArray.Compiled Examples.SumArray.compiledFolds.module build/verified/folds.wasm
 build/tools/leanexe-wasmtime-host call build/verified/folds.wasm productArray i64 array-u64:2,3,7
 make file-sumArray cases-sumArray
 make file-folds cases-folds
-tests/native/verified.sh --module sumArray
-tests/native/verified.sh --module folds
+make native-verified-sumArray
+make native-verified-folds
 ```
 
 The first commands build the verified compilations and their theorems, write the module of

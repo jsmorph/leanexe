@@ -7,7 +7,7 @@ public import TestSupport.M7.CrcLoop
 /-!
 The kernel's check of the image of the CRC-32 step `crcUsart3Tick` for the NUCLEO-F767ZI that
 `m7-windows crc-board` writes, `crc.bin`, and the theorems over that file.
-`tests/baremetal/m7-board.sh check crc` elaborates this file in the directory of the image, so that
+`make m7-board-crc` elaborates this file in the directory of the image, so that
 `file_nat%` and `file_size%` read it, and no build target includes it.  The kernel evaluates
 `bootProgram` on the layout `areaBoot` of the step's module, whose setup holds the nonzero words
 of the area's prefix as immediates, and on the module, the index 5, and the initial state

@@ -6,7 +6,7 @@ public import TestSupport.Host
 @[expose] public section
 
 /-! Cases of the module `chisquare`.  `cases` prints the module cases of `tail`, `cdf`, and
-`quantile` for `tests/verified/run.sh`, and `bits` prints the bit patterns of the inputs and results that
+`quantile` for `tests/verified/cases.py`, and `bits` prints the bit patterns of the inputs and results that
 `tests/gate/distribution.py` checks against mpmath: one line `tail k x status lo hi`,
 `cdf k x status lo hi`, or `quantile k p h status lo hi` per call. -/
 

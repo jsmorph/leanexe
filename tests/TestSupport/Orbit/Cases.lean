@@ -6,7 +6,7 @@ public import TestSupport.Host
 @[expose] public section
 
 /-! Cases of the orbit-determination modules.  `cases` prints the module cases of `gibbsBounds`
-and `lambertBounds` for `tests/verified/run.sh`.  `gibbs` reads lines of the bit patterns of the
+and `lambertBounds` for `tests/verified/cases.py`.  `gibbs` reads lines of the bit patterns of the
 twenty endpoints of `gibbsBounds` and prints the status and the bit patterns of the three
 intervals, and `lambert` reads lines of the bit patterns of the nineteen arguments of
 `lambertBounds` and prints the status and the bit patterns of the seven intervals, for

@@ -67,13 +67,13 @@ The theorems are in [the accuracy theorem](Log1pTheorem.lean), [the exceptional 
 | `Log1pFile.log1p_file`, `log1p_file_decode` | `build/verified/log1p.wasm` holds `encode Log1p.compiled.module` and decodes to the module of `log1p_bytes_accuracy`. |
 | `Log1pTheoremNear.log1p_near` | For finite `x` with `a ≥ 2^-29`, `Log1p.log1p x` is a nearest rounding of a real within `errBound a` of `log (1 + a)` (`F64Near.Near`), with `errBound` defined in the same module. |
 
-`log1p_within_one`, every exceptional value, and `log1p_bytes_accuracy` report only the axioms `propext`, `Classical.choice`, and `Quot.sound`.  `tests/verified/run.sh` builds `Library.Numerics.Float64.Log1p.Log1pBytes`, checks `Log1pFile.lean` against the `log1p.wasm` that it writes earlier in the same run, and fails unless both file theorems report exactly the three permitted axioms.  A run of the script passes this check for the `log1p` entry of `tests/verified/numerics.txt`.
+`log1p_within_one`, every exceptional value, and `log1p_bytes_accuracy` report only the axioms `propext`, `Classical.choice`, and `Quot.sound`.  `make file-log1p` writes `log1p.wasm`, checks `Log1pFile.lean` against it, and fails unless both file theorems report only the three permitted axioms.  A run of the check passes for the `log1p` entry of `tests/verified/numerics.txt`.
 
 ## Proof
 
 ### Modules
 
-The table below lists the chain's own modules in dependency order.  It takes the exact conversion of `k` from `Signed64Value.toFloat_exact` of [the `Int64` values](../../../../LeanExe/ProofKit/Signed64Value.lean), and `AtanTheoremConst` and `AtanTheoremReduce` of [the arctangent's proof](../Atan/README.md), with the modules they import, for rational evaluation and word facts.  `tests/verified/run.sh` builds the chain through `Library.Numerics.Float64.Log1p.Log1pBytes`, which [the library aggregate](../../../../Library.lean) also includes.
+The table below lists the chain's own modules in dependency order.  It takes the exact conversion of `k` from `Signed64Value.toFloat_exact` of [the `Int64` values](../../../../LeanExe/ProofKit/Signed64Value.lean), and `AtanTheoremConst` and `AtanTheoremReduce` of [the arctangent's proof](../Atan/README.md), with the modules they import, for rational evaluation and word facts.  `make build` builds the chain through `Library.Numerics.Float64.Log1p.Log1pBytes`, which [the library aggregate](../../../../Library.lean) includes.
 
 | Module | Content |
 |---|---|

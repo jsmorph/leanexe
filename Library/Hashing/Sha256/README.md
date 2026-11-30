@@ -41,10 +41,10 @@ The compression is proved against the specification's round and 64-word schedule
 [The module cases](../../../tests/TestSupport/Hashing/Sha256Cases.lean) compare 145 calls in Wasmtime with native Lean: 140 digests and five calls of `bswap`.  The digests cover message lengths of 0 to 17, 50 to 70, and 110 to 130 bytes, which include lengths on each side of the boundaries at 56 and 64 bytes, longer messages up to 4,096 bytes, byte counts beyond the array, and nonzero bytes after a message.  Every digest case requires that the call keep one block, the host's message, and make no allocation of its own, and every `bswap` case that the call keep no block and make no allocation.
 
 ```sh
-tools/leanrun --timeout 2h lake build Library.Hashing.Sha256.Master Library.Hashing.Sha256.StreamProof
-tools/leanrun --timeout 6h lake env lean --run tests/TestSupport/Hashing/Sha2Vectors.lean --only SHA256,SHA224
+lake build Library.Hashing.Sha256.Master Library.Hashing.Sha256.StreamProof
+lake env lean --run tests/TestSupport/Hashing/Sha2Vectors.lean --only SHA256,SHA224
 make file-sha256 cases-sha256
-tools/leanrun --timeout 10m lake env lean Library/Hashing/Sha256/File.lean
+lake env lean Library/Hashing/Sha256/File.lean
 ```
 
 ## References

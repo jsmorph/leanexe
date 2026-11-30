@@ -35,16 +35,16 @@ and when it copies.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Updates.Compiled
+lake build Examples.Updates.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Updates.Compiled Examples.Updates.compiled.module build/verified/exampleUpdates.wasm
 build/tools/leanexe-wasmtime-host call build/verified/exampleUpdates.wasm pushTwo array-u64 \
   array-u64:1,2 i64:3 i64:4
 build/tools/leanexe-wasmtime-host call build/verified/exampleUpdates.wasm insertErase array-u64 \
   array-u64:1,2,3 i64:1 i64:0 i64:9
 make file-exampleUpdates cases-exampleUpdates
-tests/native/verified.sh --module exampleUpdates
+make native-verified-exampleUpdates
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the

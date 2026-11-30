@@ -34,14 +34,14 @@ none of which occurs in this program.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Axpy.Compiled
+lake build Examples.Axpy.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Axpy.Compiled Examples.Axpy.compiled.module build/verified/axpy.wasm
 build/tools/leanexe-wasmtime-host call build/verified/axpy.wasm axpy f64 \
   f64:4611686018427387904 f64:4613937818241073152 f64:4607182418800017408
 make file-axpy cases-axpy
-tests/native/verified.sh --module axpy
+make native-verified-axpy
 ```
 
 The first commands build the verified compilation and its theorems, write the module, and call it in

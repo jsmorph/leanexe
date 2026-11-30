@@ -54,10 +54,10 @@ A call allocates at most five blocks and releases them before it returns: the sc
 [The module cases](../../tests/TestSupport/Regex/Cases.lean) compare 280 calls in Wasmtime with native Lean: 40 pattern trees against six inputs each, thirteen short word sequences, patterns of 62 to 65 sets, counts past the end of each array, and the star of one set over 1,000 bytes.  Their codes are 137 zeros, 117 ones, 22 twos, and 4 threes.  Every case requires that the call release every block it allocates, leaving the host's pattern and input, and that it make at most five allocations of its own, or three when it returns 2 or 3.
 
 ```sh
-tools/leanrun --timeout 3h lake build Library.Regex.Bytes TestSupport.Regex.CasesMain
+make build
 make regex
 make file-regex cases-regex
-tools/leanrun --timeout 10m lake env lean Library/Regex/File.lean
+lake env lean Library/Regex/File.lean
 ```
 
 ## References

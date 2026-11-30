@@ -42,26 +42,27 @@ store.  The axiom report of `primeFactors_call` in the verified compilation name
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Numerics.Arithmetic.PrimeFactors.Compiled
+lake build Library.Numerics.Arithmetic.PrimeFactors.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Library.Numerics.Arithmetic.PrimeFactors.Compiled \
   Library.Numerics.Arithmetic.PrimeFactors.compiled.module build/verified/primeFactors.wasm
 build/tools/leanexe-wasmtime-host call build/verified/primeFactors.wasm compute i64 i64:60
 make file-primeFactors cases-primeFactors
-tests/native/verified.sh --module primeFactors
+make native-verified-primeFactors
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the
 Wasmtime host, and run the tests, with the setup of [the repository
-README](../../../../README.md#commands).  The call prints 4, since 60 = 2 · 2 · 3 · 5.  `make cases` runs 13 inputs in Wasmtime against `expected`
-and checks that no call allocates.  The inputs, `primeFactorInputs` of [the prime-factor case
+README](../../../../README.md#commands).  The call prints 4, since 60 = 2 · 2 · 3 · 5.
+`make cases-primeFactors` runs 13 inputs in Wasmtime against `expected` and checks that no call
+allocates.  The inputs, `primeFactorInputs` of [the prime-factor case
 inputs](../../../../tests/TestSupport/Modules/PrimeFactors.lean), include 0, 1, 2^63, and 2^64 − 1,
 and [the verified library cases](../../../../tests/TestSupport/LibraryCases.lean) print each with
-its expected result.  [The native driver](../../../../tests/native/verified.sh) runs them on the
-module's translation to C, compiled with CompCert.  Without `--cases`, the verified driver also
-checks the file module against the file it wrote, and it fails unless `primeFactors_file` and
-`primeFactors_file_decode` report only `propext`, `Classical.choice`, and `Quot.sound`.
+its expected result.  `make native-verified-primeFactors` runs them on the module's translation to
+C, compiled with CompCert.  `make file-primeFactors` checks the file module against the file that it
+writes, and it fails unless `primeFactors_file` and `primeFactors_file_decode` report only
+`propext`, `Classical.choice`, and `Quot.sound`.
 
 ## Related examples
 

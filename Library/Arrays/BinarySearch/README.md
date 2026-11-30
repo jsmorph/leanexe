@@ -30,12 +30,12 @@ Each iteration reads one element and compares it once with the key.  An iteratio
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Arrays.BinarySearch.Compiled
+lake build Library.Arrays.BinarySearch.Compiled
 make file-binarySearch cases-binarySearch
-tests/native/verified.sh --module binarySearch
+make native-verified-binarySearch
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `searchInputs` in [the case inputs](../../../tests/TestSupport/Modules/BinarySearch.lean).  Short arrays of 0 to 34 elements, among them arrays with repeated elements, with the words 0 and `2^64 - 1`, and with the words `2^63 - 1` and `2^63`, are searched for 0, `2^64 - 1`, each element, and each element plus and minus one, which wrap at the ends of the word range.  Five arrays of 200 to 1,000 elements, four of them with runs of 15 to 498 equal words, are searched for 0, `2^64 - 1`, and every 37th element and its neighbors.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each input with `expected`.  `make cases` runs the 1,004 cases in Wasmtime, checks that each call allocates nothing beyond the host's input array, and checks the file theorems, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `searchInputs` in [the case inputs](../../../tests/TestSupport/Modules/BinarySearch.lean).  Short arrays of 0 to 34 elements, among them arrays with repeated elements, with the words 0 and `2^64 - 1`, and with the words `2^63 - 1` and `2^63`, are searched for 0, `2^64 - 1`, each element, and each element plus and minus one, which wrap at the ends of the word range.  Five arrays of 200 to 1,000 elements, four of them with runs of 15 to 498 equal words, are searched for 0, `2^64 - 1`, and every 37th element and its neighbors.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each input with `expected`.  `make cases-binarySearch` runs the 1,004 cases in Wasmtime and checks that each call allocates nothing beyond the host's input array, `make file-binarySearch` checks the file theorems, and `make native-verified-binarySearch` runs the cases on the module's translation to C, compiled with CompCert.
 
 ## References
 

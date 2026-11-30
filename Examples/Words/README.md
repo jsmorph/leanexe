@@ -44,15 +44,15 @@ show that `first` and `sumAcc` allocate nothing, that `range n` allocates `n` re
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Verified.Examples.RecursiveTypes
+lake build Verified.Examples.RecursiveTypes
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean Verified.Examples.RecursiveTypes \
+lake env lean --run tools/Emit.lean Verified.Examples.RecursiveTypes \
   Verified.Examples.RecursiveTypes.compiled.module build/verified/recursivetypes.wasm
 build/tools/leanexe-wasmtime-host call build/verified/recursivetypes.wasm range chain-u64 i64:4
 build/tools/leanexe-wasmtime-host call build/verified/recursivetypes.wasm sumAcc i64 i64:10 \
   chain-u64:1,2,3
 make file-recursivetypes cases-recursivetypes
-tests/native/verified.sh --module recursivetypes
+make native-verified-recursivetypes
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the

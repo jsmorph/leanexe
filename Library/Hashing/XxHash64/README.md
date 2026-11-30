@@ -32,10 +32,10 @@ The executable `xxhash64-vectors`, built from [the vector check](../../../tests/
 [The module cases](../../../tests/TestSupport/Hashing/XxHash64Cases.lean) compare 166 calls in Wasmtime with native Lean: messages of 0 to 40 bytes, which test every case of step 5 and the first stripes, lengths around multiples of 32 and of 4,096, three seeds, and counts beyond the array.  Each case requires that the call keep the host's message and allocate nothing of its own.
 
 ```sh
-tools/leanrun --timeout 1h lake build Library.Hashing.XxHash64.Bytes xxhash64-vectors
-tools/leanrun --timeout 10m .lake/build/bin/xxhash64-vectors
+lake build Library.Hashing.XxHash64.Bytes xxhash64-vectors
+lake env .lake/build/bin/xxhash64-vectors
 make file-xxhash64 cases-xxhash64
-tools/leanrun --timeout 10m lake env lean Library/Hashing/XxHash64/File.lean
+lake env lean Library/Hashing/XxHash64/File.lean
 ```
 
 ## References

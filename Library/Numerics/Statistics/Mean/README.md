@@ -33,29 +33,28 @@ computation for the C function of the module's translation.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Numerics.Statistics.Mean.Compiled
+lake build Library.Numerics.Statistics.Mean.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Library.Numerics.Statistics.Mean.Compiled Library.Numerics.Statistics.Mean.compiled.module \
   build/verified/mean.wasm
 build/tools/leanexe-wasmtime-host call build/verified/mean.wasm mean f64 \
   array-u64:4607182418800017408,4611686018427387904,4613937818241073152,4616189618054758400
 make file-mean cases-mean
-tests/native/verified.sh --module mean
+make native-verified-mean
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the
 Wasmtime host, and run the tests, with the setup of [the repository
 README](../../../../README.md#commands).  The array is `[1.0, 2.0, 3.0, 4.0]`, and the call prints
-4612811918334230528, the bits of 2.5.  `make cases` runs
-52 arrays in Wasmtime against native Lean and checks that no call allocates beyond the host's array.
-The arrays are `floatArrays` of [the host's test support](../../../../tests/TestSupport/Host.lean),
-the empty array among them, and [the verified library
-cases](../../../../tests/TestSupport/LibraryCases.lean) print them with the results of native Lean.
-[The native driver](../../../../tests/native/verified.sh) runs them on the module's translation to
-C, compiled with CompCert.  Without `--cases`, the verified driver also checks the file module
-against the file it wrote, and it fails unless `mean_file` and `mean_file_decode` report only
-`propext`, `Classical.choice`, and `Quot.sound`.
+4612811918334230528, the bits of 2.5.  `make cases-mean` runs 52 arrays in Wasmtime against native
+Lean and checks that no call allocates beyond the host's array.  The arrays are `floatArrays` of
+[the host's test support](../../../../tests/TestSupport/Host.lean), the empty array among them, and
+[the verified library cases](../../../../tests/TestSupport/LibraryCases.lean) print them with the
+results of native Lean.  `make native-verified-mean` runs them on the module's translation to C,
+compiled with CompCert.  `make file-mean` checks the file module against the file that it writes,
+and it fails unless `mean_file` and `mean_file_decode` report only `propext`, `Classical.choice`,
+and `Quot.sound`.
 
 ## Related examples
 

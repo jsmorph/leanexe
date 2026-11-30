@@ -5,7 +5,7 @@ public import Demos.Gpt32.Driver
 @[expose] public section
 
 /-!
-`tools/leanrun --timeout 30m lake env lean --run tests/gpt32/VerifiedNative.lean TARGET HOST DIR`
+`lake env lean --run tests/gpt32/VerifiedNative.lean TARGET HOST DIR`
 runs small random models through `Demos.Gpt32.generate`, the driver of
 `Demos/Gpt32/Generate.lean`, on the session of `HOST` with the kernels of `TARGET`, `wgsl` or
 `ptx`, and compares every step's scores with native Lean's `step32` bit for bit.  The models keep

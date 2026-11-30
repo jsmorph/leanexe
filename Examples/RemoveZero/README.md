@@ -42,14 +42,14 @@ without a trap, since the loop allocates nothing.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.RemoveZero.Compiled
+lake build Examples.RemoveZero.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.RemoveZero.Compiled Examples.RemoveZero.compiled.module build/verified/removeZero.wasm
 build/tools/leanexe-wasmtime-host call build/verified/removeZero.wasm compute array-u64 \
   array-u64:7,0,9,0
 make file-removeZero cases-removeZero
-tests/native/verified.sh --module removeZero
+make native-verified-removeZero
 ```
 
 The first commands build the verified compilation and its theorems, write the module, and call it in

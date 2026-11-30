@@ -14,7 +14,7 @@ The module runs as an export in a WebAssembly host and on a browser page.  A WAS
 |---|---|---|---|
 | The module's export `tabulate` | `tabulate_callSpec`, [`TabulateCall.lean`](TabulateCall.lean) | Function 63 returns without a trap an owned buffer that holds `reportFile` of its argument's bytes, leaves a ready store, and raises the allocator's `top` by at most `compiled.tabulate.bound b` | A ready store, a borrowed buffer `b`, and room in the memory cap for `top` to rise by `compiled.tabulate.bound b` |
 | The bound | `tabulate_bound`, [`TabulateBound.lean`](TabulateBound.lean) | `compiled.tabulate.bound b ≤ 80 L + 33,702,909` for a file of `L` bytes | `L < 2^32`, which every buffer in a store meets |
-| The emitted file | `Demos.Rcv.TabulateFile.rcvTabulate_file` and `rcvTabulate_file_decode`, [`TabulateFile.lean`](TabulateFile.lean) | `build/verified/rcvTabulate.wasm` holds `encode compiled.module` and decodes to `compiled.module` | The file as it was when `tests/verified/run.sh` checked the theorem |
+| The emitted file | `Demos.Rcv.TabulateFile.rcvTabulate_file` and `rcvTabulate_file_decode`, [`TabulateFile.lean`](TabulateFile.lean) | `build/verified/rcvTabulate.wasm` holds `encode compiled.module` and decodes to `compiled.module` | The file as it was when `make file-rcvTabulate` checked the theorem |
 | The WASI process | `Demos.Rcv.Process.initial_terminates`, [`ProcessCompiledCorrect.lean`](ProcessCompiledCorrect.lean) | `_start`, from the module's initial store, exits with status 0 after writing exactly the bytes of `reportFile` of the input | An input of at most 50,000,000 bytes, StreamFold's host assumptions, a Talos host that satisfies `hostSpec`, and a host that accepts the exit status 0 |
 | | `Demos.Rcv.Process.initial_exits_long`, [`ProcessCompiledCorrect.lean`](ProcessCompiledCorrect.lean) | `_start` exits with status 22 after writing nothing | An input of more than 50,000,000 bytes, the same host assumptions, and a host that accepts the exit status 22 |
 | | `Demos.Rcv.Process.terminates_bytes`, [`ProcessCompiledCorrect.lean`](ProcessCompiledCorrect.lean) | One byte sequence encodes the process's module, decodes to it, and is a valid binary, and the module satisfies both theorems above | None |
@@ -54,18 +54,18 @@ The theorems concern the count of a canonical file, and [the requirements' list]
 
 ## Running the tabulator
 
-The commands below build the module, the WASI process, the C executable, and native Lean's executables from the repository root.  The Wasmtime host comes from `hosts/build-wasmtime-host.sh`, which [the compiler manual](../../docs/verified-manual.md#the-wasmtime-host) describes, `wasm-tools` must be on the search path, and `tests/rcv/native.sh` needs CompCert 3.18's `ccomp` and `clightgen` on the search path or in the variables `CCOMP` and `CLIGHTGEN`.  The compilations of `Tabulate.lean` and `ProcessWasi.lean` reach 5.4 and 8.6 GiB of resident memory, above `tools/leanrun`'s default limit, so the build command raises the limit, and [the build costs](#running-times-and-build-costs) give their times.  `Tabulate.lean` imports the programs alone, so a change of a proof does not compile the module again.
+The commands below build the module, the WASI process, the C executable, and native Lean's executables from the repository root.  The Wasmtime host comes from `make build/tools/leanexe-wasmtime-host`, which [the compiler manual](../../docs/verified-manual.md#the-wasmtime-host) describes, `wasm-tools` must be on the search path, and `make rcv-native` needs CompCert 3.18's `ccomp` and `clightgen` on the search path or in the variables `CCOMP` and `CLIGHTGEN`.  The compilations of `Tabulate.lean` and `ProcessWasi.lean` reach 5.4 and 8.6 GiB of resident memory, and [the build costs](#running-times-and-build-costs) give their times.  `Tabulate.lean` imports the programs alone, so a change of a proof does not compile the module again.
 
 ```sh
-hosts/build-wasmtime-host.sh
-tools/leanrun --timeout 90m --memory-high 12G lake build Demos.Rcv.ProcessAxioms rcv-tabulate rcv-process
+make build/tools/leanexe-wasmtime-host
+lake build Demos.Rcv.ProcessAxioms rcv-tabulate rcv-process
 mkdir -p build/verified build/rcv
-tools/leanrun --timeout 20m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Demos.Rcv.Tabulate Demos.Rcv.TabulateProgram.compiled.module build/verified/rcvTabulate.wasm
-tools/leanrun --timeout 20m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Demos.Rcv.ProcessModule Demos.Rcv.Process.module build/rcv/process.wasm
 wasm-tools validate build/rcv/process.wasm
-tests/rcv/native.sh
+make rcv-native
 ```
 
 A converter writes a contest's canonical ballot file `FILE` from a vendor's records, and each other form of the table reads `FILE` and writes its report.  `uv run tests/rcv/fetch.py` downloads the corpus into `tmp/rcv-data`, and `uv run tests/rcv/check.py` writes the canonical files of its contests under `tmp/rcv-data/canonical`.  [The corpus's scripts](../../tests/rcv/README.md#scripts) describe the converters' options and the checks of the counts against the County's reports.
@@ -299,7 +299,7 @@ The theorems follow [the order book's process](../OrderBook/README.md#the-wasi-p
 
 ### The C translation
 
-[`tests/rcv/native.sh`](../../tests/rcv/native.sh) builds `build/rcv/native/rcv-tabulate-c`, the module translated to C and compiled with CompCert, which reads a canonical file and writes its report.  `native-verified build` writes the C text of the translation of `compiled.module` that `compiled.translation_eq` states, has `clightgen` read it back, compares that Clight with the translation, and compiles the text with `ccomp` only when they match.  `ccomp` links the object with the export tables, [`tabulate.c`](tabulate.c), and `hosts/native-host.c`.  `tabulate.c` places the file's bytes in a block that the module's `alloc` returns, calls the export `tabulate`, tests `lx_status`, and writes the bytes of the returned buffer.  The option `(cap := 11520)` of `Tabulate.lean` gives the translation 11,520 pages of `lx_mem`, 754,974,720 bytes, which leave about 26 MiB free below `lx_in` in the 1 GiB of RAM of the bare-metal machine of `tests/baremetal/verified.sh`, and leaves the module's bytes as they are.  `tabulate_native_size` of [`TabulateBound.lean`](TabulateBound.lean) states that the C function returns the report of a file of at most `L` bytes when `top + 80 L + 33,702,909` is at most the size of `lx_mem`, and `tabulate_native_8800000` states it for every file of at most 8,800,000 bytes from a heap whose `top` is at most 16,777,216 bytes, which covers the corpus's largest file, of 4,696,262 bytes.
+`make rcv-native` builds `build/rcv/native/rcv-tabulate-c`, the module translated to C and compiled with CompCert, which reads a canonical file and writes its report.  `native-verified build` writes the C text of the translation of `compiled.module` that `compiled.translation_eq` states, has `clightgen` read it back, compares that Clight with the translation, and compiles the text with `ccomp` only when they match.  `ccomp` links the object with the export tables, [`tabulate.c`](tabulate.c), and `hosts/native-host.c`.  `tabulate.c` places the file's bytes in a block that the module's `alloc` returns, calls the export `tabulate`, tests `lx_status`, and writes the bytes of the returned buffer.  The option `(cap := 11520)` of `Tabulate.lean` gives the translation 11,520 pages of `lx_mem`, 754,974,720 bytes, which leave about 26 MiB free below `lx_in` in the 1 GiB of RAM of the bare-metal machine of `tests/baremetal/verified.sh`, and leaves the module's bytes as they are.  `tabulate_native_size` of [`TabulateBound.lean`](TabulateBound.lean) states that the C function returns the report of a file of at most `L` bytes when `top + 80 L + 33,702,909` is at most the size of `lx_mem`, and `tabulate_native_8800000` states it for every file of at most 8,800,000 bytes from a heap whose `top` is at most 16,777,216 bytes, which covers the corpus's largest file, of 4,696,262 bytes.
 
 ### The AArch64 image
 
@@ -323,7 +323,7 @@ The executables `rcv-rounds`, `rcv-stability`, and `rcv-properties` decide the c
 
 ```sh
 uv run tests/rcv/edges.py
-tools/leanrun --timeout 20m lake build rcv-rounds
+lake build rcv-rounds
 .lake/build/bin/rcv-rounds edges tmp/rcv-edges/*.words
 .lake/build/bin/rcv-rounds random 1 4000 5 4 12
 .lake/build/bin/rcv-rounds random 2 4000 6 4 30
@@ -337,7 +337,7 @@ The mode `planted` rejects T10(a) under an interpretation that counts a ballot f
 ```sh
 uv run tests/rcv/edges.py
 uv run tests/rcv/check.py
-tools/leanrun --timeout 20m lake build rcv-stability
+lake build rcv-stability
 uv run tests/rcv/variants.py tmp/rcv-edges tmp/rcv-data/canonical
 .lake/build/bin/rcv-stability check tmp/rcv-edges/*.words tmp/rcv-data/canonical/*.words
 .lake/build/bin/rcv-stability random 1 100000
@@ -355,7 +355,7 @@ The runs reject T12 with half of the continuing ballots in place of more than ha
 
 ```sh
 uv run tests/rcv/edges.py
-tools/leanrun --timeout 20m lake build rcv-properties
+lake build rcv-properties
 .lake/build/bin/rcv-properties t15
 .lake/build/bin/rcv-properties edges tmp/rcv-edges/*.words
 .lake/build/bin/rcv-properties random 1 10000 5 4 30
@@ -369,8 +369,8 @@ tools/leanrun --timeout 20m lake build rcv-properties
 [`tests/rcv/compare.py`](../../tests/rcv/compare.py) compares the count over words.  For each word array it computes the reference's result words and requires the module `rcvCount`'s export `count` in the Wasmtime host, `rcv-spec array`, the specification, `rcv-spec program`, the program run natively, and the result file that `edges.py` or `check.py` wrote to give the same bytes.  A disagreement between `rcv-spec program` and the module points to the compilation, and one between it and `rcv-spec array` to the program.
 
 ```sh
-tools/leanrun --timeout 60m lake build Demos.Rcv.VerifiedCall rcv-spec
-tools/leanrun --timeout 20m lake env lean --run tools/Emit.lean \
+lake build Demos.Rcv.VerifiedCall rcv-spec
+lake env lean --run tools/Emit.lean \
   Demos.Rcv.Compiled Demos.Rcv.Program.compiled.module build/verified/rcvCount.wasm
 uv run tests/rcv/edges.py
 uv run tests/rcv/check.py
@@ -406,7 +406,7 @@ tmp/rcv-data/canonical: 19 files, 19 well-formed, 0 malformed
 [`TabulateNative.lean`](TabulateNative.lean), the executable `rcv-tabulate`, runs the reader, the programs, and the statements of T2 natively.  Its mode `compare` compares `reportFile` with the reference's report beside each file, `programs` compares the reader program's words with `readResult` and the report that the reader program, the count over words, and the printer program give with the reference's, and `t2` and `t2-random` decide the statements of T2: a file that `read` accepts must print as itself through `write`, and its structure must meet the constraints and read back as itself, and for a file that `read` rejects the reported line must be the first faulty line with the role that `roleAt` gives it.  On the 633 edge files, the 93 of the reader's edge cases, and the 19 of the corpus, the reports of `reportFile` and of the programs equal the reference's byte for byte, and the statements of T2 hold, as they do for 20,000 random structures and 200,000 files mutated from them, of which `read` accepts 19,980.
 
 ```sh
-tools/leanrun --timeout 20m lake build rcv-tabulate
+lake build rcv-tabulate
 .lake/build/bin/rcv-tabulate compare tmp/rcv-edges/*.rcv
 .lake/build/bin/rcv-tabulate compare tmp/rcv-reader/*.rcv
 .lake/build/bin/rcv-tabulate compare tmp/rcv-data/canonical/*.rcv
@@ -435,8 +435,8 @@ tools/leanrun --timeout 20m lake build rcv-tabulate
 [`tests/rcv/page.mjs`](../../tests/rcv/page.mjs) runs the page's calling code `tabulate.js` under Node on canonical files, with the page's bound, and requires each report to equal the reference's, with this module unless `--count maine` chooses the Maine module.  The executable `rcv-bound` of [`BoundMain.lean`](../../tests/TestSupport/Rcv/BoundMain.lean) prints each file's `compiled.tabulate.bound` in native Lean, and with `--bounds` the script requires the page's bound to be at least that value.  On the 633 edge files, the 93 files of the reader's edge cases, and the 19 contests of the corpus, the reports equal the reference's.  The page's bound is at least the generated bound on all 726 edge files, and the largest generated bound is 2,178,064 bytes, for a file of 61,449 bytes whose bound on the page is 38,618,829 bytes.  The page's bound is the closed form of `tabulate_bound`, which the theorem proves at least the generated bound for every file of fewer than `2^32` bytes, and the comparison with native Lean tests that relation on the edge files alone: native Lean's evaluation of the generated bound takes 24 s on the file of 61,449 bytes and 82 s on the corpus's smallest file, of 348,918 bytes, and it had not finished any of the four largest files of the Oakland and Maine corpora, of 4,385,795 to 8,262,002 bytes, after 44 minutes.  The script prints the module's SHA-256 and then the lines below, and [the recount page's description](../../tests/web/README.md#rcv-recount-rcv) gives the results of the page in headless Chromium.
 
 ```sh
-tools/leanrun --timeout 60m lake build rcv-bound
-tools/leanrun --timeout 60m sh -c \
+lake build rcv-bound
+sh -c \
   '.lake/build/bin/rcv-bound tmp/rcv-edges/*.rcv tmp/rcv-reader/*.rcv > tmp/rcv-bounds.txt'
 node tests/rcv/page.mjs --bounds tmp/rcv-bounds.txt tmp/rcv-edges tmp/rcv-reader \
   tmp/rcv-data/canonical
@@ -451,16 +451,16 @@ tmp/rcv-data/canonical: 19 files, 19 well-formed, 0 malformed, largest bound 409
 
 ### The verified compiler's tests
 
-In the verified compiler's tests the modules are `rcvCount` and `rcvTabulate`: [the module registry](../../tests/verified/modules.txt) lists their compilations, and [the case generator](../../tests/TestSupport/Rcv/Cases.lean) gives their cases, which the executable `verified-cases-rcv` prints.  `make file-rcvCount cases-rcvCount` writes `build/verified/rcvCount.wasm`, validates it with `wasm-tools`, and compares 54 cases between the Wasmtime host and `Demos.Rcv.Spec.countArray` in native Lean.  Its cases hold the contest words of the contests of `Cases.lean`, its other arrays, most of them invalid, and random contests that SplitMix64 draws from fixed seeds, with up to 63 candidates, 63 positions, and 20,000 ballots, some of which three candidates dominate while the others form a tail that qualifies for a batch.  [`tests/rcv/composition.py`](../../tests/rcv/composition.py) reads the cases' files and prints the composition of their counts: 38 of the 54 arrays are valid contests, whose counts have 138 rounds, among them 14 batches, 48 lowest eliminations, and 38 eliminations by order, and 4 of the counts name no winner.  `make file-rcvTabulate cases-rcvTabulate` compares 86 cases with `Demos.Rcv.Spec.reportFile`: the canonical files of those contests, of contests with ballot identifiers, contest identifiers of 1 and 64 bytes, and names of bytes outside ASCII, the worked example's file cut after each of its lines, that file without its final LF and with a further line or further bytes, and edits of it that each break one line.  `tests/native/verified.sh --module NAME` translates each module to C, compares the Clight that `clightgen` reads back from the printed C with the translation, compiles the C with CompCert's `ccomp`, and runs the same cases, and `lake env lean` on the file modules checks the file theorems against the files that `run.sh` wrote.
+In the verified compiler's tests the modules are `rcvCount` and `rcvTabulate`: [the module registry](../../tests/verified/modules.txt) lists their compilations, and [the case generator](../../tests/TestSupport/Rcv/Cases.lean) gives their cases, which the executable `verified-cases-rcv` prints.  `make file-rcvCount cases-rcvCount` writes `build/verified/rcvCount.wasm`, validates it with `wasm-tools`, and compares 54 cases between the Wasmtime host and `Demos.Rcv.Spec.countArray` in native Lean.  Its cases hold the contest words of the contests of `Cases.lean`, its other arrays, most of them invalid, and random contests that SplitMix64 draws from fixed seeds, with up to 63 candidates, 63 positions, and 20,000 ballots, some of which three candidates dominate while the others form a tail that qualifies for a batch.  [`tests/rcv/composition.py`](../../tests/rcv/composition.py) reads the cases' files and prints the composition of their counts: 38 of the 54 arrays are valid contests, whose counts have 138 rounds, among them 14 batches, 48 lowest eliminations, and 38 eliminations by order, and 4 of the counts name no winner.  `make file-rcvTabulate cases-rcvTabulate` compares 86 cases with `Demos.Rcv.Spec.reportFile`: the canonical files of those contests, of contests with ballot identifiers, contest identifiers of 1 and 64 bytes, and names of bytes outside ASCII, the worked example's file cut after each of its lines, that file without its final LF and with a further line or further bytes, and edits of it that each break one line.  `make native-verified-rcvCount` and `make native-verified-rcvTabulate` translate each module to C, compare the Clight that `clightgen` reads back from the printed C with the translation, compile the C with CompCert's `ccomp`, and run the same cases, and `lake env lean` on the file modules checks the file theorems against the files that `make file-rcvCount` and `make file-rcvTabulate` wrote.  Before these make targets existed, `tests/verified/run.sh` and `tests/native/verified.sh --module NAME` ran the same checks and printed the lines of the second block below.
 
 ```sh
 make file-rcvCount cases-rcvCount
 uv run tests/rcv/composition.py build/verified/rcvCount/*.bin
-tools/leanrun --timeout 10m lake env lean Demos/Rcv/File.lean
-tests/native/verified.sh --module rcvCount
+lake env lean Demos/Rcv/File.lean
+make native-verified-rcvCount
 make file-rcvTabulate cases-rcvTabulate
-tools/leanrun --timeout 10m lake env lean Demos/Rcv/TabulateFile.lean
-tests/native/verified.sh --module rcvTabulate
+lake env lean Demos/Rcv/TabulateFile.lean
+make native-verified-rcvTabulate
 ```
 
 ```
@@ -481,10 +481,10 @@ native verified: passed 86 failed 0
 
 ### The AArch64 image's runs
 
-[`tests/baremetal/a64-rcv.sh`](../../tests/baremetal/a64-rcv.sh) builds and emits [the AArch64 image](#the-aarch64-image), checks QEMU's loading of it, with `--check` has the kernel check the image's theorems, and runs the image under QEMU 8.2.2 on the canonical files of each directory that it names.  [`a64_rcv.py`](../../tests/baremetal/a64_rcv.py) gives the UART a file backend that holds the eight bytes of the file's length and then the file, and it requires QEMU's exit status 0 and the UART's output to be the report of `rcv-tabulate-c` and the status byte 0, after it checks that the C executable's report equals the WASI process's.  It reads QEMU's position in the input file and the size of the UART's output every millisecond and splits each run's time into the startup, until the program has read the file's first byte, which includes the clear of the area's 712 MiB, the input, the computation, from QEMU's read of the last byte to the report's first byte, and the output, through QEMU's exit.  The runs took a quota of two cores on an AArch64 host, while other jobs ran there, and every report equals the reference's.
+[`tests/baremetal/a64-rcv.sh`](../../tests/baremetal/a64-rcv.sh) builds and emits [the AArch64 image](#the-aarch64-image), checks QEMU's loading of it, has the kernel check the image's theorems, and runs the image under QEMU 8.2.2 on the canonical files of each directory that it names.  For each file it requires the report of `rcv-tabulate-c` to equal the WASI process's, gives the UART a file backend that holds the eight bytes of the file's length and then the file, and requires QEMU's exit status 0 and the UART's output to be that report and the status byte 0.  The times of the table come from the former `tests/baremetal/a64_rcv.py`, which read QEMU's position in the input file and the size of the UART's output every millisecond and split each run's time into the startup, until the program has read the file's first byte, which includes the clear of the area's 712 MiB, the input, the computation, from QEMU's read of the last byte to the report's first byte, and the output, through QEMU's exit.  The runs took a quota of two cores on an AArch64 host, while other jobs ran there, and every report equals the reference's.
 
 ```sh
-tests/baremetal/a64-rcv.sh --check tmp/rcv-data/canonical tmp/rcv-edges tmp/rcv-reader
+tests/baremetal/a64-rcv.sh tmp/rcv-data/canonical tmp/rcv-edges tmp/rcv-reader
 ACCEL=kvm tests/baremetal/a64-rcv.sh tmp/rcv-data/canonical tmp/rcv-edges tmp/rcv-reader
 ```
 
@@ -516,7 +516,7 @@ The first table gives wall times of the WASI process in the Wasmtime 44 host, wi
 
 The process's peak resident memory is 16 MiB on the first file and 198 MiB on the ten copies.  The 50,000,000 zero bytes give the error report with status 0, and one more byte gives status 22 with nothing written, from a file, from a pipe, and in the native process.  The C executable's peak is 21 MiB on the at-large file.
 
-The second table gives the time and the peak resident memory of `lake env lean` on the three largest compilations, with their imports built, under `tools/leanrun --cpus 2 --threads 2 --memory-high 12G` on the same host.  `Tabulate.lean` runs `verified_compile` on the module, `ProcessWasi.lean` runs `verified_compile_wasi` on the module's functions and the process's, and `ProcessModule.lean` composes the command module and checks its validity and encoding.  `lake build` compiles independent files at the same time, so the build command of [Running the tabulator](#running-the-tabulator) gives the runner a limit of 12 GiB, above the largest peak.
+The second table gives the time and the peak resident memory of `lake env lean` on the three largest compilations, with their imports built, under `tools/leanrun --cpus 2 --threads 2 --memory-high 12G` on the same host.  `Tabulate.lean` runs `verified_compile` on the module, `ProcessWasi.lean` runs `verified_compile_wasi` on the module's functions and the process's, and `ProcessModule.lean` composes the command module and checks its validity and encoding.
 
 | File | Time (s) | Peak memory (GiB) |
 |---|---|---|

@@ -6,7 +6,7 @@ public import TestSupport.Host
 @[expose] public section
 
 /-! Cases of the accuracy module.  `cases` prints the module cases of `circularError` and
-`linearError` for `tests/verified/run.sh`, and `bits` prints the bit patterns of the inputs and
+`linearError` for `tests/verified/cases.py`, and `bits` prints the bit patterns of the inputs and
 results that `tests/conjunction/accuracy.py` checks against reference radii: one line
 `circular m1 m2 c11 c12 c22 p n k status lo hi` or `linear b v p k status lo hi` per call. -/
 

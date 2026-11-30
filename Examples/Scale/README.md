@@ -35,14 +35,14 @@ functions.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Scale.Compiled
+lake build Examples.Scale.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Scale.Compiled Examples.Scale.compiled.module build/verified/scale.wasm
 build/tools/leanexe-wasmtime-host call build/verified/scale.wasm scale i64 i64:6 i64:7 i64:4
 build/tools/leanexe-wasmtime-host call build/verified/scale.wasm scale i64 i64:6 i64:7 i64:0
 make file-scale cases-scale
-tests/native/verified.sh --module scale
+make native-verified-scale
 ```
 
 The first commands build the verified compilation and its theorems, write the module, and call it in

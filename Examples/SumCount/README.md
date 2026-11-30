@@ -35,14 +35,14 @@ allows.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.SumCount.Compiled
+lake build Examples.SumCount.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.SumCount.Compiled Examples.SumCount.compiled.module build/verified/sumCount.wasm
 build/tools/leanexe-wasmtime-host call-stats build/verified/sumCount.wasm sumCount array-u64 \
   array-u64:1,2,3
 make file-sumCount cases-sumCount
-tests/native/verified.sh --module sumCount
+make native-verified-sumCount
 ```
 
 The first commands build the verified compilation and its theorems, write the module, and call it in

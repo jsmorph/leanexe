@@ -6,7 +6,7 @@ public import LeanExe.Pipeline.FileBytes
 @[expose] public section
 
 /-! Checked after `make emit-sgp4omm` writes `build/verified/sgp4omm.wasm`, with
-`tools/leanrun --timeout 10m lake env lean Demos/Sgp4/OmmFile.lean`: the file holds
+`lake env lean Demos/Sgp4/OmmFile.lean`: the file holds
 `encode compiled.module`, and it decodes to the module of `compiled.bytes`. -/
 
 namespace Demos.Sgp4.Omm.File

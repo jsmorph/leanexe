@@ -35,10 +35,10 @@ The executable `siphash-vectors`, built from [the vector check](../../../tests/T
 [The module cases](../../../tests/TestSupport/Hashing/SipHashCases.lean) compare 266 calls in Wasmtime with native Lean: the functions under four keys for messages around multiples of 8 and 256, counts beyond the array, and SipRound of two states.  Each hash case requires that the call keep the host's message and allocate nothing of its own.
 
 ```sh
-tools/leanrun --timeout 1h lake build Library.Hashing.SipHash.Bytes siphash-vectors
-tools/leanrun --timeout 10m .lake/build/bin/siphash-vectors
+lake build Library.Hashing.SipHash.Bytes siphash-vectors
+lake env .lake/build/bin/siphash-vectors
 make file-siphash cases-siphash
-tools/leanrun --timeout 10m lake env lean Library/Hashing/SipHash/File.lean
+lake env lean Library/Hashing/SipHash/File.lean
 ```
 
 ## References

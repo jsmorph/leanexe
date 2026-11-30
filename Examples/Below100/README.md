@@ -42,14 +42,14 @@ moves of the output to larger blocks.  The generated `compiled.keep.native` and
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Below100.Compiled
+lake build Examples.Below100.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Below100.Compiled Examples.Below100.compiled.module build/verified/below100.wasm
 build/tools/leanexe-wasmtime-host call build/verified/below100.wasm compute array-u64 \
   array-u64:5,100,99,250,0,7
 make file-below100 cases-below100
-tests/native/verified.sh --module below100
+make native-verified-below100
 ```
 
 The first commands build the verified compilation and its theorems, write the module, and call it in

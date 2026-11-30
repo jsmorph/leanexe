@@ -33,14 +33,14 @@ theorems use only `propext`, `Classical.choice`, and `Quot.sound`.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Piecewise.Compiled
+lake build Examples.Piecewise.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Piecewise.Compiled Examples.Piecewise.compiled.module build/verified/piecewise.wasm
 build/tools/leanexe-wasmtime-host call build/verified/piecewise.wasm piecewise f64 \
   f64:13830554455654793216 f64:0 f64:4607182418800017408
 make file-piecewise cases-piecewise
-tests/native/verified.sh --module piecewise
+make native-verified-piecewise
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the

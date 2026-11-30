@@ -179,7 +179,7 @@ proves `Spec.Validity.Module` for each module that it accepts, through
 [the validity proof generator](ValidityProof.lean).
 
 The proof target and six public axiom reports were checked on 2026-09-27
-through [`tools/leanrun`](../../tools/leanrun).  Those six reports contain only
+through `tools/leanrun`.  Those six reports contain only
 `propext`, `Classical.choice`, and `Quot.sound`.  The 2026-10-17 update records a
 manual specification comparison.
 

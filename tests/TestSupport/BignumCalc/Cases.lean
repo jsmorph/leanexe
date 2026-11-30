@@ -6,7 +6,7 @@ public import TestSupport.Host
 @[expose] public section
 
 /-!
-The cases of the calculator's module `bignumCalc` in the form of `tests/verified/run.sh`: each
+The cases of the calculator's module `bignumCalc` in the form of `tests/verified/cases.py`: each
 message's line from `calcSpec` in native Lean, through `calcLine`, whose message and line hold one
 byte to a word, `calcWords`, the bare-metal entry, whose message is packed eight bytes to a word
 with its length and whose line is packed the same way, and `calcBytes`, the Image's entry.  The

@@ -73,13 +73,13 @@ The theorems are in [the exponential theorem module](ExpTheorem.lean) and [the f
 | `exp_file` | `build/verified/exp.wasm` holds `encode Exp.compiled.module`. |
 | `exp_file_decode` | `build/verified/exp.wasm` decodes to the module of `exp_bytes_accuracy`. |
 
-Each public declaration of `ExpTheorem.lean` has a `#print axioms` line.  `tests/verified/run.sh` builds `Library.Numerics.Float64.Exp.ExpTheorem`, checks `ExpFile.lean` against the `exp.wasm` that it writes earlier in the same run, and fails unless both file theorems report exactly the three permitted axioms.  Its run passes that check and prints `[propext, Classical.choice, Quot.sound]` for every declaration of `ExpTheorem.lean` with a `#print axioms` line, except `borrowed_kept`, which reports `[propext, Quot.sound]`.
+Each public declaration of `ExpTheorem.lean` has a `#print axioms` line.  `make file-exp` writes `exp.wasm`, checks `ExpFile.lean` against it, and fails unless both file theorems report only the three permitted axioms.  Every declaration of `ExpTheorem.lean` with a `#print axioms` line reports `[propext, Classical.choice, Quot.sound]`, except `borrowed_kept`, which reports `[propext, Quot.sound]`.
 
 ## Proof
 
 ### Modules
 
-The table lists the proof modules by stage, in dependency order within each stage.  [The library aggregate](../../../../Library.lean) imports `ExpTheorem` and `ExpFarRange` indirectly through the numerical proofs.  `tests/verified/run.sh` also names `Library.Numerics.Float64.Exp.ExpTheorem` as a target before checking its emitted file.  Some modules declare their theorems in the namespace of an earlier module: `ExpEvaluationFloat` in `ExpEvaluationBounds`, `ExpResidualFloat` in `ExpResidualBounds`, and `ExpNegativeFinal` in `ExpSpecialNegative`.
+The table lists the proof modules by stage, in dependency order within each stage.  [The library aggregate](../../../../Library.lean) imports `ExpTheorem` and `ExpFarRange` indirectly through the numerical proofs.  Some modules declare their theorems in the namespace of an earlier module: `ExpEvaluationFloat` in `ExpEvaluationBounds`, `ExpResidualFloat` in `ExpResidualBounds`, and `ExpNegativeFinal` in `ExpSpecialNegative`.
 
 | Stage | Modules | Content |
 |---|---|---|

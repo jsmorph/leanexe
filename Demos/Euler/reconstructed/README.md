@@ -98,10 +98,10 @@ requires status 0, the word of 0.8, and `4 + 2n²` words.  It writes the words t
 the wall time, the peak resident size, and the SHA-256 of the words to `summary.json`.
 
 ```sh
-hosts/build-wasmtime-host.sh
-tools/leanrun --timeout 60m lake build Demos.Euler.VerifiedCall
+make build/tools/leanexe-wasmtime-host
+lake build Demos.Euler.VerifiedCall
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Demos.Euler.Verified Demos.Euler.Verified.compiled.module build/verified/euler.wasm
 uv run tools/euler-run.py build/verified/euler.wasm reconstructed 192 build/euler/reconstructed-192
 uv run tools/euler-run.py build/verified/euler.wasm reconstructed 800 build/euler/reconstructed-800

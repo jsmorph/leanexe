@@ -4,7 +4,7 @@
    compiled with ccomp together with the module's C text and its export tables
    (hosts/native-host.h).
 
-   hosts/native-bench.c adds the command `bench` for tests/native/bench.sh, which compiles this
+   hosts/native-bench.c adds the command `bench` for tests/native/bench.py, which compiles this
    file with -Dmain=host_main and links it with the functions that hosts/native-call.h declares.
 
    The host calls lx_init, then the export `reset` when the module has it.  Each call of an

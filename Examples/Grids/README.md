@@ -39,15 +39,15 @@ stop when `top` can rise by the bound of the block that the function builds.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Grids.Compiled
+lake build Examples.Grids.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Grids.Compiled Examples.Grids.compiled.module build/verified/exampleGrids.wasm
 build/tools/leanexe-wasmtime-host call build/verified/exampleGrids.wasm flags array-u64 i64:6
 build/tools/leanexe-wasmtime-host call build/verified/exampleGrids.wasm totalDensity f64 \
   array-u64:4607182418800017408,0,0,4607182418800017408,4611686018427387904,0,0,4607182418800017408
 make file-exampleGrids cases-exampleGrids
-tests/native/verified.sh --module exampleGrids
+make native-verified-exampleGrids
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the

@@ -36,12 +36,12 @@ The proofs reuse the prefix theorems of the two families: `hashFrom_toVec32` and
 [The module cases](../../../tests/TestSupport/Hashing/HmacCases.lean) compare 136 calls of each module in Wasmtime with native Lean.  They cover key lengths of 0, 1, 8, 31, 32, 63, 64, 65, 127, 128, 129, and 200 bytes against the eleven message lengths above, and key counts beyond the key array.  Every case requires that the call keep two blocks, the host's key and message, and make no allocation of its own.
 
 ```sh
-tools/leanrun --timeout 2h lake build Library.Hashing.Hmac.Bytes TestSupport.Hashing.Packing
-tools/leanrun --timeout 30m lake env lean --run tests/TestSupport/Hashing/HmacVectors.lean
+lake build Library.Hashing.Hmac.Bytes TestSupport.Hashing.Packing
+lake env lean --run tests/TestSupport/Hashing/HmacVectors.lean
 make file-hmac_sha256 cases-hmac_sha256
 make file-hmac_sha512 cases-hmac_sha512
-tools/leanrun --timeout 10m lake env lean Library/Hashing/Hmac/File256.lean
-tools/leanrun --timeout 10m lake env lean Library/Hashing/Hmac/File512.lean
+lake env lean Library/Hashing/Hmac/File256.lean
+lake env lean Library/Hashing/Hmac/File512.lean
 ```
 
 ## References

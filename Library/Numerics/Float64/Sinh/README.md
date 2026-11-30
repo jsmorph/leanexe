@@ -89,7 +89,7 @@ The theorems are in [the cosh theorem module](CoshTheorem.lean), [the sinh theor
 | `SinhBytes.sinh_module_accuracy` | Conjunction of the byte theorems. |
 | `SinhFile.sinh_file`, `sinh_file_decode` | `build/verified/sinh.wasm` holds `encode Sinh.compiled.module` and decodes to the module of `sinh_module_accuracy`. |
 
-Each theorem of the table has a `#print axioms` line.  The library build and a run of `tests/verified/run.sh` report `[propext, Classical.choice, Quot.sound]` for every theorem of the table except the file theorems.  `tests/verified/run.sh` builds `Library.Numerics.Float64.Sinh.SinhBytes`, checks `SinhFile.lean` against the `sinh.wasm` it has written, and fails unless both file theorems report exactly the three permitted axioms.  That run passes this check for the `sinh` entry of `tests/verified/numerics.txt`, and since `sinh_file_decode` uses the bytes of `sinh_module_accuracy`, the axiom report of `sinh_file_decode` covers both byte theorems.
+Each theorem of the table has a `#print axioms` line.  The library build reports `[propext, Classical.choice, Quot.sound]` for every theorem of the table except the file theorems.  `make file-sinh` writes `sinh.wasm`, checks `SinhFile.lean` against it, and fails unless both file theorems report only the three permitted axioms.  A run of the check passes for the `sinh` entry of `tests/verified/numerics.txt`, and since `sinh_file_decode` uses the bytes of `sinh_module_accuracy`, the axiom report of `sinh_file_decode` covers both byte theorems.
 
 ## Proof
 

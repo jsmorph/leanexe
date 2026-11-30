@@ -35,14 +35,14 @@ then on each of the ten key comparisons in order.  `compute_bound` rewrites the 
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Lookup.Compiled
+lake build Examples.Lookup.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Lookup.Compiled Examples.Lookup.compiled.module build/verified/lookup.wasm
 build/tools/leanexe-wasmtime-host call build/verified/lookup.wasm compute array-u64 \
   array-u64:42,1,10,42,20,42,30,4,40,5,50,6,60,7,70,8,80,9,90,10,100
 make file-lookup cases-lookup
-tests/native/verified.sh --module lookup
+make native-verified-lookup
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the

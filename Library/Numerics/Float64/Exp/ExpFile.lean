@@ -6,7 +6,7 @@ public import LeanExe.Pipeline.FileBytes
 @[expose] public section
 
 /-! Checked after `make emit-exp` writes `build/verified/exp.wasm`, with
-`tools/leanrun --timeout 10m lake env lean Library/Numerics/Float64/Exp/ExpFile.lean`: the file holds
+`lake env lean Library/Numerics/Float64/Exp/ExpFile.lean`: the file holds
 `encode Exp.compiled.module`, so it decodes to the module of `ExpTheorem.exp_bytes_accuracy`. -/
 
 namespace Library.Numerics.Float64.Exp.ExpFile

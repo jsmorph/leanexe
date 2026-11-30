@@ -6,7 +6,7 @@ public import TestSupport.Host
 @[expose] public section
 
 /-! Cases of the SGP4 module.  `cases` prints the module cases of `init`, `propagate`, and `sgp4`
-for `tests/verified/run.sh`.  `states` reads lines of the bit patterns
+for `tests/verified/cases.py`.  `states` reads lines of the bit patterns
 `n e incl node argp m bstar t` and prints the status and the bit patterns of the state that
 `sgp4` returns, for `tests/sgp4/reference.py`. -/
 

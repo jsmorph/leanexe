@@ -1130,7 +1130,7 @@ def byteStore (cap : Nat) (a : Nat) (b : UInt8) : statement :=
 /-- The stores that write the bytes `bs` from the address `a`: a word store where `a` is a
 multiple of 8 and eight bytes remain, and a byte store otherwise.  The recursion is structural
 on the bytes, so that the kernel evaluates the stores of a module's data, as the checks of
-`clightn/check.sh` require. -/
+`clightn/check.py` require. -/
 def initStores (cap : Nat) : Nat → List UInt8 → List statement
   | a, b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest' =>
       if a % 8 = 0 then

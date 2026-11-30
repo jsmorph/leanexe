@@ -6,7 +6,7 @@ public import LeanExe.Pipeline.FileBytes
 @[expose] public section
 
 /-! Checked after `make emit-lambert` writes `build/verified/lambert.wasm`, with
-`tools/leanrun --timeout 10m lake env lean Demos/Orbit/LambertFile.lean`: the file holds
+`lake env lean Demos/Orbit/LambertFile.lean`: the file holds
 `encode lambertCompiled.module`, and it decodes to the module of `lambertCompiled.bytes`. -/
 
 namespace Demos.Orbit.LambertFile

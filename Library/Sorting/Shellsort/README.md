@@ -33,12 +33,12 @@ The proof needs only that the passes with increments above 1 permute the array, 
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Sorting.Shellsort.Compiled
+lake build Library.Sorting.Shellsort.Compiled
 make file-shellsort cases-shellsort
-tests/native/verified.sh --module shellsort
+make native-verified-shellsort
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `shellsortInputs` in [the case inputs](../../../tests/TestSupport/Modules/Shellsort.lean): the inputs of quicksort, which include those of straight insertion and heapsort, and for each length at which the first increment changes, from 14 to 9,842, and the length below it, an array in decreasing order and an array drawn from eleven arbitrary words, four to six of them at or above `2^63`, in which every pass with an increment above 1 compares equal words and words at or above `2^63`, and for each length up to 3,281 an array of distinct arbitrary words.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each array with `expected`.  `make cases` runs the cases in Wasmtime and checks that the module allocates nothing beyond the host's input array and keeps one block, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.  The increments change only the work, so no case can detect a wrong increment or a pass with an increment above 1 that keeps the permutation, and the proof of `shellsort_eq` likewise uses only the permutation.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `shellsortInputs` in [the case inputs](../../../tests/TestSupport/Modules/Shellsort.lean): the inputs of quicksort, which include those of straight insertion and heapsort, and for each length at which the first increment changes, from 14 to 9,842, and the length below it, an array in decreasing order and an array drawn from eleven arbitrary words, four to six of them at or above `2^63`, in which every pass with an increment above 1 compares equal words and words at or above `2^63`, and for each length up to 3,281 an array of distinct arbitrary words.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each array with `expected`.  `make cases-shellsort` runs the cases in Wasmtime and checks that the module allocates nothing beyond the host's input array and keeps one block, and `make native-verified-shellsort` runs them on the module's translation to C, compiled with CompCert.  The increments change only the work, so no case can detect a wrong increment or a pass with an increment above 1 that keeps the permutation, and the proof of `shellsort_eq` likewise uses only the permutation.
 
 ## References
 

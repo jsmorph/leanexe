@@ -6,7 +6,7 @@ public import LeanExe.M7.Encode
 
 /-!
 The GNU assembler's syntax for the instructions of the Cortex-M7 model of `LeanExe/M7/Machine.lean`
-and the samples of every form that `tests/baremetal/m7-encode.sh` assembles with
+and the samples of every form that `make m7-encode` assembles with
 `arm-none-eabi-as`.  `asm` writes an instruction with its immediates as numbers and a branch
 as a target relative to `.`, the address of the instruction, so the assembler computes each split
 field itself.  The samples set each register field to r0 and to r7, each immediate field to 0 and
