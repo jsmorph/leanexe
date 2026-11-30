@@ -1,45 +1,13 @@
 #!/usr/bin/env bash
-# Runs a drone module in the Wasmtime host on every call of tests/drone/cases.txt and on `compute` of
-# every terrain of tests/drone/corpus.txt, and compares the results with the reference
-# implementation's.  The module is build/verified/drone.wasm, which tests/verified/run.sh writes,
-# unless a path is given.
-# Usage: tests/drone/run.sh [path/to/drone.wasm]
-set -euo pipefail
-if [ "$#" -gt 1 ]; then
-  echo "usage: tests/drone/run.sh [path/to/drone.wasm]" >&2
-  exit 2
-fi
-root=$(cd "$(dirname "$0")/../.." && pwd)
-wasm=${1:-$root/build/verified/drone.wasm}
-host=$root/build/tools/leanexe-wasmtime-host
-if [ ! -x "$host" ] || [ "$root/hosts/wasmtime-host.c" -nt "$host" ]; then
-  echo "fail: $host is missing or older than hosts/wasmtime-host.c; build it with hosts/build-wasmtime-host.sh" >&2
-  exit 1
-fi
-total=0
-failed=0
-while IFS='|' read -r _ name result args expected; do
-  read -ra argv <<<"$args"
-  total=$((total + 1))
-  out=$("$host" call "$wasm" "$name" "$result" "${argv[@]}" |
-    tr -d '[] ' | paste -sd, -)
-  if [ "$out" != "$expected" ]; then
-    failed=$((failed + 1))
-    echo "fail: $name $args: $out, expected $expected"
-  fi
-done <"$root/tests/drone/cases.txt"
-echo "drone calls in WebAssembly: $total cases, $failed failed"
-calls_failed=$failed
-total=0
-failed=0
-while IFS='|' read -r terrain expected; do
-  total=$((total + 1))
-  out=$("$host" call "$wasm" compute array-u64 "array-u64:$terrain" |
-    tr -d '[] ' | paste -sd, -)
-  if [ "$out" != "$expected" ]; then
-    failed=$((failed + 1))
-    echo "fail: $terrain: $out, expected $expected"
-  fi
-done <"$root/tests/drone/corpus.txt"
-echo "drone corpus in WebAssembly: $total cases, $failed failed"
-[ "$calls_failed" -eq 0 ] && [ "$failed" -eq 0 ]
+# The drone module in Wasmtime against the reference implementation's results: each call of
+# tests/drone/cases.txt, and compute on each terrain of tests/drone/corpus.txt.
+# Needs build/tools/leanexe-wasmtime-host and build/verified/drone.wasm.
+set -eu
+host=build/tools/leanexe-wasmtime-host
+wasm=build/verified/drone.wasm
+while IFS='|' read -r module name result args _; do
+  echo "$module|$name|$result|$args|$($host call $wasm $name $result $args | tr -d '[] ' | paste -sd, -)"
+done <tests/drone/cases.txt | diff tests/drone/cases.txt -
+while IFS='|' read -r terrain _; do
+  echo "$terrain|$($host call $wasm compute array-u64 array-u64:$terrain | tr -d '[] ' | paste -sd, -)"
+done <tests/drone/corpus.txt | diff tests/drone/corpus.txt -
