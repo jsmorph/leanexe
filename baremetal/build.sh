@@ -1,81 +1,44 @@
 #!/usr/bin/env bash
-# Builds a program for QEMU's virt machine for AArch64, without libc, from C files and objects,
-# with the startup code, its reports, and the linker script of this directory
-# (docs/native-bare-metal.md).  CompCert compiles every C file, the startup code included, and
-# links the objects with -nostdlib.  It compiles the inputs with -fno-common, so that a global
-# without an initializer, such as lx_mem, is a definition in .bss that the code addresses
-# directly rather than through the global offset table.  The object of each C file lies beside
-# OUT, named OUT, a dot, the file's base name, and .o.  CCOMP names CompCert 3.18's driver
-# configured for aarch64-linux, and CCOMP_STDLIB, when set, names the directory of its run-time
-# library for a tree that is not installed.  STACK_SIZE is the size of the stack in bytes,
-# 0x100000 by default.  The arguments
-# after -- are passed to the preprocessor of the startup code, for example -DNO_FPEN.  When
-# STACK_DEPTHS names the list of the functions that take the call depth, as native-verified and
-# native-bare write it, every input must be a C file: the script also compiles each to assembly
-# beside OUT, named as its object with .s for .o, and fails unless baremetal/stack-bound.sh
-# bounds the stack of main within STACK_SIZE, writing the bound as OUT.bound, and unless
+# Builds OUT, a program for QEMU's virt machine for AArch64 without libc, from the C files and
+# objects INPUT, with the startup code, its reports, and the linker script of this directory
+# (docs/native-bare-metal.md).  CompCert compiles each C file with -fno-common, so that a global
+# without an initializer, such as lx_mem, is a definition in .bss addressed directly, and links the
+# objects with -nostdlib; each object lies beside OUT, named OUT.BASE.o.  The defines after -- go to
+# the startup code's preprocessor, and ACCEL=kvm adds -DPSCI_EXIT, so that the program ends with
+# PSCI SYSTEM_OFF.  When STACK_DEPTHS names the list of the functions that take the call depth, as
+# native-verified and native-bare write it, each input must be a C file, also compiled to assembly
+# as OUT.BASE.s, and the build fails unless baremetal/stack-bound.sh bounds the stack of main within
+# STACK_SIZE, 0x100000 unless set, writing the bound to OUT.bound, and unless
 # baremetal/access-check.sh finds no instruction that requires an aligned access.
-# Usage: baremetal/build.sh OUT INPUT... [-- -DNAME...]
+# Usage: baremetal/build.sh OUT INPUT... [-- -DNAME...].  Needs CCOMP and CCOMP_STDLIB, CompCert
+# 3.18 for aarch64-linux.
 set -euo pipefail
-usage() {
-  echo "usage: baremetal/build.sh OUT INPUT... [-- -DNAME...]" >&2
-  exit 2
-}
-[ "$#" -ge 2 ] || usage
+ccomp="${CCOMP:-ccomp} ${CCOMP_STDLIB:+-stdlib $CCOMP_STDLIB}"
 out=$1
 shift
 inputs=()
-while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
+while [ $# -gt 0 ] && [ "$1" != -- ]; do
   inputs+=("$1")
   shift
 done
-[ "${#inputs[@]}" -gt 0 ] || usage
-if [ "$#" -gt 0 ]; then
-  shift
-fi
-here=$(cd "$(dirname "$0")" && pwd)
-ccomp=${CCOMP:-ccomp}
-stdlib=()
-if [ -n "${CCOMP_STDLIB:-}" ]; then
-  stdlib=(-stdlib "$CCOMP_STDLIB")
-fi
+[ $# = 0 ] || shift
+[ ${ACCEL:-tcg} = tcg ] || set -- "$@" -DPSCI_EXIT
 stack=${STACK_SIZE:-0x100000}
-"$ccomp" "${stdlib[@]}" "$@" -c "$here/start.S" -o "$out.start.o"
-"$ccomp" "${stdlib[@]}" -c "$here/report.c" -o "$out.report.o"
-objects=("$out.start.o" "$out.report.o")
+$ccomp "$@" -c baremetal/start.S -o $out.start.o
+$ccomp -c baremetal/report.c -o $out.report.o
+objects=($out.start.o $out.report.o)
 for input in "${inputs[@]}"; do
-  case "$input" in
+  case $input in
     *.c)
-      object=$out.$(basename "${input%.c}").o
-      "$ccomp" "${stdlib[@]}" -fno-common -c "$input" -o "$object"
-      objects+=("$object")
-      ;;
-    *.o)
-      objects+=("$input")
-      ;;
-    *)
-      echo "baremetal/build.sh: $input is neither a C file nor an object" >&2
-      exit 2
-      ;;
+      objects+=($out.$(basename ${input%.c}).o)
+      $ccomp -fno-common -c $input -o ${objects[-1]}
+      [ -z "${STACK_DEPTHS:-}" ] || $ccomp -fno-common -S $input -o $out.$(basename ${input%.c}).s ;;
+    *) objects+=($input) ;;
   esac
 done
 if [ -n "${STACK_DEPTHS:-}" ]; then
-  asm=()
-  for input in "${inputs[@]}"; do
-    case "$input" in
-      *.c)
-        s=$out.$(basename "${input%.c}").s
-        "$ccomp" "${stdlib[@]}" -fno-common -S "$input" -o "$s"
-        asm+=("$s")
-        ;;
-      *)
-        echo "baremetal/build.sh: with STACK_DEPTHS, $input is not a C file" >&2
-        exit 2
-        ;;
-    esac
-  done
-  "$here/stack-bound.sh" -r main -l "$((stack))" "$STACK_DEPTHS" "${asm[@]}" >"$out.bound"
-  "$here/access-check.sh" "${asm[@]}"
+  baremetal/stack-bound.sh -r main -l $((stack)) $STACK_DEPTHS $out.*.s >$out.bound
+  baremetal/access-check.sh $out.*.s
 fi
-"$ccomp" "${stdlib[@]}" -nostdlib -static -T "$here/link.ld" -Wl,--build-id=none \
-  -Wl,--defsym,STACK_SIZE="$stack" "${objects[@]}" -o "$out"
+$ccomp -nostdlib -static -T baremetal/link.ld -Wl,--build-id=none -Wl,--defsym,STACK_SIZE=$stack \
+  "${objects[@]}" -o $out
