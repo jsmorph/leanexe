@@ -1,0 +1,20 @@
+0 file wasi-exit 0 1
+0 pipe wasi-exit 0 1
+1 file wasi-exit 0 1
+1 pipe wasi-exit 0 1
+4095 file wasi-exit 0 1
+4095 pipe wasi-exit 0 1
+4096 file wasi-exit 0 1
+4096 pipe wasi-exit 0 1
+4097 file wasi-exit 0 1
+4097 pipe wasi-exit 0 1
+65536 file wasi-exit 0 1
+65536 pipe wasi-exit 0 1
+1000000 file wasi-exit 0 1
+1000000 pipe wasi-exit 0 1
+1000001 file wasi-exit 1 1
+1000001 pipe wasi-exit 1 1
+3000000 file wasi-exit 1 1
+3000000 pipe wasi-exit 1 1
+read-error 31 wasi-exit 31 0
+write-error 51 wasi-exit 51

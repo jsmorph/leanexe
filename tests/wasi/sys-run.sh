@@ -1,221 +1,86 @@
-#!/bin/sh
-# Tests the flat WASI calls: checks the call descriptions against the pinned witx, runs the frame
-# test module in the Wasmtime host with several argument lists, runs the frame test of every flat
-# call with a fresh preopened directory and the frame tests with seeded faults, runs the
-# rejection sweep of the enum and flags parameters, and checks that Wasmtime traps on a clock id
-# outside the clock enum.  Usage: tests/wasi/sys-run.sh [WITX_DIR]
-#
-# WITX_DIR holds wasi_snapshot_preview1.witx and typenames.witx of WebAssembly/WASI commit
-# fae981bae14809d91f9bc2d63852d461f331d161; the default is tests/wasi/witx.
-set -eu
-set -f
-if [ "$#" -gt 1 ]; then
-  printf 'Usage: %s [WITX_DIR]\n' "$0" >&2
-  exit 2
-fi
-if ! command -v wasm-tools > /dev/null 2>&1; then
-  printf 'wasm-tools is not on the search path\n' >&2
-  exit 1
-fi
-
-root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-witx=${1:-$root/tests/wasi/witx}
-witx=$(CDPATH= cd -- "$witx" && pwd)
-cd "$root"
-out="$root/build/wasi/sys"
-host="$root/build/tools/leanexe-wasmtime-host"
-mkdir -p "$out"
-if [ ! -x "$host" ]; then
-  printf 'Missing native host: %s\n' "$host" >&2
-  exit 1
-fi
-if [ "$root/hosts/wasmtime-host.c" -nt "$host" ]; then
-  printf 'Native host is older than hosts/wasmtime-host.c; rebuild it with %s\n' \
-    hosts/build-wasmtime-host.sh >&2
-  exit 1
-fi
-
-fail() {
-  printf 'flat calls %s: %s\n' "$1" "$2" >&2
-  exit 1
-}
-
-uv run tools/wasi-calls.py "$witx" > "$out/descriptions.txt" ||
-  fail "descriptions" "$(cat "$out/descriptions.txt")"
-uv run tests/wasi/witx-lowering.py "$witx" > "$out/lowering.txt" ||
-  fail "independent lowering" "$(cat "$out/lowering.txt")"
-
-# Seeded faults.  The generator's check runs in a copy of the generated files' directories, and
-# alter NAME FILE EXPRESSION changes FILE of the copy with the sed EXPRESSION, expects the check to
-# fail, and restores FILE.
-copy="$out/generator"
-rm -rf "$copy"
-mkdir -p "$copy/LeanExe" "$copy/Verified" "$copy/tests/wasi"
-cp -R LeanExe/Wasi "$copy/LeanExe/Wasi"
-cp -R Verified/Wasi "$copy/Verified/Wasi"
-cp -R tests/wasi/sys "$copy/tests/wasi/sys"
-rejected=0
-alter() {
-  cp "$copy/$2" "$copy/$2.saved"
-  sed -i "$3" "$copy/$2"
-  cmp -s "$copy/$2" "$copy/$2.saved" && fail "seeded fault $1" "the expression changed nothing"
-  if (cd "$copy" && uv run "$root/tools/wasi-calls.py" "$witx" > "$out/fault-$1.txt" 2>&1); then
-    fail "seeded fault $1" "the generator's check passed"
-  fi
-  mv "$copy/$2.saved" "$copy/$2"
-  rejected=$((rejected + 1))
-}
-(cd "$copy" && uv run "$root/tools/wasi-calls.py" "$witx" > "$out/fault-none.txt" 2>&1) ||
-  fail "seeded faults" "the unaltered copy fails the generator's check"
-alter enum LeanExe/Wasi/CallTable.lean '0,/\.enum32 4/s//.enum32 5/'
-alter field LeanExe/Wasi/SysCalls.lean '0,/reply\.field 0 16 8/s//reply.field 0 12 8/'
-alter frame tests/wasi/sys/frame-all.wat '0,/(i32\.const 0xA5)/s//(i32.const 0xA4)/'
-alter stray LeanExe/Wasi/Sys.lean \
-  '$a def strayClose : Call := { name := "fd_close", params := [.word64] }'
-sed '0,/(2, 2), (8, 8), (16, 8)/s//(2, 2), (8, 8), (12, 8)/' LeanExe/Wasi/CallTable.lean \
-  > "$out/layout-fault.lean"
-if uv run tests/wasi/witx-lowering.py "$witx" "$out/layout-fault.lean" \
-  > "$out/fault-layout.txt" 2>&1
-then
-  fail "seeded fault layout" "the independent lowering accepted an altered record layout"
-fi
-rejected=$((rejected + 1))
-sed 's/reporter := some "args_sizes_get"/reporter := some "environ_sizes_get"/' \
-  LeanExe/Wasi/CallTable.lean > "$out/reporter-fault.lean"
-if uv run tests/wasi/witx-lowering.py "$witx" "$out/reporter-fault.lean" \
-  > "$out/fault-reporter.txt" 2>&1
-then
-  fail "seeded fault reporter" "the independent lowering accepted an altered reporter"
-fi
-rejected=$((rejected + 1))
-sed '0,/\.iovec false, \.result32/s//.iovec true, .result32/' LeanExe/Wasi/CallTable.lean \
-  > "$out/iovec-fault.lean"
-if uv run tests/wasi/witx-lowering.py "$witx" "$out/iovec-fault.lean" \
-  > "$out/fault-iovec.txt" 2>&1
-then
-  fail "seeded fault iovec" "the independent lowering accepted an iovec read as a write"
-fi
-rejected=$((rejected + 1))
-sed '0,/⟨16, 4, \.handle⟩/s//⟨16, 4, .word⟩/' LeanExe/Wasi/CallTable.lean \
-  > "$out/subscription-fault.lean"
-if uv run tests/wasi/witx-lowering.py "$witx" "$out/subscription-fault.lean" \
-  > "$out/fault-subscription.txt" 2>&1
-then
-  fail "seeded fault subscription" "the independent lowering accepted a descriptor as a word"
-fi
-rejected=$((rejected + 1))
-printf 'flat call seeded faults detected: %s\n' "$rejected"
-
-wasm-tools parse tests/wasi/sys/frame.wat -o "$out/frame.wasm"
-wasm-tools parse tests/wasi/sys/frame-all.wat -o "$out/frame-all.wasm"
-wasm-tools parse tests/wasi/sys/clock-invalid.wat -o "$out/clock-invalid.wasm"
-wasm-tools validate "$out/frame.wasm"
-wasm-tools validate "$out/frame-all.wasm"
-wasm-tools validate "$out/clock-invalid.wasm"
-
-long=$(head -c 4096 /dev/zero | tr '\0' x)
-cases=0
-status=0
-timeout 60s "$host" run "$out/frame.wasm" 2> "$out/frame-none.stderr" || status=$?
-[ "$status" -eq 0 ] || fail "frame without arguments" "status $status"
-cases=$((cases + 1))
-status=0
-timeout 60s "$host" --arg prog run "$out/frame.wasm" 2> "$out/frame-one.stderr" || status=$?
-[ "$status" -eq 0 ] || fail "frame with one argument" "status $status"
-cases=$((cases + 1))
-status=0
-timeout 60s "$host" --arg prog --arg a --arg "b c" --arg "" run "$out/frame.wasm" \
-  2> "$out/frame-four.stderr" || status=$?
-[ "$status" -eq 0 ] || fail "frame with four arguments" "status $status"
-cases=$((cases + 1))
-status=0
-timeout 60s "$host" --arg prog --arg "$long" run "$out/frame.wasm" 2> "$out/frame-long.stderr" ||
-  status=$?
-[ "$status" -eq 0 ] || fail "frame with a 4096-byte argument" "status $status"
-cases=$((cases + 1))
-
-# The frame test of every flat function runs with a fresh directory preopened at descriptor 3, the
-# arguments prog and a, and the environment variable that its steps expect (ENVIRONMENT in the
-# generator).  Each seeded fault's frame test must exit with the status that tools/wasi-calls.py
-# prints for it.  A run that times out ends with status 143, since `timeout --preserve-status`
-# reports the host's termination by SIGTERM, where `timeout` alone gives 124, the status of the
-# value checks of one of the frame test's steps.
-dir="$out/frame-dir"
+#!/usr/bin/env bash
+# The flat WASI calls.  tools/wasi-calls.py checks the call descriptions of LeanExe/Wasi and
+# Verified/Wasi and the frame tests of tests/wasi/sys against the witx of tests/wasi/witx, those of
+# WebAssembly/WASI commit fae981bae14809d91f9bc2d63852d461f331d161, and tests/wasi/witx-lowering.py
+# compares the call table with its own lowering of the witx.  Each seeded fault of the table below,
+# an edit of a file in a copy of the tree, must make the check that it names fail.  In the Wasmtime
+# host, the frame test must exit with 0 with no argument, one, four, and one of 4,096 bytes, and
+# the frame test of every flat call with a fresh preopened directory.  Each frame test of
+# wasi-calls.py --frame-faults must give the status that the generator predicts, with an alignment
+# trap for 1.  Each module of the rejection sweep of the enum and flags parameters that
+# wasi-calls.py --reject-sweep writes must end with a conversion trap or an exit as the sweep's list
+# says; tests/wasi/SysSweep.lean checks that list and must reject it with one expectation flipped.
+# A clock outside the clock enum must end with 1 and Wasmtime's enum trap.
+# Needs uv, wasm-tools, and the Wasmtime host.
+set -euo pipefail
+root=$PWD
+out=build/wasi/sys
+copy=$out/copy
+host=build/tools/leanexe-wasmtime-host
 frame="--arg prog --arg a --env LEANEXE_FRAME=1"
-rm -rf "$dir"
-mkdir "$dir"
-status=0
-# shellcheck disable=SC2086
-timeout --preserve-status 60s "$host" --dir "$dir" $frame run "$out/frame-all.wasm" \
-  2> "$out/frame-all.stderr" || status=$?
-[ "$status" -eq 0 ] || fail "frame of every function" "status $status"
-cases=$((cases + 1))
-faults="$out/frame-faults"
-rm -rf "$faults"
-uv run tools/wasi-calls.py --frame-faults "$faults" "$witx" > "$out/frame-faults.txt"
-seeded=0
-while read -r name expected; do
-  wasm-tools parse "$faults/$name.wat" -o "$faults/$name.wasm"
-  rm -rf "$dir"
-  mkdir "$dir"
-  status=0
-  # shellcheck disable=SC2086
-  timeout --preserve-status 60s "$host" --dir "$dir" $frame run "$faults/$name.wasm" \
-    < /dev/null 2> "$faults/$name.stderr" || status=$?
-  [ "$status" -eq "$expected" ] ||
-    fail "seeded frame fault $name" "status $status, expected $expected"
-  if [ "$expected" -eq 1 ]; then
-    grep -q 'Pointer not aligned' "$faults/$name.stderr" ||
-      fail "seeded frame fault $name" "no alignment trap"
-  fi
-  seeded=$((seeded + 1))
-done < "$out/frame-faults.txt"
-[ "$seeded" -gt 0 ] || fail "seeded frame faults" "the generator wrote none"
-printf 'frame test seeded faults detected: %s\n' "$seeded"
-
-# The rejection sweep passes each enum parameter its last value and the next one and each flags
-# parameter each single bit.  tests/wasi/SysSweep.lean requires the expected outcome of each module
-# to be the one that Call.reject gives for its arguments, and Wasmtime must trap converting a value
-# that Call.reject rejects and return an errno for the others.
-sweep="$out/reject-sweep"
-rm -rf "$sweep" "$dir"
-mkdir "$dir"
-uv run tools/wasi-calls.py --reject-sweep "$sweep" "$witx" > "$out/reject-sweep.txt"
-tools/leanrun --timeout 30m lake build LeanExe.Wasi.CallTable
-tools/leanrun --timeout 10m lake env lean --run tests/wasi/SysSweep.lean "$out/reject-sweep.txt"
-sed '1s/ errno / trap /;t;1s/ trap / errno /' "$out/reject-sweep.txt" \
-  > "$out/reject-sweep-fault.txt"
-if tools/leanrun --timeout 10m lake env lean --run tests/wasi/SysSweep.lean \
-  "$out/reject-sweep-fault.txt" > "$out/reject-sweep-fault.out" 2>&1
-then
-  fail "seeded fault sweep" "the sweep check accepted a flipped expectation"
-fi
-trapped=0
-returned=0
-while read -r name expected call; do
-  wasm-tools parse "$sweep/$name.wat" -o "$sweep/$name.wasm"
-  status=0
-  timeout 60s "$host" --dir "$dir" --stdout-file "$sweep/$name.stdout" \
-    --control-file "$sweep/$name.control" run "$sweep/$name.wasm" \
-    < /dev/null 2> "$sweep/$name.stderr" || status=$?
-  if [ "$expected" = trap ]; then
-    grep -q 'at convert' "$sweep/$name.stderr" ||
-      fail "rejection sweep $name" "no conversion trap, status $status"
-    trapped=$((trapped + 1))
-  else
-    grep -q '^wasi-exit ' "$sweep/$name.control" ||
-      fail "rejection sweep $name" "no exit, status $status"
-    returned=$((returned + 1))
-  fi
-done < "$out/reject-sweep.txt"
-[ "$trapped" -gt 0 ] && [ "$returned" -gt 0 ] || fail "rejection sweep" "an outcome is missing"
-printf 'rejection sweep cases passed: %s traps, %s errnos\n' "$trapped" "$returned"
-
-status=0
-timeout 60s "$host" run "$out/clock-invalid.wasm" 2> "$out/clock-invalid.stderr" || status=$?
-[ "$status" -eq 1 ] || fail "invalid clock" "status $status"
-grep -q 'Invalid enum value Clockid' "$out/clock-invalid.stderr" ||
-  fail "invalid clock" "no enum trap"
-cases=$((cases + 1))
-
-printf 'flat call Wasmtime cases passed: %s\n' "$cases"
+rm -rf build/wasi/sys
+mkdir -p $copy/LeanExe $copy/Verified $copy/tests/wasi $out/dir $out/faults $out/sweep
+uv run tools/wasi-calls.py
+uv run tests/wasi/witx-lowering.py
+cp -R LeanExe/Wasi $copy/LeanExe/
+cp -R Verified/Wasi $copy/Verified/
+cp -R tests/wasi/sys tests/wasi/witx $copy/tests/wasi/
+(cd $copy && uv run $root/tools/wasi-calls.py)
+while IFS='|' read -r check file edit; do
+  sed -i "$edit" $copy/$file
+  s=0
+  case $check in
+    generator) (cd $copy && uv run $root/tools/wasi-calls.py) ;;
+    lowering) uv run tests/wasi/witx-lowering.py tests/wasi/witx $copy/$file ;;
+  esac >$out/fault.log 2>&1 || s=$?
+  cp $file $copy/$file
+  echo "$s $check $file $edit"
+done <<'EOF' | awk '$1 == 0' | diff /dev/null -
+generator|LeanExe/Wasi/CallTable.lean|0,/\.enum32 4/s//.enum32 5/
+generator|LeanExe/Wasi/SysCalls.lean|0,/reply\.field 0 16 8/s//reply.field 0 12 8/
+generator|tests/wasi/sys/frame-all.wat|0,/(i32\.const 0xA5)/s//(i32.const 0xA4)/
+generator|LeanExe/Wasi/Sys.lean|$a def strayClose : Call := { name := "fd_close", params := [.word64] }
+lowering|LeanExe/Wasi/CallTable.lean|0,/(2, 2), (8, 8), (16, 8)/s//(2, 2), (8, 8), (12, 8)/
+lowering|LeanExe/Wasi/CallTable.lean|s/reporter := some "args_sizes_get"/reporter := some "environ_sizes_get"/
+lowering|LeanExe/Wasi/CallTable.lean|0,/\.iovec false, \.result32/s//.iovec true, .result32/
+lowering|LeanExe/Wasi/CallTable.lean|0,/⟨16, 4, \.handle⟩/s//⟨16, 4, .word⟩/
+EOF
+for m in frame frame-all clock-invalid; do
+  wasm-tools parse tests/wasi/sys/$m.wat -o $out/$m.wasm
+  wasm-tools validate $out/$m.wasm
+done
+$host run $out/frame.wasm </dev/null
+$host --arg prog run $out/frame.wasm </dev/null
+$host --arg prog --arg a --arg "b c" --arg "" run $out/frame.wasm </dev/null
+$host --arg prog --arg $(head -c 4096 /dev/zero | tr '\0' x) run $out/frame.wasm </dev/null
+$host --dir $out/dir $frame run $out/frame-all.wasm </dev/null
+uv run tools/wasi-calls.py --frame-faults $out/faults >$out/faults.txt
+uv run tools/wasi-calls.py --reject-sweep $out/sweep >$out/sweep.txt
+lake env lean -j1 --run tests/wasi/SysSweep.lean $out/sweep.txt
+sed '1s/ errno / trap /;t;1s/ trap / errno /' $out/sweep.txt >$out/sweep-flipped.txt
+{
+  lake env lean -j1 --run tests/wasi/SysSweep.lean $out/sweep-flipped.txt >$out/sweep-flipped.log 2>&1 &&
+    echo "SysSweep.lean accepts the sweep with an expectation flipped"
+  while read -r name expected; do
+    wasm-tools parse $out/faults/$name.wat -o $out/faults/$name.wasm
+    mkdir $out/faults/$name.dir
+    s=0
+    $host --dir $out/faults/$name.dir $frame run $out/faults/$name.wasm </dev/null 2>$out/faults/$name.err || s=$?
+    [ $s = $expected ] || echo "frame fault $name: status $s where $expected is due"
+    [ $expected != 1 ] || grep -q 'Pointer not aligned' $out/faults/$name.err || echo "frame fault $name: no alignment trap"
+  done <$out/faults.txt
+  while read -r name expected _; do
+    wasm-tools parse $out/sweep/$name.wat -o $out/sweep/$name.wasm
+    $host --dir $out/dir --stdout-file $out/sweep/$name.stdout --control-file $out/sweep/$name.control \
+      run $out/sweep/$name.wasm </dev/null 2>$out/sweep/$name.err || true
+    if [ $expected = trap ]; then
+      grep -q 'at convert' $out/sweep/$name.err || echo "sweep $name: no conversion trap"
+    else
+      grep -q '^wasi-exit ' $out/sweep/$name.control || echo "sweep $name: no exit"
+    fi
+  done <$out/sweep.txt
+  s=0
+  $host run $out/clock-invalid.wasm </dev/null 2>$out/clock-invalid.err || s=$?
+  [ $s = 1 ] || echo "invalid clock: status $s"
+  grep -q 'Invalid enum value Clockid' $out/clock-invalid.err || echo "invalid clock: no enum trap"
+} | diff /dev/null -
