@@ -44,7 +44,9 @@ ln -s sub $fix/sublink
 for s in p f c h t m l 1 2 3 4 5 6 7 8 9; do printf $s >$runs/in-$s; done
 printf '\376\377\000\377' >$runs/trap.want
 enosys=
-printf '9.2\n%s\n' $(qemu-aarch64 --version | sed -n '1s/.* version \([0-9]*\.[0-9]*\).*/\1/p') | sort -V -C ||
+version=$(qemu-aarch64 --version | sed -n '1s/.* version \([0-9]*\.[0-9]*\).*/\1/p')
+[ $version ]
+printf '9.2\n%s\n' $version | sort -V -C ||
   enosys="strace -f -o /dev/null -e trace=openat2 -e inject=openat2:error=ENOSYS"
 {
   cp -a $fix $runs/n-files

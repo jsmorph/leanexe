@@ -70,10 +70,12 @@ tests/axioms.sh tests/TestSupport/A64/ImageFilesStampElf.lean $out
         t0=$(date +%s)
         s=0; (cd $d && $run $elf) </dev/null >/dev/null || s=$?
         t1=$(date +%s)
+        [ $kind = file ] || exec 3<>$d/stamp.in 3<&-
         wait
         tail -c +33 $d/stamp.out | cmp - $out/flip-$n.want >&2
         read -r sec nsec < <($out/flip.elf <$d/stamp.out | od -An -tu8 -N16)
-        echo stamp-$n ${run:-native} $kind $s $((sec >= t0 - 1 && sec <= t1 + 1 && nsec < 1000000000))
+        echo stamp-$n ${run:-native} $kind $s $((sec >= t0 - 1 && sec <= t1 + 1 && nsec < 1000000000)) \
+          $(($(stat -c %s $d/stamp.out) - n))
       done
     done
   done
@@ -103,16 +105,22 @@ tests/axioms.sh tests/TestSupport/A64/ImageFilesStampElf.lean $out
     d=$out/stamp/umask-${run:-native}
     mkdir $d
     cp $out/flip-4096.in $d/stamp.in
+    t0=$(date +%s)
     s=0; (umask 0 && cd $d && $run $elf) </dev/null >/dev/null || s=$?
+    t1=$(date +%s)
     tail -c +33 $d/stamp.out | cmp - $out/flip-4096.want >&2
-    echo umask ${run:-native} $s $(stat -c %a $d/stamp.out)
+    read -r sec nsec < <($out/flip.elf <$d/stamp.out | od -An -tu8 -N16)
+    echo umask ${run:-native} $s $(stat -c %a $d/stamp.out) $((sec >= t0 - 1 && sec <= t1 + 1 && nsec < 1000000000))
   done
   d=$out/stamp/closed-in
   mkdir $d
   cp $out/flip-4096.in $d/stamp.in
+  t0=$(date +%s)
   s=0; (cd $d && $elf) <&- >/dev/null || s=$?
+  t1=$(date +%s)
   tail -c +33 $d/stamp.out | cmp - $out/flip-4096.want >&2
-  echo stamp-stdin-closed $s
+  read -r sec nsec < <($out/flip.elf <$d/stamp.out | od -An -tu8 -N16)
+  echo stamp-stdin-closed $s $((sec >= t0 - 1 && sec <= t1 + 1 && nsec < 1000000000))
   for i in 1 2 3; do
     mkdir $out/stamp/random-$i
     cp $out/flip-1.in $out/stamp/random-$i/stamp.in

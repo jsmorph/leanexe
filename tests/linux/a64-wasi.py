@@ -23,9 +23,13 @@ Needs build/tools/leanexe-wasmtime-host, wasm-tools, qemu-aarch64, and strace.
 """
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
+
+# The emulator on PATH, named in full so that a run under env -i uses the same one.
+QEMU = shutil.which("qemu-aarch64")
 
 CASES = """\
 c0 clock 1 0 4096 0 0
@@ -263,7 +267,9 @@ def calls(elf, trace, cap, expect):
 
 def run_cases():
     out = "build/linux/a64-wasi-clocks"
-    os.makedirs(out, exist_ok=True)
+    if os.path.exists(out):
+        shutil.rmtree(out)
+    os.makedirs(out)
     cases = [line.split() for line in CASES.splitlines()]
     modules = []
     for name, kind, pages, a, b, _, _ in cases:
@@ -280,7 +286,7 @@ def run_cases():
         os.chmod(elf, 0o755)
         runs = {"wasmtime": (["build/tools/leanexe-wasmtime-host", "--stdout-file", f"{out}/{name}.wasmtime",
                               "--control-file", f"{out}/{name}.control", "run", f"{out}/{name}.wasm"], wantw),
-                "native": ([elf], want), "qemu": (["qemu-aarch64", elf], want)}
+                "native": ([elf], want), "qemu": ([QEMU, elf], want)}
         for how, (command, due) in runs.items():
             path = f"{out}/{name}.{how}"
             with open(path, "wb") as f, open(f"{path}.err", "wb") as err:
@@ -358,7 +364,7 @@ def runs(out):
         path = f"{out}/input-{size}"
         open(path, "wb").write(data)
         results = {"wasmtime": wasmtime(f"{path}.wasmtime", stdin=path, wasm="readall")}
-        for how, command in (("native", [elf("readall")]), ("qemu", ["qemu-aarch64", elf("readall")])):
+        for how, command in (("native", [elf("readall")]), ("qemu", [QEMU, elf("readall")])):
             results[how] = run(command, f"{path}.{how}", stdin=open(path, "rb"))
             results[f"{how}-pipe"] = run(command, f"{path}.{how}-pipe", pieces=data)
             if open(f"{path}.{how}", "rb").read() != open(f"{path}.wasmtime", "rb").read():
@@ -372,7 +378,7 @@ def runs(out):
          31, f"{out}/dir.wasmtime")
     want("readall stdout /dev/full wasmtime",
          wasmtime(f"{out}/full.wasmtime", stdin=f"{out}/input-4097", stdout="/dev/full", wasm="readall"), 51)
-    for how, command in (("native", [elf("readall")]), ("qemu", ["qemu-aarch64", elf("readall")])):
+    for how, command in (("native", [elf("readall")]), ("qemu", [QEMU, elf("readall")])):
         want(f"readall stdin directory {how}", run(command, f"{out}/dir.{how}", stdin=os.open(out, os.O_RDONLY)),
              31, f"{out}/dir.{how}")
         want(f"readall stdout /dev/full {how}", run(command, "/dev/full", stdin=open(f"{out}/input-4097", "rb")), 51)
@@ -390,7 +396,7 @@ def runs(out):
             want(f"environ {name} wasmtime", wasmtime(path, *[x for v in env for x in ("--env", v)], wasm="environ"),
                  0, path, packed(env))
         case(f"environ {name} native", ["env", "-i", *env, elf("environ")], f"{path}.native", 0, packed(env))
-        case(f"environ {name} qemu", ["env", "-i", *env, "qemu-aarch64", elf("environ")], f"{path}.qemu", 0,
+        case(f"environ {name} qemu", ["env", "-i", *env, QEMU, elf("environ")], f"{path}.qemu", 0,
              packed(env))
     raw = [b"", b"NOEQUALS", b"", b"A=1", b"", b"A=1"]
     case("environ raw native", [sys.executable, "tests/linux/execve.py", elf("environ"), "environ", "--", *raw],
@@ -403,7 +409,7 @@ def runs(out):
         want(f"args {name} wasmtime", wasmtime(path, *[x for a in args for x in ("--arg", a)], wasm="args"),
              0, path, packed(args))
         case(f"args {name} native", args, f"{path}.native", 0, packed(args), executable=elf("args"))
-        case(f"args {name} qemu", ["qemu-aarch64", "-0", args[0], elf("args"), *args[1:]], f"{path}.qemu", 0,
+        case(f"args {name} qemu", [QEMU, "-0", args[0], elf("args"), *args[1:]], f"{path}.qemu", 0,
              packed(args))
     case("args none native", [sys.executable, "tests/linux/execve.py", elf("args"), "--"], f"{out}/args-none", 0,
          packed([b""]))
@@ -414,7 +420,7 @@ def runs(out):
         name, status = line.split()
         data = open(f"{out}/{name}.want", "rb").read()
         case(f"{name} native", ["p", "", "abc"], f"{out}/{name}.native", int(status), data, executable=elf(name))
-        case(f"{name} qemu", ["qemu-aarch64", "-0", "p", elf(name), "", "abc"], f"{out}/{name}.qemu", int(status),
+        case(f"{name} qemu", [QEMU, "-0", "p", elf(name), "", "abc"], f"{out}/{name}.qemu", int(status),
              data)
 
     now = time.time()
@@ -422,7 +428,7 @@ def runs(out):
         paths = [f"{out}/clockrandom-{i}.{how}" for i in range(4)]
         for path in paths:
             status = (wasmtime(path, wasm="clockrandom") if how == "wasmtime" else
-                      run([elf("clockrandom")] if how == "native" else ["qemu-aarch64", elf("clockrandom")], path))
+                      run([elf("clockrandom")] if how == "native" else [QEMU, elf("clockrandom")], path))
             if status != 0:
                 fails.append(f"{path}: status {status}")
         fails += example(now, paths)
@@ -434,7 +440,7 @@ def runs(out):
             for path in paths:
                 status = (wasmtime(path, *[x for a in args for x in ("--arg", a)], wasm="sys") if how == "wasmtime" else
                           run(args, path, executable=elf("sys")) if how == "native" else
-                          run(["qemu-aarch64", "-0", args[0], elf("sys"), *args[1:]], path))
+                          run([QEMU, "-0", args[0], elf("sys"), *args[1:]], path))
                 if status != 0:
                     fails.append(f"{path}: status {status}")
             fails += sys_runs(now, f"{out}/sys-{name}.want", paths)
