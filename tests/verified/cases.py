@@ -46,7 +46,8 @@ for name, export, result, arguments, expected, live, most in cases:
 if args.complete:
     registered = {line.split(":")[2].strip() for line in open("tests/verified/modules.txt")}
     exempt = {line.split()[0] for line in open("tests/verified/no-cases.txt")}
-    if registered - exempt != names:
+    missing, unknown = registered - exempt - names, names - registered
+    if missing or unknown:
         failed = True
-        print(f"without cases: {registered - exempt - names}; not registered: {names - registered}")
+        print(f"without cases: {missing}; not registered: {unknown}")
 sys.exit(failed)
