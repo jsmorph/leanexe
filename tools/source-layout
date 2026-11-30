@@ -2,11 +2,6 @@
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
-if (process.argv.length !== 2) {
-  console.error('usage: tools/source-layout');
-  process.exit(2);
-}
-
 const files = [...new Set(execFileSync('git',
   ['ls-files', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' })
   .trim().split('\n'))].filter(f => fs.existsSync(f));
@@ -71,7 +66,6 @@ for (const program of programs) {
 }
 
 const verifiedNames = new Set();
-let modules = 0;
 const registry = 'tests/verified/modules.txt';
 for (const line of fs.readFileSync(registry, 'utf8').trim().split('\n')) {
   const [module, constant, name, extra] = line.split(':');
@@ -80,7 +74,6 @@ for (const line of fs.readFileSync(registry, 'utf8').trim().split('\n')) {
   }
   if (verifiedNames.has(name)) errors.push(`${registry}: duplicate output ${name}`);
   verifiedNames.add(name);
-  modules++;
 }
 for (const line of fs.readFileSync('tests/verified/library-cases.txt', 'utf8').trim().split('\n')) {
   const [source, sourceExport, target, targetExport, extra] = line.split('|');
@@ -129,9 +122,5 @@ if (rowsWithout.length) {
   errors.push(`index.md: ${rowsWithout.length} library rows without a registered master theorem: ` +
     rowsWithout.join('; '));
 }
-if (errors.length) {
-  for (const error of errors) console.error(error);
-  process.exitCode = 1;
-} else {
-  console.log(`Layout: ${active.length} Lean files, ${programs.length} native programs, ${modules} registered modules`);
-}
+for (const error of errors) console.error(error);
+if (errors.length) process.exitCode = 1;
