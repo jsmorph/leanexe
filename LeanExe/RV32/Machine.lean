@@ -6,7 +6,7 @@ public import LeanExe.Base
 
 /-!
 A model of the RV32IM instructions that an integer back end for a 32-bit RISC-V core needs, after
-the RISC-V unprivileged specification (RISC-V Instruction Set Manual, Volume I, version 20250508):
+the RISC-V unprivileged specification (The RISC-V Instruction Set Manual, Volume I, 20260120):
 register and immediate arithmetic, logic, shifts, and comparisons, `LUI`, word loads and stores,
 conditional branches, `JAL`, `JALR`, and the multiplications and unsigned divisions of the M
 extension.  A register field of type `Fin 8` names x0 to x7.
@@ -18,9 +18,9 @@ program counter, decodes it, and executes it.  Every instruction of the model is
 (C extension) encoding, every register above x7, and every other instruction.
 
 x0 reads as 0, and a write to it has no effect.  A shift by a register shifts by the low 5 bits of
-the register.  `DIVU` by 0 gives 2^32 - 1, and `REMU` by 0 gives the dividend, with no trap
-(section 13.2).  A conditional branch reaches the program counter plus an offset of -4096 to 4094,
-and `JAL` one of -2^20 to 2^20 - 2.
+the register.  `DIVU` by 0 gives 2^32 - 1, and `REMU` by 0 gives the dividend, with no trap (the M
+chapter's section on division operations).  A conditional branch reaches the program counter plus
+an offset of -4096 to 4094, and `JAL` one of -2^20 to 2^20 - 2.
 
 A word load or store needs an address that is a multiple of 4.  At an address that
 `Platform.device` names, a load appends a read event with the next value of the sequence `σ` of
@@ -147,8 +147,8 @@ def bType (f3 : Nat) (rs1 rs2 : Fin 8) (b12 : Fin 2) (imm6 : Fin 64) (imm4 : Fin
   b12.val * 2147483648 + imm6.val * 33554432 + rs2.val * 1048576 + rs1.val * 32768 + f3 * 4096 +
     imm4.val * 256 + b11.val * 128 + 0x63
 
-/-- The word of the instruction `i`, from the encoding tables of the unprivileged specification
-(chapter 35): the form's fixed bits plus its fields at their positions, as a sum of natural
+/-- The word of the instruction `i`, from the instruction listings of the unprivileged
+specification: the form's fixed bits plus its fields at their positions, as a sum of natural
 numbers. -/
 def encodeNat : Instr → Nat
   | .add rd rs1 rs2 => rType 0 0 0x33 rd rs1 rs2
