@@ -15,9 +15,15 @@ committed trace holds no path that does not retire.  The harness leaves out what
 around the execution: interrupts, triggers, the landing-pad check of Zicfilp, the fetch, the
 counters, and the trap of a failed instruction.
 
+The traces of the instructions leave rX and wX, the Sail model's read and write of a register,
+abstract.  isla_footprint_rx and isla_footprint_wx give traces of the two functions themselves:
+the first writes rX of the register that the opcode's low 5 bits number to nextPC, and the second
+runs wX of that register with the value of nextPC, so that a Lean theorem can state what each
+returns or writes for every register number.
+
 --- a/model/main/main.sail
 +++ b/model/main/main.sail
-@@ -59,4 +59,20 @@ function isla_footprint(opcode) = {
+@@ -59,4 +59,41 @@ function isla_footprint(opcode) = {
    }
  }
  
@@ -35,6 +41,27 @@ counters, and the trap of a failed instruction.
 +    Retire_Success() => PC = nextPC,
 +    _ => assert(false, "isla_footprint_rv32: the instruction does not retire"),
 +  }
++}
++
++// The harnesses of the traces of rX and wX in leanexe, which the traces
++// of the instructions leave abstract: rX of the register that the low 5
++// bits of the opcode number, through encdec_reg and rX_bits as the
++// decoder and the instructions reach it, written to nextPC, and wX of
++// that register with the value of nextPC.
++val isla_footprint_rx : bits(32) -> unit
++
++function isla_footprint_rx(opcode) = {
++  isla_reset_registers();
++  sail_end_cycle();
++  nextPC = rX_bits(encdec_reg(opcode[4 .. 0]));
++}
++
++val isla_footprint_wx : bits(32) -> unit
++
++function isla_footprint_wx(opcode) = {
++  isla_reset_registers();
++  sail_end_cycle();
++  wX_bits(encdec_reg(opcode[4 .. 0]), nextPC);
 +}
 +
  $endif

@@ -21,12 +21,18 @@
 # revision before 4f8ce828.
 #
 # A register field of a form of the model names x0 to x7, so each opcode below writes the top two
-# bits of a 5-bit register field as 0 and leaves the other three symbolic.  The hart runs in
-# Machine mode with misa 0x40001104, MXL 1 with I, M, and C, the reset value of misa under the
-# configuration.  -L rX replaces the read of a register, a match on its number, by Isla's linearized
-# version, which reads x1 to x31 and selects the value with an ite chain, so a symbolic register
-# field adds no path to a read; a write of rd still forks on its number.  --test-linearize makes
-# Isla prove the linearized rX equal to the original before each trace.  rv32.toml is Isla's
+# bits of a 5-bit register field as 0 and leaves the other three symbolic.  The hart runs in Machine
+# mode with misa 0x40001104, MXL 1 with I, M, and C, the reset value of misa under the
+# configuration.  The traces of the forms leave rX and wX, the Sail model's read and write of a
+# register, abstract: each call is an abstract-call event with its arguments and result, whose
+# meaning the Lean semantics gives.  The traces rx and wx of the harnesses isla_footprint_rx and
+# isla_footprint_wx run the two functions themselves on a register number of 5 symbolic bits, and
+# their theorems state that the meanings hold.  Without the abstraction each read of a register
+# forks on its number or, with -L rX, reads x1 to x31 through a chain of 32 conditions in every
+# path: with -L rX the traces took about 11 MB in all and ADD 365 KB, against 2.2 MB and 50 KB.  The
+# loads and stores keep rX: their reset constraint names the registers x1 to x7, which an abstract
+# rX's result would not be tied to, so they read through Isla's linearized rX, and --test-linearize
+# makes Isla prove the linearized rX equal to the original.  rv32.toml is Isla's
 # configs/riscv32.toml with the GNU tools for RISC-V that make rv32-encode uses and without its
 # stale register defaults; Isla runs no tool for an opcode given with --partial.
 #
@@ -42,15 +48,16 @@
 # pattern of the opcode's bits that it passes to Isla with -i, and DIR/FORM.trace.  Isla prints the
 # fields of a struct value in an order that changes from run to run, and
 # tests/isla/canonical-trace.py sorts them by name.  Each line of the table below is a form: its
-# name, the memory configuration of a load or store, when given, and the opcode.
+# name, the memory configuration of a load or store, when given, and the opcode, whose low 5 bits
+# give the register number of rx and wx.
 set -euo pipefail
 dir=${1:-tests/isla/rv32}
 mkdir -p $dir
 shift $(($# < 1 ? $# : 1))
 probe=$HOME/isla-probe
 export LD_LIBRARY_PATH=$probe/z3/install/lib
-base=(-C tests/isla/rv32.toml -f isla_footprint_rv32 -s --simplify-registers --tree -L rX --test-linearize
-  -R cur_privilege=Machine -R "misa={bits=0x40001104}")
+base=(-C tests/isla/rv32.toml -s --simplify-registers --tree -R cur_privilege=Machine
+  -R "misa={bits=0x40001104}")
 # x[rs1] for rs1 of x0 to x7, and the address of a load or store, rs1 + imm.
 r="#x00000000"
 for i in $(seq 1 7); do
@@ -60,18 +67,24 @@ lw="bvadd ($r) ((_ sign_extend 20) imm)"
 sw="bvadd ($r) ((_ sign_extend 20) (concat imm7 imm5))"
 while IFS='|' read -r name mem opcode; do
   [ $# = 0 ] || printf '%s\n' "$@" | grep -qx $name || continue
-  opts=()
+  case $name in
+    rx | wx) opts=(-f isla_footprint_$name) ;;
+    lw-* | sw-*) opts=(-f isla_footprint_rv32 -L rX --test-linearize --abstract wX) ;;
+    *) opts=(-f isla_footprint_rv32 --abstract rX --abstract wX) ;;
+  esac
   case $name in lw-*) a=$lw ;; sw-*) a=$sw ;; esac
   case $mem in
-    ram) opts=(--reset-constraint-fields --reset-constraint
+    ram) opts+=(--reset-constraint-fields --reset-constraint
       "and (= ((_ extract 1 0) ($a)) #b00) (bvuge ($a) #x80000000)") ;;
-    dev) opts=(--reset-constraint-fields --reset-constraint
+    dev) opts+=(--reset-constraint-fields --reset-constraint
       "and (= ((_ extract 1 0) ($a)) #b00) (and (bvuge ($a) #x10000000) (bvule ($a) #x11fffffc))") ;;
   esac
   echo "$opcode" >$dir/$name.opcode
   $probe/isla-patched/target/release/isla-footprint -A ${IR:-$probe/ir/rv32imc.ir} "${base[@]}" "${opts[@]}" \
     --partial -i "$opcode" </dev/null | uv run tests/isla/canonical-trace.py >$dir/$name.trace
 done <<EOF
+rx||000000000000000000000000000 r:5
+wx||000000000000000000000000000 r:5
 add||0000000 00 rs2:3 00 rs1:3 000 00 rd:3 0110011
 sub||0100000 00 rs2:3 00 rs1:3 000 00 rd:3 0110011
 and||0000000 00 rs2:3 00 rs1:3 111 00 rd:3 0110011

@@ -1,0 +1,1011 @@
+(segments
+  (|imm| 12 v0)
+  (|rs1| 3 v1)
+  (|rd| 3 v2))
+(trace
+  (declare-const v0 (_ BitVec 12)) ; 0:0 - 0:0
+  (declare-const v1 (_ BitVec 3)) ; 0:0 - 0:0
+  (declare-const v2 (_ BitVec 3)) ; 0:0 - 0:0
+  (assume-reg |__monomorphize_reads| nil false)
+  (assume-reg |mstatus| nil (_ struct (|bits| #x0000000000000000)))
+  (assume-reg |menvcfg| nil (_ struct (|bits| #x0000000000000000)))
+  (assume-reg |mhartid| nil #x00000000)
+  (assume-reg |htif_tohost_base| nil (|None| (_ unit)))
+  (assume-reg |pma_regions| nil (_ list (_ struct (|attributes| (_ struct (|atomic_support| |AMOCASQ|) (|cacheable| true) (|coherent| true) (|executable| true) (|mem_type| |MainMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv4 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| true) (|readable| true) (|reservability| |RsrvEventual|) (|supports_cbo_zero| true) (|supports_pte_read| true) (|supports_pte_write| true) (|vector_misaligned_atomicity_granule_size_exp| (_ bv4 128)) (|writable| true) (|write_idempotent| true))) (|base| #x0000000080000000) (|include_in_device_tree| true) (|size| #x0000000080000000)) (_ struct (|attributes| (_ struct (|atomic_support| |AMONone|) (|cacheable| false) (|coherent| true) (|executable| false) (|mem_type| |IOMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| false) (|readable| true) (|reservability| |RsrvNone|) (|supports_cbo_zero| false) (|supports_pte_read| false) (|supports_pte_write| false) (|vector_misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|writable| true) (|write_idempotent| false))) (|base| #x0000000002000000) (|include_in_device_tree| false) (|size| #x0000000010000000)) (_ struct (|attributes| (_ struct (|atomic_support| |AMONone|) (|cacheable| true) (|coherent| false) (|executable| false) (|mem_type| |IOMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| true) (|readable| true) (|reservability| |RsrvNone|) (|supports_cbo_zero| false) (|supports_pte_read| false) (|supports_pte_write| false) (|vector_misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|writable| false) (|write_idempotent| true))) (|base| #x0000000000001000) (|include_in_device_tree| false) (|size| #x0000000000001000))))
+  (assume-reg |cur_privilege| nil |Machine|)
+  (declare-const v3 (_ BitVec 32)) ; main/main.sail 69:2 - 69:24
+  (declare-const v4 (_ BitVec 32)) ; main/main.sail 69:2 - 69:24
+  (declare-const v5 (_ BitVec 32)) ; main/main.sail 69:2 - 69:24
+  (declare-const v6 (_ BitVec 32)) ; main/main.sail 69:2 - 69:24
+  (declare-const v7 (_ BitVec 32)) ; main/main.sail 69:2 - 69:24
+  (declare-const v8 (_ BitVec 32)) ; main/main.sail 69:2 - 69:24
+  (declare-const v9 (_ BitVec 32)) ; main/main.sail 69:2 - 69:24
+  (assume (and (= ((_ extract 1 0) (bvadd (ite (= (|rs1| nil) #b111) (|x7| nil) (ite (= (|rs1| nil) #b110) (|x6| nil) (ite (= (|rs1| nil) #b101) (|x5| nil) (ite (= (|rs1| nil) #b100) (|x4| nil) (ite (= (|rs1| nil) #b011) (|x3| nil) (ite (= (|rs1| nil) #b010) (|x2| nil) (ite (= (|rs1| nil) #b001) (|x1| nil) #x00000000))))))) ((_ sign_extend 20) (|imm| nil)))) #b00) (and (bvuge (bvadd (ite (= (|rs1| nil) #b111) (|x7| nil) (ite (= (|rs1| nil) #b110) (|x6| nil) (ite (= (|rs1| nil) #b101) (|x5| nil) (ite (= (|rs1| nil) #b100) (|x4| nil) (ite (= (|rs1| nil) #b011) (|x3| nil) (ite (= (|rs1| nil) #b010) (|x2| nil) (ite (= (|rs1| nil) #b001) (|x1| nil) #x00000000))))))) ((_ sign_extend 20) (|imm| nil))) #x10000000) (bvule (bvadd (ite (= (|rs1| nil) #b111) (|x7| nil) (ite (= (|rs1| nil) #b110) (|x6| nil) (ite (= (|rs1| nil) #b101) (|x5| nil) (ite (= (|rs1| nil) #b100) (|x4| nil) (ite (= (|rs1| nil) #b011) (|x3| nil) (ite (= (|rs1| nil) #b010) (|x2| nil) (ite (= (|rs1| nil) #b001) (|x1| nil) #x00000000))))))) ((_ sign_extend 20) (|imm| nil))) #x11fffffc))))
+  (assert (and (= (bvadd ((_ extract 1 0) (ite (= v1 #b111) v3 (ite (= v1 #b110) v4 (ite (= v1 #b101) v5 (ite (= v1 #b100) v6 (ite (= v1 #b011) v7 (ite (= v1 #b010) v8 (ite (= v1 #b001) v9 #x00000000)))))))) ((_ extract 1 0) ((_ sign_extend 20) v0))) #b00) (and (bvuge (bvadd (ite (= v1 #b111) v3 (ite (= v1 #b110) v4 (ite (= v1 #b101) v5 (ite (= v1 #b100) v6 (ite (= v1 #b011) v7 (ite (= v1 #b010) v8 (ite (= v1 #b001) v9 #x00000000))))))) ((_ sign_extend 20) v0)) #x10000000) (bvule (bvadd (ite (= v1 #b111) v3 (ite (= v1 #b110) v4 (ite (= v1 #b101) v5 (ite (= v1 #b100) v6 (ite (= v1 #b011) v7 (ite (= v1 #b010) v8 (ite (= v1 #b001) v9 #x00000000))))))) ((_ sign_extend 20) v0)) #x11fffffc)))) ; 0:0 - 0:0
+  (cycle)
+  (declare-const v10 (_ BitVec 32)) ; main/main.sail 71:11 - 71:17
+  (read-reg |PC| nil v10)
+  (define-const v11 (bvadd v10 #x00000004)) ; 0:0 - 0:0
+  (write-reg |nextPC| nil v11)
+  (define-const v13 ((_ extract 4 0) v0)) ; extensions/Zicbop/zicbop_insts.sail 24:19 - 24:43
+  (define-const v15 (not (= v13 #b00000))) ; 15130:0 - 0:0
+
+  (cases "15130:0 - 0:0"
+    (trace
+      (assert v15) ; 0:0 - 0:0
+      (define-const v17 (not (= v13 #b00001))) ; 15138:0 - 0:0
+    
+      (cases "15138:0 - 0:0"
+        (trace
+          (assert v17) ; 0:0 - 0:0
+          (define-const v19 (not (= v13 #b00011))) ; 15146:0 - 0:0
+        
+          (cases "15146:0 - 0:0"
+            (trace
+              (assert v19) ; 0:0 - 0:0
+              (define-const v21 ((_ extract 4 0) v0)) ; extensions/Zihintntl/zihintntl_insts.sail 17:18 - 17:32
+              (define-const v23 (not (= v21 #b00010))) ; 13224:0 - 0:0
+            
+              (cases "13224:0 - 0:0"
+                (trace
+                  (assert v23) ; 0:0 - 0:0
+                  (assert (not (= v21 #b00011))) ; 0:0 - 0:0
+                  (define-const v27 (not (= v21 #b00100))) ; 13240:0 - 0:0
+                
+                  (cases "13240:0 - 0:0"
+                    (trace
+                      (assert v27) ; 0:0 - 0:0
+                      (define-const v29 (not (= v21 #b00101))) ; 13248:0 - 0:0
+                    
+                      (cases "13248:0 - 0:0"
+                        (trace
+                          (assert v29) ; 0:0 - 0:0
+                          (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+                          (define-enum |mem_payload| 4 (|Data| |Vector| |PageTableEntry| |ShadowStack|)) ; 0:0 - 0:0
+                          (read-reg |mstatus| nil (_ struct (|bits| #x0000000000000000)))
+                          (read-reg |cur_privilege| nil |Machine|)
+                          (define-enum |Privilege| 5 (|User| |VirtualUser| |Supervisor| |VirtualSupervisor| |Machine|)) ; 0:0 - 0:0
+                          (define-const v70 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+                          (define-const v72 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000000)) ; 4199:0 - 0:0
+                          (define-const v74 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000001)) ; 4204:0 - 0:0
+                          (define-const v76 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000002)) ; 4209:0 - 0:0
+                          (define-const v78 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000003)) ; 4214:0 - 0:0
+                          (define-const v80 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000004)) ; 4219:0 - 0:0
+                          (define-const v82 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000005)) ; 4224:0 - 0:0
+                          (define-const v84 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000006)) ; 4229:0 - 0:0
+                          (define-const v86 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000007)) ; 4234:0 - 0:0
+                          (define-const v88 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000008)) ; 4239:0 - 0:0
+                          (define-const v90 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000009)) ; 4244:0 - 0:0
+                          (define-const v92 (= ((_ sign_extend 64) v70) #x0000000000000000000000000000000a)) ; 4249:0 - 0:0
+                          (define-const v94 (= ((_ sign_extend 64) v70) #x0000000000000000000000000000000b)) ; 4254:0 - 0:0
+                          (define-const v96 (= ((_ sign_extend 64) v70) #x0000000000000000000000000000000c)) ; 4259:0 - 0:0
+                          (define-const v98 (= ((_ sign_extend 64) v70) #x0000000000000000000000000000000d)) ; 4264:0 - 0:0
+                          (define-const v100 (= ((_ sign_extend 64) v70) #x0000000000000000000000000000000e)) ; 4269:0 - 0:0
+                          (define-const v102 (= ((_ sign_extend 64) v70) #x0000000000000000000000000000000f)) ; 4274:0 - 0:0
+                          (define-const v104 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000010)) ; 4279:0 - 0:0
+                          (define-const v106 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000011)) ; 4284:0 - 0:0
+                          (define-const v108 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000012)) ; 4289:0 - 0:0
+                          (define-const v110 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000013)) ; 4294:0 - 0:0
+                          (define-const v112 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000014)) ; 4299:0 - 0:0
+                          (define-const v114 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000015)) ; 4304:0 - 0:0
+                          (define-const v116 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000016)) ; 4309:0 - 0:0
+                          (define-const v118 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000017)) ; 4314:0 - 0:0
+                          (define-const v120 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000018)) ; 4319:0 - 0:0
+                          (define-const v122 (= ((_ sign_extend 64) v70) #x00000000000000000000000000000019)) ; 4324:0 - 0:0
+                          (define-const v124 (= ((_ sign_extend 64) v70) #x0000000000000000000000000000001a)) ; 4329:0 - 0:0
+                          (define-const v126 (= ((_ sign_extend 64) v70) #x0000000000000000000000000000001b)) ; 4334:0 - 0:0
+                          (define-const v128 (= ((_ sign_extend 64) v70) #x0000000000000000000000000000001c)) ; 4339:0 - 0:0
+                          (define-const v130 (= ((_ sign_extend 64) v70) #x0000000000000000000000000000001d)) ; 4344:0 - 0:0
+                          (declare-const v133 (_ BitVec 32)) ; core/regs.sail 185:12 - 185:15
+                          (read-reg |x31| nil v133)
+                          (declare-const v134 (_ BitVec 32)) ; core/regs.sail 184:12 - 184:15
+                          (read-reg |x30| nil v134)
+                          (declare-const v135 (_ BitVec 32)) ; core/regs.sail 183:12 - 183:15
+                          (read-reg |x29| nil v135)
+                          (declare-const v136 (_ BitVec 32)) ; core/regs.sail 182:12 - 182:15
+                          (read-reg |x28| nil v136)
+                          (declare-const v137 (_ BitVec 32)) ; core/regs.sail 181:12 - 181:15
+                          (read-reg |x27| nil v137)
+                          (declare-const v138 (_ BitVec 32)) ; core/regs.sail 180:12 - 180:15
+                          (read-reg |x26| nil v138)
+                          (declare-const v139 (_ BitVec 32)) ; core/regs.sail 179:12 - 179:15
+                          (read-reg |x25| nil v139)
+                          (declare-const v140 (_ BitVec 32)) ; core/regs.sail 178:12 - 178:15
+                          (read-reg |x24| nil v140)
+                          (declare-const v141 (_ BitVec 32)) ; core/regs.sail 177:12 - 177:15
+                          (read-reg |x23| nil v141)
+                          (declare-const v142 (_ BitVec 32)) ; core/regs.sail 176:12 - 176:15
+                          (read-reg |x22| nil v142)
+                          (declare-const v143 (_ BitVec 32)) ; core/regs.sail 175:12 - 175:15
+                          (read-reg |x21| nil v143)
+                          (declare-const v144 (_ BitVec 32)) ; core/regs.sail 174:12 - 174:15
+                          (read-reg |x20| nil v144)
+                          (declare-const v145 (_ BitVec 32)) ; core/regs.sail 173:12 - 173:15
+                          (read-reg |x19| nil v145)
+                          (declare-const v146 (_ BitVec 32)) ; core/regs.sail 172:12 - 172:15
+                          (read-reg |x18| nil v146)
+                          (declare-const v147 (_ BitVec 32)) ; core/regs.sail 171:12 - 171:15
+                          (read-reg |x17| nil v147)
+                          (declare-const v148 (_ BitVec 32)) ; core/regs.sail 170:12 - 170:15
+                          (read-reg |x16| nil v148)
+                          (declare-const v149 (_ BitVec 32)) ; core/regs.sail 169:12 - 169:15
+                          (read-reg |x15| nil v149)
+                          (declare-const v150 (_ BitVec 32)) ; core/regs.sail 168:12 - 168:15
+                          (read-reg |x14| nil v150)
+                          (declare-const v151 (_ BitVec 32)) ; core/regs.sail 167:12 - 167:15
+                          (read-reg |x13| nil v151)
+                          (declare-const v152 (_ BitVec 32)) ; core/regs.sail 166:12 - 166:15
+                          (read-reg |x12| nil v152)
+                          (declare-const v153 (_ BitVec 32)) ; core/regs.sail 165:12 - 165:15
+                          (read-reg |x11| nil v153)
+                          (declare-const v154 (_ BitVec 32)) ; core/regs.sail 164:12 - 164:15
+                          (read-reg |x10| nil v154)
+                          (declare-const v155 (_ BitVec 32)) ; core/regs.sail 163:11 - 163:13
+                          (read-reg |x9| nil v155)
+                          (declare-const v156 (_ BitVec 32)) ; core/regs.sail 162:11 - 162:13
+                          (read-reg |x8| nil v156)
+                          (read-reg |x7| nil v3)
+                          (read-reg |x6| nil v4)
+                          (read-reg |x5| nil v5)
+                          (read-reg |x4| nil v6)
+                          (read-reg |x3| nil v7)
+                          (read-reg |x2| nil v8)
+                          (read-reg |x1| nil v9)
+                          (define-enum |SATPMode| 5 (|Bare| |Sv32| |Sv39| |Sv48| |Sv57|)) ; 0:0 - 0:0
+                          (define-const v1182 ((_ zero_extend 0) (bvadd ((_ extract 31 0) (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not v98)) (not v100)) (not v102)) (not v104)) (not v106)) (not v108)) (not v110)) (not v112)) (not v114)) (not v116)) (not v118)) (not v120)) (not v122)) (not v124)) (not v126)) (not v128)) (not v130)) (not (not (= ((_ sign_extend 64) v70) #x0000000000000000000000000000001e)))) v134 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not v98)) (not v100)) (not v102)) (not v104)) (not v106)) (not v108)) (not v110)) (not v112)) (not v114)) (not v116)) (not v118)) (not v120)) (not v122)) (not v124)) (not v126)) (not v128)) (not (not v130))) v135 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not v98)) (not v100)) (not v102)) (not v104)) (not v106)) (not v108)) (not v110)) (not v112)) (not v114)) (not v116)) (not v118)) (not v120)) (not v122)) (not v124)) (not v126)) (not (not v128))) v136 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not v98)) (not v100)) (not v102)) (not v104)) (not v106)) (not v108)) (not v110)) (not v112)) (not v114)) (not v116)) (not v118)) (not v120)) (not v122)) (not v124)) (not (not v126))) v137 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not v98)) (not v100)) (not v102)) (not v104)) (not v106)) (not v108)) (not v110)) (not v112)) (not v114)) (not v116)) (not v118)) (not v120)) (not v122)) (not (not v124))) v138 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not v98)) (not v100)) (not v102)) (not v104)) (not v106)) (not v108)) (not v110)) (not v112)) (not v114)) (not v116)) (not v118)) (not v120)) (not (not v122))) v139 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not v98)) (not v100)) (not v102)) (not v104)) (not v106)) (not v108)) (not v110)) (not v112)) (not v114)) (not v116)) (not v118)) (not (not v120))) v140 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not v98)) (not v100)) (not v102)) (not v104)) (not v106)) (not v108)) (not v110)) (not v112)) (not v114)) (not v116)) (not (not v118))) v141 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not v98)) (not v100)) (not v102)) (not v104)) (not v106)) (not v108)) (not v110)) (not v112)) (not v114)) (not (not v116))) v142 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not v98)) (not v100)) (not v102)) (not v104)) (not v106)) (not v108)) (not v110)) (not v112)) (not (not v114))) v143 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not v98)) (not v100)) (not v102)) (not v104)) (not v106)) (not v108)) (not v110)) (not (not v112))) v144 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not v98)) (not v100)) (not v102)) (not v104)) (not v106)) (not v108)) (not (not v110))) v145 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not v98)) (not v100)) (not v102)) (not v104)) (not v106)) (not (not v108))) v146 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not v98)) (not v100)) (not v102)) (not v104)) (not (not v106))) v147 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not v98)) (not v100)) (not v102)) (not (not v104))) v148 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not v98)) (not v100)) (not (not v102))) v149 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not v98)) (not (not v100))) v150 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not v96)) (not (not v98))) v151 (ite (and (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not v94)) (not (not v96))) v152 (ite (and (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not v92)) (not (not v94))) v153 (ite (and (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not v90)) (not (not v92))) v154 (ite (and (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not v88)) (not (not v90))) v155 (ite (and (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not v86)) (not (not v88))) v156 (ite (and (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not v84)) (not (not v86))) v3 (ite (and (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not v82)) (not (not v84))) v4 (ite (and (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not v80)) (not (not v82))) v5 (ite (and (and (and (and (not v72) (not v74)) (not v76)) (not v78)) (not (not v80))) v6 (ite (and (and (and (not v72) (not v74)) (not v76)) (not (not v78))) v7 (ite (and (and (not v72) (not v74)) (not (not v76))) v8 (ite (and (not v72) (not (not v74))) v9 (ite (not (not v72)) #x00000000 v133)))))))))))))))))))))))))))))))) ((_ extract 31 0) ((_ sign_extend 20) v0))))) ; prelude/prelude.sail 92:29 - 92:51
+                          (assert (not (not (= ((_ sign_extend 64) ((_ extract 63 0) (bvsrem ((_ sign_extend 64) ((_ extract 63 0) ((_ zero_extend 96) v1182))) #x00000000000000000000000000000004))) #x00000000000000000000000000000000)))) ; 0:0 - 0:0
+                          (assert (= (bvand v1182 #xfffff000) (bvand (bvsub (bvadd v1182 #x00000004) #x00000001) #xfffff000))) ; 0:0 - 0:0
+                          (read-reg |menvcfg| nil (_ struct (|bits| #x0000000000000000)))
+                          (declare-const v1198 (_ BitVec 64)) ; core/sys_regs.sail 572:37 - 572:49
+                          (read-reg |senvcfg| nil (_ struct (|bits| v1198)))
+                          (define-enum |TranslationStage| 3 (|S_Stage| |VS_Stage| |G_Stage|)) ; 0:0 - 0:0
+                          (define-const v1204 ((_ zero_extend 2) v1182)) ; prelude/prelude.sail 92:29 - 92:51
+                          (define-enum |page_based_mem_type| 3 (|PBMT_PMA| |PBMT_NC| |PBMT_IO|)) ; 0:0 - 0:0
+                          (read-reg |pma_regions| nil (_ list (_ struct (|attributes| (_ struct (|atomic_support| |AMOCASQ|) (|cacheable| true) (|coherent| true) (|executable| true) (|mem_type| |MainMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv4 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| true) (|readable| true) (|reservability| |RsrvEventual|) (|supports_cbo_zero| true) (|supports_pte_read| true) (|supports_pte_write| true) (|vector_misaligned_atomicity_granule_size_exp| (_ bv4 128)) (|writable| true) (|write_idempotent| true))) (|base| #x0000000080000000) (|include_in_device_tree| true) (|size| #x0000000080000000)) (_ struct (|attributes| (_ struct (|atomic_support| |AMONone|) (|cacheable| false) (|coherent| true) (|executable| false) (|mem_type| |IOMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| false) (|readable| true) (|reservability| |RsrvNone|) (|supports_cbo_zero| false) (|supports_pte_read| false) (|supports_pte_write| false) (|vector_misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|writable| true) (|write_idempotent| false))) (|base| #x0000000002000000) (|include_in_device_tree| false) (|size| #x0000000010000000)) (_ struct (|attributes| (_ struct (|atomic_support| |AMONone|) (|cacheable| true) (|coherent| false) (|executable| false) (|mem_type| |IOMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| true) (|readable| true) (|reservability| |RsrvNone|) (|supports_cbo_zero| false) (|supports_pte_read| false) (|supports_pte_write| false) (|vector_misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|writable| false) (|write_idempotent| true))) (|base| #x0000000000001000) (|include_in_device_tree| false) (|size| #x0000000000001000))))
+                          (define-const v1207 ((_ zero_extend 30) v1204)) ; prelude/prelude.sail 92:29 - 92:51
+                          (assert (not (bvsle ((_ zero_extend 64) (bvsub v1207 #x0000000000001000)) #x00000000000000000000000000001000))) ; 0:0 - 0:0
+                          (define-const v1214 (bvsub (bvadd v1207 #x0000000000000004) #x0000000002000000)) ; core/range_util.sail 19:14 - 19:42
+                          (define-const v1215 (bvsub v1207 #x0000000002000000)) ; core/range_util.sail 21:16 - 21:33
+                          (assert (bvsle ((_ zero_extend 64) v1215) #x00000000000000000000000010000000)) ; 0:0 - 0:0
+                          (assert (bvsle ((_ zero_extend 64) v1214) #x00000000000000000000000010000000)) ; 0:0 - 0:0
+                          (assert (bvsle ((_ zero_extend 64) v1215) ((_ zero_extend 64) v1214))) ; 0:0 - 0:0
+                          (assert (= ((_ sign_extend 64) ((_ extract 63 0) (bvsrem ((_ sign_extend 64) ((_ extract 63 0) ((_ zero_extend 94) v1204))) #x00000000000000000000000000000004))) #x00000000000000000000000000000000)) ; 0:0 - 0:0
+                          (define-enum |Splittability| 2 (|CanSplit| |CannotSplit|)) ; 0:0 - 0:0
+                          (define-enum |read_kind| 7 (|Read_plain| |Read_ifetch| |Read_RISCV_acquire| |Read_RISCV_strong_acquire| |Read_RISCV_reserved| |Read_RISCV_reserved_acquire| |Read_RISCV_reserved_strong_acquire|)) ; 0:0 - 0:0
+                          (define-const v1238 (bvadd v1204 #b0000000000000000000000000000000000)) ; 0:0 - 0:0
+                          (read-reg |mhartid| nil #x00000000)
+                          (define-const v1240 ((_ extract 63 0) ((_ zero_extend 94) v1238))) ; sys/platform.sail 31:23 - 31:37
+                          (assert (bvsle #x00000000000000000000000002000000 ((_ sign_extend 64) v1240))) ; 0:0 - 0:0
+                          (assert (not (bvsle ((_ sign_extend 64) (bvadd ((_ extract 63 0) ((_ sign_extend 64) v1240)) #x0000000000000004)) #x0000000000000000000000000200c000))) ; 0:0 - 0:0
+                          (define-const v1249 ((_ extract 63 0) ((_ zero_extend 94) v1238))) ; sys/platform.sail 41:17 - 41:31
+                          (assert (bvsle #x0000000000000000000000000c000000 ((_ sign_extend 64) v1249))) ; 0:0 - 0:0
+                          (assert (not (bvsle ((_ sign_extend 64) (bvadd ((_ extract 63 0) ((_ sign_extend 64) v1249)) #x0000000000000004)) #x0000000000000000000000000c000020))) ; 0:0 - 0:0
+                          (read-reg |htif_tohost_base| nil (|None| (_ unit)))
+                          (define-enum |Access_strength| 3 (|AS_normal| |AS_rel_or_acq| |AS_acq_rcpc|)) ; 0:0 - 0:0
+                          (define-enum |Access_variety| 3 (|AV_plain| |AV_exclusive| |AV_atomic_rmw|)) ; 0:0 - 0:0
+                          (define-const v1257 ((_ zero_extend 30) v1238)) ; prelude/prelude.sail 92:29 - 92:51
+                          (read-reg |__monomorphize_reads| nil false)
+                          (declare-const v1258 (_ BitVec 32)) ; 0:0 - 0:0
+                          (read-mem v1258 (_ struct (|access_kind| (|AK_explicit| (_ struct (|strength| |AS_normal|) (|variety| |AV_plain|)))) (|pa| v1238) (|size| (_ bv4 64)) (|tag| false) (|translation| (_ unit)) (|va| (|None| (_ unit)))) v1257 4)
+                          (define-const v1263 ((_ sign_extend 0) v1258)) ; prelude/prelude.sail 91:29 - 91:51
+                          (define-const v1266 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+                          (abstract-call |wX| (_ unit) v1266 v1263)
+                          (read-reg |nextPC| nil v11)
+                          (write-reg |PC| nil v11))
+                        (trace
+                          (assert (not v29)) ; 0:0 - 0:0
+                          (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+                          (define-enum |mem_payload| 4 (|Data| |Vector| |PageTableEntry| |ShadowStack|)) ; 0:0 - 0:0
+                          (read-reg |mstatus| nil (_ struct (|bits| #x0000000000000000)))
+                          (read-reg |cur_privilege| nil |Machine|)
+                          (define-enum |Privilege| 5 (|User| |VirtualUser| |Supervisor| |VirtualSupervisor| |Machine|)) ; 0:0 - 0:0
+                          (define-const v1307 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+                          (define-const v1309 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000000)) ; 4199:0 - 0:0
+                          (define-const v1311 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000001)) ; 4204:0 - 0:0
+                          (define-const v1313 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000002)) ; 4209:0 - 0:0
+                          (define-const v1315 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000003)) ; 4214:0 - 0:0
+                          (define-const v1317 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000004)) ; 4219:0 - 0:0
+                          (define-const v1319 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000005)) ; 4224:0 - 0:0
+                          (define-const v1321 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000006)) ; 4229:0 - 0:0
+                          (define-const v1323 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000007)) ; 4234:0 - 0:0
+                          (define-const v1325 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000008)) ; 4239:0 - 0:0
+                          (define-const v1327 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000009)) ; 4244:0 - 0:0
+                          (define-const v1329 (= ((_ sign_extend 64) v1307) #x0000000000000000000000000000000a)) ; 4249:0 - 0:0
+                          (define-const v1331 (= ((_ sign_extend 64) v1307) #x0000000000000000000000000000000b)) ; 4254:0 - 0:0
+                          (define-const v1333 (= ((_ sign_extend 64) v1307) #x0000000000000000000000000000000c)) ; 4259:0 - 0:0
+                          (define-const v1335 (= ((_ sign_extend 64) v1307) #x0000000000000000000000000000000d)) ; 4264:0 - 0:0
+                          (define-const v1337 (= ((_ sign_extend 64) v1307) #x0000000000000000000000000000000e)) ; 4269:0 - 0:0
+                          (define-const v1339 (= ((_ sign_extend 64) v1307) #x0000000000000000000000000000000f)) ; 4274:0 - 0:0
+                          (define-const v1341 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000010)) ; 4279:0 - 0:0
+                          (define-const v1343 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000011)) ; 4284:0 - 0:0
+                          (define-const v1345 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000012)) ; 4289:0 - 0:0
+                          (define-const v1347 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000013)) ; 4294:0 - 0:0
+                          (define-const v1349 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000014)) ; 4299:0 - 0:0
+                          (define-const v1351 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000015)) ; 4304:0 - 0:0
+                          (define-const v1353 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000016)) ; 4309:0 - 0:0
+                          (define-const v1355 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000017)) ; 4314:0 - 0:0
+                          (define-const v1357 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000018)) ; 4319:0 - 0:0
+                          (define-const v1359 (= ((_ sign_extend 64) v1307) #x00000000000000000000000000000019)) ; 4324:0 - 0:0
+                          (define-const v1361 (= ((_ sign_extend 64) v1307) #x0000000000000000000000000000001a)) ; 4329:0 - 0:0
+                          (define-const v1363 (= ((_ sign_extend 64) v1307) #x0000000000000000000000000000001b)) ; 4334:0 - 0:0
+                          (define-const v1365 (= ((_ sign_extend 64) v1307) #x0000000000000000000000000000001c)) ; 4339:0 - 0:0
+                          (define-const v1367 (= ((_ sign_extend 64) v1307) #x0000000000000000000000000000001d)) ; 4344:0 - 0:0
+                          (declare-const v1370 (_ BitVec 32)) ; core/regs.sail 185:12 - 185:15
+                          (read-reg |x31| nil v1370)
+                          (declare-const v1371 (_ BitVec 32)) ; core/regs.sail 184:12 - 184:15
+                          (read-reg |x30| nil v1371)
+                          (declare-const v1372 (_ BitVec 32)) ; core/regs.sail 183:12 - 183:15
+                          (read-reg |x29| nil v1372)
+                          (declare-const v1373 (_ BitVec 32)) ; core/regs.sail 182:12 - 182:15
+                          (read-reg |x28| nil v1373)
+                          (declare-const v1374 (_ BitVec 32)) ; core/regs.sail 181:12 - 181:15
+                          (read-reg |x27| nil v1374)
+                          (declare-const v1375 (_ BitVec 32)) ; core/regs.sail 180:12 - 180:15
+                          (read-reg |x26| nil v1375)
+                          (declare-const v1376 (_ BitVec 32)) ; core/regs.sail 179:12 - 179:15
+                          (read-reg |x25| nil v1376)
+                          (declare-const v1377 (_ BitVec 32)) ; core/regs.sail 178:12 - 178:15
+                          (read-reg |x24| nil v1377)
+                          (declare-const v1378 (_ BitVec 32)) ; core/regs.sail 177:12 - 177:15
+                          (read-reg |x23| nil v1378)
+                          (declare-const v1379 (_ BitVec 32)) ; core/regs.sail 176:12 - 176:15
+                          (read-reg |x22| nil v1379)
+                          (declare-const v1380 (_ BitVec 32)) ; core/regs.sail 175:12 - 175:15
+                          (read-reg |x21| nil v1380)
+                          (declare-const v1381 (_ BitVec 32)) ; core/regs.sail 174:12 - 174:15
+                          (read-reg |x20| nil v1381)
+                          (declare-const v1382 (_ BitVec 32)) ; core/regs.sail 173:12 - 173:15
+                          (read-reg |x19| nil v1382)
+                          (declare-const v1383 (_ BitVec 32)) ; core/regs.sail 172:12 - 172:15
+                          (read-reg |x18| nil v1383)
+                          (declare-const v1384 (_ BitVec 32)) ; core/regs.sail 171:12 - 171:15
+                          (read-reg |x17| nil v1384)
+                          (declare-const v1385 (_ BitVec 32)) ; core/regs.sail 170:12 - 170:15
+                          (read-reg |x16| nil v1385)
+                          (declare-const v1386 (_ BitVec 32)) ; core/regs.sail 169:12 - 169:15
+                          (read-reg |x15| nil v1386)
+                          (declare-const v1387 (_ BitVec 32)) ; core/regs.sail 168:12 - 168:15
+                          (read-reg |x14| nil v1387)
+                          (declare-const v1388 (_ BitVec 32)) ; core/regs.sail 167:12 - 167:15
+                          (read-reg |x13| nil v1388)
+                          (declare-const v1389 (_ BitVec 32)) ; core/regs.sail 166:12 - 166:15
+                          (read-reg |x12| nil v1389)
+                          (declare-const v1390 (_ BitVec 32)) ; core/regs.sail 165:12 - 165:15
+                          (read-reg |x11| nil v1390)
+                          (declare-const v1391 (_ BitVec 32)) ; core/regs.sail 164:12 - 164:15
+                          (read-reg |x10| nil v1391)
+                          (declare-const v1392 (_ BitVec 32)) ; core/regs.sail 163:11 - 163:13
+                          (read-reg |x9| nil v1392)
+                          (declare-const v1393 (_ BitVec 32)) ; core/regs.sail 162:11 - 162:13
+                          (read-reg |x8| nil v1393)
+                          (read-reg |x7| nil v3)
+                          (read-reg |x6| nil v4)
+                          (read-reg |x5| nil v5)
+                          (read-reg |x4| nil v6)
+                          (read-reg |x3| nil v7)
+                          (read-reg |x2| nil v8)
+                          (read-reg |x1| nil v9)
+                          (define-enum |SATPMode| 5 (|Bare| |Sv32| |Sv39| |Sv48| |Sv57|)) ; 0:0 - 0:0
+                          (define-const v2419 ((_ zero_extend 0) (bvadd ((_ extract 31 0) (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not v1335)) (not v1337)) (not v1339)) (not v1341)) (not v1343)) (not v1345)) (not v1347)) (not v1349)) (not v1351)) (not v1353)) (not v1355)) (not v1357)) (not v1359)) (not v1361)) (not v1363)) (not v1365)) (not v1367)) (not (not (= ((_ sign_extend 64) v1307) #x0000000000000000000000000000001e)))) v1371 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not v1335)) (not v1337)) (not v1339)) (not v1341)) (not v1343)) (not v1345)) (not v1347)) (not v1349)) (not v1351)) (not v1353)) (not v1355)) (not v1357)) (not v1359)) (not v1361)) (not v1363)) (not v1365)) (not (not v1367))) v1372 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not v1335)) (not v1337)) (not v1339)) (not v1341)) (not v1343)) (not v1345)) (not v1347)) (not v1349)) (not v1351)) (not v1353)) (not v1355)) (not v1357)) (not v1359)) (not v1361)) (not v1363)) (not (not v1365))) v1373 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not v1335)) (not v1337)) (not v1339)) (not v1341)) (not v1343)) (not v1345)) (not v1347)) (not v1349)) (not v1351)) (not v1353)) (not v1355)) (not v1357)) (not v1359)) (not v1361)) (not (not v1363))) v1374 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not v1335)) (not v1337)) (not v1339)) (not v1341)) (not v1343)) (not v1345)) (not v1347)) (not v1349)) (not v1351)) (not v1353)) (not v1355)) (not v1357)) (not v1359)) (not (not v1361))) v1375 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not v1335)) (not v1337)) (not v1339)) (not v1341)) (not v1343)) (not v1345)) (not v1347)) (not v1349)) (not v1351)) (not v1353)) (not v1355)) (not v1357)) (not (not v1359))) v1376 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not v1335)) (not v1337)) (not v1339)) (not v1341)) (not v1343)) (not v1345)) (not v1347)) (not v1349)) (not v1351)) (not v1353)) (not v1355)) (not (not v1357))) v1377 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not v1335)) (not v1337)) (not v1339)) (not v1341)) (not v1343)) (not v1345)) (not v1347)) (not v1349)) (not v1351)) (not v1353)) (not (not v1355))) v1378 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not v1335)) (not v1337)) (not v1339)) (not v1341)) (not v1343)) (not v1345)) (not v1347)) (not v1349)) (not v1351)) (not (not v1353))) v1379 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not v1335)) (not v1337)) (not v1339)) (not v1341)) (not v1343)) (not v1345)) (not v1347)) (not v1349)) (not (not v1351))) v1380 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not v1335)) (not v1337)) (not v1339)) (not v1341)) (not v1343)) (not v1345)) (not v1347)) (not (not v1349))) v1381 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not v1335)) (not v1337)) (not v1339)) (not v1341)) (not v1343)) (not v1345)) (not (not v1347))) v1382 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not v1335)) (not v1337)) (not v1339)) (not v1341)) (not v1343)) (not (not v1345))) v1383 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not v1335)) (not v1337)) (not v1339)) (not v1341)) (not (not v1343))) v1384 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not v1335)) (not v1337)) (not v1339)) (not (not v1341))) v1385 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not v1335)) (not v1337)) (not (not v1339))) v1386 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not v1335)) (not (not v1337))) v1387 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not v1333)) (not (not v1335))) v1388 (ite (and (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not v1331)) (not (not v1333))) v1389 (ite (and (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not v1329)) (not (not v1331))) v1390 (ite (and (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not v1327)) (not (not v1329))) v1391 (ite (and (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not v1325)) (not (not v1327))) v1392 (ite (and (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not v1323)) (not (not v1325))) v1393 (ite (and (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not v1321)) (not (not v1323))) v3 (ite (and (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not v1319)) (not (not v1321))) v4 (ite (and (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not v1317)) (not (not v1319))) v5 (ite (and (and (and (and (not v1309) (not v1311)) (not v1313)) (not v1315)) (not (not v1317))) v6 (ite (and (and (and (not v1309) (not v1311)) (not v1313)) (not (not v1315))) v7 (ite (and (and (not v1309) (not v1311)) (not (not v1313))) v8 (ite (and (not v1309) (not (not v1311))) v9 (ite (not (not v1309)) #x00000000 v1370)))))))))))))))))))))))))))))))) ((_ extract 31 0) ((_ sign_extend 20) v0))))) ; prelude/prelude.sail 92:29 - 92:51
+                          (assert (not (not (= ((_ sign_extend 64) ((_ extract 63 0) (bvsrem ((_ sign_extend 64) ((_ extract 63 0) ((_ zero_extend 96) v2419))) #x00000000000000000000000000000004))) #x00000000000000000000000000000000)))) ; 0:0 - 0:0
+                          (assert (= (bvand v2419 #xfffff000) (bvand (bvsub (bvadd v2419 #x00000004) #x00000001) #xfffff000))) ; 0:0 - 0:0
+                          (read-reg |menvcfg| nil (_ struct (|bits| #x0000000000000000)))
+                          (declare-const v2435 (_ BitVec 64)) ; core/sys_regs.sail 572:37 - 572:49
+                          (read-reg |senvcfg| nil (_ struct (|bits| v2435)))
+                          (define-enum |TranslationStage| 3 (|S_Stage| |VS_Stage| |G_Stage|)) ; 0:0 - 0:0
+                          (define-const v2441 ((_ zero_extend 2) v2419)) ; prelude/prelude.sail 92:29 - 92:51
+                          (define-enum |page_based_mem_type| 3 (|PBMT_PMA| |PBMT_NC| |PBMT_IO|)) ; 0:0 - 0:0
+                          (read-reg |pma_regions| nil (_ list (_ struct (|attributes| (_ struct (|atomic_support| |AMOCASQ|) (|cacheable| true) (|coherent| true) (|executable| true) (|mem_type| |MainMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv4 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| true) (|readable| true) (|reservability| |RsrvEventual|) (|supports_cbo_zero| true) (|supports_pte_read| true) (|supports_pte_write| true) (|vector_misaligned_atomicity_granule_size_exp| (_ bv4 128)) (|writable| true) (|write_idempotent| true))) (|base| #x0000000080000000) (|include_in_device_tree| true) (|size| #x0000000080000000)) (_ struct (|attributes| (_ struct (|atomic_support| |AMONone|) (|cacheable| false) (|coherent| true) (|executable| false) (|mem_type| |IOMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| false) (|readable| true) (|reservability| |RsrvNone|) (|supports_cbo_zero| false) (|supports_pte_read| false) (|supports_pte_write| false) (|vector_misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|writable| true) (|write_idempotent| false))) (|base| #x0000000002000000) (|include_in_device_tree| false) (|size| #x0000000010000000)) (_ struct (|attributes| (_ struct (|atomic_support| |AMONone|) (|cacheable| true) (|coherent| false) (|executable| false) (|mem_type| |IOMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| true) (|readable| true) (|reservability| |RsrvNone|) (|supports_cbo_zero| false) (|supports_pte_read| false) (|supports_pte_write| false) (|vector_misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|writable| false) (|write_idempotent| true))) (|base| #x0000000000001000) (|include_in_device_tree| false) (|size| #x0000000000001000))))
+                          (define-const v2444 ((_ zero_extend 30) v2441)) ; prelude/prelude.sail 92:29 - 92:51
+                          (assert (not (bvsle ((_ zero_extend 64) (bvsub v2444 #x0000000000001000)) #x00000000000000000000000000001000))) ; 0:0 - 0:0
+                          (define-const v2451 (bvsub (bvadd v2444 #x0000000000000004) #x0000000002000000)) ; core/range_util.sail 19:14 - 19:42
+                          (define-const v2452 (bvsub v2444 #x0000000002000000)) ; core/range_util.sail 21:16 - 21:33
+                          (assert (bvsle ((_ zero_extend 64) v2452) #x00000000000000000000000010000000)) ; 0:0 - 0:0
+                          (assert (bvsle ((_ zero_extend 64) v2451) #x00000000000000000000000010000000)) ; 0:0 - 0:0
+                          (assert (bvsle ((_ zero_extend 64) v2452) ((_ zero_extend 64) v2451))) ; 0:0 - 0:0
+                          (assert (= ((_ sign_extend 64) ((_ extract 63 0) (bvsrem ((_ sign_extend 64) ((_ extract 63 0) ((_ zero_extend 94) v2441))) #x00000000000000000000000000000004))) #x00000000000000000000000000000000)) ; 0:0 - 0:0
+                          (define-enum |Splittability| 2 (|CanSplit| |CannotSplit|)) ; 0:0 - 0:0
+                          (define-enum |read_kind| 7 (|Read_plain| |Read_ifetch| |Read_RISCV_acquire| |Read_RISCV_strong_acquire| |Read_RISCV_reserved| |Read_RISCV_reserved_acquire| |Read_RISCV_reserved_strong_acquire|)) ; 0:0 - 0:0
+                          (define-const v2475 (bvadd v2441 #b0000000000000000000000000000000000)) ; 0:0 - 0:0
+                          (read-reg |mhartid| nil #x00000000)
+                          (define-const v2477 ((_ extract 63 0) ((_ zero_extend 94) v2475))) ; sys/platform.sail 31:23 - 31:37
+                          (assert (bvsle #x00000000000000000000000002000000 ((_ sign_extend 64) v2477))) ; 0:0 - 0:0
+                          (assert (not (bvsle ((_ sign_extend 64) (bvadd ((_ extract 63 0) ((_ sign_extend 64) v2477)) #x0000000000000004)) #x0000000000000000000000000200c000))) ; 0:0 - 0:0
+                          (define-const v2486 ((_ extract 63 0) ((_ zero_extend 94) v2475))) ; sys/platform.sail 41:17 - 41:31
+                          (assert (bvsle #x0000000000000000000000000c000000 ((_ sign_extend 64) v2486))) ; 0:0 - 0:0
+                          (assert (not (bvsle ((_ sign_extend 64) (bvadd ((_ extract 63 0) ((_ sign_extend 64) v2486)) #x0000000000000004)) #x0000000000000000000000000c000020))) ; 0:0 - 0:0
+                          (read-reg |htif_tohost_base| nil (|None| (_ unit)))
+                          (define-enum |Access_strength| 3 (|AS_normal| |AS_rel_or_acq| |AS_acq_rcpc|)) ; 0:0 - 0:0
+                          (define-enum |Access_variety| 3 (|AV_plain| |AV_exclusive| |AV_atomic_rmw|)) ; 0:0 - 0:0
+                          (define-const v2494 ((_ zero_extend 30) v2475)) ; prelude/prelude.sail 92:29 - 92:51
+                          (read-reg |__monomorphize_reads| nil false)
+                          (declare-const v2495 (_ BitVec 32)) ; 0:0 - 0:0
+                          (read-mem v2495 (_ struct (|access_kind| (|AK_explicit| (_ struct (|strength| |AS_normal|) (|variety| |AV_plain|)))) (|pa| v2475) (|size| (_ bv4 64)) (|tag| false) (|translation| (_ unit)) (|va| (|None| (_ unit)))) v2494 4)
+                          (define-const v2500 ((_ sign_extend 0) v2495)) ; prelude/prelude.sail 91:29 - 91:51
+                          (define-const v2503 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+                          (abstract-call |wX| (_ unit) v2503 v2500)
+                          (read-reg |nextPC| nil v11)
+                          (write-reg |PC| nil v11))))
+                    (trace
+                      (assert (not v27)) ; 0:0 - 0:0
+                      (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+                      (define-enum |mem_payload| 4 (|Data| |Vector| |PageTableEntry| |ShadowStack|)) ; 0:0 - 0:0
+                      (read-reg |mstatus| nil (_ struct (|bits| #x0000000000000000)))
+                      (read-reg |cur_privilege| nil |Machine|)
+                      (define-enum |Privilege| 5 (|User| |VirtualUser| |Supervisor| |VirtualSupervisor| |Machine|)) ; 0:0 - 0:0
+                      (define-const v2544 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+                      (define-const v2546 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000000)) ; 4199:0 - 0:0
+                      (define-const v2548 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000001)) ; 4204:0 - 0:0
+                      (define-const v2550 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000002)) ; 4209:0 - 0:0
+                      (define-const v2552 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000003)) ; 4214:0 - 0:0
+                      (define-const v2554 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000004)) ; 4219:0 - 0:0
+                      (define-const v2556 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000005)) ; 4224:0 - 0:0
+                      (define-const v2558 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000006)) ; 4229:0 - 0:0
+                      (define-const v2560 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000007)) ; 4234:0 - 0:0
+                      (define-const v2562 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000008)) ; 4239:0 - 0:0
+                      (define-const v2564 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000009)) ; 4244:0 - 0:0
+                      (define-const v2566 (= ((_ sign_extend 64) v2544) #x0000000000000000000000000000000a)) ; 4249:0 - 0:0
+                      (define-const v2568 (= ((_ sign_extend 64) v2544) #x0000000000000000000000000000000b)) ; 4254:0 - 0:0
+                      (define-const v2570 (= ((_ sign_extend 64) v2544) #x0000000000000000000000000000000c)) ; 4259:0 - 0:0
+                      (define-const v2572 (= ((_ sign_extend 64) v2544) #x0000000000000000000000000000000d)) ; 4264:0 - 0:0
+                      (define-const v2574 (= ((_ sign_extend 64) v2544) #x0000000000000000000000000000000e)) ; 4269:0 - 0:0
+                      (define-const v2576 (= ((_ sign_extend 64) v2544) #x0000000000000000000000000000000f)) ; 4274:0 - 0:0
+                      (define-const v2578 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000010)) ; 4279:0 - 0:0
+                      (define-const v2580 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000011)) ; 4284:0 - 0:0
+                      (define-const v2582 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000012)) ; 4289:0 - 0:0
+                      (define-const v2584 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000013)) ; 4294:0 - 0:0
+                      (define-const v2586 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000014)) ; 4299:0 - 0:0
+                      (define-const v2588 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000015)) ; 4304:0 - 0:0
+                      (define-const v2590 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000016)) ; 4309:0 - 0:0
+                      (define-const v2592 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000017)) ; 4314:0 - 0:0
+                      (define-const v2594 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000018)) ; 4319:0 - 0:0
+                      (define-const v2596 (= ((_ sign_extend 64) v2544) #x00000000000000000000000000000019)) ; 4324:0 - 0:0
+                      (define-const v2598 (= ((_ sign_extend 64) v2544) #x0000000000000000000000000000001a)) ; 4329:0 - 0:0
+                      (define-const v2600 (= ((_ sign_extend 64) v2544) #x0000000000000000000000000000001b)) ; 4334:0 - 0:0
+                      (define-const v2602 (= ((_ sign_extend 64) v2544) #x0000000000000000000000000000001c)) ; 4339:0 - 0:0
+                      (define-const v2604 (= ((_ sign_extend 64) v2544) #x0000000000000000000000000000001d)) ; 4344:0 - 0:0
+                      (declare-const v2607 (_ BitVec 32)) ; core/regs.sail 185:12 - 185:15
+                      (read-reg |x31| nil v2607)
+                      (declare-const v2608 (_ BitVec 32)) ; core/regs.sail 184:12 - 184:15
+                      (read-reg |x30| nil v2608)
+                      (declare-const v2609 (_ BitVec 32)) ; core/regs.sail 183:12 - 183:15
+                      (read-reg |x29| nil v2609)
+                      (declare-const v2610 (_ BitVec 32)) ; core/regs.sail 182:12 - 182:15
+                      (read-reg |x28| nil v2610)
+                      (declare-const v2611 (_ BitVec 32)) ; core/regs.sail 181:12 - 181:15
+                      (read-reg |x27| nil v2611)
+                      (declare-const v2612 (_ BitVec 32)) ; core/regs.sail 180:12 - 180:15
+                      (read-reg |x26| nil v2612)
+                      (declare-const v2613 (_ BitVec 32)) ; core/regs.sail 179:12 - 179:15
+                      (read-reg |x25| nil v2613)
+                      (declare-const v2614 (_ BitVec 32)) ; core/regs.sail 178:12 - 178:15
+                      (read-reg |x24| nil v2614)
+                      (declare-const v2615 (_ BitVec 32)) ; core/regs.sail 177:12 - 177:15
+                      (read-reg |x23| nil v2615)
+                      (declare-const v2616 (_ BitVec 32)) ; core/regs.sail 176:12 - 176:15
+                      (read-reg |x22| nil v2616)
+                      (declare-const v2617 (_ BitVec 32)) ; core/regs.sail 175:12 - 175:15
+                      (read-reg |x21| nil v2617)
+                      (declare-const v2618 (_ BitVec 32)) ; core/regs.sail 174:12 - 174:15
+                      (read-reg |x20| nil v2618)
+                      (declare-const v2619 (_ BitVec 32)) ; core/regs.sail 173:12 - 173:15
+                      (read-reg |x19| nil v2619)
+                      (declare-const v2620 (_ BitVec 32)) ; core/regs.sail 172:12 - 172:15
+                      (read-reg |x18| nil v2620)
+                      (declare-const v2621 (_ BitVec 32)) ; core/regs.sail 171:12 - 171:15
+                      (read-reg |x17| nil v2621)
+                      (declare-const v2622 (_ BitVec 32)) ; core/regs.sail 170:12 - 170:15
+                      (read-reg |x16| nil v2622)
+                      (declare-const v2623 (_ BitVec 32)) ; core/regs.sail 169:12 - 169:15
+                      (read-reg |x15| nil v2623)
+                      (declare-const v2624 (_ BitVec 32)) ; core/regs.sail 168:12 - 168:15
+                      (read-reg |x14| nil v2624)
+                      (declare-const v2625 (_ BitVec 32)) ; core/regs.sail 167:12 - 167:15
+                      (read-reg |x13| nil v2625)
+                      (declare-const v2626 (_ BitVec 32)) ; core/regs.sail 166:12 - 166:15
+                      (read-reg |x12| nil v2626)
+                      (declare-const v2627 (_ BitVec 32)) ; core/regs.sail 165:12 - 165:15
+                      (read-reg |x11| nil v2627)
+                      (declare-const v2628 (_ BitVec 32)) ; core/regs.sail 164:12 - 164:15
+                      (read-reg |x10| nil v2628)
+                      (declare-const v2629 (_ BitVec 32)) ; core/regs.sail 163:11 - 163:13
+                      (read-reg |x9| nil v2629)
+                      (declare-const v2630 (_ BitVec 32)) ; core/regs.sail 162:11 - 162:13
+                      (read-reg |x8| nil v2630)
+                      (read-reg |x7| nil v3)
+                      (read-reg |x6| nil v4)
+                      (read-reg |x5| nil v5)
+                      (read-reg |x4| nil v6)
+                      (read-reg |x3| nil v7)
+                      (read-reg |x2| nil v8)
+                      (read-reg |x1| nil v9)
+                      (define-enum |SATPMode| 5 (|Bare| |Sv32| |Sv39| |Sv48| |Sv57|)) ; 0:0 - 0:0
+                      (define-const v3656 ((_ zero_extend 0) (bvadd ((_ extract 31 0) (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not v2572)) (not v2574)) (not v2576)) (not v2578)) (not v2580)) (not v2582)) (not v2584)) (not v2586)) (not v2588)) (not v2590)) (not v2592)) (not v2594)) (not v2596)) (not v2598)) (not v2600)) (not v2602)) (not v2604)) (not (not (= ((_ sign_extend 64) v2544) #x0000000000000000000000000000001e)))) v2608 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not v2572)) (not v2574)) (not v2576)) (not v2578)) (not v2580)) (not v2582)) (not v2584)) (not v2586)) (not v2588)) (not v2590)) (not v2592)) (not v2594)) (not v2596)) (not v2598)) (not v2600)) (not v2602)) (not (not v2604))) v2609 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not v2572)) (not v2574)) (not v2576)) (not v2578)) (not v2580)) (not v2582)) (not v2584)) (not v2586)) (not v2588)) (not v2590)) (not v2592)) (not v2594)) (not v2596)) (not v2598)) (not v2600)) (not (not v2602))) v2610 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not v2572)) (not v2574)) (not v2576)) (not v2578)) (not v2580)) (not v2582)) (not v2584)) (not v2586)) (not v2588)) (not v2590)) (not v2592)) (not v2594)) (not v2596)) (not v2598)) (not (not v2600))) v2611 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not v2572)) (not v2574)) (not v2576)) (not v2578)) (not v2580)) (not v2582)) (not v2584)) (not v2586)) (not v2588)) (not v2590)) (not v2592)) (not v2594)) (not v2596)) (not (not v2598))) v2612 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not v2572)) (not v2574)) (not v2576)) (not v2578)) (not v2580)) (not v2582)) (not v2584)) (not v2586)) (not v2588)) (not v2590)) (not v2592)) (not v2594)) (not (not v2596))) v2613 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not v2572)) (not v2574)) (not v2576)) (not v2578)) (not v2580)) (not v2582)) (not v2584)) (not v2586)) (not v2588)) (not v2590)) (not v2592)) (not (not v2594))) v2614 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not v2572)) (not v2574)) (not v2576)) (not v2578)) (not v2580)) (not v2582)) (not v2584)) (not v2586)) (not v2588)) (not v2590)) (not (not v2592))) v2615 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not v2572)) (not v2574)) (not v2576)) (not v2578)) (not v2580)) (not v2582)) (not v2584)) (not v2586)) (not v2588)) (not (not v2590))) v2616 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not v2572)) (not v2574)) (not v2576)) (not v2578)) (not v2580)) (not v2582)) (not v2584)) (not v2586)) (not (not v2588))) v2617 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not v2572)) (not v2574)) (not v2576)) (not v2578)) (not v2580)) (not v2582)) (not v2584)) (not (not v2586))) v2618 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not v2572)) (not v2574)) (not v2576)) (not v2578)) (not v2580)) (not v2582)) (not (not v2584))) v2619 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not v2572)) (not v2574)) (not v2576)) (not v2578)) (not v2580)) (not (not v2582))) v2620 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not v2572)) (not v2574)) (not v2576)) (not v2578)) (not (not v2580))) v2621 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not v2572)) (not v2574)) (not v2576)) (not (not v2578))) v2622 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not v2572)) (not v2574)) (not (not v2576))) v2623 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not v2572)) (not (not v2574))) v2624 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not v2570)) (not (not v2572))) v2625 (ite (and (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not v2568)) (not (not v2570))) v2626 (ite (and (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not v2566)) (not (not v2568))) v2627 (ite (and (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not v2564)) (not (not v2566))) v2628 (ite (and (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not v2562)) (not (not v2564))) v2629 (ite (and (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not v2560)) (not (not v2562))) v2630 (ite (and (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not v2558)) (not (not v2560))) v3 (ite (and (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not v2556)) (not (not v2558))) v4 (ite (and (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not v2554)) (not (not v2556))) v5 (ite (and (and (and (and (not v2546) (not v2548)) (not v2550)) (not v2552)) (not (not v2554))) v6 (ite (and (and (and (not v2546) (not v2548)) (not v2550)) (not (not v2552))) v7 (ite (and (and (not v2546) (not v2548)) (not (not v2550))) v8 (ite (and (not v2546) (not (not v2548))) v9 (ite (not (not v2546)) #x00000000 v2607)))))))))))))))))))))))))))))))) ((_ extract 31 0) ((_ sign_extend 20) v0))))) ; prelude/prelude.sail 92:29 - 92:51
+                      (assert (not (not (= ((_ sign_extend 64) ((_ extract 63 0) (bvsrem ((_ sign_extend 64) ((_ extract 63 0) ((_ zero_extend 96) v3656))) #x00000000000000000000000000000004))) #x00000000000000000000000000000000)))) ; 0:0 - 0:0
+                      (assert (= (bvand v3656 #xfffff000) (bvand (bvsub (bvadd v3656 #x00000004) #x00000001) #xfffff000))) ; 0:0 - 0:0
+                      (read-reg |menvcfg| nil (_ struct (|bits| #x0000000000000000)))
+                      (declare-const v3672 (_ BitVec 64)) ; core/sys_regs.sail 572:37 - 572:49
+                      (read-reg |senvcfg| nil (_ struct (|bits| v3672)))
+                      (define-enum |TranslationStage| 3 (|S_Stage| |VS_Stage| |G_Stage|)) ; 0:0 - 0:0
+                      (define-const v3678 ((_ zero_extend 2) v3656)) ; prelude/prelude.sail 92:29 - 92:51
+                      (define-enum |page_based_mem_type| 3 (|PBMT_PMA| |PBMT_NC| |PBMT_IO|)) ; 0:0 - 0:0
+                      (read-reg |pma_regions| nil (_ list (_ struct (|attributes| (_ struct (|atomic_support| |AMOCASQ|) (|cacheable| true) (|coherent| true) (|executable| true) (|mem_type| |MainMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv4 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| true) (|readable| true) (|reservability| |RsrvEventual|) (|supports_cbo_zero| true) (|supports_pte_read| true) (|supports_pte_write| true) (|vector_misaligned_atomicity_granule_size_exp| (_ bv4 128)) (|writable| true) (|write_idempotent| true))) (|base| #x0000000080000000) (|include_in_device_tree| true) (|size| #x0000000080000000)) (_ struct (|attributes| (_ struct (|atomic_support| |AMONone|) (|cacheable| false) (|coherent| true) (|executable| false) (|mem_type| |IOMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| false) (|readable| true) (|reservability| |RsrvNone|) (|supports_cbo_zero| false) (|supports_pte_read| false) (|supports_pte_write| false) (|vector_misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|writable| true) (|write_idempotent| false))) (|base| #x0000000002000000) (|include_in_device_tree| false) (|size| #x0000000010000000)) (_ struct (|attributes| (_ struct (|atomic_support| |AMONone|) (|cacheable| true) (|coherent| false) (|executable| false) (|mem_type| |IOMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| true) (|readable| true) (|reservability| |RsrvNone|) (|supports_cbo_zero| false) (|supports_pte_read| false) (|supports_pte_write| false) (|vector_misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|writable| false) (|write_idempotent| true))) (|base| #x0000000000001000) (|include_in_device_tree| false) (|size| #x0000000000001000))))
+                      (define-const v3681 ((_ zero_extend 30) v3678)) ; prelude/prelude.sail 92:29 - 92:51
+                      (assert (not (bvsle ((_ zero_extend 64) (bvsub v3681 #x0000000000001000)) #x00000000000000000000000000001000))) ; 0:0 - 0:0
+                      (define-const v3688 (bvsub (bvadd v3681 #x0000000000000004) #x0000000002000000)) ; core/range_util.sail 19:14 - 19:42
+                      (define-const v3689 (bvsub v3681 #x0000000002000000)) ; core/range_util.sail 21:16 - 21:33
+                      (assert (bvsle ((_ zero_extend 64) v3689) #x00000000000000000000000010000000)) ; 0:0 - 0:0
+                      (assert (bvsle ((_ zero_extend 64) v3688) #x00000000000000000000000010000000)) ; 0:0 - 0:0
+                      (assert (bvsle ((_ zero_extend 64) v3689) ((_ zero_extend 64) v3688))) ; 0:0 - 0:0
+                      (assert (= ((_ sign_extend 64) ((_ extract 63 0) (bvsrem ((_ sign_extend 64) ((_ extract 63 0) ((_ zero_extend 94) v3678))) #x00000000000000000000000000000004))) #x00000000000000000000000000000000)) ; 0:0 - 0:0
+                      (define-enum |Splittability| 2 (|CanSplit| |CannotSplit|)) ; 0:0 - 0:0
+                      (define-enum |read_kind| 7 (|Read_plain| |Read_ifetch| |Read_RISCV_acquire| |Read_RISCV_strong_acquire| |Read_RISCV_reserved| |Read_RISCV_reserved_acquire| |Read_RISCV_reserved_strong_acquire|)) ; 0:0 - 0:0
+                      (define-const v3712 (bvadd v3678 #b0000000000000000000000000000000000)) ; 0:0 - 0:0
+                      (read-reg |mhartid| nil #x00000000)
+                      (define-const v3714 ((_ extract 63 0) ((_ zero_extend 94) v3712))) ; sys/platform.sail 31:23 - 31:37
+                      (assert (bvsle #x00000000000000000000000002000000 ((_ sign_extend 64) v3714))) ; 0:0 - 0:0
+                      (assert (not (bvsle ((_ sign_extend 64) (bvadd ((_ extract 63 0) ((_ sign_extend 64) v3714)) #x0000000000000004)) #x0000000000000000000000000200c000))) ; 0:0 - 0:0
+                      (define-const v3723 ((_ extract 63 0) ((_ zero_extend 94) v3712))) ; sys/platform.sail 41:17 - 41:31
+                      (assert (bvsle #x0000000000000000000000000c000000 ((_ sign_extend 64) v3723))) ; 0:0 - 0:0
+                      (assert (not (bvsle ((_ sign_extend 64) (bvadd ((_ extract 63 0) ((_ sign_extend 64) v3723)) #x0000000000000004)) #x0000000000000000000000000c000020))) ; 0:0 - 0:0
+                      (read-reg |htif_tohost_base| nil (|None| (_ unit)))
+                      (define-enum |Access_strength| 3 (|AS_normal| |AS_rel_or_acq| |AS_acq_rcpc|)) ; 0:0 - 0:0
+                      (define-enum |Access_variety| 3 (|AV_plain| |AV_exclusive| |AV_atomic_rmw|)) ; 0:0 - 0:0
+                      (define-const v3731 ((_ zero_extend 30) v3712)) ; prelude/prelude.sail 92:29 - 92:51
+                      (read-reg |__monomorphize_reads| nil false)
+                      (declare-const v3732 (_ BitVec 32)) ; 0:0 - 0:0
+                      (read-mem v3732 (_ struct (|access_kind| (|AK_explicit| (_ struct (|strength| |AS_normal|) (|variety| |AV_plain|)))) (|pa| v3712) (|size| (_ bv4 64)) (|tag| false) (|translation| (_ unit)) (|va| (|None| (_ unit)))) v3731 4)
+                      (define-const v3737 ((_ sign_extend 0) v3732)) ; prelude/prelude.sail 91:29 - 91:51
+                      (define-const v3740 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+                      (abstract-call |wX| (_ unit) v3740 v3737)
+                      (read-reg |nextPC| nil v11)
+                      (write-reg |PC| nil v11))))
+                (trace
+                  (assert (not v23)) ; 0:0 - 0:0
+                  (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+                  (define-enum |mem_payload| 4 (|Data| |Vector| |PageTableEntry| |ShadowStack|)) ; 0:0 - 0:0
+                  (read-reg |mstatus| nil (_ struct (|bits| #x0000000000000000)))
+                  (read-reg |cur_privilege| nil |Machine|)
+                  (define-enum |Privilege| 5 (|User| |VirtualUser| |Supervisor| |VirtualSupervisor| |Machine|)) ; 0:0 - 0:0
+                  (define-const v3781 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+                  (define-const v3783 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000000)) ; 4199:0 - 0:0
+                  (define-const v3785 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000001)) ; 4204:0 - 0:0
+                  (define-const v3787 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000002)) ; 4209:0 - 0:0
+                  (define-const v3789 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000003)) ; 4214:0 - 0:0
+                  (define-const v3791 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000004)) ; 4219:0 - 0:0
+                  (define-const v3793 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000005)) ; 4224:0 - 0:0
+                  (define-const v3795 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000006)) ; 4229:0 - 0:0
+                  (define-const v3797 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000007)) ; 4234:0 - 0:0
+                  (define-const v3799 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000008)) ; 4239:0 - 0:0
+                  (define-const v3801 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000009)) ; 4244:0 - 0:0
+                  (define-const v3803 (= ((_ sign_extend 64) v3781) #x0000000000000000000000000000000a)) ; 4249:0 - 0:0
+                  (define-const v3805 (= ((_ sign_extend 64) v3781) #x0000000000000000000000000000000b)) ; 4254:0 - 0:0
+                  (define-const v3807 (= ((_ sign_extend 64) v3781) #x0000000000000000000000000000000c)) ; 4259:0 - 0:0
+                  (define-const v3809 (= ((_ sign_extend 64) v3781) #x0000000000000000000000000000000d)) ; 4264:0 - 0:0
+                  (define-const v3811 (= ((_ sign_extend 64) v3781) #x0000000000000000000000000000000e)) ; 4269:0 - 0:0
+                  (define-const v3813 (= ((_ sign_extend 64) v3781) #x0000000000000000000000000000000f)) ; 4274:0 - 0:0
+                  (define-const v3815 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000010)) ; 4279:0 - 0:0
+                  (define-const v3817 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000011)) ; 4284:0 - 0:0
+                  (define-const v3819 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000012)) ; 4289:0 - 0:0
+                  (define-const v3821 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000013)) ; 4294:0 - 0:0
+                  (define-const v3823 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000014)) ; 4299:0 - 0:0
+                  (define-const v3825 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000015)) ; 4304:0 - 0:0
+                  (define-const v3827 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000016)) ; 4309:0 - 0:0
+                  (define-const v3829 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000017)) ; 4314:0 - 0:0
+                  (define-const v3831 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000018)) ; 4319:0 - 0:0
+                  (define-const v3833 (= ((_ sign_extend 64) v3781) #x00000000000000000000000000000019)) ; 4324:0 - 0:0
+                  (define-const v3835 (= ((_ sign_extend 64) v3781) #x0000000000000000000000000000001a)) ; 4329:0 - 0:0
+                  (define-const v3837 (= ((_ sign_extend 64) v3781) #x0000000000000000000000000000001b)) ; 4334:0 - 0:0
+                  (define-const v3839 (= ((_ sign_extend 64) v3781) #x0000000000000000000000000000001c)) ; 4339:0 - 0:0
+                  (define-const v3841 (= ((_ sign_extend 64) v3781) #x0000000000000000000000000000001d)) ; 4344:0 - 0:0
+                  (declare-const v3844 (_ BitVec 32)) ; core/regs.sail 185:12 - 185:15
+                  (read-reg |x31| nil v3844)
+                  (declare-const v3845 (_ BitVec 32)) ; core/regs.sail 184:12 - 184:15
+                  (read-reg |x30| nil v3845)
+                  (declare-const v3846 (_ BitVec 32)) ; core/regs.sail 183:12 - 183:15
+                  (read-reg |x29| nil v3846)
+                  (declare-const v3847 (_ BitVec 32)) ; core/regs.sail 182:12 - 182:15
+                  (read-reg |x28| nil v3847)
+                  (declare-const v3848 (_ BitVec 32)) ; core/regs.sail 181:12 - 181:15
+                  (read-reg |x27| nil v3848)
+                  (declare-const v3849 (_ BitVec 32)) ; core/regs.sail 180:12 - 180:15
+                  (read-reg |x26| nil v3849)
+                  (declare-const v3850 (_ BitVec 32)) ; core/regs.sail 179:12 - 179:15
+                  (read-reg |x25| nil v3850)
+                  (declare-const v3851 (_ BitVec 32)) ; core/regs.sail 178:12 - 178:15
+                  (read-reg |x24| nil v3851)
+                  (declare-const v3852 (_ BitVec 32)) ; core/regs.sail 177:12 - 177:15
+                  (read-reg |x23| nil v3852)
+                  (declare-const v3853 (_ BitVec 32)) ; core/regs.sail 176:12 - 176:15
+                  (read-reg |x22| nil v3853)
+                  (declare-const v3854 (_ BitVec 32)) ; core/regs.sail 175:12 - 175:15
+                  (read-reg |x21| nil v3854)
+                  (declare-const v3855 (_ BitVec 32)) ; core/regs.sail 174:12 - 174:15
+                  (read-reg |x20| nil v3855)
+                  (declare-const v3856 (_ BitVec 32)) ; core/regs.sail 173:12 - 173:15
+                  (read-reg |x19| nil v3856)
+                  (declare-const v3857 (_ BitVec 32)) ; core/regs.sail 172:12 - 172:15
+                  (read-reg |x18| nil v3857)
+                  (declare-const v3858 (_ BitVec 32)) ; core/regs.sail 171:12 - 171:15
+                  (read-reg |x17| nil v3858)
+                  (declare-const v3859 (_ BitVec 32)) ; core/regs.sail 170:12 - 170:15
+                  (read-reg |x16| nil v3859)
+                  (declare-const v3860 (_ BitVec 32)) ; core/regs.sail 169:12 - 169:15
+                  (read-reg |x15| nil v3860)
+                  (declare-const v3861 (_ BitVec 32)) ; core/regs.sail 168:12 - 168:15
+                  (read-reg |x14| nil v3861)
+                  (declare-const v3862 (_ BitVec 32)) ; core/regs.sail 167:12 - 167:15
+                  (read-reg |x13| nil v3862)
+                  (declare-const v3863 (_ BitVec 32)) ; core/regs.sail 166:12 - 166:15
+                  (read-reg |x12| nil v3863)
+                  (declare-const v3864 (_ BitVec 32)) ; core/regs.sail 165:12 - 165:15
+                  (read-reg |x11| nil v3864)
+                  (declare-const v3865 (_ BitVec 32)) ; core/regs.sail 164:12 - 164:15
+                  (read-reg |x10| nil v3865)
+                  (declare-const v3866 (_ BitVec 32)) ; core/regs.sail 163:11 - 163:13
+                  (read-reg |x9| nil v3866)
+                  (declare-const v3867 (_ BitVec 32)) ; core/regs.sail 162:11 - 162:13
+                  (read-reg |x8| nil v3867)
+                  (read-reg |x7| nil v3)
+                  (read-reg |x6| nil v4)
+                  (read-reg |x5| nil v5)
+                  (read-reg |x4| nil v6)
+                  (read-reg |x3| nil v7)
+                  (read-reg |x2| nil v8)
+                  (read-reg |x1| nil v9)
+                  (define-enum |SATPMode| 5 (|Bare| |Sv32| |Sv39| |Sv48| |Sv57|)) ; 0:0 - 0:0
+                  (define-const v4893 ((_ zero_extend 0) (bvadd ((_ extract 31 0) (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not v3809)) (not v3811)) (not v3813)) (not v3815)) (not v3817)) (not v3819)) (not v3821)) (not v3823)) (not v3825)) (not v3827)) (not v3829)) (not v3831)) (not v3833)) (not v3835)) (not v3837)) (not v3839)) (not v3841)) (not (not (= ((_ sign_extend 64) v3781) #x0000000000000000000000000000001e)))) v3845 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not v3809)) (not v3811)) (not v3813)) (not v3815)) (not v3817)) (not v3819)) (not v3821)) (not v3823)) (not v3825)) (not v3827)) (not v3829)) (not v3831)) (not v3833)) (not v3835)) (not v3837)) (not v3839)) (not (not v3841))) v3846 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not v3809)) (not v3811)) (not v3813)) (not v3815)) (not v3817)) (not v3819)) (not v3821)) (not v3823)) (not v3825)) (not v3827)) (not v3829)) (not v3831)) (not v3833)) (not v3835)) (not v3837)) (not (not v3839))) v3847 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not v3809)) (not v3811)) (not v3813)) (not v3815)) (not v3817)) (not v3819)) (not v3821)) (not v3823)) (not v3825)) (not v3827)) (not v3829)) (not v3831)) (not v3833)) (not v3835)) (not (not v3837))) v3848 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not v3809)) (not v3811)) (not v3813)) (not v3815)) (not v3817)) (not v3819)) (not v3821)) (not v3823)) (not v3825)) (not v3827)) (not v3829)) (not v3831)) (not v3833)) (not (not v3835))) v3849 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not v3809)) (not v3811)) (not v3813)) (not v3815)) (not v3817)) (not v3819)) (not v3821)) (not v3823)) (not v3825)) (not v3827)) (not v3829)) (not v3831)) (not (not v3833))) v3850 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not v3809)) (not v3811)) (not v3813)) (not v3815)) (not v3817)) (not v3819)) (not v3821)) (not v3823)) (not v3825)) (not v3827)) (not v3829)) (not (not v3831))) v3851 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not v3809)) (not v3811)) (not v3813)) (not v3815)) (not v3817)) (not v3819)) (not v3821)) (not v3823)) (not v3825)) (not v3827)) (not (not v3829))) v3852 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not v3809)) (not v3811)) (not v3813)) (not v3815)) (not v3817)) (not v3819)) (not v3821)) (not v3823)) (not v3825)) (not (not v3827))) v3853 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not v3809)) (not v3811)) (not v3813)) (not v3815)) (not v3817)) (not v3819)) (not v3821)) (not v3823)) (not (not v3825))) v3854 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not v3809)) (not v3811)) (not v3813)) (not v3815)) (not v3817)) (not v3819)) (not v3821)) (not (not v3823))) v3855 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not v3809)) (not v3811)) (not v3813)) (not v3815)) (not v3817)) (not v3819)) (not (not v3821))) v3856 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not v3809)) (not v3811)) (not v3813)) (not v3815)) (not v3817)) (not (not v3819))) v3857 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not v3809)) (not v3811)) (not v3813)) (not v3815)) (not (not v3817))) v3858 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not v3809)) (not v3811)) (not v3813)) (not (not v3815))) v3859 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not v3809)) (not v3811)) (not (not v3813))) v3860 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not v3809)) (not (not v3811))) v3861 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not v3807)) (not (not v3809))) v3862 (ite (and (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not v3805)) (not (not v3807))) v3863 (ite (and (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not v3803)) (not (not v3805))) v3864 (ite (and (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not v3801)) (not (not v3803))) v3865 (ite (and (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not v3799)) (not (not v3801))) v3866 (ite (and (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not v3797)) (not (not v3799))) v3867 (ite (and (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not v3795)) (not (not v3797))) v3 (ite (and (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not v3793)) (not (not v3795))) v4 (ite (and (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not v3791)) (not (not v3793))) v5 (ite (and (and (and (and (not v3783) (not v3785)) (not v3787)) (not v3789)) (not (not v3791))) v6 (ite (and (and (and (not v3783) (not v3785)) (not v3787)) (not (not v3789))) v7 (ite (and (and (not v3783) (not v3785)) (not (not v3787))) v8 (ite (and (not v3783) (not (not v3785))) v9 (ite (not (not v3783)) #x00000000 v3844)))))))))))))))))))))))))))))))) ((_ extract 31 0) ((_ sign_extend 20) v0))))) ; prelude/prelude.sail 92:29 - 92:51
+                  (assert (not (not (= ((_ sign_extend 64) ((_ extract 63 0) (bvsrem ((_ sign_extend 64) ((_ extract 63 0) ((_ zero_extend 96) v4893))) #x00000000000000000000000000000004))) #x00000000000000000000000000000000)))) ; 0:0 - 0:0
+                  (assert (= (bvand v4893 #xfffff000) (bvand (bvsub (bvadd v4893 #x00000004) #x00000001) #xfffff000))) ; 0:0 - 0:0
+                  (read-reg |menvcfg| nil (_ struct (|bits| #x0000000000000000)))
+                  (declare-const v4909 (_ BitVec 64)) ; core/sys_regs.sail 572:37 - 572:49
+                  (read-reg |senvcfg| nil (_ struct (|bits| v4909)))
+                  (define-enum |TranslationStage| 3 (|S_Stage| |VS_Stage| |G_Stage|)) ; 0:0 - 0:0
+                  (define-const v4915 ((_ zero_extend 2) v4893)) ; prelude/prelude.sail 92:29 - 92:51
+                  (define-enum |page_based_mem_type| 3 (|PBMT_PMA| |PBMT_NC| |PBMT_IO|)) ; 0:0 - 0:0
+                  (read-reg |pma_regions| nil (_ list (_ struct (|attributes| (_ struct (|atomic_support| |AMOCASQ|) (|cacheable| true) (|coherent| true) (|executable| true) (|mem_type| |MainMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv4 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| true) (|readable| true) (|reservability| |RsrvEventual|) (|supports_cbo_zero| true) (|supports_pte_read| true) (|supports_pte_write| true) (|vector_misaligned_atomicity_granule_size_exp| (_ bv4 128)) (|writable| true) (|write_idempotent| true))) (|base| #x0000000080000000) (|include_in_device_tree| true) (|size| #x0000000080000000)) (_ struct (|attributes| (_ struct (|atomic_support| |AMONone|) (|cacheable| false) (|coherent| true) (|executable| false) (|mem_type| |IOMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| false) (|readable| true) (|reservability| |RsrvNone|) (|supports_cbo_zero| false) (|supports_pte_read| false) (|supports_pte_write| false) (|vector_misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|writable| true) (|write_idempotent| false))) (|base| #x0000000002000000) (|include_in_device_tree| false) (|size| #x0000000010000000)) (_ struct (|attributes| (_ struct (|atomic_support| |AMONone|) (|cacheable| true) (|coherent| false) (|executable| false) (|mem_type| |IOMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| true) (|readable| true) (|reservability| |RsrvNone|) (|supports_cbo_zero| false) (|supports_pte_read| false) (|supports_pte_write| false) (|vector_misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|writable| false) (|write_idempotent| true))) (|base| #x0000000000001000) (|include_in_device_tree| false) (|size| #x0000000000001000))))
+                  (define-const v4918 ((_ zero_extend 30) v4915)) ; prelude/prelude.sail 92:29 - 92:51
+                  (assert (not (bvsle ((_ zero_extend 64) (bvsub v4918 #x0000000000001000)) #x00000000000000000000000000001000))) ; 0:0 - 0:0
+                  (define-const v4925 (bvsub (bvadd v4918 #x0000000000000004) #x0000000002000000)) ; core/range_util.sail 19:14 - 19:42
+                  (define-const v4926 (bvsub v4918 #x0000000002000000)) ; core/range_util.sail 21:16 - 21:33
+                  (assert (bvsle ((_ zero_extend 64) v4926) #x00000000000000000000000010000000)) ; 0:0 - 0:0
+                  (assert (bvsle ((_ zero_extend 64) v4925) #x00000000000000000000000010000000)) ; 0:0 - 0:0
+                  (assert (bvsle ((_ zero_extend 64) v4926) ((_ zero_extend 64) v4925))) ; 0:0 - 0:0
+                  (assert (= ((_ sign_extend 64) ((_ extract 63 0) (bvsrem ((_ sign_extend 64) ((_ extract 63 0) ((_ zero_extend 94) v4915))) #x00000000000000000000000000000004))) #x00000000000000000000000000000000)) ; 0:0 - 0:0
+                  (define-enum |Splittability| 2 (|CanSplit| |CannotSplit|)) ; 0:0 - 0:0
+                  (define-enum |read_kind| 7 (|Read_plain| |Read_ifetch| |Read_RISCV_acquire| |Read_RISCV_strong_acquire| |Read_RISCV_reserved| |Read_RISCV_reserved_acquire| |Read_RISCV_reserved_strong_acquire|)) ; 0:0 - 0:0
+                  (define-const v4949 (bvadd v4915 #b0000000000000000000000000000000000)) ; 0:0 - 0:0
+                  (read-reg |mhartid| nil #x00000000)
+                  (define-const v4951 ((_ extract 63 0) ((_ zero_extend 94) v4949))) ; sys/platform.sail 31:23 - 31:37
+                  (assert (bvsle #x00000000000000000000000002000000 ((_ sign_extend 64) v4951))) ; 0:0 - 0:0
+                  (assert (not (bvsle ((_ sign_extend 64) (bvadd ((_ extract 63 0) ((_ sign_extend 64) v4951)) #x0000000000000004)) #x0000000000000000000000000200c000))) ; 0:0 - 0:0
+                  (define-const v4960 ((_ extract 63 0) ((_ zero_extend 94) v4949))) ; sys/platform.sail 41:17 - 41:31
+                  (assert (bvsle #x0000000000000000000000000c000000 ((_ sign_extend 64) v4960))) ; 0:0 - 0:0
+                  (assert (not (bvsle ((_ sign_extend 64) (bvadd ((_ extract 63 0) ((_ sign_extend 64) v4960)) #x0000000000000004)) #x0000000000000000000000000c000020))) ; 0:0 - 0:0
+                  (read-reg |htif_tohost_base| nil (|None| (_ unit)))
+                  (define-enum |Access_strength| 3 (|AS_normal| |AS_rel_or_acq| |AS_acq_rcpc|)) ; 0:0 - 0:0
+                  (define-enum |Access_variety| 3 (|AV_plain| |AV_exclusive| |AV_atomic_rmw|)) ; 0:0 - 0:0
+                  (define-const v4968 ((_ zero_extend 30) v4949)) ; prelude/prelude.sail 92:29 - 92:51
+                  (read-reg |__monomorphize_reads| nil false)
+                  (declare-const v4969 (_ BitVec 32)) ; 0:0 - 0:0
+                  (read-mem v4969 (_ struct (|access_kind| (|AK_explicit| (_ struct (|strength| |AS_normal|) (|variety| |AV_plain|)))) (|pa| v4949) (|size| (_ bv4 64)) (|tag| false) (|translation| (_ unit)) (|va| (|None| (_ unit)))) v4968 4)
+                  (define-const v4974 ((_ sign_extend 0) v4969)) ; prelude/prelude.sail 91:29 - 91:51
+                  (define-const v4977 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+                  (abstract-call |wX| (_ unit) v4977 v4974)
+                  (read-reg |nextPC| nil v11)
+                  (write-reg |PC| nil v11))))
+            (trace
+              (assert (not v19)) ; 0:0 - 0:0
+              (define-const v4979 ((_ extract 4 0) v0)) ; extensions/Zihintntl/zihintntl_insts.sail 17:18 - 17:32
+              (assert (not (= v4979 #b00010))) ; 0:0 - 0:0
+              (assert (not (not (= v4979 #b00011)))) ; 0:0 - 0:0
+              (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+              (define-enum |mem_payload| 4 (|Data| |Vector| |PageTableEntry| |ShadowStack|)) ; 0:0 - 0:0
+              (read-reg |mstatus| nil (_ struct (|bits| #x0000000000000000)))
+              (read-reg |cur_privilege| nil |Machine|)
+              (define-enum |Privilege| 5 (|User| |VirtualUser| |Supervisor| |VirtualSupervisor| |Machine|)) ; 0:0 - 0:0
+              (define-const v5024 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+              (define-const v5026 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000000)) ; 4199:0 - 0:0
+              (define-const v5028 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000001)) ; 4204:0 - 0:0
+              (define-const v5030 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000002)) ; 4209:0 - 0:0
+              (define-const v5032 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000003)) ; 4214:0 - 0:0
+              (define-const v5034 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000004)) ; 4219:0 - 0:0
+              (define-const v5036 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000005)) ; 4224:0 - 0:0
+              (define-const v5038 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000006)) ; 4229:0 - 0:0
+              (define-const v5040 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000007)) ; 4234:0 - 0:0
+              (define-const v5042 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000008)) ; 4239:0 - 0:0
+              (define-const v5044 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000009)) ; 4244:0 - 0:0
+              (define-const v5046 (= ((_ sign_extend 64) v5024) #x0000000000000000000000000000000a)) ; 4249:0 - 0:0
+              (define-const v5048 (= ((_ sign_extend 64) v5024) #x0000000000000000000000000000000b)) ; 4254:0 - 0:0
+              (define-const v5050 (= ((_ sign_extend 64) v5024) #x0000000000000000000000000000000c)) ; 4259:0 - 0:0
+              (define-const v5052 (= ((_ sign_extend 64) v5024) #x0000000000000000000000000000000d)) ; 4264:0 - 0:0
+              (define-const v5054 (= ((_ sign_extend 64) v5024) #x0000000000000000000000000000000e)) ; 4269:0 - 0:0
+              (define-const v5056 (= ((_ sign_extend 64) v5024) #x0000000000000000000000000000000f)) ; 4274:0 - 0:0
+              (define-const v5058 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000010)) ; 4279:0 - 0:0
+              (define-const v5060 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000011)) ; 4284:0 - 0:0
+              (define-const v5062 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000012)) ; 4289:0 - 0:0
+              (define-const v5064 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000013)) ; 4294:0 - 0:0
+              (define-const v5066 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000014)) ; 4299:0 - 0:0
+              (define-const v5068 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000015)) ; 4304:0 - 0:0
+              (define-const v5070 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000016)) ; 4309:0 - 0:0
+              (define-const v5072 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000017)) ; 4314:0 - 0:0
+              (define-const v5074 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000018)) ; 4319:0 - 0:0
+              (define-const v5076 (= ((_ sign_extend 64) v5024) #x00000000000000000000000000000019)) ; 4324:0 - 0:0
+              (define-const v5078 (= ((_ sign_extend 64) v5024) #x0000000000000000000000000000001a)) ; 4329:0 - 0:0
+              (define-const v5080 (= ((_ sign_extend 64) v5024) #x0000000000000000000000000000001b)) ; 4334:0 - 0:0
+              (define-const v5082 (= ((_ sign_extend 64) v5024) #x0000000000000000000000000000001c)) ; 4339:0 - 0:0
+              (define-const v5084 (= ((_ sign_extend 64) v5024) #x0000000000000000000000000000001d)) ; 4344:0 - 0:0
+              (declare-const v5087 (_ BitVec 32)) ; core/regs.sail 185:12 - 185:15
+              (read-reg |x31| nil v5087)
+              (declare-const v5088 (_ BitVec 32)) ; core/regs.sail 184:12 - 184:15
+              (read-reg |x30| nil v5088)
+              (declare-const v5089 (_ BitVec 32)) ; core/regs.sail 183:12 - 183:15
+              (read-reg |x29| nil v5089)
+              (declare-const v5090 (_ BitVec 32)) ; core/regs.sail 182:12 - 182:15
+              (read-reg |x28| nil v5090)
+              (declare-const v5091 (_ BitVec 32)) ; core/regs.sail 181:12 - 181:15
+              (read-reg |x27| nil v5091)
+              (declare-const v5092 (_ BitVec 32)) ; core/regs.sail 180:12 - 180:15
+              (read-reg |x26| nil v5092)
+              (declare-const v5093 (_ BitVec 32)) ; core/regs.sail 179:12 - 179:15
+              (read-reg |x25| nil v5093)
+              (declare-const v5094 (_ BitVec 32)) ; core/regs.sail 178:12 - 178:15
+              (read-reg |x24| nil v5094)
+              (declare-const v5095 (_ BitVec 32)) ; core/regs.sail 177:12 - 177:15
+              (read-reg |x23| nil v5095)
+              (declare-const v5096 (_ BitVec 32)) ; core/regs.sail 176:12 - 176:15
+              (read-reg |x22| nil v5096)
+              (declare-const v5097 (_ BitVec 32)) ; core/regs.sail 175:12 - 175:15
+              (read-reg |x21| nil v5097)
+              (declare-const v5098 (_ BitVec 32)) ; core/regs.sail 174:12 - 174:15
+              (read-reg |x20| nil v5098)
+              (declare-const v5099 (_ BitVec 32)) ; core/regs.sail 173:12 - 173:15
+              (read-reg |x19| nil v5099)
+              (declare-const v5100 (_ BitVec 32)) ; core/regs.sail 172:12 - 172:15
+              (read-reg |x18| nil v5100)
+              (declare-const v5101 (_ BitVec 32)) ; core/regs.sail 171:12 - 171:15
+              (read-reg |x17| nil v5101)
+              (declare-const v5102 (_ BitVec 32)) ; core/regs.sail 170:12 - 170:15
+              (read-reg |x16| nil v5102)
+              (declare-const v5103 (_ BitVec 32)) ; core/regs.sail 169:12 - 169:15
+              (read-reg |x15| nil v5103)
+              (declare-const v5104 (_ BitVec 32)) ; core/regs.sail 168:12 - 168:15
+              (read-reg |x14| nil v5104)
+              (declare-const v5105 (_ BitVec 32)) ; core/regs.sail 167:12 - 167:15
+              (read-reg |x13| nil v5105)
+              (declare-const v5106 (_ BitVec 32)) ; core/regs.sail 166:12 - 166:15
+              (read-reg |x12| nil v5106)
+              (declare-const v5107 (_ BitVec 32)) ; core/regs.sail 165:12 - 165:15
+              (read-reg |x11| nil v5107)
+              (declare-const v5108 (_ BitVec 32)) ; core/regs.sail 164:12 - 164:15
+              (read-reg |x10| nil v5108)
+              (declare-const v5109 (_ BitVec 32)) ; core/regs.sail 163:11 - 163:13
+              (read-reg |x9| nil v5109)
+              (declare-const v5110 (_ BitVec 32)) ; core/regs.sail 162:11 - 162:13
+              (read-reg |x8| nil v5110)
+              (read-reg |x7| nil v3)
+              (read-reg |x6| nil v4)
+              (read-reg |x5| nil v5)
+              (read-reg |x4| nil v6)
+              (read-reg |x3| nil v7)
+              (read-reg |x2| nil v8)
+              (read-reg |x1| nil v9)
+              (define-enum |SATPMode| 5 (|Bare| |Sv32| |Sv39| |Sv48| |Sv57|)) ; 0:0 - 0:0
+              (define-const v6136 ((_ zero_extend 0) (bvadd ((_ extract 31 0) (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not v5052)) (not v5054)) (not v5056)) (not v5058)) (not v5060)) (not v5062)) (not v5064)) (not v5066)) (not v5068)) (not v5070)) (not v5072)) (not v5074)) (not v5076)) (not v5078)) (not v5080)) (not v5082)) (not v5084)) (not (not (= ((_ sign_extend 64) v5024) #x0000000000000000000000000000001e)))) v5088 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not v5052)) (not v5054)) (not v5056)) (not v5058)) (not v5060)) (not v5062)) (not v5064)) (not v5066)) (not v5068)) (not v5070)) (not v5072)) (not v5074)) (not v5076)) (not v5078)) (not v5080)) (not v5082)) (not (not v5084))) v5089 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not v5052)) (not v5054)) (not v5056)) (not v5058)) (not v5060)) (not v5062)) (not v5064)) (not v5066)) (not v5068)) (not v5070)) (not v5072)) (not v5074)) (not v5076)) (not v5078)) (not v5080)) (not (not v5082))) v5090 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not v5052)) (not v5054)) (not v5056)) (not v5058)) (not v5060)) (not v5062)) (not v5064)) (not v5066)) (not v5068)) (not v5070)) (not v5072)) (not v5074)) (not v5076)) (not v5078)) (not (not v5080))) v5091 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not v5052)) (not v5054)) (not v5056)) (not v5058)) (not v5060)) (not v5062)) (not v5064)) (not v5066)) (not v5068)) (not v5070)) (not v5072)) (not v5074)) (not v5076)) (not (not v5078))) v5092 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not v5052)) (not v5054)) (not v5056)) (not v5058)) (not v5060)) (not v5062)) (not v5064)) (not v5066)) (not v5068)) (not v5070)) (not v5072)) (not v5074)) (not (not v5076))) v5093 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not v5052)) (not v5054)) (not v5056)) (not v5058)) (not v5060)) (not v5062)) (not v5064)) (not v5066)) (not v5068)) (not v5070)) (not v5072)) (not (not v5074))) v5094 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not v5052)) (not v5054)) (not v5056)) (not v5058)) (not v5060)) (not v5062)) (not v5064)) (not v5066)) (not v5068)) (not v5070)) (not (not v5072))) v5095 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not v5052)) (not v5054)) (not v5056)) (not v5058)) (not v5060)) (not v5062)) (not v5064)) (not v5066)) (not v5068)) (not (not v5070))) v5096 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not v5052)) (not v5054)) (not v5056)) (not v5058)) (not v5060)) (not v5062)) (not v5064)) (not v5066)) (not (not v5068))) v5097 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not v5052)) (not v5054)) (not v5056)) (not v5058)) (not v5060)) (not v5062)) (not v5064)) (not (not v5066))) v5098 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not v5052)) (not v5054)) (not v5056)) (not v5058)) (not v5060)) (not v5062)) (not (not v5064))) v5099 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not v5052)) (not v5054)) (not v5056)) (not v5058)) (not v5060)) (not (not v5062))) v5100 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not v5052)) (not v5054)) (not v5056)) (not v5058)) (not (not v5060))) v5101 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not v5052)) (not v5054)) (not v5056)) (not (not v5058))) v5102 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not v5052)) (not v5054)) (not (not v5056))) v5103 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not v5052)) (not (not v5054))) v5104 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not v5050)) (not (not v5052))) v5105 (ite (and (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not v5048)) (not (not v5050))) v5106 (ite (and (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not v5046)) (not (not v5048))) v5107 (ite (and (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not v5044)) (not (not v5046))) v5108 (ite (and (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not v5042)) (not (not v5044))) v5109 (ite (and (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not v5040)) (not (not v5042))) v5110 (ite (and (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not v5038)) (not (not v5040))) v3 (ite (and (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not v5036)) (not (not v5038))) v4 (ite (and (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not v5034)) (not (not v5036))) v5 (ite (and (and (and (and (not v5026) (not v5028)) (not v5030)) (not v5032)) (not (not v5034))) v6 (ite (and (and (and (not v5026) (not v5028)) (not v5030)) (not (not v5032))) v7 (ite (and (and (not v5026) (not v5028)) (not (not v5030))) v8 (ite (and (not v5026) (not (not v5028))) v9 (ite (not (not v5026)) #x00000000 v5087)))))))))))))))))))))))))))))))) ((_ extract 31 0) ((_ sign_extend 20) v0))))) ; prelude/prelude.sail 92:29 - 92:51
+              (assert (not (not (= ((_ sign_extend 64) ((_ extract 63 0) (bvsrem ((_ sign_extend 64) ((_ extract 63 0) ((_ zero_extend 96) v6136))) #x00000000000000000000000000000004))) #x00000000000000000000000000000000)))) ; 0:0 - 0:0
+              (assert (= (bvand v6136 #xfffff000) (bvand (bvsub (bvadd v6136 #x00000004) #x00000001) #xfffff000))) ; 0:0 - 0:0
+              (read-reg |menvcfg| nil (_ struct (|bits| #x0000000000000000)))
+              (declare-const v6152 (_ BitVec 64)) ; core/sys_regs.sail 572:37 - 572:49
+              (read-reg |senvcfg| nil (_ struct (|bits| v6152)))
+              (define-enum |TranslationStage| 3 (|S_Stage| |VS_Stage| |G_Stage|)) ; 0:0 - 0:0
+              (define-const v6158 ((_ zero_extend 2) v6136)) ; prelude/prelude.sail 92:29 - 92:51
+              (define-enum |page_based_mem_type| 3 (|PBMT_PMA| |PBMT_NC| |PBMT_IO|)) ; 0:0 - 0:0
+              (read-reg |pma_regions| nil (_ list (_ struct (|attributes| (_ struct (|atomic_support| |AMOCASQ|) (|cacheable| true) (|coherent| true) (|executable| true) (|mem_type| |MainMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv4 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| true) (|readable| true) (|reservability| |RsrvEventual|) (|supports_cbo_zero| true) (|supports_pte_read| true) (|supports_pte_write| true) (|vector_misaligned_atomicity_granule_size_exp| (_ bv4 128)) (|writable| true) (|write_idempotent| true))) (|base| #x0000000080000000) (|include_in_device_tree| true) (|size| #x0000000080000000)) (_ struct (|attributes| (_ struct (|atomic_support| |AMONone|) (|cacheable| false) (|coherent| true) (|executable| false) (|mem_type| |IOMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| false) (|readable| true) (|reservability| |RsrvNone|) (|supports_cbo_zero| false) (|supports_pte_read| false) (|supports_pte_write| false) (|vector_misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|writable| true) (|write_idempotent| false))) (|base| #x0000000002000000) (|include_in_device_tree| false) (|size| #x0000000010000000)) (_ struct (|attributes| (_ struct (|atomic_support| |AMONone|) (|cacheable| true) (|coherent| false) (|executable| false) (|mem_type| |IOMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| true) (|readable| true) (|reservability| |RsrvNone|) (|supports_cbo_zero| false) (|supports_pte_read| false) (|supports_pte_write| false) (|vector_misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|writable| false) (|write_idempotent| true))) (|base| #x0000000000001000) (|include_in_device_tree| false) (|size| #x0000000000001000))))
+              (define-const v6161 ((_ zero_extend 30) v6158)) ; prelude/prelude.sail 92:29 - 92:51
+              (assert (not (bvsle ((_ zero_extend 64) (bvsub v6161 #x0000000000001000)) #x00000000000000000000000000001000))) ; 0:0 - 0:0
+              (define-const v6168 (bvsub (bvadd v6161 #x0000000000000004) #x0000000002000000)) ; core/range_util.sail 19:14 - 19:42
+              (define-const v6169 (bvsub v6161 #x0000000002000000)) ; core/range_util.sail 21:16 - 21:33
+              (assert (bvsle ((_ zero_extend 64) v6169) #x00000000000000000000000010000000)) ; 0:0 - 0:0
+              (assert (bvsle ((_ zero_extend 64) v6168) #x00000000000000000000000010000000)) ; 0:0 - 0:0
+              (assert (bvsle ((_ zero_extend 64) v6169) ((_ zero_extend 64) v6168))) ; 0:0 - 0:0
+              (assert (= ((_ sign_extend 64) ((_ extract 63 0) (bvsrem ((_ sign_extend 64) ((_ extract 63 0) ((_ zero_extend 94) v6158))) #x00000000000000000000000000000004))) #x00000000000000000000000000000000)) ; 0:0 - 0:0
+              (define-enum |Splittability| 2 (|CanSplit| |CannotSplit|)) ; 0:0 - 0:0
+              (define-enum |read_kind| 7 (|Read_plain| |Read_ifetch| |Read_RISCV_acquire| |Read_RISCV_strong_acquire| |Read_RISCV_reserved| |Read_RISCV_reserved_acquire| |Read_RISCV_reserved_strong_acquire|)) ; 0:0 - 0:0
+              (define-const v6192 (bvadd v6158 #b0000000000000000000000000000000000)) ; 0:0 - 0:0
+              (read-reg |mhartid| nil #x00000000)
+              (define-const v6194 ((_ extract 63 0) ((_ zero_extend 94) v6192))) ; sys/platform.sail 31:23 - 31:37
+              (assert (bvsle #x00000000000000000000000002000000 ((_ sign_extend 64) v6194))) ; 0:0 - 0:0
+              (assert (not (bvsle ((_ sign_extend 64) (bvadd ((_ extract 63 0) ((_ sign_extend 64) v6194)) #x0000000000000004)) #x0000000000000000000000000200c000))) ; 0:0 - 0:0
+              (define-const v6203 ((_ extract 63 0) ((_ zero_extend 94) v6192))) ; sys/platform.sail 41:17 - 41:31
+              (assert (bvsle #x0000000000000000000000000c000000 ((_ sign_extend 64) v6203))) ; 0:0 - 0:0
+              (assert (not (bvsle ((_ sign_extend 64) (bvadd ((_ extract 63 0) ((_ sign_extend 64) v6203)) #x0000000000000004)) #x0000000000000000000000000c000020))) ; 0:0 - 0:0
+              (read-reg |htif_tohost_base| nil (|None| (_ unit)))
+              (define-enum |Access_strength| 3 (|AS_normal| |AS_rel_or_acq| |AS_acq_rcpc|)) ; 0:0 - 0:0
+              (define-enum |Access_variety| 3 (|AV_plain| |AV_exclusive| |AV_atomic_rmw|)) ; 0:0 - 0:0
+              (define-const v6211 ((_ zero_extend 30) v6192)) ; prelude/prelude.sail 92:29 - 92:51
+              (read-reg |__monomorphize_reads| nil false)
+              (declare-const v6212 (_ BitVec 32)) ; 0:0 - 0:0
+              (read-mem v6212 (_ struct (|access_kind| (|AK_explicit| (_ struct (|strength| |AS_normal|) (|variety| |AV_plain|)))) (|pa| v6192) (|size| (_ bv4 64)) (|tag| false) (|translation| (_ unit)) (|va| (|None| (_ unit)))) v6211 4)
+              (define-const v6217 ((_ sign_extend 0) v6212)) ; prelude/prelude.sail 91:29 - 91:51
+              (define-const v6220 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+              (abstract-call |wX| (_ unit) v6220 v6217)
+              (read-reg |nextPC| nil v11)
+              (write-reg |PC| nil v11))))
+        (trace
+          (assert (not v17)) ; 0:0 - 0:0
+          (define-const v6222 ((_ extract 4 0) v0)) ; extensions/Zihintntl/zihintntl_insts.sail 17:18 - 17:32
+          (assert (not (= v6222 #b00010))) ; 0:0 - 0:0
+          (assert (not (= v6222 #b00011))) ; 0:0 - 0:0
+          (assert (not (= v6222 #b00100))) ; 0:0 - 0:0
+          (assert (not (= v6222 #b00101))) ; 0:0 - 0:0
+          (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+          (define-enum |mem_payload| 4 (|Data| |Vector| |PageTableEntry| |ShadowStack|)) ; 0:0 - 0:0
+          (read-reg |mstatus| nil (_ struct (|bits| #x0000000000000000)))
+          (read-reg |cur_privilege| nil |Machine|)
+          (define-enum |Privilege| 5 (|User| |VirtualUser| |Supervisor| |VirtualSupervisor| |Machine|)) ; 0:0 - 0:0
+          (define-const v6271 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+          (define-const v6273 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000000)) ; 4199:0 - 0:0
+          (define-const v6275 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000001)) ; 4204:0 - 0:0
+          (define-const v6277 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000002)) ; 4209:0 - 0:0
+          (define-const v6279 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000003)) ; 4214:0 - 0:0
+          (define-const v6281 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000004)) ; 4219:0 - 0:0
+          (define-const v6283 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000005)) ; 4224:0 - 0:0
+          (define-const v6285 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000006)) ; 4229:0 - 0:0
+          (define-const v6287 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000007)) ; 4234:0 - 0:0
+          (define-const v6289 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000008)) ; 4239:0 - 0:0
+          (define-const v6291 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000009)) ; 4244:0 - 0:0
+          (define-const v6293 (= ((_ sign_extend 64) v6271) #x0000000000000000000000000000000a)) ; 4249:0 - 0:0
+          (define-const v6295 (= ((_ sign_extend 64) v6271) #x0000000000000000000000000000000b)) ; 4254:0 - 0:0
+          (define-const v6297 (= ((_ sign_extend 64) v6271) #x0000000000000000000000000000000c)) ; 4259:0 - 0:0
+          (define-const v6299 (= ((_ sign_extend 64) v6271) #x0000000000000000000000000000000d)) ; 4264:0 - 0:0
+          (define-const v6301 (= ((_ sign_extend 64) v6271) #x0000000000000000000000000000000e)) ; 4269:0 - 0:0
+          (define-const v6303 (= ((_ sign_extend 64) v6271) #x0000000000000000000000000000000f)) ; 4274:0 - 0:0
+          (define-const v6305 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000010)) ; 4279:0 - 0:0
+          (define-const v6307 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000011)) ; 4284:0 - 0:0
+          (define-const v6309 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000012)) ; 4289:0 - 0:0
+          (define-const v6311 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000013)) ; 4294:0 - 0:0
+          (define-const v6313 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000014)) ; 4299:0 - 0:0
+          (define-const v6315 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000015)) ; 4304:0 - 0:0
+          (define-const v6317 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000016)) ; 4309:0 - 0:0
+          (define-const v6319 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000017)) ; 4314:0 - 0:0
+          (define-const v6321 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000018)) ; 4319:0 - 0:0
+          (define-const v6323 (= ((_ sign_extend 64) v6271) #x00000000000000000000000000000019)) ; 4324:0 - 0:0
+          (define-const v6325 (= ((_ sign_extend 64) v6271) #x0000000000000000000000000000001a)) ; 4329:0 - 0:0
+          (define-const v6327 (= ((_ sign_extend 64) v6271) #x0000000000000000000000000000001b)) ; 4334:0 - 0:0
+          (define-const v6329 (= ((_ sign_extend 64) v6271) #x0000000000000000000000000000001c)) ; 4339:0 - 0:0
+          (define-const v6331 (= ((_ sign_extend 64) v6271) #x0000000000000000000000000000001d)) ; 4344:0 - 0:0
+          (declare-const v6334 (_ BitVec 32)) ; core/regs.sail 185:12 - 185:15
+          (read-reg |x31| nil v6334)
+          (declare-const v6335 (_ BitVec 32)) ; core/regs.sail 184:12 - 184:15
+          (read-reg |x30| nil v6335)
+          (declare-const v6336 (_ BitVec 32)) ; core/regs.sail 183:12 - 183:15
+          (read-reg |x29| nil v6336)
+          (declare-const v6337 (_ BitVec 32)) ; core/regs.sail 182:12 - 182:15
+          (read-reg |x28| nil v6337)
+          (declare-const v6338 (_ BitVec 32)) ; core/regs.sail 181:12 - 181:15
+          (read-reg |x27| nil v6338)
+          (declare-const v6339 (_ BitVec 32)) ; core/regs.sail 180:12 - 180:15
+          (read-reg |x26| nil v6339)
+          (declare-const v6340 (_ BitVec 32)) ; core/regs.sail 179:12 - 179:15
+          (read-reg |x25| nil v6340)
+          (declare-const v6341 (_ BitVec 32)) ; core/regs.sail 178:12 - 178:15
+          (read-reg |x24| nil v6341)
+          (declare-const v6342 (_ BitVec 32)) ; core/regs.sail 177:12 - 177:15
+          (read-reg |x23| nil v6342)
+          (declare-const v6343 (_ BitVec 32)) ; core/regs.sail 176:12 - 176:15
+          (read-reg |x22| nil v6343)
+          (declare-const v6344 (_ BitVec 32)) ; core/regs.sail 175:12 - 175:15
+          (read-reg |x21| nil v6344)
+          (declare-const v6345 (_ BitVec 32)) ; core/regs.sail 174:12 - 174:15
+          (read-reg |x20| nil v6345)
+          (declare-const v6346 (_ BitVec 32)) ; core/regs.sail 173:12 - 173:15
+          (read-reg |x19| nil v6346)
+          (declare-const v6347 (_ BitVec 32)) ; core/regs.sail 172:12 - 172:15
+          (read-reg |x18| nil v6347)
+          (declare-const v6348 (_ BitVec 32)) ; core/regs.sail 171:12 - 171:15
+          (read-reg |x17| nil v6348)
+          (declare-const v6349 (_ BitVec 32)) ; core/regs.sail 170:12 - 170:15
+          (read-reg |x16| nil v6349)
+          (declare-const v6350 (_ BitVec 32)) ; core/regs.sail 169:12 - 169:15
+          (read-reg |x15| nil v6350)
+          (declare-const v6351 (_ BitVec 32)) ; core/regs.sail 168:12 - 168:15
+          (read-reg |x14| nil v6351)
+          (declare-const v6352 (_ BitVec 32)) ; core/regs.sail 167:12 - 167:15
+          (read-reg |x13| nil v6352)
+          (declare-const v6353 (_ BitVec 32)) ; core/regs.sail 166:12 - 166:15
+          (read-reg |x12| nil v6353)
+          (declare-const v6354 (_ BitVec 32)) ; core/regs.sail 165:12 - 165:15
+          (read-reg |x11| nil v6354)
+          (declare-const v6355 (_ BitVec 32)) ; core/regs.sail 164:12 - 164:15
+          (read-reg |x10| nil v6355)
+          (declare-const v6356 (_ BitVec 32)) ; core/regs.sail 163:11 - 163:13
+          (read-reg |x9| nil v6356)
+          (declare-const v6357 (_ BitVec 32)) ; core/regs.sail 162:11 - 162:13
+          (read-reg |x8| nil v6357)
+          (read-reg |x7| nil v3)
+          (read-reg |x6| nil v4)
+          (read-reg |x5| nil v5)
+          (read-reg |x4| nil v6)
+          (read-reg |x3| nil v7)
+          (read-reg |x2| nil v8)
+          (read-reg |x1| nil v9)
+          (define-enum |SATPMode| 5 (|Bare| |Sv32| |Sv39| |Sv48| |Sv57|)) ; 0:0 - 0:0
+          (define-const v7383 ((_ zero_extend 0) (bvadd ((_ extract 31 0) (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not v6299)) (not v6301)) (not v6303)) (not v6305)) (not v6307)) (not v6309)) (not v6311)) (not v6313)) (not v6315)) (not v6317)) (not v6319)) (not v6321)) (not v6323)) (not v6325)) (not v6327)) (not v6329)) (not v6331)) (not (not (= ((_ sign_extend 64) v6271) #x0000000000000000000000000000001e)))) v6335 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not v6299)) (not v6301)) (not v6303)) (not v6305)) (not v6307)) (not v6309)) (not v6311)) (not v6313)) (not v6315)) (not v6317)) (not v6319)) (not v6321)) (not v6323)) (not v6325)) (not v6327)) (not v6329)) (not (not v6331))) v6336 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not v6299)) (not v6301)) (not v6303)) (not v6305)) (not v6307)) (not v6309)) (not v6311)) (not v6313)) (not v6315)) (not v6317)) (not v6319)) (not v6321)) (not v6323)) (not v6325)) (not v6327)) (not (not v6329))) v6337 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not v6299)) (not v6301)) (not v6303)) (not v6305)) (not v6307)) (not v6309)) (not v6311)) (not v6313)) (not v6315)) (not v6317)) (not v6319)) (not v6321)) (not v6323)) (not v6325)) (not (not v6327))) v6338 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not v6299)) (not v6301)) (not v6303)) (not v6305)) (not v6307)) (not v6309)) (not v6311)) (not v6313)) (not v6315)) (not v6317)) (not v6319)) (not v6321)) (not v6323)) (not (not v6325))) v6339 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not v6299)) (not v6301)) (not v6303)) (not v6305)) (not v6307)) (not v6309)) (not v6311)) (not v6313)) (not v6315)) (not v6317)) (not v6319)) (not v6321)) (not (not v6323))) v6340 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not v6299)) (not v6301)) (not v6303)) (not v6305)) (not v6307)) (not v6309)) (not v6311)) (not v6313)) (not v6315)) (not v6317)) (not v6319)) (not (not v6321))) v6341 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not v6299)) (not v6301)) (not v6303)) (not v6305)) (not v6307)) (not v6309)) (not v6311)) (not v6313)) (not v6315)) (not v6317)) (not (not v6319))) v6342 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not v6299)) (not v6301)) (not v6303)) (not v6305)) (not v6307)) (not v6309)) (not v6311)) (not v6313)) (not v6315)) (not (not v6317))) v6343 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not v6299)) (not v6301)) (not v6303)) (not v6305)) (not v6307)) (not v6309)) (not v6311)) (not v6313)) (not (not v6315))) v6344 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not v6299)) (not v6301)) (not v6303)) (not v6305)) (not v6307)) (not v6309)) (not v6311)) (not (not v6313))) v6345 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not v6299)) (not v6301)) (not v6303)) (not v6305)) (not v6307)) (not v6309)) (not (not v6311))) v6346 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not v6299)) (not v6301)) (not v6303)) (not v6305)) (not v6307)) (not (not v6309))) v6347 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not v6299)) (not v6301)) (not v6303)) (not v6305)) (not (not v6307))) v6348 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not v6299)) (not v6301)) (not v6303)) (not (not v6305))) v6349 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not v6299)) (not v6301)) (not (not v6303))) v6350 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not v6299)) (not (not v6301))) v6351 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not v6297)) (not (not v6299))) v6352 (ite (and (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not v6295)) (not (not v6297))) v6353 (ite (and (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not v6293)) (not (not v6295))) v6354 (ite (and (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not v6291)) (not (not v6293))) v6355 (ite (and (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not v6289)) (not (not v6291))) v6356 (ite (and (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not v6287)) (not (not v6289))) v6357 (ite (and (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not v6285)) (not (not v6287))) v3 (ite (and (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not v6283)) (not (not v6285))) v4 (ite (and (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not v6281)) (not (not v6283))) v5 (ite (and (and (and (and (not v6273) (not v6275)) (not v6277)) (not v6279)) (not (not v6281))) v6 (ite (and (and (and (not v6273) (not v6275)) (not v6277)) (not (not v6279))) v7 (ite (and (and (not v6273) (not v6275)) (not (not v6277))) v8 (ite (and (not v6273) (not (not v6275))) v9 (ite (not (not v6273)) #x00000000 v6334)))))))))))))))))))))))))))))))) ((_ extract 31 0) ((_ sign_extend 20) v0))))) ; prelude/prelude.sail 92:29 - 92:51
+          (assert (not (not (= ((_ sign_extend 64) ((_ extract 63 0) (bvsrem ((_ sign_extend 64) ((_ extract 63 0) ((_ zero_extend 96) v7383))) #x00000000000000000000000000000004))) #x00000000000000000000000000000000)))) ; 0:0 - 0:0
+          (assert (= (bvand v7383 #xfffff000) (bvand (bvsub (bvadd v7383 #x00000004) #x00000001) #xfffff000))) ; 0:0 - 0:0
+          (read-reg |menvcfg| nil (_ struct (|bits| #x0000000000000000)))
+          (declare-const v7399 (_ BitVec 64)) ; core/sys_regs.sail 572:37 - 572:49
+          (read-reg |senvcfg| nil (_ struct (|bits| v7399)))
+          (define-enum |TranslationStage| 3 (|S_Stage| |VS_Stage| |G_Stage|)) ; 0:0 - 0:0
+          (define-const v7405 ((_ zero_extend 2) v7383)) ; prelude/prelude.sail 92:29 - 92:51
+          (define-enum |page_based_mem_type| 3 (|PBMT_PMA| |PBMT_NC| |PBMT_IO|)) ; 0:0 - 0:0
+          (read-reg |pma_regions| nil (_ list (_ struct (|attributes| (_ struct (|atomic_support| |AMOCASQ|) (|cacheable| true) (|coherent| true) (|executable| true) (|mem_type| |MainMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv4 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| true) (|readable| true) (|reservability| |RsrvEventual|) (|supports_cbo_zero| true) (|supports_pte_read| true) (|supports_pte_write| true) (|vector_misaligned_atomicity_granule_size_exp| (_ bv4 128)) (|writable| true) (|write_idempotent| true))) (|base| #x0000000080000000) (|include_in_device_tree| true) (|size| #x0000000080000000)) (_ struct (|attributes| (_ struct (|atomic_support| |AMONone|) (|cacheable| false) (|coherent| true) (|executable| false) (|mem_type| |IOMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| false) (|readable| true) (|reservability| |RsrvNone|) (|supports_cbo_zero| false) (|supports_pte_read| false) (|supports_pte_write| false) (|vector_misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|writable| true) (|write_idempotent| false))) (|base| #x0000000002000000) (|include_in_device_tree| false) (|size| #x0000000010000000)) (_ struct (|attributes| (_ struct (|atomic_support| |AMONone|) (|cacheable| true) (|coherent| false) (|executable| false) (|mem_type| |IOMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| true) (|readable| true) (|reservability| |RsrvNone|) (|supports_cbo_zero| false) (|supports_pte_read| false) (|supports_pte_write| false) (|vector_misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|writable| false) (|write_idempotent| true))) (|base| #x0000000000001000) (|include_in_device_tree| false) (|size| #x0000000000001000))))
+          (define-const v7408 ((_ zero_extend 30) v7405)) ; prelude/prelude.sail 92:29 - 92:51
+          (assert (not (bvsle ((_ zero_extend 64) (bvsub v7408 #x0000000000001000)) #x00000000000000000000000000001000))) ; 0:0 - 0:0
+          (define-const v7415 (bvsub (bvadd v7408 #x0000000000000004) #x0000000002000000)) ; core/range_util.sail 19:14 - 19:42
+          (define-const v7416 (bvsub v7408 #x0000000002000000)) ; core/range_util.sail 21:16 - 21:33
+          (assert (bvsle ((_ zero_extend 64) v7416) #x00000000000000000000000010000000)) ; 0:0 - 0:0
+          (assert (bvsle ((_ zero_extend 64) v7415) #x00000000000000000000000010000000)) ; 0:0 - 0:0
+          (assert (bvsle ((_ zero_extend 64) v7416) ((_ zero_extend 64) v7415))) ; 0:0 - 0:0
+          (assert (= ((_ sign_extend 64) ((_ extract 63 0) (bvsrem ((_ sign_extend 64) ((_ extract 63 0) ((_ zero_extend 94) v7405))) #x00000000000000000000000000000004))) #x00000000000000000000000000000000)) ; 0:0 - 0:0
+          (define-enum |Splittability| 2 (|CanSplit| |CannotSplit|)) ; 0:0 - 0:0
+          (define-enum |read_kind| 7 (|Read_plain| |Read_ifetch| |Read_RISCV_acquire| |Read_RISCV_strong_acquire| |Read_RISCV_reserved| |Read_RISCV_reserved_acquire| |Read_RISCV_reserved_strong_acquire|)) ; 0:0 - 0:0
+          (define-const v7439 (bvadd v7405 #b0000000000000000000000000000000000)) ; 0:0 - 0:0
+          (read-reg |mhartid| nil #x00000000)
+          (define-const v7441 ((_ extract 63 0) ((_ zero_extend 94) v7439))) ; sys/platform.sail 31:23 - 31:37
+          (assert (bvsle #x00000000000000000000000002000000 ((_ sign_extend 64) v7441))) ; 0:0 - 0:0
+          (assert (not (bvsle ((_ sign_extend 64) (bvadd ((_ extract 63 0) ((_ sign_extend 64) v7441)) #x0000000000000004)) #x0000000000000000000000000200c000))) ; 0:0 - 0:0
+          (define-const v7450 ((_ extract 63 0) ((_ zero_extend 94) v7439))) ; sys/platform.sail 41:17 - 41:31
+          (assert (bvsle #x0000000000000000000000000c000000 ((_ sign_extend 64) v7450))) ; 0:0 - 0:0
+          (assert (not (bvsle ((_ sign_extend 64) (bvadd ((_ extract 63 0) ((_ sign_extend 64) v7450)) #x0000000000000004)) #x0000000000000000000000000c000020))) ; 0:0 - 0:0
+          (read-reg |htif_tohost_base| nil (|None| (_ unit)))
+          (define-enum |Access_strength| 3 (|AS_normal| |AS_rel_or_acq| |AS_acq_rcpc|)) ; 0:0 - 0:0
+          (define-enum |Access_variety| 3 (|AV_plain| |AV_exclusive| |AV_atomic_rmw|)) ; 0:0 - 0:0
+          (define-const v7458 ((_ zero_extend 30) v7439)) ; prelude/prelude.sail 92:29 - 92:51
+          (read-reg |__monomorphize_reads| nil false)
+          (declare-const v7459 (_ BitVec 32)) ; 0:0 - 0:0
+          (read-mem v7459 (_ struct (|access_kind| (|AK_explicit| (_ struct (|strength| |AS_normal|) (|variety| |AV_plain|)))) (|pa| v7439) (|size| (_ bv4 64)) (|tag| false) (|translation| (_ unit)) (|va| (|None| (_ unit)))) v7458 4)
+          (define-const v7464 ((_ sign_extend 0) v7459)) ; prelude/prelude.sail 91:29 - 91:51
+          (define-const v7467 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+          (abstract-call |wX| (_ unit) v7467 v7464)
+          (read-reg |nextPC| nil v11)
+          (write-reg |PC| nil v11))))
+    (trace
+      (assert (not v15)) ; 0:0 - 0:0
+      (define-const v7469 ((_ extract 4 0) v0)) ; extensions/Zihintntl/zihintntl_insts.sail 17:18 - 17:32
+      (assert (not (= v7469 #b00010))) ; 0:0 - 0:0
+      (assert (not (= v7469 #b00011))) ; 0:0 - 0:0
+      (assert (not (= v7469 #b00100))) ; 0:0 - 0:0
+      (assert (not (= v7469 #b00101))) ; 0:0 - 0:0
+      (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+      (define-enum |mem_payload| 4 (|Data| |Vector| |PageTableEntry| |ShadowStack|)) ; 0:0 - 0:0
+      (read-reg |mstatus| nil (_ struct (|bits| #x0000000000000000)))
+      (read-reg |cur_privilege| nil |Machine|)
+      (define-enum |Privilege| 5 (|User| |VirtualUser| |Supervisor| |VirtualSupervisor| |Machine|)) ; 0:0 - 0:0
+      (define-const v7518 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+      (define-const v7520 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000000)) ; 4199:0 - 0:0
+      (define-const v7522 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000001)) ; 4204:0 - 0:0
+      (define-const v7524 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000002)) ; 4209:0 - 0:0
+      (define-const v7526 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000003)) ; 4214:0 - 0:0
+      (define-const v7528 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000004)) ; 4219:0 - 0:0
+      (define-const v7530 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000005)) ; 4224:0 - 0:0
+      (define-const v7532 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000006)) ; 4229:0 - 0:0
+      (define-const v7534 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000007)) ; 4234:0 - 0:0
+      (define-const v7536 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000008)) ; 4239:0 - 0:0
+      (define-const v7538 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000009)) ; 4244:0 - 0:0
+      (define-const v7540 (= ((_ sign_extend 64) v7518) #x0000000000000000000000000000000a)) ; 4249:0 - 0:0
+      (define-const v7542 (= ((_ sign_extend 64) v7518) #x0000000000000000000000000000000b)) ; 4254:0 - 0:0
+      (define-const v7544 (= ((_ sign_extend 64) v7518) #x0000000000000000000000000000000c)) ; 4259:0 - 0:0
+      (define-const v7546 (= ((_ sign_extend 64) v7518) #x0000000000000000000000000000000d)) ; 4264:0 - 0:0
+      (define-const v7548 (= ((_ sign_extend 64) v7518) #x0000000000000000000000000000000e)) ; 4269:0 - 0:0
+      (define-const v7550 (= ((_ sign_extend 64) v7518) #x0000000000000000000000000000000f)) ; 4274:0 - 0:0
+      (define-const v7552 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000010)) ; 4279:0 - 0:0
+      (define-const v7554 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000011)) ; 4284:0 - 0:0
+      (define-const v7556 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000012)) ; 4289:0 - 0:0
+      (define-const v7558 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000013)) ; 4294:0 - 0:0
+      (define-const v7560 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000014)) ; 4299:0 - 0:0
+      (define-const v7562 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000015)) ; 4304:0 - 0:0
+      (define-const v7564 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000016)) ; 4309:0 - 0:0
+      (define-const v7566 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000017)) ; 4314:0 - 0:0
+      (define-const v7568 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000018)) ; 4319:0 - 0:0
+      (define-const v7570 (= ((_ sign_extend 64) v7518) #x00000000000000000000000000000019)) ; 4324:0 - 0:0
+      (define-const v7572 (= ((_ sign_extend 64) v7518) #x0000000000000000000000000000001a)) ; 4329:0 - 0:0
+      (define-const v7574 (= ((_ sign_extend 64) v7518) #x0000000000000000000000000000001b)) ; 4334:0 - 0:0
+      (define-const v7576 (= ((_ sign_extend 64) v7518) #x0000000000000000000000000000001c)) ; 4339:0 - 0:0
+      (define-const v7578 (= ((_ sign_extend 64) v7518) #x0000000000000000000000000000001d)) ; 4344:0 - 0:0
+      (declare-const v7581 (_ BitVec 32)) ; core/regs.sail 185:12 - 185:15
+      (read-reg |x31| nil v7581)
+      (declare-const v7582 (_ BitVec 32)) ; core/regs.sail 184:12 - 184:15
+      (read-reg |x30| nil v7582)
+      (declare-const v7583 (_ BitVec 32)) ; core/regs.sail 183:12 - 183:15
+      (read-reg |x29| nil v7583)
+      (declare-const v7584 (_ BitVec 32)) ; core/regs.sail 182:12 - 182:15
+      (read-reg |x28| nil v7584)
+      (declare-const v7585 (_ BitVec 32)) ; core/regs.sail 181:12 - 181:15
+      (read-reg |x27| nil v7585)
+      (declare-const v7586 (_ BitVec 32)) ; core/regs.sail 180:12 - 180:15
+      (read-reg |x26| nil v7586)
+      (declare-const v7587 (_ BitVec 32)) ; core/regs.sail 179:12 - 179:15
+      (read-reg |x25| nil v7587)
+      (declare-const v7588 (_ BitVec 32)) ; core/regs.sail 178:12 - 178:15
+      (read-reg |x24| nil v7588)
+      (declare-const v7589 (_ BitVec 32)) ; core/regs.sail 177:12 - 177:15
+      (read-reg |x23| nil v7589)
+      (declare-const v7590 (_ BitVec 32)) ; core/regs.sail 176:12 - 176:15
+      (read-reg |x22| nil v7590)
+      (declare-const v7591 (_ BitVec 32)) ; core/regs.sail 175:12 - 175:15
+      (read-reg |x21| nil v7591)
+      (declare-const v7592 (_ BitVec 32)) ; core/regs.sail 174:12 - 174:15
+      (read-reg |x20| nil v7592)
+      (declare-const v7593 (_ BitVec 32)) ; core/regs.sail 173:12 - 173:15
+      (read-reg |x19| nil v7593)
+      (declare-const v7594 (_ BitVec 32)) ; core/regs.sail 172:12 - 172:15
+      (read-reg |x18| nil v7594)
+      (declare-const v7595 (_ BitVec 32)) ; core/regs.sail 171:12 - 171:15
+      (read-reg |x17| nil v7595)
+      (declare-const v7596 (_ BitVec 32)) ; core/regs.sail 170:12 - 170:15
+      (read-reg |x16| nil v7596)
+      (declare-const v7597 (_ BitVec 32)) ; core/regs.sail 169:12 - 169:15
+      (read-reg |x15| nil v7597)
+      (declare-const v7598 (_ BitVec 32)) ; core/regs.sail 168:12 - 168:15
+      (read-reg |x14| nil v7598)
+      (declare-const v7599 (_ BitVec 32)) ; core/regs.sail 167:12 - 167:15
+      (read-reg |x13| nil v7599)
+      (declare-const v7600 (_ BitVec 32)) ; core/regs.sail 166:12 - 166:15
+      (read-reg |x12| nil v7600)
+      (declare-const v7601 (_ BitVec 32)) ; core/regs.sail 165:12 - 165:15
+      (read-reg |x11| nil v7601)
+      (declare-const v7602 (_ BitVec 32)) ; core/regs.sail 164:12 - 164:15
+      (read-reg |x10| nil v7602)
+      (declare-const v7603 (_ BitVec 32)) ; core/regs.sail 163:11 - 163:13
+      (read-reg |x9| nil v7603)
+      (declare-const v7604 (_ BitVec 32)) ; core/regs.sail 162:11 - 162:13
+      (read-reg |x8| nil v7604)
+      (read-reg |x7| nil v3)
+      (read-reg |x6| nil v4)
+      (read-reg |x5| nil v5)
+      (read-reg |x4| nil v6)
+      (read-reg |x3| nil v7)
+      (read-reg |x2| nil v8)
+      (read-reg |x1| nil v9)
+      (define-enum |SATPMode| 5 (|Bare| |Sv32| |Sv39| |Sv48| |Sv57|)) ; 0:0 - 0:0
+      (define-const v8630 ((_ zero_extend 0) (bvadd ((_ extract 31 0) (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not v7546)) (not v7548)) (not v7550)) (not v7552)) (not v7554)) (not v7556)) (not v7558)) (not v7560)) (not v7562)) (not v7564)) (not v7566)) (not v7568)) (not v7570)) (not v7572)) (not v7574)) (not v7576)) (not v7578)) (not (not (= ((_ sign_extend 64) v7518) #x0000000000000000000000000000001e)))) v7582 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not v7546)) (not v7548)) (not v7550)) (not v7552)) (not v7554)) (not v7556)) (not v7558)) (not v7560)) (not v7562)) (not v7564)) (not v7566)) (not v7568)) (not v7570)) (not v7572)) (not v7574)) (not v7576)) (not (not v7578))) v7583 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not v7546)) (not v7548)) (not v7550)) (not v7552)) (not v7554)) (not v7556)) (not v7558)) (not v7560)) (not v7562)) (not v7564)) (not v7566)) (not v7568)) (not v7570)) (not v7572)) (not v7574)) (not (not v7576))) v7584 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not v7546)) (not v7548)) (not v7550)) (not v7552)) (not v7554)) (not v7556)) (not v7558)) (not v7560)) (not v7562)) (not v7564)) (not v7566)) (not v7568)) (not v7570)) (not v7572)) (not (not v7574))) v7585 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not v7546)) (not v7548)) (not v7550)) (not v7552)) (not v7554)) (not v7556)) (not v7558)) (not v7560)) (not v7562)) (not v7564)) (not v7566)) (not v7568)) (not v7570)) (not (not v7572))) v7586 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not v7546)) (not v7548)) (not v7550)) (not v7552)) (not v7554)) (not v7556)) (not v7558)) (not v7560)) (not v7562)) (not v7564)) (not v7566)) (not v7568)) (not (not v7570))) v7587 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not v7546)) (not v7548)) (not v7550)) (not v7552)) (not v7554)) (not v7556)) (not v7558)) (not v7560)) (not v7562)) (not v7564)) (not v7566)) (not (not v7568))) v7588 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not v7546)) (not v7548)) (not v7550)) (not v7552)) (not v7554)) (not v7556)) (not v7558)) (not v7560)) (not v7562)) (not v7564)) (not (not v7566))) v7589 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not v7546)) (not v7548)) (not v7550)) (not v7552)) (not v7554)) (not v7556)) (not v7558)) (not v7560)) (not v7562)) (not (not v7564))) v7590 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not v7546)) (not v7548)) (not v7550)) (not v7552)) (not v7554)) (not v7556)) (not v7558)) (not v7560)) (not (not v7562))) v7591 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not v7546)) (not v7548)) (not v7550)) (not v7552)) (not v7554)) (not v7556)) (not v7558)) (not (not v7560))) v7592 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not v7546)) (not v7548)) (not v7550)) (not v7552)) (not v7554)) (not v7556)) (not (not v7558))) v7593 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not v7546)) (not v7548)) (not v7550)) (not v7552)) (not v7554)) (not (not v7556))) v7594 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not v7546)) (not v7548)) (not v7550)) (not v7552)) (not (not v7554))) v7595 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not v7546)) (not v7548)) (not v7550)) (not (not v7552))) v7596 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not v7546)) (not v7548)) (not (not v7550))) v7597 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not v7546)) (not (not v7548))) v7598 (ite (and (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not v7544)) (not (not v7546))) v7599 (ite (and (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not v7542)) (not (not v7544))) v7600 (ite (and (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not v7540)) (not (not v7542))) v7601 (ite (and (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not v7538)) (not (not v7540))) v7602 (ite (and (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not v7536)) (not (not v7538))) v7603 (ite (and (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not v7534)) (not (not v7536))) v7604 (ite (and (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not v7532)) (not (not v7534))) v3 (ite (and (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not v7530)) (not (not v7532))) v4 (ite (and (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not v7528)) (not (not v7530))) v5 (ite (and (and (and (and (not v7520) (not v7522)) (not v7524)) (not v7526)) (not (not v7528))) v6 (ite (and (and (and (not v7520) (not v7522)) (not v7524)) (not (not v7526))) v7 (ite (and (and (not v7520) (not v7522)) (not (not v7524))) v8 (ite (and (not v7520) (not (not v7522))) v9 (ite (not (not v7520)) #x00000000 v7581)))))))))))))))))))))))))))))))) ((_ extract 31 0) ((_ sign_extend 20) v0))))) ; prelude/prelude.sail 92:29 - 92:51
+      (assert (not (not (= ((_ sign_extend 64) ((_ extract 63 0) (bvsrem ((_ sign_extend 64) ((_ extract 63 0) ((_ zero_extend 96) v8630))) #x00000000000000000000000000000004))) #x00000000000000000000000000000000)))) ; 0:0 - 0:0
+      (assert (= (bvand v8630 #xfffff000) (bvand (bvsub (bvadd v8630 #x00000004) #x00000001) #xfffff000))) ; 0:0 - 0:0
+      (read-reg |menvcfg| nil (_ struct (|bits| #x0000000000000000)))
+      (declare-const v8646 (_ BitVec 64)) ; core/sys_regs.sail 572:37 - 572:49
+      (read-reg |senvcfg| nil (_ struct (|bits| v8646)))
+      (define-enum |TranslationStage| 3 (|S_Stage| |VS_Stage| |G_Stage|)) ; 0:0 - 0:0
+      (define-const v8652 ((_ zero_extend 2) v8630)) ; prelude/prelude.sail 92:29 - 92:51
+      (define-enum |page_based_mem_type| 3 (|PBMT_PMA| |PBMT_NC| |PBMT_IO|)) ; 0:0 - 0:0
+      (read-reg |pma_regions| nil (_ list (_ struct (|attributes| (_ struct (|atomic_support| |AMOCASQ|) (|cacheable| true) (|coherent| true) (|executable| true) (|mem_type| |MainMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv4 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| true) (|readable| true) (|reservability| |RsrvEventual|) (|supports_cbo_zero| true) (|supports_pte_read| true) (|supports_pte_write| true) (|vector_misaligned_atomicity_granule_size_exp| (_ bv4 128)) (|writable| true) (|write_idempotent| true))) (|base| #x0000000080000000) (|include_in_device_tree| true) (|size| #x0000000080000000)) (_ struct (|attributes| (_ struct (|atomic_support| |AMONone|) (|cacheable| false) (|coherent| true) (|executable| false) (|mem_type| |IOMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| false) (|readable| true) (|reservability| |RsrvNone|) (|supports_cbo_zero| false) (|supports_pte_read| false) (|supports_pte_write| false) (|vector_misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|writable| true) (|write_idempotent| false))) (|base| #x0000000002000000) (|include_in_device_tree| false) (|size| #x0000000010000000)) (_ struct (|attributes| (_ struct (|atomic_support| |AMONone|) (|cacheable| true) (|coherent| false) (|executable| false) (|mem_type| |IOMemory|) (|misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|misaligned_exceptions| (_ struct (|amo| |AccessFault|) (|load_store| (|None| (_ unit))) (|lrsc| |AccessFault|) (|vector| (|None| (_ unit))))) (|read_idempotent| true) (|readable| true) (|reservability| |RsrvNone|) (|supports_cbo_zero| false) (|supports_pte_read| false) (|supports_pte_write| false) (|vector_misaligned_atomicity_granule_size_exp| (_ bv0 128)) (|writable| false) (|write_idempotent| true))) (|base| #x0000000000001000) (|include_in_device_tree| false) (|size| #x0000000000001000))))
+      (define-const v8655 ((_ zero_extend 30) v8652)) ; prelude/prelude.sail 92:29 - 92:51
+      (assert (not (bvsle ((_ zero_extend 64) (bvsub v8655 #x0000000000001000)) #x00000000000000000000000000001000))) ; 0:0 - 0:0
+      (define-const v8662 (bvsub (bvadd v8655 #x0000000000000004) #x0000000002000000)) ; core/range_util.sail 19:14 - 19:42
+      (define-const v8663 (bvsub v8655 #x0000000002000000)) ; core/range_util.sail 21:16 - 21:33
+      (assert (bvsle ((_ zero_extend 64) v8663) #x00000000000000000000000010000000)) ; 0:0 - 0:0
+      (assert (bvsle ((_ zero_extend 64) v8662) #x00000000000000000000000010000000)) ; 0:0 - 0:0
+      (assert (bvsle ((_ zero_extend 64) v8663) ((_ zero_extend 64) v8662))) ; 0:0 - 0:0
+      (assert (= ((_ sign_extend 64) ((_ extract 63 0) (bvsrem ((_ sign_extend 64) ((_ extract 63 0) ((_ zero_extend 94) v8652))) #x00000000000000000000000000000004))) #x00000000000000000000000000000000)) ; 0:0 - 0:0
+      (define-enum |Splittability| 2 (|CanSplit| |CannotSplit|)) ; 0:0 - 0:0
+      (define-enum |read_kind| 7 (|Read_plain| |Read_ifetch| |Read_RISCV_acquire| |Read_RISCV_strong_acquire| |Read_RISCV_reserved| |Read_RISCV_reserved_acquire| |Read_RISCV_reserved_strong_acquire|)) ; 0:0 - 0:0
+      (define-const v8686 (bvadd v8652 #b0000000000000000000000000000000000)) ; 0:0 - 0:0
+      (read-reg |mhartid| nil #x00000000)
+      (define-const v8688 ((_ extract 63 0) ((_ zero_extend 94) v8686))) ; sys/platform.sail 31:23 - 31:37
+      (assert (bvsle #x00000000000000000000000002000000 ((_ sign_extend 64) v8688))) ; 0:0 - 0:0
+      (assert (not (bvsle ((_ sign_extend 64) (bvadd ((_ extract 63 0) ((_ sign_extend 64) v8688)) #x0000000000000004)) #x0000000000000000000000000200c000))) ; 0:0 - 0:0
+      (define-const v8697 ((_ extract 63 0) ((_ zero_extend 94) v8686))) ; sys/platform.sail 41:17 - 41:31
+      (assert (bvsle #x0000000000000000000000000c000000 ((_ sign_extend 64) v8697))) ; 0:0 - 0:0
+      (assert (not (bvsle ((_ sign_extend 64) (bvadd ((_ extract 63 0) ((_ sign_extend 64) v8697)) #x0000000000000004)) #x0000000000000000000000000c000020))) ; 0:0 - 0:0
+      (read-reg |htif_tohost_base| nil (|None| (_ unit)))
+      (define-enum |Access_strength| 3 (|AS_normal| |AS_rel_or_acq| |AS_acq_rcpc|)) ; 0:0 - 0:0
+      (define-enum |Access_variety| 3 (|AV_plain| |AV_exclusive| |AV_atomic_rmw|)) ; 0:0 - 0:0
+      (define-const v8705 ((_ zero_extend 30) v8686)) ; prelude/prelude.sail 92:29 - 92:51
+      (read-reg |__monomorphize_reads| nil false)
+      (declare-const v8706 (_ BitVec 32)) ; 0:0 - 0:0
+      (read-mem v8706 (_ struct (|access_kind| (|AK_explicit| (_ struct (|strength| |AS_normal|) (|variety| |AV_plain|)))) (|pa| v8686) (|size| (_ bv4 64)) (|tag| false) (|translation| (_ unit)) (|va| (|None| (_ unit)))) v8705 4)
+      (define-const v8711 ((_ sign_extend 0) v8706)) ; prelude/prelude.sail 91:29 - 91:51
+      (define-const v8714 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+      (abstract-call |wX| (_ unit) v8714 v8711)
+      (read-reg |nextPC| nil v11)
+      (write-reg |PC| nil v11))))

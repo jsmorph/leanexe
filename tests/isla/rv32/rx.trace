@@ -1,0 +1,317 @@
+(segments
+  (|r| 5 v0))
+(trace
+  (declare-const v0 (_ BitVec 5)) ; 0:0 - 0:0
+  (cycle)
+  (define-const v3 ((_ extract 63 0) ((_ zero_extend 123) ((_ extract 4 0) v0)))) ; core/regs.sail 229:60 - 229:71
+  (define-const v6 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000000))) ; core/regs.sail 153:4 - 186:5
+
+  (cases "core/regs.sail 153:4 - 186:5"
+    (trace
+      (assert v6) ; 0:0 - 0:0
+      (define-const v9 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000001))) ; core/regs.sail 153:4 - 186:5
+    
+      (cases "core/regs.sail 153:4 - 186:5"
+        (trace
+          (assert v9) ; 0:0 - 0:0
+          (define-const v12 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000002))) ; core/regs.sail 153:4 - 186:5
+        
+          (cases "core/regs.sail 153:4 - 186:5"
+            (trace
+              (assert v12) ; 0:0 - 0:0
+              (define-const v15 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000003))) ; core/regs.sail 153:4 - 186:5
+            
+              (cases "core/regs.sail 153:4 - 186:5"
+                (trace
+                  (assert v15) ; 0:0 - 0:0
+                  (define-const v18 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000004))) ; core/regs.sail 153:4 - 186:5
+                
+                  (cases "core/regs.sail 153:4 - 186:5"
+                    (trace
+                      (assert v18) ; 0:0 - 0:0
+                      (define-const v21 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000005))) ; core/regs.sail 153:4 - 186:5
+                    
+                      (cases "core/regs.sail 153:4 - 186:5"
+                        (trace
+                          (assert v21) ; 0:0 - 0:0
+                          (define-const v24 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000006))) ; core/regs.sail 153:4 - 186:5
+                        
+                          (cases "core/regs.sail 153:4 - 186:5"
+                            (trace
+                              (assert v24) ; 0:0 - 0:0
+                              (define-const v27 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000007))) ; core/regs.sail 153:4 - 186:5
+                            
+                              (cases "core/regs.sail 153:4 - 186:5"
+                                (trace
+                                  (assert v27) ; 0:0 - 0:0
+                                  (define-const v30 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000008))) ; core/regs.sail 153:4 - 186:5
+                                
+                                  (cases "core/regs.sail 153:4 - 186:5"
+                                    (trace
+                                      (assert v30) ; 0:0 - 0:0
+                                      (define-const v33 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000009))) ; core/regs.sail 153:4 - 186:5
+                                    
+                                      (cases "core/regs.sail 153:4 - 186:5"
+                                        (trace
+                                          (assert v33) ; 0:0 - 0:0
+                                          (define-const v36 (not (= ((_ sign_extend 64) v3) #x0000000000000000000000000000000a))) ; core/regs.sail 153:4 - 186:5
+                                        
+                                          (cases "core/regs.sail 153:4 - 186:5"
+                                            (trace
+                                              (assert v36) ; 0:0 - 0:0
+                                              (define-const v39 (not (= ((_ sign_extend 64) v3) #x0000000000000000000000000000000b))) ; core/regs.sail 153:4 - 186:5
+                                            
+                                              (cases "core/regs.sail 153:4 - 186:5"
+                                                (trace
+                                                  (assert v39) ; 0:0 - 0:0
+                                                  (define-const v42 (not (= ((_ sign_extend 64) v3) #x0000000000000000000000000000000c))) ; core/regs.sail 153:4 - 186:5
+                                                
+                                                  (cases "core/regs.sail 153:4 - 186:5"
+                                                    (trace
+                                                      (assert v42) ; 0:0 - 0:0
+                                                      (define-const v45 (not (= ((_ sign_extend 64) v3) #x0000000000000000000000000000000d))) ; core/regs.sail 153:4 - 186:5
+                                                    
+                                                      (cases "core/regs.sail 153:4 - 186:5"
+                                                        (trace
+                                                          (assert v45) ; 0:0 - 0:0
+                                                          (define-const v48 (not (= ((_ sign_extend 64) v3) #x0000000000000000000000000000000e))) ; core/regs.sail 153:4 - 186:5
+                                                        
+                                                          (cases "core/regs.sail 153:4 - 186:5"
+                                                            (trace
+                                                              (assert v48) ; 0:0 - 0:0
+                                                              (define-const v51 (not (= ((_ sign_extend 64) v3) #x0000000000000000000000000000000f))) ; core/regs.sail 153:4 - 186:5
+                                                            
+                                                              (cases "core/regs.sail 153:4 - 186:5"
+                                                                (trace
+                                                                  (assert v51) ; 0:0 - 0:0
+                                                                  (define-const v54 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000010))) ; core/regs.sail 153:4 - 186:5
+                                                                
+                                                                  (cases "core/regs.sail 153:4 - 186:5"
+                                                                    (trace
+                                                                      (assert v54) ; 0:0 - 0:0
+                                                                      (define-const v57 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000011))) ; core/regs.sail 153:4 - 186:5
+                                                                    
+                                                                      (cases "core/regs.sail 153:4 - 186:5"
+                                                                        (trace
+                                                                          (assert v57) ; 0:0 - 0:0
+                                                                          (define-const v60 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000012))) ; core/regs.sail 153:4 - 186:5
+                                                                        
+                                                                          (cases "core/regs.sail 153:4 - 186:5"
+                                                                            (trace
+                                                                              (assert v60) ; 0:0 - 0:0
+                                                                              (define-const v63 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000013))) ; core/regs.sail 153:4 - 186:5
+                                                                            
+                                                                              (cases "core/regs.sail 153:4 - 186:5"
+                                                                                (trace
+                                                                                  (assert v63) ; 0:0 - 0:0
+                                                                                  (define-const v66 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000014))) ; core/regs.sail 153:4 - 186:5
+                                                                                
+                                                                                  (cases "core/regs.sail 153:4 - 186:5"
+                                                                                    (trace
+                                                                                      (assert v66) ; 0:0 - 0:0
+                                                                                      (define-const v69 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000015))) ; core/regs.sail 153:4 - 186:5
+                                                                                    
+                                                                                      (cases "core/regs.sail 153:4 - 186:5"
+                                                                                        (trace
+                                                                                          (assert v69) ; 0:0 - 0:0
+                                                                                          (define-const v72 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000016))) ; core/regs.sail 153:4 - 186:5
+                                                                                        
+                                                                                          (cases "core/regs.sail 153:4 - 186:5"
+                                                                                            (trace
+                                                                                              (assert v72) ; 0:0 - 0:0
+                                                                                              (define-const v75 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000017))) ; core/regs.sail 153:4 - 186:5
+                                                                                            
+                                                                                              (cases "core/regs.sail 153:4 - 186:5"
+                                                                                                (trace
+                                                                                                  (assert v75) ; 0:0 - 0:0
+                                                                                                  (define-const v78 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000018))) ; core/regs.sail 153:4 - 186:5
+                                                                                                
+                                                                                                  (cases "core/regs.sail 153:4 - 186:5"
+                                                                                                    (trace
+                                                                                                      (assert v78) ; 0:0 - 0:0
+                                                                                                      (define-const v81 (not (= ((_ sign_extend 64) v3) #x00000000000000000000000000000019))) ; core/regs.sail 153:4 - 186:5
+                                                                                                    
+                                                                                                      (cases "core/regs.sail 153:4 - 186:5"
+                                                                                                        (trace
+                                                                                                          (assert v81) ; 0:0 - 0:0
+                                                                                                          (define-const v84 (not (= ((_ sign_extend 64) v3) #x0000000000000000000000000000001a))) ; core/regs.sail 153:4 - 186:5
+                                                                                                        
+                                                                                                          (cases "core/regs.sail 153:4 - 186:5"
+                                                                                                            (trace
+                                                                                                              (assert v84) ; 0:0 - 0:0
+                                                                                                              (define-const v87 (not (= ((_ sign_extend 64) v3) #x0000000000000000000000000000001b))) ; core/regs.sail 153:4 - 186:5
+                                                                                                            
+                                                                                                              (cases "core/regs.sail 153:4 - 186:5"
+                                                                                                                (trace
+                                                                                                                  (assert v87) ; 0:0 - 0:0
+                                                                                                                  (define-const v90 (not (= ((_ sign_extend 64) v3) #x0000000000000000000000000000001c))) ; core/regs.sail 153:4 - 186:5
+                                                                                                                
+                                                                                                                  (cases "core/regs.sail 153:4 - 186:5"
+                                                                                                                    (trace
+                                                                                                                      (assert v90) ; 0:0 - 0:0
+                                                                                                                      (define-const v93 (not (= ((_ sign_extend 64) v3) #x0000000000000000000000000000001d))) ; core/regs.sail 153:4 - 186:5
+                                                                                                                    
+                                                                                                                      (cases "core/regs.sail 153:4 - 186:5"
+                                                                                                                        (trace
+                                                                                                                          (assert v93) ; 0:0 - 0:0
+                                                                                                                          (define-const v96 (not (= ((_ sign_extend 64) v3) #x0000000000000000000000000000001e))) ; core/regs.sail 153:4 - 186:5
+                                                                                                                        
+                                                                                                                          (cases "core/regs.sail 153:4 - 186:5"
+                                                                                                                            (trace
+                                                                                                                              (assert v96) ; 0:0 - 0:0
+                                                                                                                              (declare-const v97 (_ BitVec 32)) ; core/regs.sail 185:12 - 185:15
+                                                                                                                              (read-reg |x31| nil v97)
+                                                                                                                              (write-reg |nextPC| nil v97))
+                                                                                                                            (trace
+                                                                                                                              (assert (not v96)) ; 0:0 - 0:0
+                                                                                                                              (declare-const v98 (_ BitVec 32)) ; core/regs.sail 184:12 - 184:15
+                                                                                                                              (read-reg |x30| nil v98)
+                                                                                                                              (write-reg |nextPC| nil v98))))
+                                                                                                                        (trace
+                                                                                                                          (assert (not v93)) ; 0:0 - 0:0
+                                                                                                                          (declare-const v99 (_ BitVec 32)) ; core/regs.sail 183:12 - 183:15
+                                                                                                                          (read-reg |x29| nil v99)
+                                                                                                                          (write-reg |nextPC| nil v99))))
+                                                                                                                    (trace
+                                                                                                                      (assert (not v90)) ; 0:0 - 0:0
+                                                                                                                      (declare-const v100 (_ BitVec 32)) ; core/regs.sail 182:12 - 182:15
+                                                                                                                      (read-reg |x28| nil v100)
+                                                                                                                      (write-reg |nextPC| nil v100))))
+                                                                                                                (trace
+                                                                                                                  (assert (not v87)) ; 0:0 - 0:0
+                                                                                                                  (declare-const v101 (_ BitVec 32)) ; core/regs.sail 181:12 - 181:15
+                                                                                                                  (read-reg |x27| nil v101)
+                                                                                                                  (write-reg |nextPC| nil v101))))
+                                                                                                            (trace
+                                                                                                              (assert (not v84)) ; 0:0 - 0:0
+                                                                                                              (declare-const v102 (_ BitVec 32)) ; core/regs.sail 180:12 - 180:15
+                                                                                                              (read-reg |x26| nil v102)
+                                                                                                              (write-reg |nextPC| nil v102))))
+                                                                                                        (trace
+                                                                                                          (assert (not v81)) ; 0:0 - 0:0
+                                                                                                          (declare-const v103 (_ BitVec 32)) ; core/regs.sail 179:12 - 179:15
+                                                                                                          (read-reg |x25| nil v103)
+                                                                                                          (write-reg |nextPC| nil v103))))
+                                                                                                    (trace
+                                                                                                      (assert (not v78)) ; 0:0 - 0:0
+                                                                                                      (declare-const v104 (_ BitVec 32)) ; core/regs.sail 178:12 - 178:15
+                                                                                                      (read-reg |x24| nil v104)
+                                                                                                      (write-reg |nextPC| nil v104))))
+                                                                                                (trace
+                                                                                                  (assert (not v75)) ; 0:0 - 0:0
+                                                                                                  (declare-const v105 (_ BitVec 32)) ; core/regs.sail 177:12 - 177:15
+                                                                                                  (read-reg |x23| nil v105)
+                                                                                                  (write-reg |nextPC| nil v105))))
+                                                                                            (trace
+                                                                                              (assert (not v72)) ; 0:0 - 0:0
+                                                                                              (declare-const v106 (_ BitVec 32)) ; core/regs.sail 176:12 - 176:15
+                                                                                              (read-reg |x22| nil v106)
+                                                                                              (write-reg |nextPC| nil v106))))
+                                                                                        (trace
+                                                                                          (assert (not v69)) ; 0:0 - 0:0
+                                                                                          (declare-const v107 (_ BitVec 32)) ; core/regs.sail 175:12 - 175:15
+                                                                                          (read-reg |x21| nil v107)
+                                                                                          (write-reg |nextPC| nil v107))))
+                                                                                    (trace
+                                                                                      (assert (not v66)) ; 0:0 - 0:0
+                                                                                      (declare-const v108 (_ BitVec 32)) ; core/regs.sail 174:12 - 174:15
+                                                                                      (read-reg |x20| nil v108)
+                                                                                      (write-reg |nextPC| nil v108))))
+                                                                                (trace
+                                                                                  (assert (not v63)) ; 0:0 - 0:0
+                                                                                  (declare-const v109 (_ BitVec 32)) ; core/regs.sail 173:12 - 173:15
+                                                                                  (read-reg |x19| nil v109)
+                                                                                  (write-reg |nextPC| nil v109))))
+                                                                            (trace
+                                                                              (assert (not v60)) ; 0:0 - 0:0
+                                                                              (declare-const v110 (_ BitVec 32)) ; core/regs.sail 172:12 - 172:15
+                                                                              (read-reg |x18| nil v110)
+                                                                              (write-reg |nextPC| nil v110))))
+                                                                        (trace
+                                                                          (assert (not v57)) ; 0:0 - 0:0
+                                                                          (declare-const v111 (_ BitVec 32)) ; core/regs.sail 171:12 - 171:15
+                                                                          (read-reg |x17| nil v111)
+                                                                          (write-reg |nextPC| nil v111))))
+                                                                    (trace
+                                                                      (assert (not v54)) ; 0:0 - 0:0
+                                                                      (declare-const v112 (_ BitVec 32)) ; core/regs.sail 170:12 - 170:15
+                                                                      (read-reg |x16| nil v112)
+                                                                      (write-reg |nextPC| nil v112))))
+                                                                (trace
+                                                                  (assert (not v51)) ; 0:0 - 0:0
+                                                                  (declare-const v113 (_ BitVec 32)) ; core/regs.sail 169:12 - 169:15
+                                                                  (read-reg |x15| nil v113)
+                                                                  (write-reg |nextPC| nil v113))))
+                                                            (trace
+                                                              (assert (not v48)) ; 0:0 - 0:0
+                                                              (declare-const v114 (_ BitVec 32)) ; core/regs.sail 168:12 - 168:15
+                                                              (read-reg |x14| nil v114)
+                                                              (write-reg |nextPC| nil v114))))
+                                                        (trace
+                                                          (assert (not v45)) ; 0:0 - 0:0
+                                                          (declare-const v115 (_ BitVec 32)) ; core/regs.sail 167:12 - 167:15
+                                                          (read-reg |x13| nil v115)
+                                                          (write-reg |nextPC| nil v115))))
+                                                    (trace
+                                                      (assert (not v42)) ; 0:0 - 0:0
+                                                      (declare-const v116 (_ BitVec 32)) ; core/regs.sail 166:12 - 166:15
+                                                      (read-reg |x12| nil v116)
+                                                      (write-reg |nextPC| nil v116))))
+                                                (trace
+                                                  (assert (not v39)) ; 0:0 - 0:0
+                                                  (declare-const v117 (_ BitVec 32)) ; core/regs.sail 165:12 - 165:15
+                                                  (read-reg |x11| nil v117)
+                                                  (write-reg |nextPC| nil v117))))
+                                            (trace
+                                              (assert (not v36)) ; 0:0 - 0:0
+                                              (declare-const v118 (_ BitVec 32)) ; core/regs.sail 164:12 - 164:15
+                                              (read-reg |x10| nil v118)
+                                              (write-reg |nextPC| nil v118))))
+                                        (trace
+                                          (assert (not v33)) ; 0:0 - 0:0
+                                          (declare-const v119 (_ BitVec 32)) ; core/regs.sail 163:11 - 163:13
+                                          (read-reg |x9| nil v119)
+                                          (write-reg |nextPC| nil v119))))
+                                    (trace
+                                      (assert (not v30)) ; 0:0 - 0:0
+                                      (declare-const v120 (_ BitVec 32)) ; core/regs.sail 162:11 - 162:13
+                                      (read-reg |x8| nil v120)
+                                      (write-reg |nextPC| nil v120))))
+                                (trace
+                                  (assert (not v27)) ; 0:0 - 0:0
+                                  (declare-const v121 (_ BitVec 32)) ; core/regs.sail 161:11 - 161:13
+                                  (read-reg |x7| nil v121)
+                                  (write-reg |nextPC| nil v121))))
+                            (trace
+                              (assert (not v24)) ; 0:0 - 0:0
+                              (declare-const v122 (_ BitVec 32)) ; core/regs.sail 160:11 - 160:13
+                              (read-reg |x6| nil v122)
+                              (write-reg |nextPC| nil v122))))
+                        (trace
+                          (assert (not v21)) ; 0:0 - 0:0
+                          (declare-const v123 (_ BitVec 32)) ; core/regs.sail 159:11 - 159:13
+                          (read-reg |x5| nil v123)
+                          (write-reg |nextPC| nil v123))))
+                    (trace
+                      (assert (not v18)) ; 0:0 - 0:0
+                      (declare-const v124 (_ BitVec 32)) ; core/regs.sail 158:11 - 158:13
+                      (read-reg |x4| nil v124)
+                      (write-reg |nextPC| nil v124))))
+                (trace
+                  (assert (not v15)) ; 0:0 - 0:0
+                  (declare-const v125 (_ BitVec 32)) ; core/regs.sail 157:11 - 157:13
+                  (read-reg |x3| nil v125)
+                  (write-reg |nextPC| nil v125))))
+            (trace
+              (assert (not v12)) ; 0:0 - 0:0
+              (declare-const v126 (_ BitVec 32)) ; core/regs.sail 156:11 - 156:13
+              (read-reg |x2| nil v126)
+              (write-reg |nextPC| nil v126))))
+        (trace
+          (assert (not v9)) ; 0:0 - 0:0
+          (declare-const v127 (_ BitVec 32)) ; core/regs.sail 155:11 - 155:13
+          (read-reg |x1| nil v127)
+          (write-reg |nextPC| nil v127))))
+    (trace
+      (assert (not v6)) ; 0:0 - 0:0
+      (write-reg |nextPC| nil #x00000000))))
