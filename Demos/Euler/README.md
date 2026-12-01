@@ -122,16 +122,16 @@ grid size twice, the four densities, and the four pressures.
 count, and records the runtime and the peak resident size.  `euler-native N FILE` runs the
 first-order solver as native Lean, and `euler-native N FILE TRIALS` the reconstructed solver.
 
-`make file-euler` writes and validates the module and checks its file theorems, and
-`make module-cases` compares 3,096 cases of [`Cases.lean`](Cases.lean), from single flux evaluations
-to whole solves on small grids, between the Wasmtime host and native Lean, together with the cases
-of the sums module.  `make native-verified` runs the same cases on the module's translation to C
+`make file-euler` writes and validates the module and checks its file theorems, and `make
+module-cases` compares 3,096 cases of [`Cases.lean`](Cases.lean), from single flux evaluations to
+whole solves on small grids, between the Wasmtime host and native Lean, together with the cases of
+the sums module.  `make native-verified` runs the same cases on the module's translation to C
 compiled with CompCert.  `make baremetal-verified-euler` runs them under QEMU without an operating
-system and checks the stack of each call against its bound.  The AArch64 back end without C compiles
-entry 28 on a grid of 4 by 4 cells to an arm64 Image whose theorem, `euler` of [the Euler Image
-theorem](../../tests/TestSupport/A64/ImageFilesEuler.lean), states that in the model of the boot
-machine the Image writes the encoding of `Buffered.solve 4` to the UART, with the floating-point
-instructions' meanings taken from Talos's IEEE 754 functions, as [the AArch64
+system and checks the stack of each case's call against its bound.  The AArch64 back end without C
+compiles entry 28 on a grid of 4 by 4 cells to an arm64 Image whose theorem, `euler` of [the Euler
+Image theorem](../../tests/TestSupport/A64/ImageFilesEuler.lean), states that in the model of the
+boot machine the Image writes the encoding of `Buffered.solve 4` to the UART, with the
+floating-point instructions' meanings taken from Talos's IEEE 754 functions, as [the AArch64
 document](../../docs/a64-bare-metal.md#floating-point) describes.
 
 ## Related examples

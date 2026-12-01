@@ -6,10 +6,10 @@
 # baremetal/stack-bound.sh bounds the stack of each function and in which baremetal/access-check.sh
 # finds no instruction that requires an aligned access.  baremetal/build.sh links it with
 # hosts/native-host.c, whose main becomes host_main, the C library of baremetal/libc, and export
-# tables compiled with LX_STACK_MARK, which report each call's stack.  tests/baremetal/verified.py
-# then runs the module's lines of build/verified/cases.txt, and for euler and sums those of
-# build/module-cases.txt, whose exports the translation contains.  A module without a translation
-# has no cases here.
+# tables compiled with LX_STACK_MARK, which report the stack of each case's call.
+# tests/baremetal/verified.py then runs the module's lines of build/verified/cases.txt, and for
+# euler and sums those of build/module-cases.txt, whose exports the translation contains.  A module
+# without a translation has no cases here.
 # Usage: tests/baremetal/verified.sh NAME.  Needs CCOMP and CCOMP_STDLIB of CompCert 3.18 for
 # AArch64, qemu-system-aarch64, and uv.
 set -euo pipefail

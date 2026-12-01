@@ -20,6 +20,8 @@
 
 typedef unsigned long long u64;
 
+int lx_stack_marking;
+
 typedef struct {
   u64 *items;
   size_t len;
@@ -693,7 +695,9 @@ static void call_export(const char *func_name, const char *result_kind, int argc
   u64 args[256];
   u64 results[128];
   size_t nresults = host_place_args(e, func_name, result_kind, argc, argv, args);
+  lx_stack_marking = 1;
   host_invoke(e, args, results);
+  lx_stack_marking = 0;
   host_print_results(result_kind, results, nresults);
 }
 

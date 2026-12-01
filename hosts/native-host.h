@@ -24,6 +24,9 @@ extern const lx_global_export lx_global_exports[];
 extern const int lx_global_export_count;
 
 extern unsigned int lx_status;
+/* Nonzero during the call of the export that a case tests.  The export tables of
+   tests/baremetal/verified.sh measure the stack of that call alone. */
+extern int lx_stack_marking;
 extern unsigned int lx_pages;
 extern unsigned long long lx_mem[];
 void lx_init(void);
