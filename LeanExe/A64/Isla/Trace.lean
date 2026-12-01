@@ -29,7 +29,9 @@ reads a vector primitive only over the references `R0` to `R30` in order, reads 
 an `abstract-call` event as register values and its unit result `(_ unit)`, the one value of
 Sail's type `unit`, as the bit vector of width 0, which has one value, reads a register value
 `(|C| (_ unit))`, a constructor of a union whose payload is unit, such as the `None` of an
-`option`, as the member `C` of an enumeration, and reads the events `cycle`, `call`, `return`,
+`option`, as the member `C` of an enumeration, reads a register value that nests structs or holds
+a Sail list `(_ list ...)`, such as `pma_regions` of the RISC-V Sail model, as a `Nested` value,
+whose lists evaluate to vectors, and reads the events `cycle`, `call`, `return`,
 `define-enum`, and `branch-address`, and the primitives `sail_take_exception` and `sail_barrier`
 with a unit result, as `skip`.
 
@@ -145,11 +147,20 @@ inductive Base where
   | enum (name : String)
   deriving Lean.ToExpr
 
-/-- The value of a register event: an atom, a struct of atoms, or a vector of atoms. -/
+/-- A register value of nested structs and lists, whose leaves are atoms. -/
+inductive Nested where
+  | atom (b : Base)
+  | struct (fields : List (String × Nested))
+  | list (elems : List Nested)
+  deriving Lean.ToExpr
+
+/-- The value of a register event: an atom, a struct of atoms, a vector of atoms, or a value of
+nested structs and lists. -/
 inductive RVal where
   | base (b : Base)
   | struct (fields : List (String × Base))
   | vec (elems : List Base)
+  | nested (v : Nested)
   deriving Lean.ToExpr
 
 /-- An operator of one argument: `not`, `bvnot`, `(_ extract hi lo)`, `(_ zero_extend k)`, and
@@ -329,11 +340,36 @@ def Base.evalFields (ρ : Vars) : List (String × Base) → Option (List (String
     | some v, some vs => some ((f, v) :: vs)
     | _, _ => none
 
+mutual
+
+/-- The value of a nested register value: a list's value is the vector of its elements' values. -/
+def Nested.eval (ρ : Vars) : Nested → Option Val
+  | .atom b => b.eval ρ
+  | .struct fs => (Nested.evalFields ρ fs).map .struct
+  | .list xs => (Nested.evalAll ρ xs).map .vec
+
+def Nested.evalFields (ρ : Vars) : List (String × Nested) → Option (List (String × Val))
+  | [] => some []
+  | (f, x) :: fs =>
+    match Nested.eval ρ x, Nested.evalFields ρ fs with
+    | some v, some vs => some ((f, v) :: vs)
+    | _, _ => none
+
+def Nested.evalAll (ρ : Vars) : List Nested → Option (List Val)
+  | [] => some []
+  | x :: xs =>
+    match Nested.eval ρ x, Nested.evalAll ρ xs with
+    | some v, some vs => some (v :: vs)
+    | _, _ => none
+
+end
+
 /-- The value of a register event's value. -/
 def RVal.eval (ρ : Vars) : RVal → Option Val
   | .base b => b.eval ρ
   | .struct fs => (Base.evalFields ρ fs).map .struct
   | .vec bs => (Base.evalAll ρ bs).map .vec
+  | .nested v => v.eval ρ
 
 /-- The values of a list of register values, `none` when one has none. -/
 def RVal.evalAll (ρ : Vars) : List RVal → Option (List Val)
@@ -847,14 +883,33 @@ def toBase : Sx → Except String Base
     | _ => .error s!"unknown literal {v}"
   | _ => .error "bad atom"
 
-/-- A register value: an atom, `(_ struct (|f| atom) ...)`, `(_ vec atom ...)`, or `(|C| (_ unit))`,
-the constructor `C` of a union with a unit payload, read as the member `C` of an enumeration. -/
-def toRVal : Sx → Except String RVal
+/-- A nested register value: an atom, `(|C| (_ unit))`, read as the member `C` of an
+enumeration, `(_ struct (|f| value) ...)`, or `(_ list value ...)`, a Sail list. -/
+partial def toNested : Sx → Except String Nested
   | .list (.atom "_" :: .atom "struct" :: fs) =>
     .struct <$> fs.mapM fun
-      | .list [.name f, b] => (f, ·) <$> toBase b
+      | .list [.name f, v] => (f, ·) <$> toNested v
       | _ => .error "bad struct field"
+  | .list (.atom "_" :: .atom "list" :: xs) => .list <$> xs.mapM toNested
+  | .list [.name c, .list [.atom "_", .atom "unit"]] => .ok (.atom (.enum c))
+  | x => .atom <$> toBase x
+
+/-- Whether the s-expression is an atom that `toBase` reads. -/
+def isAtom (x : Sx) : Bool := (toBase x).toOption.isSome
+
+/-- A register value: an atom, `(_ struct (|f| atom) ...)`, `(_ vec atom ...)`, or `(|C| (_ unit))`,
+the constructor `C` of a union with a unit payload, read as the member `C` of an enumeration.  A
+struct with a field that is not an atom, and a Sail list `(_ list ...)`, read as a nested value. -/
+def toRVal : Sx → Except String RVal
+  | .list (.atom "_" :: .atom "struct" :: fs) =>
+    if fs.all fun | .list [.name _, b] => isAtom b | _ => true then
+      .struct <$> fs.mapM fun
+        | .list [.name f, b] => (f, ·) <$> toBase b
+        | _ => .error "bad struct field"
+    else .nested <$> toNested (.list (.atom "_" :: .atom "struct" :: fs))
   | .list (.atom "_" :: .atom "vec" :: bs) => .vec <$> bs.mapM toBase
+  | .list (.atom "_" :: .atom "list" :: xs) =>
+    .nested <$> toNested (.list (.atom "_" :: .atom "list" :: xs))
   | .list [.name c, .list [.atom "_", .atom "unit"]] => .ok (.base (.enum c))
   | x => .base <$> toBase x
 
