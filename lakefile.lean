@@ -47,6 +47,9 @@ lean_lib TestSupport where
 
 lean_lib Verified
 
+lean_exe «pump-posterior» where
+  root := `Demos.Pump.Main
+
 lean_exe «gpt32-lines» where
   root := `Demos.Gpt32.Lines
 

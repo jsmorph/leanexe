@@ -1,0 +1,12 @@
+{
+  "id": "decimal-from-enclosure",
+  "goals": ["digits h = round4 (exactPosterior h) using two agreeing interval endpoints"],
+  "modules": ["Demos.Pump.Soundness"],
+  "declarations": [
+    "Wasm.IEEE64.scaledValue",
+    "CodeLib.IEEE64.value",
+    "Library.Numerics.Interval.Encloses",
+    "Demos.Pump.digits"
+  ],
+  "examples": ["Demos.Pump.digits_correct"]
+}

@@ -44,6 +44,7 @@ An entry names existing declarations instead of restating them.  When several pr
 | [Kernel checks over ℚ](entries/kernel-rational-checks/README.md) | Proves polynomial, series, and table bounds by evaluation in parts. |
 | [Linear equations through an inverse certificate](entries/inverse-certificates/README.md) | Proves statements about every solution of a rational linear system, and the table entries that the solutions determine, from an inverse that a script computes and the kernel checks in both products. |
 | [Correct rounding](entries/correct-rounding/README.md) | Proves that software arithmetic returns the nearest-even rounding of an exact value. |
+| [Decimal digits from an enclosure](entries/decimal-from-enclosure/README.md) | Proves a displayed decimal by rounding both interval endpoints, with an exact computation for ambiguous cases. |
 | [Decimal text](entries/decimal-conversions/README.md) | Proves parsers and printers of floating-point values against a grammar, rounding, and round trips, and printers and readers of integers against `toString`. |
 | [Readers of line-oriented files](entries/line-readers/README.md) | Proves a reader over a byte buffer equal to a specification over `List.splitOn`, and its first error equal to a definition by line number. |
 | [Transcriptions of standards](entries/spec-transcription/README.md) | Relates a program to a transcription of a published standard, its vectors, and its test references. |

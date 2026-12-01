@@ -10,6 +10,7 @@ public import Demos.Drone.Verified
 public import Demos.Drone.VerifiedCall
 public import Demos.RunningSum.Correct
 public import Demos.RunningSumFp.Correct
+public import Demos.Pump.Compiled
 public import Demos.Slew.Bound
 public import Demos.Slew.Verified
 public import Demos.Energy.Theorems
