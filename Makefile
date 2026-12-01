@@ -554,10 +554,11 @@ rcv-maine-native:
 	$(COMPCERT) -I hosts '-DPROGRAM="rcv-maine-c"' -o build/rcv/maine/native/rcv-maine-c build/rcv/maine/native/rcvMaine.o \
 	  build/rcv/maine/native/rcvMaine_glue.c Demos/Rcv/tabulate.c build/rcv/maine/native/host.o
 
-# The encoders of LeanExe/A64/Encode.lean and LeanExe/M7/Encode.lean against the GNU assembler: the
-# object of the samples holds no relocation, and the assembler's words of each sample are the
-# encoder's and decode to the sample.  a64-encode needs as, objcopy, and readelf for AArch64, which
-# AS, OBJCOPY, and READELF name, and m7-encode the arm-none-eabi tools.
+# The encoders of LeanExe/A64/Encode.lean, LeanExe/M7/Encode.lean, and LeanExe/RV32/Encode.lean
+# against the GNU assembler: the object of the samples holds no relocation, and the assembler's words
+# of each sample are the encoder's and decode to the sample.  a64-encode needs as, objcopy, and
+# readelf for AArch64, which AS, OBJCOPY, and READELF name, m7-encode the arm-none-eabi tools, and
+# rv32-encode the riscv64-unknown-elf tools.
 OBJCOPY ?= objcopy
 READELF ?= readelf
 a64-encode:
@@ -574,6 +575,13 @@ m7-encode:
 	! arm-none-eabi-readelf -r build/m7-encode/samples.o | grep '^Relocation section'
 	arm-none-eabi-objcopy -O binary -j .text build/m7-encode/samples.o build/m7-encode/samples.bin
 	lake env $(BIN)/m7-encode check build/m7-encode/samples.bin
+rv32-encode:
+	mkdir -p build/rv32-encode
+	lake env $(BIN)/rv32-encode gen build/rv32-encode/samples.s
+	riscv64-unknown-elf-as -march=rv32im -mabi=ilp32 -o build/rv32-encode/samples.o build/rv32-encode/samples.s
+	! riscv64-unknown-elf-readelf -r build/rv32-encode/samples.o | grep '^Relocation section'
+	riscv64-unknown-elf-objcopy -O binary -j .text build/rv32-encode/samples.o build/rv32-encode/samples.bin
+	lake env $(BIN)/rv32-encode check build/rv32-encode/samples.bin
 
 # The Python mirror of the delimited framing, tests/baremetal/delim_frame.py, against the Lean
 # definitions of LeanExe/Requests/Delimited.lean and the echo of records of
@@ -703,6 +711,6 @@ build/tools/leanexe-cuda-host: hosts/cuda-host.c
   random-choice manifest-check bignum bignum-native wgsl ptx ptx-nearest gpt32-wasm gpt32-swiftshader gpt32-llvmpipe \
   gpt32-cuda layout doc-links vkb orbit attitude attitude-q gate-assignment gate-distribution gate passivesafety frames \
   conjunction-benchmark conjunction-cara conjunction-accuracy conjunction-sweep drone-oracle rcv-native rcv-maine-native \
-  a64-encode m7-encode delim-mirror m7-image m7 req usart3 m7-cosim a64-cosim a64-fpvectors a64-fpexhaust \
+  a64-encode m7-encode rv32-encode delim-mirror m7-image m7 req usart3 m7-cosim a64-cosim a64-fpvectors a64-fpexhaust \
   rocq clightn references $(SHA3:%=sha3-vectors-%) m7-board-dwt m7-board-diag m7-board-cosim-image \
   m7-board-cosim-check m7-board-compare m7-board-replay

@@ -489,6 +489,8 @@ public import LeanExe.Requests.DelimitedSteps
 public import LeanExe.Requests.Reads
 public import LeanExe.Requests.Records
 public import LeanExe.Requests.Windows
+public import LeanExe.RV32.Encode
+public import LeanExe.RV32.Machine
 public import LeanExe.Runtime.Defs
 public import LeanExe.Runtime.FreeList
 public import LeanExe.Runtime.Tree
