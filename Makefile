@@ -2,7 +2,8 @@
 #   make build   builds the libraries, the executables, and the modules that the tests import
 #   make check   builds, then runs every test
 #   make NAME    runs the test NAME on the built tree
-# Needs Lean through elan.  The comment above a test names what else it needs.
+# Needs Lean through elan and a git checkout, since the build and the layout and link checks list
+# the repository's files through git.  The comment above a test names what else it needs.
 SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 LEAN := lake env lean -j1
