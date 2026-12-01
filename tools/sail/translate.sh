@@ -14,20 +14,14 @@
 # ArmExtras.lean for the model's external functions and the stand-ins of the functions that
 # SCRIPT cuts.
 set -eu
-model=$1
-out=$2
-name=$3
-script=$4
+here=$(realpath $(dirname $0))
+model=$1 out=$2 name=$3 script=$4
 shift 4
-mkdir -p "$out"
-here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-extras="$here/ArmExtras.lean"
-cd "$model"
-srcs="src/prelude.sail src/decode_start.sail src/builtins.sail src/v8_base.sail src/stubs.sail
-  src/interrupts.sail src/interface.sail src/devices.sail src/impdefs.sail src/mem.sail
-  src/decode_end.sail src/fetch.sail src/termination_measures.sail $here/fp-measures.sail"
-# shellcheck disable=SC2086
-{ cat "$script"; echo ":target lean, $name"; } |
-  sail -dprofile -no_warn -no_color -memo_z3 -undefined_gen -just_check -interact_custom \
-    --lean --lean-output-dir "$out" --lean-force-output --lean-line-width 100 \
-    --lean-import-file "$extras" $srcs "$@"
+mkdir -p $out
+cd $model
+{ cat $script; echo ":target lean, $name"; } |
+  sail -no_warn -no_color -memo_z3 -undefined_gen -just_check -interact_custom \
+    --lean --lean-output-dir $out --lean-force-output --lean-line-width 100 --lean-import-file $here/ArmExtras.lean \
+    src/prelude.sail src/decode_start.sail src/builtins.sail src/v8_base.sail src/stubs.sail src/interrupts.sail \
+    src/interface.sail src/devices.sail src/impdefs.sail src/mem.sail src/decode_end.sail src/fetch.sail \
+    src/termination_measures.sail $here/fp-measures.sail "$@"
