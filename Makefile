@@ -290,6 +290,17 @@ baremetal-verified: $(VERIFIED:%=baremetal-verified-%)
 $(VERIFIED:%=baremetal-verified-%): baremetal-verified-%: case-lines module-case-lines
 	tests/baremetal/verified.sh $*
 
+# On a host other than AArch64, A64_COMPCERT names a CompCert 3.18 tree configured for AArch64, whose
+# ccomp, runtime, and clightgen the targets that build AArch64 code use in place of CCOMP,
+# CCOMP_STDLIB, and CLIGHTGEN, which then name the host's CompCert for the native targets.
+A64 := $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image $(VERIFIED:%=baremetal-verified-%) \
+  native-clight bignum-native a64-cosim
+ifdef A64_COMPCERT
+$(A64): export CCOMP = $(A64_COMPCERT)/ccomp
+$(A64): export CCOMP_STDLIB = $(A64_COMPCERT)/runtime
+$(A64): export CLIGHTGEN = $(A64_COMPCERT)/clightgen
+endif
+
 # Tests outside make check: tests/baremetal/m7.sh and req.sh run the C path's startup code and
 # programs on QEMU's mps2-an500, m7-cosim.sh with SEED, PER_FORM, and DIV and a64-cosim.sh with SEED
 # and PER_FORM compare the Cortex-M7 and AArch64 models with QEMU, a64-fpvectors.sh with SEED and
