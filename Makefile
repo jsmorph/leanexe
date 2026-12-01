@@ -349,7 +349,8 @@ wasi-host: wasi-bytes
 
 # The demos' commands: the reviewed specifications against their hashes, the theorems of
 # tests/DEMO/Axioms.lean, the modules and their AArch64 Linux executables, and their runs in
-# tests/demos.py.  Need uv, wasm-tools, qemu-aarch64, strace, prlimit, and the Wasmtime host.
+# tests/demos.py.  Need an AArch64 Linux host, uv, wasm-tools, qemu-aarch64, strace, prlimit, and the
+# Wasmtime host.
 random-histogram:
 	sha256sum --quiet -c Demos/RandomHistogram/spec.sha256
 	$(LEAN) tests/random-histogram/Axioms.lean

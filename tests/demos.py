@@ -17,7 +17,8 @@ strace, natively, each run makes only the calls of its function below, with the 
 results that it lists, also when strace injects short counts, errors, or stalled writes.
 
 Usage: uv run tests/demos.py histogram|choice|manifest OUT
-Needs build/tools/leanexe-wasmtime-host, qemu-aarch64, strace, prlimit, and sha256sum.
+Needs an AArch64 Linux host, build/tools/leanexe-wasmtime-host, qemu-aarch64, strace, prlimit, and
+sha256sum.
 """
 import os
 import re
