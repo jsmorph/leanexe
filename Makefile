@@ -27,14 +27,14 @@ build: build/tools/leanexe-wasmtime-host build/tools/leanexe-webgpu-host
 	lake -R -K leanThreads=1 build LeanExe Examples Library Demos TestSupport Verified $(EXES) testsuite $(IMPORTS) \
 	  $(AXIOM_MODULES)
 
-# The tests of make check.
-CHECK = axioms emit file-theorems cases accuracy verified-checks drone gpt module-cases chunks linerating sgp4 \
-  regex conjunction talos script-host slew-edges isla m7-isla running-sum running-sumfp wasi-process orderbook \
-  native-verified native-aligned-verified native-aligned native-run native-bytes native-clight clight-rocq \
-  $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image baremetal-verified m7-qemu m7-board wasi-checks \
-  wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks $(WASI:%=wasi-%) wasi-host random-histogram random-choice \
-  manifest-check bignum bignum-native wgsl ptx gpt32-wasm gpt32-swiftshader gpt32-llvmpipe gpt32-cuda layout \
-  doc-links vkb rocq clightn references
+# The tests of make check, the longest first, since make -j starts them in this order.
+CHECK = clightn references bignum axioms emit file-theorems cases accuracy verified-checks drone gpt module-cases \
+  chunks linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla running-sum running-sumfp \
+  wasi-process orderbook native-verified native-aligned-verified native-aligned native-run native-bytes \
+  native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image baremetal-verified \
+  m7-qemu m7-board wasi-checks wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks $(WASI:%=wasi-%) wasi-host \
+  random-histogram random-choice manifest-check bignum-native wgsl ptx gpt32-wasm gpt32-swiftshader \
+  gpt32-llvmpipe gpt32-cuda layout doc-links vkb rocq
 check: build
 	$(MAKE) $(CHECK)
 
@@ -421,13 +421,13 @@ gpt32-wasm: emit-gpt32
 	LEANEXE_GPT32_WASM=$(CURDIR)/build/verified/gpt32.wasm $(LEAN) --run tests/gpt32/VerifiedNative.lean wgsl \
 	  $(CURDIR)/tests/gpt32/wasm-host.mjs $(CURDIR)/build/gpt32-wasm
 gpt32-swiftshader:
-	mkdir -p build/gpt32-native
+	mkdir -p build/gpt32-swiftshader
 	VK_ICD_FILENAMES=/usr/lib/chromium/vk_swiftshader_icd.json $(LEAN) --run tests/gpt32/VerifiedNative.lean wgsl \
-	  $(CURDIR)/build/tools/leanexe-webgpu-host $(CURDIR)/build/gpt32-native
+	  $(CURDIR)/build/tools/leanexe-webgpu-host $(CURDIR)/build/gpt32-swiftshader
 gpt32-llvmpipe:
-	mkdir -p build/gpt32-native
+	mkdir -p build/gpt32-llvmpipe
 	VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json $(LEAN) --run tests/gpt32/VerifiedNative.lean wgsl \
-	  $(CURDIR)/build/tools/leanexe-webgpu-host $(CURDIR)/build/gpt32-native
+	  $(CURDIR)/build/tools/leanexe-webgpu-host $(CURDIR)/build/gpt32-llvmpipe
 gpt32-cuda: build/tools/leanexe-cuda-host
 	mkdir -p build/gpt32-cuda
 	$(LEAN) --run tests/gpt32/VerifiedNative.lean ptx $(CURDIR)/build/tools/leanexe-cuda-host $(CURDIR)/build/gpt32-cuda
