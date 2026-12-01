@@ -1129,7 +1129,7 @@ meta def elabVerifiedCompile : CommandElab
         logWarning m!"verified_compile: the module is outside the subset of the translator to C: \
           {reason}"
     | none =>
-        let infos := (List.range nb).map (LeanExe.Native.callInfo capNat evaluated)
+        let infos := LeanExe.Native.callInfos capNat evaluated
         liftCoreM <| addLiteral (base ++ `translation_infos) (toTypeExpr (List (Option (List Nat))))
           (toExpr infos)
         let infosId := mkIdent (base ++ `translation_infos)
@@ -1156,20 +1156,20 @@ meta def elabVerifiedCompile : CommandElab
           theorem $inSubsetId : LeanExe.Native.InSubset $moduleId :=
             LeanExe.Native.inSubset_of_parts $moduleDecide $moduleDecide $countId
               fun k hk => ($partsId k hk).1))
-        -- The translation to C.  The native translator gives the list of the functions that it
-        -- contains, which follows from the parts; each function's theorem then follows from the
+        -- The translation to C.  The list of the functions that it contains follows from the
+        -- parts (`LeanExe.Native.funcsOfParts`); each function's theorem then follows from the
         -- function's theorem and its membership in that list.
-        match LeanExe.Native.translate capNat evaluated with
+        match LeanExe.Native.funcsOfParts capNat evaluated infos with
         | none =>
             logWarning m!"verified_compile: the module does not translate to C with \
               {capNat} pages"
-        | some t =>
+        | some funcs =>
             let funcsId := mkIdent (target.getId ++ `translation_funcs)
             let translationId := mkIdent (target.getId ++ `translation)
             let eqId := mkIdent (target.getId ++ `translation_eq)
             elabCommand (← `(set_option maxRecDepth 100000 in
               theorem $funcsId : (LeanExe.Native.translate $capTerm $moduleId).map
-                  LeanExe.Native.Translation.funcs = some $(Lean.quote t.funcs) :=
+                  LeanExe.Native.Translation.funcs = some $(Lean.quote funcs) :=
                 LeanExe.Native.translate_funcs_of_parts (infos := $infosId) $inSubsetId
                   $moduleDecide $moduleDecide $countId (by decide +kernel)
                   (fun k hk => ($partsId k hk).2) (by decide +kernel) (by decide +kernel)))
@@ -1181,7 +1181,7 @@ meta def elabVerifiedCompile : CommandElab
               (Option.some_get _).symm))
             elabCommand (← `(attribute [irreducible] $translationId:ident))
             for (simple, index, kind) in natives do
-              unless t.funcs.contains index do continue
+              unless funcs.contains index do continue
               let implId := mkIdent (base ++ simple ++ `implements)
               let nativeId := mkIdent (target.getId ++ simple ++ `native)
               let hk ← `(LeanExe.Native.translate_mem_funcs $eqId $funcsId (by decide))
@@ -1205,13 +1205,12 @@ meta def elabVerifiedCompile : CommandElab
         -- flag as above, and each function's theorem for it from `p.f.implements` and
         -- `p.f.aligned`.  A program with byte literals has no aligned theorems.
         if verified_compile.alignedNative.get (← getOptions) && !hasLiterals then
-          match LeanExe.Native.translate capNat evaluated true with
+          let infosA := LeanExe.Native.callInfos capNat evaluated true
+          match LeanExe.Native.funcsOfParts capNat evaluated infosA with
           | none =>
               logWarning m!"verified_compile: the module does not translate to C without the \
                 test of alignment with {capNat} pages"
-          | some t =>
-              let infosA := (List.range nb).map fun k =>
-                LeanExe.Native.callInfo capNat evaluated k true
+          | some funcs =>
               let infosAId ← if infosA == infos then pure infosId else do
                 liftCoreM <| addLiteral (base ++ `translationAligned_infos)
                   (toTypeExpr (List (Option (List Nat)))) (toExpr infosA)
@@ -1240,7 +1239,7 @@ meta def elabVerifiedCompile : CommandElab
               let eqAId := mkIdent (target.getId ++ `translationAligned_eq)
               elabCommand (← `(set_option maxRecDepth 100000 in
                 theorem $funcsAId : (LeanExe.Native.translate $capTerm $moduleId
-                    true).map LeanExe.Native.Translation.funcs = some $(Lean.quote t.funcs) :=
+                    true).map LeanExe.Native.Translation.funcs = some $(Lean.quote funcs) :=
                   LeanExe.Native.translate_funcs_of_parts (infos := $infosAId) $inSubsetId
                     $moduleDecide $moduleDecide $countId (by decide +kernel)
                     $partsAId (by decide +kernel) (by decide +kernel)))
@@ -1253,7 +1252,7 @@ meta def elabVerifiedCompile : CommandElab
                 (Option.some_get _).symm))
               elabCommand (← `(attribute [irreducible] $translationAId:ident))
               for (simple, index, kind) in natives do
-                unless t.funcs.contains index do continue
+                unless funcs.contains index do continue
                 let implId := mkIdent (base ++ simple ++ `implements)
                 let alignedId := mkIdent (base ++ simple ++ `aligned)
                 let nativeId := mkIdent (target.getId ++ simple ++ `nativeAligned)
