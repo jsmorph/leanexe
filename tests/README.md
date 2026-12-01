@@ -96,8 +96,10 @@ ptx-nearest`, `make rcv-native`, `make rcv-maine-native`, `make drone-oracle`, a
 `m7-board-` targets.  It does not run `tests/baremetal/a64-rcv.sh`, which needs the RCV corpus,
 the regeneration of the Isla traces by `tests/isla/traces.sh`, `linux-traces.sh`, and
 `m7-traces.sh`, which needs the patched Isla, the IR of the Sail model, and Z3,
-`tests/baremetal/m7-board.sh`, which runs on the host with the board, `usart3.sh`, `m7.sh`,
-`req.sh`, or `m7-cosim.sh`.  The other tests of the table run only when a person runs them.
+`tests/baremetal/m7-board.sh`, which runs on the host with the board, or `make m7`, `make req`,
+`make m7-cosim`, `make a64-cosim`, `make a64-fpvectors`, `make a64-fpexhaust`, and `make usart3`,
+whose comments in the Makefile name their arguments.  The other tests of the table run only when a
+person runs them.
 
 ## Documentation tests
 
