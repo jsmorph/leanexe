@@ -93,11 +93,15 @@ lean_exe «m7-cosim» where
   srcDir := "tests"
   root := `TestSupport.M7.CosimMain
 
--- The comparison of the RV32IM encoder with the GNU assembler (make rv32-encode); not a default
--- target.
+-- The comparison of the RV32IM encoder with the GNU assembler (make rv32-encode) and the
+-- co-simulation of the RV32IM model (tests/baremetal/rv32-cosim.sh); not default targets.
 lean_exe «rv32-encode» where
   srcDir := "tests"
   root := `TestSupport.RV32.EncodeMain
+
+lean_exe «rv32-cosim» where
+  srcDir := "tests"
+  root := `TestSupport.RV32.CosimMain
 
 -- The window counts of the Cortex-M7 back end's generated programs in the model; not a default
 -- target.

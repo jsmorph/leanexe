@@ -302,18 +302,21 @@ $(A64): export CLIGHTGEN = $(A64_COMPCERT)/clightgen
 endif
 
 # Tests outside make check: tests/baremetal/m7.sh and req.sh run the C path's startup code and
-# programs on QEMU's mps2-an500, m7-cosim.sh with SEED, PER_FORM, and DIV and a64-cosim.sh with SEED
-# and PER_FORM compare the Cortex-M7 and AArch64 models with QEMU, a64-fpvectors.sh with SEED and
-# COUNT and a64-fpexhaust.sh with SAMPLE and TASKS compare the AArch64 floating-point forms with
-# QEMU or the processor, and usart3.sh writes the C path's images for tests/baremetal/m7-board.sh.
-# m7, req, m7-cosim, and usart3 need CCOMP, CCOMP_STDLIB, and CLIGHTGEN of CompCert 3.18 configured
-# armv7m-eabihf, and each script's comment names the rest.
+# programs on QEMU's mps2-an500, m7-cosim.sh with SEED, PER_FORM, and DIV, a64-cosim.sh with SEED
+# and PER_FORM, and rv32-cosim.sh with SEED and PER_FORM compare the Cortex-M7, AArch64, and RV32IM
+# models with QEMU, a64-fpvectors.sh with SEED and COUNT and a64-fpexhaust.sh with SAMPLE and TASKS
+# compare the AArch64 floating-point forms with QEMU or the processor, and usart3.sh writes the C
+# path's images for tests/baremetal/m7-board.sh.  m7, req, m7-cosim, and usart3 need CCOMP,
+# CCOMP_STDLIB, and CLIGHTGEN of CompCert 3.18 configured armv7m-eabihf, rv32-cosim the
+# riscv64-unknown-elf tools and qemu-system-riscv32, and each script's comment names the rest.
 m7 req usart3:
 	tests/baremetal/$@.sh
 m7-cosim:
 	tests/baremetal/m7-cosim.sh $(SEED) $(PER_FORM) $(DIV)
 a64-cosim:
 	tests/baremetal/a64-cosim.sh $(SEED) $(PER_FORM)
+rv32-cosim:
+	tests/baremetal/rv32-cosim.sh $(SEED) $(PER_FORM)
 a64-fpvectors:
 	tests/baremetal/a64-fpvectors.sh $(SEED) $(COUNT)
 a64-fpexhaust:
@@ -711,6 +714,6 @@ build/tools/leanexe-cuda-host: hosts/cuda-host.c
   random-choice manifest-check bignum bignum-native wgsl ptx ptx-nearest gpt32-wasm gpt32-swiftshader gpt32-llvmpipe \
   gpt32-cuda layout doc-links vkb orbit attitude attitude-q gate-assignment gate-distribution gate passivesafety frames \
   conjunction-benchmark conjunction-cara conjunction-accuracy conjunction-sweep drone-oracle rcv-native rcv-maine-native \
-  a64-encode m7-encode rv32-encode delim-mirror m7-image m7 req usart3 m7-cosim a64-cosim a64-fpvectors a64-fpexhaust \
+  a64-encode m7-encode rv32-encode delim-mirror m7-image m7 req usart3 m7-cosim a64-cosim rv32-cosim a64-fpvectors a64-fpexhaust \
   rocq clightn references $(SHA3:%=sha3-vectors-%) m7-board-dwt m7-board-diag m7-board-cosim-image \
   m7-board-cosim-check m7-board-compare m7-board-replay
