@@ -3,9 +3,6 @@ module
 public import Library.Hashing.Hmac.Program
 public import Library.Hashing.Hmac.Spec
 public import TestSupport.Hashing.Packing
-public meta import Library.Hashing.Hmac.Program
-public meta import Library.Hashing.Hmac.Spec
-public meta import TestSupport.Hashing.Packing
 
 @[expose] public section
 
@@ -15,8 +12,7 @@ cases of RFC 4231 §4, whose case 5 gives the first 16 bytes of each MAC, and of
 transcription for keys of 0 to 140 bytes and a few longer keys, with messages whose inner
 lengths cross the padding boundaries of both hash functions.  Keys and messages are packed eight
 bytes to a word and followed by a word of nonzero bytes, which the MAC must ignore.  The check
-exits with an error at the first difference.  Run with `lake env lean --run` after building
-`TestSupport.Hashing.Packing`. -/
+exits with an error at the first difference.  Run the executable `hmac-vectors`. -/
 
 namespace TestSupport.Hashing.HmacVectors
 

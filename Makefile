@@ -616,14 +616,17 @@ m7-board-replay:
 # The hash functions' transcriptions and programs on the vectors of data/hashing: NIST's CAVP
 # vectors of SHA-3, SHAKE, and SHA-2, the CRC-32 and CRC-32C vectors of zlib and the Linux kernel,
 # the SipHash vectors of its reference implementation and OpenSSL, the XXH64 vectors of xxHash's
-# sanity test, and the HMAC cases of RFC 4231.
-references:
-	lake env $(BIN)/sha3-vectors
+# sanity test, and the HMAC cases of RFC 4231.  The SHA-3 transcription takes up to 18 minutes for
+# each function, so sha3-vectors-NAME checks one function.
+SHA3 := SHA3_224 SHA3_256 SHA3_384 SHA3_512 SHAKE128 SHAKE256
+references: $(SHA3:%=sha3-vectors-%)
+	lake env $(BIN)/sha2-vectors
+	lake env $(BIN)/hmac-vectors
 	lake env $(BIN)/crc-vectors
 	lake env $(BIN)/siphash-vectors
 	lake env $(BIN)/xxhash64-vectors
-	$(LEAN) --run tests/TestSupport/Hashing/Sha2Vectors.lean
-	$(LEAN) --run tests/TestSupport/Hashing/HmacVectors.lean
+$(SHA3:%=sha3-vectors-%): sha3-vectors-%:
+	lake env $(BIN)/sha3-vectors --only $*
 
 # The hosts of hosts/, built against Wasmtime 44.0.0's C API and wgpu-native 29.0.1.1, which the
 # rules below download from their releases, each archive with its pinned SHA-256, and, for
@@ -670,5 +673,5 @@ build/tools/leanexe-cuda-host: hosts/cuda-host.c
   random-choice manifest-check bignum bignum-native wgsl ptx ptx-nearest gpt32-wasm gpt32-swiftshader gpt32-llvmpipe \
   gpt32-cuda layout doc-links vkb orbit attitude attitude-q gate-assignment gate-distribution gate passivesafety frames \
   conjunction-benchmark conjunction-cara conjunction-accuracy conjunction-sweep drone-oracle rcv-native rcv-maine-native \
-  a64-encode m7-encode delim-mirror m7-image rocq clightn references m7-board-dwt m7-board-diag m7-board-cosim-image \
+  a64-encode m7-encode delim-mirror m7-image rocq clightn references $(SHA3:%=sha3-vectors-%) m7-board-dwt m7-board-diag m7-board-cosim-image \
   m7-board-cosim-check m7-board-compare m7-board-replay

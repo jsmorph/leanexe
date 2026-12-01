@@ -48,8 +48,8 @@ Each export takes the message array and then the byte count `n`.  The theorems r
 [The module cases](../../../tests/TestSupport/Hashing/Sha512Cases.lean) compare 405 calls in Wasmtime with native Lean.  They cover message lengths of 0 to 17, 100 to 140, and 230 to 260 bytes, which include lengths on each side of the boundaries at 112 and 128 bytes, and longer messages up to 4,096 bytes.  They also cover byte counts beyond the array and nonzero bytes after a message.  Every case requires that the call keep one block, the host's message, and make no allocation of its own.  The case run writes `build/verified/sha512.wasm`, which the file theorems then read.
 
 ```sh
-lake build Library.Hashing.Sha512.Bytes
-lake env lean --run tests/TestSupport/Hashing/Sha2Vectors.lean
+lake build Library.Hashing.Sha512.Bytes sha2-vectors
+lake env .lake/build/bin/sha2-vectors
 make file-sha512 cases-sha512
 lake env lean Library/Hashing/Sha512/File.lean
 ```

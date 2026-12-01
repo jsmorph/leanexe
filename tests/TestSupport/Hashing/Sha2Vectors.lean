@@ -4,10 +4,6 @@ public import Library.Hashing.Sha256.Program
 public import Library.Hashing.Sha512.Program
 public import Library.Hashing.Sha2.Spec
 public import TestSupport.Hashing.Packing
-public meta import Library.Hashing.Sha256.Program
-public meta import Library.Hashing.Sha512.Program
-public meta import Library.Hashing.Sha2.Spec
-public meta import TestSupport.Hashing.Packing
 
 @[expose] public section
 
@@ -17,7 +13,7 @@ message, and the 100 checkpoints of each Monte Carlo test, computed by the proce
 §6.4.  The specifications `SHS.SHA256` and `SHS.SHA512` of `Library.Hashing.Sha2.Spec` hash every
 short and long message as well.  Message bytes are packed eight to a word and followed by a word
 of nonzero bytes, which the digest must ignore.  The check exits with an error at the first
-difference.  Run with `lake env lean --run`; `--only SHA256,SHA224` selects functions by the
+difference.  Run the executable `sha2-vectors`; `--only SHA256,SHA224` selects functions by the
 names of their files, `--no-spec` skips the specifications, and `--no-monte` skips the Monte Carlo
 checkpoints. -/
 

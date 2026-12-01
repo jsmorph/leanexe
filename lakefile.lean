@@ -152,6 +152,14 @@ lean_exe «xxhash64-vectors» where
   srcDir := "tests"
   root := `TestSupport.Hashing.XxHash64Vectors
 
+lean_exe «sha2-vectors» where
+  srcDir := "tests"
+  root := `TestSupport.Hashing.Sha2Vectors
+
+lean_exe «hmac-vectors» where
+  srcDir := "tests"
+  root := `TestSupport.Hashing.HmacVectors
+
 lean_exe «regex-python-cases» where
   srcDir := "tests"
   root := `TestSupport.Regex.PythonCases
