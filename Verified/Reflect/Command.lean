@@ -335,6 +335,10 @@ meta def fvarStx {m : Type → Type} [Monad m] [MonadQuotation m] : Nat → m Te
 
 structure ProgramReflection where
   sigs : List Sig := []
+  /-- The term of `sigs`.  Each definition extends it by one `List.cons`, so that the terms of all
+  the program's declarations share it: a new list literal for each definition gave each term its
+  own copy of every earlier signature. -/
+  sigsExpr : Lean.Expr := listExpr (Lean.mkConst ``Sig) []
   prog : Lean.Expr := Lean.mkConst ``Prog.nil
   funs : Lean.Expr := Lean.mkConst ``Funs.nil
   meaning : Lean.Expr := Lean.mkConst ``Prog.Meaning.nil
@@ -389,7 +393,7 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
   let mut tableNames := state.tableNames
   let start ← IO.monoMsNow
   trace[Verified.reflect] "reflect {name}, {(← getRemainingHeartbeats) / 1000} heartbeats remaining"
-  let sigsExpr := listExpr (Lean.mkConst ``Sig) (sigs.map sigExpr)
+  let sigsExpr := state.sigsExpr
   let fbase := base ++ Name.mkSimple name.getString!
   -- A wrapper passes constant tables to a listed function; it is no function of the
   -- program, and the module exports it after the entries.
@@ -402,12 +406,12 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
         idxs := idxs.push tableNames.size
         tableNames := tableNames.push t
     wraps := wraps.push (← reflectWrapper fbase name callee tnames, callee, idxs.toList)
-    return ← closeReflection { sigs, prog, funs, meaning, out, callees, wraps, tableNames }
+    return ← closeReflection { sigs, sigsExpr, prog, funs, meaning, out, callees, wraps, tableNames }
   let f := Lean.mkConst (fbase ++ `func)
   -- `getUnfoldEqnFor?` also returns the unfolding equation of a definition that is not
   -- recursive when an imported module has generated it, so recursion is tested first.
   let eqn? ← if ← isRecursiveDefinition name then getUnfoldEqnFor? name else pure none
-  let r ← match eqn? with
+  let (r, sigE) ← match eqn? with
     | none =>
       let r ← reflectDefinition fbase name sigsExpr funs prog callees
       if r.depth then checkPositions name (mkApp2 (mkConst ``Func.body) sigsExpr f)
@@ -418,7 +422,7 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
       funs := mkAppN (Lean.mkConst ``Funs.cons) #[sigsExpr, sig,
         mkAppN (Lean.mkConst ``Func.denote) #[sigsExpr, f, funs], funs]
       prog := mkAppN (Lean.mkConst ``Prog.cons) #[sigsExpr, f, a, d, hs, prog]
-      pure r
+      pure (r, sig)
     | some eqName =>
       if verified.tailLoops.get (← getOptions) && (← isTailDefinition name eqName) then
         let r ← reflectTailSource fbase name eqName sigsExpr funs prog callees
@@ -436,7 +440,7 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
             Lean.mkConst (fbase ++ `fixed)]
         funs := mkAppN (Lean.mkConst ``Funs.cons) #[sigsExpr, sig, M, funs]
         prog := mkAppN (Lean.mkConst ``Prog.consTail) #[sigsExpr, f, a, d, hs, prog]
-        pure r
+        pure (r, sig)
       else
         let r ← reflectRecursive fbase name eqName sigsExpr funs prog meaning callees
         checkPositions name (mkApp2 (mkConst ``RecFunc.body) sigsExpr f)
@@ -446,22 +450,22 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
           #[sigsExpr, f, prog, funs, M, meaning, Lean.mkConst (fbase ++ `fixed)]
         funs := mkAppN (Lean.mkConst ``Funs.cons) #[sigsExpr, sig, M, funs]
         prog := mkAppN (Lean.mkConst ``Prog.consRec) #[sigsExpr, f, prog]
-        pure r
+        pure (r, sig)
   let sig : Sig := ⟨r.params, r.result, r.aborts, r.modes, r.depth⟩
   sigs := sig :: sigs
+  let sigsExpr := mkApp3 (Lean.mkConst ``List.cons [Level.zero]) (Lean.mkConst ``Sig) sigE sigsExpr
   -- The kernel checks a chain of `Prog.cons` node by node in every declaration that holds it, so
   -- the chain is named prefix by prefix and each later term holds a constant, whose type the
   -- kernel takes as declared.
   let prefixName := base ++ Name.mkSimple s!"prefix_{sigs.length - 1}"
-  addDefinition prefixName
-    (mkApp (Lean.mkConst ``Prog) (listExpr (Lean.mkConst ``Sig) (sigs.map sigExpr))) prog
+  addDefinition prefixName (mkApp (Lean.mkConst ``Prog) sigsExpr) prog
   prog := Lean.mkConst prefixName
   let some bound := r.bound? | throwError "verified_compile: the bound of {name}"
   callees := { name := name, sig := sig, denoteEq := r.meaningEq, bound } :: callees
   out := out.push r
   trace[Verified.reflect] "reflected {name} in {(← IO.monoMsNow) - start} ms, \
     {(← getRemainingHeartbeats) / 1000} heartbeats remaining"
-  closeReflection { sigs, prog, funs, meaning, out, callees, wraps, tableNames }
+  closeReflection { sigs, sigsExpr, prog, funs, meaning, out, callees, wraps, tableNames }
 
 structure MaterializedProgram where
   base : Name
@@ -470,14 +474,13 @@ structure MaterializedProgram where
 meta def materializeProgram (base : Name) (state : ProgramReflection)
     (poolOverride? : Option Lean.Expr := none) (minPages : Nat := 16)
     (exports? : Option Lean.Expr := none) : TermElabM MaterializedProgram := do
-  let sigs := state.sigs
   let prog := state.prog
   let funs := state.funs
   let meaning := state.meaning
   let out := state.out
   let wraps := state.wraps
   let tableNames := state.tableNames
-  let sigsExpr := listExpr (Lean.mkConst ``Sig) (sigs.map sigExpr)
+  let sigsExpr := state.sigsExpr
   addDefinition (base ++ `program) (mkApp (Lean.mkConst ``Prog) sigsExpr) prog
   addDefinition (base ++ `funs) (mkApp (Lean.mkConst ``Funs) sigsExpr) funs
   addTheorem (base ++ `meaning)
