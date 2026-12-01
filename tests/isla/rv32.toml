@@ -1,0 +1,74 @@
+# The Isla configuration of tests/isla/rv32-traces.sh: Isla e9b5d945's configs/riscv32.toml with the
+# GNU tools for RISC-V of make rv32-encode in place of riscv32-elf-as and its other tools, and
+# without its register defaults, which name registers that the current sail-riscv lacks.  Isla
+# checks that the tools exist and runs none of them for an opcode given with --partial.
+
+# This is a config for Sail RISC-V in 32-bit mode
+
+pc = "PC"
+
+comment_prefixes = ["#", "//"]
+
+# No ifetch semantics for RISC-V
+ifetch = "Read_ifetch"
+
+read_exclusives = []
+write_exclusives = []
+
+assembler = "riscv64-unknown-elf-as -march=rv32im -mabi=ilp32"
+objdump = "riscv64-unknown-elf-objdump"
+linker = "riscv64-unknown-elf-ld -m elf32lriscv"
+nm = "riscv64-unknown-elf-nm"
+
+# Currently not used for RISC-V
+[mmu]
+page_table_base = "0x300000"
+page_size = "4096"
+s2_page_table_base = "0x200000"
+s2_page_size = "4096"
+
+[threads]
+base = "0x80100000"
+top = "0x80300000"
+stride = "0x10000"
+
+[symbolic_addrs]
+base = "0x80310000"
+top = "0x80410000"
+stride = "0x10"
+
+[registers.defaults]
+
+[reads]
+Read_RISCV_acquire = "A"
+Read_RISCV_strong_acquire = "A"
+Read_RISCV_reserved_acquire = ["A", "X"]
+Read_RISCV_reserved_strong_acquire = ["A", "X"]
+
+[writes]
+Write_RISCV_release = "L"
+Write_RISCV_strong_release = "L"
+Write_RISCV_conditional_release = ["L", "X"]
+Write_RISCV_conditional_strong_release = ["L", "X"]
+
+[cache_ops]
+
+[barriers]
+Barrier_RISCV_rw_rw = "Fence.rw.rw"
+Barrier_RISCV_r_rw = "Fence.r.rw"
+Barrier_RISCV_r_r = "Fence.r.r"
+Barrier_RISCV_rw_w = "Fence.rw.w"
+Barrier_RISCV_w_w = "Fence.w.w"
+Barrier_RISCV_w_rw = "Fence.w.rw"
+Barrier_RISCV_rw_r = "Fence.rw.r"
+Barrier_RISCV_r_w = "Fence.r.w"
+Barrier_RISCV_w_r = "Fence.w.r"
+Barrier_RISCV_tso = "Fence.tso"
+Barrier_RISCV_i = "Fence.i"
+
+
+[const_primops]
+plat_term_write = "()"
+match_reservation = "true"
+cancel_reservation = "()"
+load_reservation = "()"

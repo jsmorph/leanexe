@@ -1,0 +1,40 @@
+tests/isla/rv32-traces.sh traces the forms of LeanExe/RV32/Machine.lean from rv32imc.ir, which
+Isla's Sail plugin isla-sail builds from sail-riscv bf5e69dd with this diff applied.  The diff
+appends one harness function to model/main/main.sail and changes nothing else.
+
+The entry points that sail-riscv provides for Isla, isla_footprint and isla_footprint_no_init
+(main.sail 32-59), decode and execute an opcode, discard the result of execute, and catch every
+exception, so a path on which the instruction traps looks complete, and neither sets nextPC
+before the execution nor writes PC after it.  isla_footprint_rv32 runs Isla's reset, marks the
+start of the trace with sail_end_cycle, and then does what run_hart_active does for a 32-bit
+opcode after the fetch (step.sail 151-174): it sets nextPC to PC + 4, decodes the opcode with
+ext_decode, and executes the result.  On Retire_Success it writes nextPC to PC, as tick_pc does
+(pc_access.sail 28-31) without the callback, which is a no-op (callbacks.sail 28-29).  Every other
+result, among them an exception and ExecuteAs, fails an assertion, which stops Isla's run, so a
+committed trace holds no path that does not retire.  The harness leaves out what try_step does
+around the execution: interrupts, triggers, the landing-pad check of Zicfilp, the fetch, the
+counters, and the trap of a failed instruction.
+
+--- a/model/main/main.sail
++++ b/model/main/main.sail
+@@ -59,4 +59,20 @@ function isla_footprint(opcode) = {
+   }
+ }
+ 
++// The harness of tests/isla/rv32-traces.sh in leanexe: one 32-bit
++// instruction as run_hart_active runs it after the fetch, with nextPC set
++// to PC + 4 before the execution and PC set to nextPC after a successful
++// one.  Every other result fails an assertion, which stops Isla.
++val isla_footprint_rv32 : bits(32) -> unit
++
++function isla_footprint_rv32(opcode) = {
++  isla_reset_registers();
++  sail_end_cycle();
++  nextPC = PC + 4;
++  match execute(ext_decode(opcode)) {
++    Retire_Success() => PC = nextPC,
++    _ => assert(false, "isla_footprint_rv32: the instruction does not retire"),
++  }
++}
++
+ $endif

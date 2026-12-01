@@ -1,0 +1,512 @@
+tests/isla/rv32-traces.sh traces the forms of LeanExe/RV32/Machine.lean from an IR that isla-sail
+builds with this diff applied to rv32d_v256_e32.json, the RV32 configuration that sail-riscv
+bf5e69dd's CMake build generates.  The result describes an RV32IMC hart in Machine mode: the
+extensions M, Zca, Zicsr, and Zifencei are supported and every other extension is not, so C is
+supported through Zca and misa resets to 0x40001104, and the hart has neither Supervisor nor User
+mode.  The vector extension's support level is Disabled, the Stateen extensions are off, the hart
+implements no PMP entry, mstatus.FS and mstatus.VS are read-only zero, and physical addresses have
+32 bits, as the configuration's checks require of such a hart.  The configuration's other
+parameters, among them its memory regions and its handling of misaligned accesses, stay as
+generated.  sail_riscv_sim of the same revision, built with cmake --build build --target
+sail_riscv_sim, reports the result valid with --validate-config.  Without the edit, the hints of
+extensions that share the encodings of the model's forms with rd = x0, such as Zicbop's
+prefetches, which are ORI with rd = x0, and Zihintntl's hints, which are ADD with rd and rs1 = x0,
+add paths that an RV32IMC hart lacks, and the trace of ORI does not finish.
+
+--- a/rv32d_v256_e32.json
++++ b/rv32imc.json
+@@ -211,8 +211,8 @@
+       // - "ExtContext_FourState" allows all values {Off, Initial, Clean, Dirty}.
+       // - "ExtContext_TwoState" allows {Off, Dirty}, and writes of Initial and Clean get written as Dirty.
+       // - "ExtContext_Off" allows only {Off}.  This makes the field read-only zero.
+-      "fs_legal_states": "ExtContext_FourState",
+-      "vs_legal_states": "ExtContext_FourState"
++      "fs_legal_states": "ExtContext_Off",
++      "vs_legal_states": "ExtContext_Off"
+     },
+     // Set the version of the privileged ISA. `"Privileged_ISA_1_13"`
+     // is the latest that the Sail model supports.  The other
+@@ -232,7 +232,7 @@
+     // This is required to be 13 or higher to avoid representing empty
+     // bitvectors in the model and since it is unlikely real implementations
+     // will have lower values.
+-    "physaddr_bits": 34,
++    "physaddr_bits": 32,
+     // This specifies the number of implemented ASID bits (ASIDLEN) in
+     // the `satp` register.  If ASIDLEN > 0, ASID[ASIDLEN-1:0] is writable and bits above that are
+     // read-only zero. The maximal value (ASIDMAX) is 9 for Sv32 or 16 for
+@@ -250,11 +250,11 @@
+       "grain": 0,
+       // This specifies the number of PMP entries present.
+       // The value must be one of 0, 16, or 64.
+-      "count": 16,
++      "count": 0,
+       // This specifies the number of usable PMP entries.
+       // Entries higher than this are read-only-zero.
+       // The value must be less than or equal to `count`.
+-      "usable_count": 16,
++      "usable_count": 0,
+       "tor_supported": true,
+       "na4_supported": true,
+       "napot_supported": true
+@@ -531,10 +531,10 @@
+       "supported": true
+     },
+     "A": {
+-      "supported": true
++      "supported": false
+     },
+     "F": {
+-      "supported": true,
++      "supported": false,
+       // When to set mstatus.FS and mstatus.SD to 1, as a result of fflags
+       // being set. There are three options:
+       //
+@@ -547,7 +547,7 @@
+       "fflags_dirty_policy": "Fflags_Dirty_Precise"
+     },
+     "D": {
+-      "supported": true
++      "supported": false
+     },
+     "V": {
+       // `support_level` must be one of the below strings:
+@@ -561,7 +561,7 @@
+       // For e.g. Zve32x and Zve32f require `elen_exp` >= 5,
+       // Zve64x, Zve64f, and Zve64d require `elen_exp` >= 6,
+       // and V requires `elen_exp` >= 6 and `vlen_exp` >= 7.
+-      "support_level": "Float_single",
++      "support_level": "Disabled",
+       // `vlen_exp` and `elen_exp` should be between 3 and 16,
+       // inclusive.  If `support_level` is `"Disabled"`, then these
+       // should be left as 3 (or any other legal value).
+@@ -603,10 +603,10 @@
+       }
+     },
+     "B": {
+-      "supported": true
++      "supported": false
+     },
+     "S": {
+-      "supported": true,
++      "supported": false,
+       "interrupts": {
+         "software" : {
+           "supported" : true
+@@ -621,10 +621,10 @@
+       }
+     },
+     "U": {
+-      "supported": true
++      "supported": false
+     },
+     "H": {
+-      "supported": true,
++      "supported": false,
+       // GEILEN, the number of guest external interrupts. The maximum is XLEN-1.
+       "geilen": 31,
+       // Whether a guest-page fault writes the faulting guest physical address
+@@ -649,49 +649,49 @@
+       }
+     },
+     "Zibi": {
+-      "supported": true
++      "supported": false
+     },
+     // This extension just asserts that the cache block size is 64 bytes.
+     // If you enable this you also need to ensure `platform.cache_block_size_exp`
+     // is 6, otherwise you will get a config validation error.
+     "Zic64b": {
+-      "supported": true
++      "supported": false
+     },
+     "Zicbom": {
+-      "supported": true
++      "supported": false
+     },
+     "Zicbop": {
+-      "supported": true
++      "supported": false
+     },
+     "Zicboz": {
+-      "supported": true
++      "supported": false
+     },
+     "Ziccamoa": {
+-      "supported": true
++      "supported": false
+     },
+     "Ziccamoc": {
+-      "supported": true
++      "supported": false
+     },
+     "Ziccif": {
+-      "supported": true
++      "supported": false
+     },
+     "Zicclsm": {
+-      "supported": true
++      "supported": false
+     },
+     "Ziccrse": {
+-      "supported": true
++      "supported": false
+     },
+     "Zicfilp": {
+-      "supported": true
++      "supported": false
+     },
+     "Zicfiss": {
+-      "supported": true
++      "supported": false
+     },
+     "Zicond": {
+-      "supported": true
++      "supported": false
+     },
+     "Zicntr": {
+-      "supported": true
++      "supported": false
+     },
+     "Zicsr": {
+       "supported": true
+@@ -700,19 +700,19 @@
+       "supported": true
+     },
+     "Zihintntl": {
+-      "supported": true
++      "supported": false
+     },
+     "Zihintpause": {
+-      "supported": true
++      "supported": false
+     },
+     "Zihpm": {
+-      "supported": true
++      "supported": false
+     },
+     "Zilx": {
+-      "supported": true
++      "supported": false
+     },
+     "Zimop": {
+-      "supported": true
++      "supported": false
+     },
+     "Zmmul": {
+       "supported": false
+@@ -721,10 +721,10 @@
+       "supported": false
+     },
+     "Zabha": {
+-      "supported": true
++      "supported": false
+     },
+     "Zacas": {
+-      "supported": true
++      "supported": false
+     },
+     "Zalrsc": {
+       "supported": false
+@@ -735,10 +735,10 @@
+     // cacheable main memory region is 4, otherwise you will get a
+     // config validation error.
+     "Zama16b": {
+-      "supported": true
++      "supported": false
+     },
+     "Zawrs": {
+-      "supported": true,
++      "supported": false,
+       // Whether `WRS.NTO` and `WRS.STO` behave as NOPS.  If they do
+       // not, see above note for `platform.max_time_to_wait`.  If
+       // Zawrs is not supported, these `is_nop` fields need to be
+@@ -751,16 +751,16 @@
+       }
+     },
+     "Zfa": {
+-      "supported": true
++      "supported": false
+     },
+     "Zfbfmin": {
+-      "supported": true
++      "supported": false
+     },
+     "Zfh": {
+-      "supported": true
++      "supported": false
+     },
+     "Zfhmin": {
+-      "supported": true
++      "supported": false
+     },
+     "Zfinx": {
+       "supported": false
+@@ -772,16 +772,16 @@
+       "supported": true
+     },
+     "Zcf": {
+-      "supported": true
++      "supported": false
+     },
+     "Zcd": {
+-      "supported": true
++      "supported": false
+     },
+     "Zcb": {
+-      "supported": true
++      "supported": false
+     },
+     "Zcmop": {
+-      "supported": true
++      "supported": false
+     },
+     "Zba": {
+       "supported": false
+@@ -793,28 +793,28 @@
+       "supported": false
+     },
+     "Zbc": {
+-      "supported": true
++      "supported": false
+     },
+     "Zbkb": {
+-      "supported": true
++      "supported": false
+     },
+     "Zbkc": {
+-      "supported": true
++      "supported": false
+     },
+     "Zbkx": {
+-      "supported": true
++      "supported": false
+     },
+     "Zknd": {
+-      "supported": true
++      "supported": false
+     },
+     "Zkne": {
+-      "supported": true
++      "supported": false
+     },
+     "Zknh": {
+-      "supported": true
++      "supported": false
+     },
+     "Zkr": {
+-      "supported": true,
++      "supported": false,
+       // If Zkr is not supported, these fields need to be present but
+       // their boolean values are ignored.
+       "sseed_reset_value": false,
+@@ -823,13 +823,13 @@
+       "useed_read_only_zero": false
+     },
+     "Zksed": {
+-      "supported": true
++      "supported": false
+     },
+     "Zksh": {
+-      "supported": true
++      "supported": false
+     },
+     "Zkt": {
+-      "supported": true
++      "supported": false
+     },
+     "Zhinx": {
+       "supported": false
+@@ -838,22 +838,22 @@
+       "supported": false
+     },
+     "Zvabd": {
+-      "supported": true
++      "supported": false
+     },
+     "Zvfbfmin": {
+-      "supported": true
++      "supported": false
+     },
+     "Zvfbfwma": {
+-      "supported": true
++      "supported": false
+     },
+     "Zvfh": {
+-      "supported": true
++      "supported": false
+     },
+     "Zvfhmin": {
+-      "supported": true
++      "supported": false
+     },
+     "Zvbb": {
+-      "supported": true
++      "supported": false
+     },
+     "Zvbc": {
+       "supported": false
+@@ -862,88 +862,88 @@
+       "supported": false
+     },
+     "Zvkg": {
+-      "supported": true
++      "supported": false
+     },
+     "Zvkned": {
+-      "supported": true
++      "supported": false
+     },
+     "Zvknha": {
+-      "supported": true
++      "supported": false
+     },
+     "Zvknhb": {
+       "supported": false
+     },
+     "Zvksed": {
+-      "supported": true
++      "supported": false
+     },
+     "Zvksh": {
+-      "supported": true
++      "supported": false
+     },
+     "Zvkt": {
+-      "supported": true
++      "supported": false
+     },
+     "Ssccptr": {
+-      "supported": true
++      "supported": false
+     },
+     "Sscofpmf": {
+-      "supported": true
++      "supported": false
+     },
+     // Enabling Sha requires H, Ssstateen, Shcounterenw, Shgatpa, Shtvala,
+     // Shvsatpa, Shvstvala and Shvstvecd.
+     "Sha": {
+-      "supported": true
++      "supported": false
+     },
+     "Shcounterenw": {
+-      "supported": true
++      "supported": false
+     },
+     "Sscounterenw": {
+-      "supported": true
++      "supported": false
+     },
+     // Enabling Shvsatpa requires that every mode supported in `satp` is also
+     // supported in `vsatp` (under `extensions.H.vsatp_modes`).
+     "Shvsatpa": {
+-      "supported": true
++      "supported": false
+     },
+     // Enabling Shvstvala requires that the exceptions specified in the
+     // extension have their appropriate settings under `base.xtval_nonzero`.
+     "Shvstvala": {
+-      "supported": true
++      "supported": false
+     },
+     "Shvstvecd": {
+-      "supported": true
++      "supported": false
+     },
+     "Ssstrict": {
+-      "supported": true
++      "supported": false
+     },
+     "Sstc": {
+-      "supported": true
++      "supported": false
+     },
+     // Enabling Shgatpa requires an `hgatp` SvNNx4 mode (under
+     // `extensions.H.hgatp_modes`) for every SvNN mode supported in `satp`.
+     "Shgatpa": {
+-      "supported": true
++      "supported": false
+     },
+     "Shtvala": {
+-      "supported": true
++      "supported": false
+     },
+     // Enabling Sstvala requires that the exceptions specified in the extension
+     // have their appropriate settings under `base.xtval_nonzero`.
+     "Sstvala": {
+-      "supported": true
++      "supported": false
+     },
+     // Enabling Sstvecd requires that `stvec` supports the `direct` mode,
+     // see `base.stvec.direct.supported`.
+     "Sstvecd": {
+-      "supported": true
++      "supported": false
+     },
+     "Svade": {
+-      "supported": true
++      "supported": false
+     },
+     "Svadu": {
+-      "supported": true
++      "supported": false
+     },
+     "Svinval": {
+-      "supported": true
++      "supported": false
+     },
+     "Svrsw60t59b": {
+       "supported": false
+@@ -970,7 +970,7 @@
+       "supported_pmlen_16": true
+     },
+     "Smcntrpmf": {
+-      "supported": true
++      "supported": false
+     },
+     // The double trap extensions are not enabled by default because
+     // mstatus[MDT] is reset to 1. Unless the boot code clears it, the
+@@ -982,11 +982,11 @@
+       "supported": false
+     },
+     "Svbare": {
+-      "supported": true,
++      "supported": false,
+       "sfence_vma_illegal_if_svbare_only": true
+     },
+     "Sv32": {
+-      "supported": true
++      "supported": false
+     },
+     "Sv39": {
+       "supported": false
+@@ -999,16 +999,16 @@
+     },
+     "Stateen": {
+       "Smstateen": {
+-        "supported": true
++        "supported": false
+       },
+       "Ssstateen": {
+-        "supported": true
++        "supported": false
+       },
+       "C_readonly_zero": true,
+       "SE0_readonly_zero": false
+     },
+     "Ssqosid": {
+-      "supported": true,
++      "supported": false,
+       // These lengths should be between 1 and 12, inclusive.
+       // If Ssqosid is not supported, this should be left as 1
+       // (or any other legal value).
+@@ -1019,7 +1019,7 @@
+       "supported": false
+     },
+     "Svvptc": {
+-      "supported": true
++      "supported": false
+     }
+   }
+ }
