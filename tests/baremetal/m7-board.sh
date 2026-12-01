@@ -29,11 +29,13 @@
 # uart_sha.py --overrun for sha-ovrdis, uart_signed.py, uart_delim.py --overrun for delim,
 # uart_bms.py for bms, uart_gateway.py for gateway over TICKS minutes, 1,440 unless set, of the
 # minute series SERIES, and uart_report.py for the C path's guard and ldrd, whose fault report must
-# begin with IMAGE's .report.  After the far end, USART_ISR must have ORE clear for gateway, crc,
-# sha, and signed, and USART_CR3 OVRDIS set for sha-ovrdis, delim, and bms.  Each read over SWD
-# attaches with st-flash --hot-plug.  The gateway's records and the BMS step's logs lie beside
-# IMAGE, for make m7-board-compare and m7-board-replay on the host with Lean.
-# Needs st-flash, uv, and for nrst with USBRESET usbreset.
+# begin with IMAGE's .report.  These two report at every start, so run and nrst reset the board 2 s
+# after the far end starts.  When USBRESET is set, run, nrst, and measure reset the ST-LINK's USB
+# device before the far end, since its serial port passes nothing after SWD access until then.
+# After the far end, USART_ISR must have ORE clear for gateway, crc, sha, and signed, and USART_CR3
+# OVRDIS set for sha-ovrdis, delim, and bms.  Each read over SWD attaches with st-flash --hot-plug.  The gateway's records and the BMS
+# step's logs lie beside IMAGE, for make m7-board-compare and m7-board-replay on the host with Lean.
+# Needs st-flash, uv, and with USBRESET usbreset.
 set -euo pipefail
 cmd=$1
 image=$2
@@ -51,8 +53,8 @@ case $cmd:$kind in
   *) st-flash reset ;;
 esac
 case $cmd:$kind in
-  nrst:guard | nrst:ldrd) ;;
-  nrst:* | measure:*) [ -z "${USBRESET:-}" ] || { usbreset $USBRESET; sleep 2; } ;;
+  run:* | nrst:* | measure:*)
+    [ -z "${USBRESET:-}" ] || { usbreset $USBRESET; sleep 2; } ;;
 esac
 case $cmd in
   run | nrst | host | measure)

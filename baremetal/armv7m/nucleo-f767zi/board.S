@@ -1,5 +1,6 @@
 /* The board code of the NUCLEO-F767ZI, whose STM32F767ZI has a Cortex-M7 with a double-precision
-   FPU, for baremetal/armv7m/start.S, outside every proof.  No run on a board has tested it.
+   FPU, for baremetal/armv7m/start.S, outside every proof.  tests/baremetal/m7-board.sh tests it on
+   the board with the echo, the gateway, guard, and ldrd.
    The addresses and bits come from ST's device header stm32f767xx.h (repository
    STMicroelectronics/cmsis-device-f7), the size of the vector table from ST's startup_stm32f767xx.s
    in the same repository, the alternate function of PD8 and PD9 from ST's pin data (repository
@@ -42,8 +43,10 @@
    gateway after the last byte of a record, and a byte at 4,800 baud lasts 33,333 cycles at 16 MHz,
    3.7 times the instructions of two such windows.  Defining NO_UART leaves UE, RE, and TE clear.
 
-   board_exit waits for interrupts forever, since without a debugger no host takes a semihosting
-   call.  lx_putc waits until USART_ISR.TXE, bit 7, is set and then writes the byte to USART_TDR. */
+   board_exit loops forever, since without a debugger no host takes a semihosting call.  It does
+   not wait for interrupts: in sleep mode with DBGMCU_CR.DBG_SLEEP clear, its value after a power-on
+   reset, HCLK stops and the debugger cannot reach the core.  lx_putc waits until USART_ISR.TXE,
+   bit 7, is set and then writes the byte to USART_TDR. */
 
 #define RCC_AHB1ENR 0x40023830
 #define RCC_APB1ENR 0x40023840
@@ -148,8 +151,7 @@ board_init:
         .type   board_exit, %function
         .thumb_func
 board_exit:
-1:      wfi
-        b       1b
+1:      b       1b
 
         .global lx_putc
         .type   lx_putc, %function
