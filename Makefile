@@ -501,11 +501,10 @@ conjunction-sweep:
 
 # Writes tests/drone/corpus.txt and tests/drone/cases.txt, the terrains of
 # tests/drone/OracleDriver.lean with the reference compute of each and calls of the reference
-# implementation's other functions, run natively from LeanExe/Examples/Drone.lean at commit 188ccb4d.
+# implementation's other functions, run natively from tests/drone/Reference.lean.
 drone-oracle:
 	mkdir -p build/drone
-	git show 188ccb4dd7498d9f7189a3a7f1c199f20f4644c8:LeanExe/Examples/Drone.lean >build/drone/Oracle.lean
-	cat tests/drone/OracleDriver.lean >>build/drone/Oracle.lean
+	cat tests/drone/Reference.lean tests/drone/OracleDriver.lean >build/drone/Oracle.lean
 	$(LEAN) --run build/drone/Oracle.lean corpus >build/drone/corpus.txt
 	$(LEAN) --run build/drone/Oracle.lean cases >build/drone/cases.txt
 	cp build/drone/corpus.txt build/drone/cases.txt tests/drone/
