@@ -1,5 +1,5 @@
 (* The bare-metal program of recursive 1000 of Verified/Examples/Fold.lean, a recursion of depth
-   1,000: from the statement depth_terminates of the instance that clightn/check.sh writes from
+   1,000: from the statement depth_terminates of the instance that clightn/check.py writes from
    clightgen's Coq file depth.v, which Lean proves in clightn/lean/Depth.lean, depth_asm gives by
    NInst.terminates_asm a termination of the Asm program with the trace of the bytes of the result
    and the result 0, or with no event and the code of unreachable.  The program holds the

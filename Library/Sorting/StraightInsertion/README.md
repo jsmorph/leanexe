@@ -32,12 +32,12 @@ In the proof of `straightInsertion_sorted_perm`, each pass of the loop keeps the
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Sorting.StraightInsertion.Compiled
-tests/verified/run.sh --cases straightInsertion
-tests/native/verified.sh --module straightInsertion
+lake build Library.Sorting.StraightInsertion.Compiled
+make file-straightInsertion cases-straightInsertion
+make native-verified-straightInsertion
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `insertionInputs` in [the case inputs](../../../tests/TestSupport/Modules/StraightInsertion.lean): the inputs of heapsort, arrays whose insertions move every earlier word, move one word each, or stop at an equal word, the words 0 and `2^64 - 1` in adjacent positions, 1,500 words in decreasing order, and 1,000 words in increasing order except for a 0 at the end or a `2^64 - 1` at the front.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each array with `expected`.  [The verified driver](../../../tests/verified/run.sh) runs the cases in Wasmtime and checks that the module allocates nothing beyond the host's input array and keeps one block, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `insertionInputs` in [the case inputs](../../../tests/TestSupport/Modules/StraightInsertion.lean): the inputs of heapsort, arrays whose insertions move every earlier word, move one word each, or stop at an equal word, the words 0 and `2^64 - 1` in adjacent positions, 1,500 words in decreasing order, and 1,000 words in increasing order except for a 0 at the end or a `2^64 - 1` at the front.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each array with `expected`.  `make cases-straightInsertion` runs the cases in Wasmtime and checks that the module allocates nothing beyond the host's input array and keeps one block, and `make native-verified-straightInsertion` runs them on the module's translation to C, compiled with CompCert.
 
 ## References
 

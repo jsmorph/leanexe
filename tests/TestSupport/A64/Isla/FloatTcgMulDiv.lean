@@ -15,7 +15,7 @@ with the arguments `fp` of `tests/isla/traces.sh`.  The module holds these theor
 the check elaborates them at once.  The rest of this text describes the forms of all nine modules.
 Each theorem holds for every value of every register field, register 31 included, and every state.
 The two traces of a form differ in their reads of `FeatureImpl`, `HCR_EL2`, `PSTATE.nRW`,
-`CPTR_EL2`, and `CPTR_EL3`, so each profile has its own proof.  `tests/isla/theorems.sh` elaborates
+`CPTR_EL2`, and `CPTR_EL3`, so each profile has its own proof.  `make isla` elaborates
 the module and prints the axioms of its theorems.
 
 `FMOV Xd, Dn` writes a general register and has one outcome, and its theorem states `Agrees`.  Every

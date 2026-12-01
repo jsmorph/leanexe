@@ -1,0 +1,63 @@
+flip-0 native 0 0
+flip-0 qemu-aarch64 0 0
+flip-1 native 0 0
+flip-1 qemu-aarch64 0 0
+flip-4095 native 0 0
+flip-4095 qemu-aarch64 0 0
+flip-4096 native 0 0
+flip-4096 qemu-aarch64 0 0
+flip-65536 native 0 0
+flip-65536 qemu-aarch64 0 0
+flip-1000000 native 0 0
+flip-1000000 qemu-aarch64 0 0
+flip-8800000 native 0 0
+flip-8800000 qemu-aarch64 0 0
+flipover-8800001 native 64 64
+flipover-8800001 qemu-aarch64 64 64
+stdin-closed 65 0
+stdin-directory 65 0
+stdout-closed 66
+stdout-full 66
+limit 66 1
+early-close 141
+stamp-0 native file 0 1 32
+stamp-0 native fifo 0 1 32
+stamp-0 qemu-aarch64 file 0 1 32
+stamp-0 qemu-aarch64 fifo 0 1 32
+stamp-1 native file 0 1 32
+stamp-1 native fifo 0 1 32
+stamp-1 qemu-aarch64 file 0 1 32
+stamp-1 qemu-aarch64 fifo 0 1 32
+stamp-4095 native file 0 1 32
+stamp-4095 native fifo 0 1 32
+stamp-4095 qemu-aarch64 file 0 1 32
+stamp-4095 qemu-aarch64 fifo 0 1 32
+stamp-4096 native file 0 1 32
+stamp-4096 native fifo 0 1 32
+stamp-4096 qemu-aarch64 file 0 1 32
+stamp-4096 qemu-aarch64 fifo 0 1 32
+stamp-65536 native file 0 1 32
+stamp-65536 native fifo 0 1 32
+stamp-65536 qemu-aarch64 file 0 1 32
+stamp-65536 qemu-aarch64 fifo 0 1 32
+stamp-1000000 native file 0 1 32
+stamp-1000000 native fifo 0 1 32
+stamp-1000000 qemu-aarch64 file 0 1 32
+stamp-1000000 qemu-aarch64 fifo 0 1 32
+stamp-8799968 native file 0 1 32
+stamp-8799968 native fifo 0 1 32
+stamp-8799968 qemu-aarch64 file 0 1 32
+stamp-8799968 qemu-aarch64 fifo 0 1 32
+over native 64 stamp.in stamp.out
+missing native 67
+directory native 68 stamp.in
+readonly native 70 stamp.in
+umask native 0 644 1
+over qemu-aarch64 64 stamp.in stamp.out
+missing qemu-aarch64 67
+directory qemu-aarch64 68 stamp.in
+readonly qemu-aarch64 70 stamp.in
+umask qemu-aarch64 0 644 1
+stamp-stdin-closed 0 1
+stamp-limit 74 1
+stamp-txtbsy 70

@@ -88,10 +88,10 @@ Finite checks use `decide` or `decide +kernel`, which the kernel evaluates witho
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Random.Lcg.Verified Library.Random.Lcg.Spectral
+lake build Library.Random.Lcg.Verified Library.Random.Lcg.Spectral
 uv run Library/Random/Lcg/certificates.py
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean Library.Random.Lcg.Verified \
+lake env lean --run tools/Emit.lean Library.Random.Lcg.Verified \
   Library.Random.Lcg.compiled.module build/verified/lcg.wasm
 build/tools/leanexe-wasmtime-host call build/verified/lcg.wasm advance i64 i64:1 i64:0
 ```
@@ -100,8 +100,8 @@ The commands build the proofs, print the certificates of the spectral test, writ
 call `advance 1 0` in the Wasmtime host, with the setup of [the repository
 README](../../../README.md#commands).  The call prints
 1442695040888963407, the increment, which one step adds to the state 0.  After
-`tools/leanrun --memory-high 10G --timeout 12h lake build Verified Library`,
-[`tests/verified/run.sh`](../../../tests/verified/run.sh) writes every module of the verified compiler
+`lake build Verified Library`,
+`make emit cases file-theorems` writes every module of the verified compiler
 and compares the cases of [`Verified/Examples/Cases.lean`](../../../Verified/Examples/Cases.lean)
 between the module and native Lean.
 

@@ -5,7 +5,7 @@ public import TestSupport.Conjunction.Evaluate
 
 @[expose] public section
 
-/-! The cases of the module `adaptive` alone, for `tests/verified/run.sh --cases adaptive`.  With
+/-! The cases of the module `adaptive` alone, which `verified-cases` also prints.  With
 the argument `--bits` or `--sweep`, it prints the lines that `tests/conjunction/accuracy.py`
 reads, and with `--evaluate FILE` the results on the inputs of `FILE` that
 `tests/conjunction/benchmark.py` reads. -/

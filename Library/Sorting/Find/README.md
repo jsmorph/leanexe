@@ -34,12 +34,12 @@ The first word of each subfile is the partitioning word, so on an array in incre
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Sorting.Find.Compiled
-tests/verified/run.sh --cases find
-tests/native/verified.sh --module find
+lake build Library.Sorting.Find.Compiled
+make file-find cases-find
+make native-verified-find
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `selectInputs` in [the case inputs](../../../tests/TestSupport/Modules/Find.lean): the arrays of quicksort, every rank of each array of at most 12 words and the first rank past it, the ranks 0, `⌊n / 2⌋`, `n - 1`, and `n` of each longer array, the middle rank of 10,000 words in decreasing order, which takes about 10,000 partitions, and the ranks `2^32 + 1` and `2^64 - 1` of ten arbitrary words.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each case with `expected`.  [The verified driver](../../../tests/verified/run.sh) runs the cases in Wasmtime and checks that the module leaves no block live and allocates none beyond the host's array, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `selectInputs` in [the case inputs](../../../tests/TestSupport/Modules/Find.lean): the arrays of quicksort, every rank of each array of at most 12 words and the first rank past it, the ranks 0, `⌊n / 2⌋`, `n - 1`, and `n` of each longer array, the middle rank of 10,000 words in decreasing order, which takes about 10,000 partitions, and the ranks `2^32 + 1` and `2^64 - 1` of ten arbitrary words.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each case with `expected`.  `make cases-find` runs the cases in Wasmtime and checks that the module leaves no block live and allocates none beyond the host's array, and `make native-verified-find` runs them on the module's translation to C, compiled with CompCert.
 
 ## References
 

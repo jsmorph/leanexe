@@ -59,19 +59,18 @@ found, in the module's translation to C.  The search finds the query 40 at the r
 right child, and the call prints `[400, 1]`.
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.TreeLookup.Compiled
+lake build Examples.TreeLookup.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.TreeLookup.Compiled Examples.TreeLookup.compiled.module build/verified/treeLookup.wasm
 build/tools/leanexe-wasmtime-host call build/verified/treeLookup.wasm compute array-u64 \
   array-u64:40,50,500,30,300,70,700,20,200,40,400,60,600,80,800
-tests/verified/run.sh --cases treeLookup
-tests/native/verified.sh --module treeLookup
+make file-treeLookup cases-treeLookup
+make native-verified-treeLookup
 ```
 
 The first commands build the verified compilation, write the module to
-`build/verified/treeLookup.wasm`, and call it with the same input.  [The verified
-driver](../../tests/verified/run.sh) runs the 22 [samples](Samples.lean) in Wasmtime against
+`build/verified/treeLookup.wasm`, and call it with the same input.  `make cases` runs the 22 [samples](Samples.lean) in Wasmtime against
 `expected` with the allocation counters, and [the native driver](../../tests/native/verified.sh)
 runs them on the module's translation to C, compiled with CompCert.  The cases state the two blocks
 that stay allocated, the input and the result.

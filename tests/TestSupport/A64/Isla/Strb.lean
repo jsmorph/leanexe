@@ -12,7 +12,7 @@ the RAM GiB and with the byte at the UART's data register, for every value of th
 `tests/isla/kvm` with the arguments `memory`, under the profiles `tcg` and `kvm`: `strb` for the
 RAM GiB and `strb-uart` for the UART.  The two traces of each case differ, among other places in
 the exception entry of the alignment fault, which writes more fields of `PSTATE` under `kvm`, so
-each profile has its own proof.  `tests/isla/theorems.sh` elaborates the module and prints the
+each profile has its own proof.  `make isla` elaborates the module and prints the
 axioms of its theorems.
 
 A theorem states as premises, in the model's terms, the constraints that the trace's `assume`

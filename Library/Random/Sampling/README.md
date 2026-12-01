@@ -54,12 +54,12 @@ The third part of [the request](request.txt) asks for Algorithm R with the candi
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Random.Sampling.Compiled
-tests/verified/run.sh --cases sampling
-tests/native/verified.sh --module sampling
+lake build Library.Random.Sampling.Compiled
+make file-sampling cases-sampling
+make native-verified-sampling
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from [the case inputs](../../../tests/TestSupport/Modules/Sampling.lean), whose docstrings list them.  `shuffleInputs` covers arrays of 0, 1, and 2 words, the words 0, `2^64 - 1`, and `2^63`, a missing word, repeated words, and the least word that selects an index and the word below it for 3, 5, 7, 1,000, and 1,024 positions, where at an inexact threshold the carry from the low half in `scale` determines the least word's index, with SplitMix64 words for up to 4,500 positions.  `sampleInputs` and `reservoirInputs` cover sizes of 0, of `N`, and above `N`, including `2^32 + 1` and `2^64 - 1`, records of 0 and `2^64 - 1`, word arrays that are too short and too long, the least word for which a record is not chosen and the word below it, and SplitMix64 words for up to 5,000 records.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each case with the Lean function.  [The verified driver](../../../tests/verified/run.sh) runs the cases in Wasmtime and checks the blocks that each call leaves, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from [the case inputs](../../../tests/TestSupport/Modules/Sampling.lean), whose docstrings list them.  `shuffleInputs` covers arrays of 0, 1, and 2 words, the words 0, `2^64 - 1`, and `2^63`, a missing word, repeated words, and the least word that selects an index and the word below it for 3, 5, 7, 1,000, and 1,024 positions, where at an inexact threshold the carry from the low half in `scale` determines the least word's index, with SplitMix64 words for up to 4,500 positions.  `sampleInputs` and `reservoirInputs` cover sizes of 0, of `N`, and above `N`, including `2^32 + 1` and `2^64 - 1`, records of 0 and `2^64 - 1`, word arrays that are too short and too long, the least word for which a record is not chosen and the word below it, and SplitMix64 words for up to 5,000 records.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each case with the Lean function.  `make cases-sampling` runs the cases in Wasmtime and checks the blocks that each call leaves, and `make native-verified-sampling` runs them on the module's translation to C, compiled with CompCert.
 
 ## References
 

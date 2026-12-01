@@ -43,7 +43,7 @@ Gibbs' program evaluates the formula of Curtis and Vallado, `√(μ/(N · D)) (D
 
 ## Theorems
 
-Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and `Quot.sound`, which [the axiom audit](../../tests/orbit/Axioms.lean) reports.
+Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and `Quot.sound`, which `make axioms` checks.
 
 | Theorem | File | Statement |
 |---|---|---|
@@ -73,7 +73,7 @@ The proof of C1 uses only the derivatives of `U0` to `U3` and the identities `U0
 
 ## Tests
 
-`tests/orbit/run.sh` builds the case executable and runs [the reference test](../../tests/orbit/reference.py), which compares `gibbsBounds` and `lambertBounds` in native Lean with oracles written apart from the programs: a two-body propagator by the universal-variable form of Kepler's equation at 50 digits, Izzo's equation and velocity formulas at 50 digits with Battin's form near `x = 1`, and a transcription of Izzo's own binary64 implementation for zero revolutions.  Every comparison of an interval with a 50-digit value is exact.  The script takes the command that runs the case executable, so that Lean and Python can run on different hosts.
+`make orbit` runs [the reference test](../../tests/orbit/reference.py), which compares `gibbsBounds` and `lambertBounds` in native Lean with oracles written apart from the programs: a two-body propagator by the universal-variable form of Kepler's equation at 50 digits, Izzo's equation and velocity formulas at 50 digits with Battin's form near `x = 1`, and a transcription of Izzo's own binary64 implementation for zero revolutions.  Every comparison of an interval with a 50-digit value is exact.  The script takes the command that runs the case executable, so that Lean and Python can run on different hosts.
 
 For Gibbs' method, the test propagates four orbits of each kind (elliptic, circular, equatorial, parabolic, and hyperbolic), takes three positions at separations of 1°, 5°, 20°, and 60°, and builds boxes of relative half-width `w` around them, the rounding to binary64 alone for `w = 0`.  Every velocity lies in its box of status 0.  The table gives the median relative half-width of the result, and status 2 where the arithmetic cannot show `N · D > 0`.
 
@@ -99,7 +99,7 @@ For Lambert's problem, the test covers transfer angles from 5° to 355°, ratios
 
 The first run of the test found intervals of `x` up to 0.63 wide for exact inputs at `T* = 1.2`: a bisection probed a point within one unit in the last place of 1, where the closed forms of `T` decide nothing, and moved its other point past the root.  The starting bracket at 1 removes the cause, with no change to the invariants of the searches.
 
-`tests/verified/run.sh --cases gibbs` and `--cases lambert` compare each module with native Lean bit for bit on the cases of [the case file](../../tests/TestSupport/Orbit/Cases.lean), run [the axiom audit](../../tests/orbit/Axioms.lean), and check the file theorems.
+`make file-gibbs cases-gibbs` and `make file-lambert cases-lambert` compare each module with native Lean bit for bit on the cases of [the case file](../../tests/TestSupport/Orbit/Cases.lean) and check the file theorems.
 
 | Module | Size | Calls compared | Compilation |
 |---|---|---|---|

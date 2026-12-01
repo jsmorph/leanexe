@@ -75,7 +75,7 @@ follow the flags through the masks and ORs with which exception entry builds `SP
 `low_and` and `low_or` show its bits 4 to 0 clear.  The backward lemma builds one path after a case
 split on the bits that the trace tests and the premise leaves open: `IESB` and `SPAN`, bits 21 and
 23 of `SCTLR_ELx`, TBI1 and TBID1, bits 38 and 52 of `TCR_ELx`, and, where `IESB` is clear, `EA` and
-`NMEA`, bits 3 and 20 of `SCR_EL3`.  `tests/isla/theorems.sh` elaborates
+`NMEA`, bits 3 and 20 of `SCR_EL3`.  `make isla` elaborates
 `tests/TestSupport/A64/Isla/SvcVhe.lean` and `tests/TestSupport/A64/Isla/SvcEl1.lean` and prints the
 axioms of their theorems.
 -/

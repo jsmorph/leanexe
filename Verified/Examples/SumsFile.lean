@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/sums.wasm`: the file holds
+/-! Checked after `make emit-sums` writes `build/verified/sums.wasm`: the file holds
 `encode Sums.compiled.module`, and it decodes to the module of `Sums.compiled.bytes`. -/
 
 namespace Verified.Examples.SumsFile

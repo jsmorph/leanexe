@@ -11,7 +11,7 @@ definition of MODULE.
 `diff MODULE NAME...` prints, for each named constant, the first subterms at which the type that
 the elaborator infers for its value and its stated type differ, unfolding the side of greater
 reducibility height first as the kernel does, which locates the work of a slow definitional check.
-Usage: `tools/leanrun --timeout 1h lake env lean --run tools/DeclStats.lean stats|check|diff MODULE [NAME...]`
+Usage: `lake env lean --run tools/DeclStats.lean stats|check|diff MODULE [NAME...]`
 -/
 
 open Lean

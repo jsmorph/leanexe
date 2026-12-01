@@ -40,23 +40,23 @@ the `Flat` class.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Calc.Compiled
+lake build Examples.Calc.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Calc.Compiled Examples.Calc.compiled.module build/verified/calculator.wasm
 build/tools/leanexe-wasmtime-host call build/verified/calculator.wasm calcRun \
   list:i64,i64,i64 array-u64:0,5,2,4,1,6
 build/tools/leanexe-wasmtime-host call build/verified/calculator.wasm undo \
   list:i64,i64,i64 i64:14 i64:3 i64:1 i64:6
-tests/verified/run.sh --cases calculator
-tests/native/verified.sh --module calculator
+make file-calculator cases-calculator
+make native-verified-calculator
 ```
 
 The first commands build the verified compilation and its theorems, write the module, and call it in
 the Wasmtime host, with the setup of [the repository README](../../README.md#commands).  The
 instructions of the first call add 5, multiply by 4, and subtract 6, and the call prints 14, 3, and
 1 on three lines: the value, the step count, and the index of `sub`.  The second call undoes the
-last subtraction of 6 and prints 20, 3, and 1.  [The verified driver](../../tests/verified/run.sh)
+last subtraction of 6 and prints 20, 3, and 1.  `make cases`
 runs the inputs of [`Cases.lean`](Cases.lean) in Wasmtime against native Lean, and [the native
 driver](../../tests/native/verified.sh) runs them on the module's translation to C, compiled with
 CompCert.  The cases state that no call allocates a block other than the host's instruction array of

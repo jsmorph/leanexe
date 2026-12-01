@@ -4,7 +4,7 @@ import LeanExe.Native.ClightN.Read
 import ClightNDeadline.DeadlineSpec
 
 /-!
-The statement `deadline_reacts` of the instance that `clightn/check.sh` writes for the program
+The statement `deadline_reacts` of the instance that `clightn/check.py` writes for the program
 with requests around the echo with a deadline `deadlineCmsdkTick` of
 `tests/TestSupport/Bare/Req.lean`, from the state 5: there are functions `W` and `P` of the
 sequence `σ` of the values of the volatile loads such that, for every `σ`, N's judgment `nreacts`

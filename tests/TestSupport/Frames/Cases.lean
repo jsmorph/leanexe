@@ -6,7 +6,7 @@ public import TestSupport.Host
 
 @[expose] public section
 
-/-! Cases of the frames module.  `cases` prints the module cases for `tests/verified/run.sh`, and
+/-! Cases of the frames module.  `cases` prints the module cases for `tests/verified/cases.py`, and
 `serve` reads the input lines of `tests/frames/oracle.py` and prints each line followed by the
 status and the bit patterns of the result's endpoints. -/
 

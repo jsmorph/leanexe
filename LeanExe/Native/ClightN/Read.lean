@@ -6,7 +6,7 @@ public import Lean
 @[expose] public section
 
 /-!
-The Lean half of the read-back that `clightn/check.sh` compares with the neutral specification
+The Lean half of the read-back that `clightn/check.py` compares with the neutral specification
 (`clightn/README.md`).  `dump` writes to the file that the environment variable `CLIGHTN_OUT`
 names one S-expression per line, with every argument explicit and the full name of every
 constant:

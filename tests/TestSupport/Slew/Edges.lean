@@ -6,7 +6,7 @@ public import TestSupport.Slew.Cases
 
 /-! The single-cone edge cases of the module `slew`: 100,000 calls of the `edgeOk` export, each
 on an input of one body vector and one cone with a start attitude and a relative quaternion, with
-native Lean's results.  `tests/slew/edges.sh` runs them in one host session.
+native Lean's results.  `make slew-edges` runs them in one host session.
 
 The classes are random edges; cones whose limit lies within `1e-8` of the designed extremum of a
 rotation, inside the rotation or near its ends; stationary points of the cosine at the start or

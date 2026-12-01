@@ -76,7 +76,7 @@ The theorems are in [the `asin` theorem](AsinTheorem.lean), [the `acos` theorem]
 | `AsinBytes.asin_module_accuracy` | Conjunction of the byte theorems. |
 | `AsinFile.asin_file`, `asin_file_decode` | `build/verified/asin.wasm` holds `encode Asin.compiled.module`, and the file decodes to the module of `asin_module_accuracy`. |
 
-`asin_file_decode` uses the bytes of `asin_module_accuracy`, so its axiom report covers both byte theorems, which `tests/verified/run.sh` requires because it reads only the axiom reports of the file module.  `tests/verified/run.sh` builds `Library.Numerics.Float64.Asin.AsinBytes`, checks `AsinFile.lean` against the `asin.wasm` that it writes earlier in the same run, and fails unless both file theorems report exactly the three permitted axioms.  A run of the script passes that check and prints `[propext, Classical.choice, Quot.sound]` for both accuracy theorems, every exceptional value, and the byte theorems.
+`asin_file_decode` uses the bytes of `asin_module_accuracy`, so its axiom report covers both byte theorems, which `make file-asin` requires because it reads only the axiom reports of the file module.  `make file-asin` writes `asin.wasm`, checks `AsinFile.lean` against it, and fails unless both file theorems report only the three permitted axioms.  The `#print axioms` lines of both accuracy theorems, every exceptional value, and the byte theorems print `[propext, Classical.choice, Quot.sound]`.
 
 ## Proof
 

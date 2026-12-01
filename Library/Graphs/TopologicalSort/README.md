@@ -32,12 +32,12 @@ The equation of `InnerInv` shows that a count is at least 1 whenever the scan de
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Graphs.TopologicalSort.Compiled
-tests/verified/run.sh --cases topoSort
-tests/native/verified.sh --module topoSort
+lake build Library.Graphs.TopologicalSort.Compiled
+make file-topoSort cases-topoSort
+make native-verified-topoSort
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `topoInputs` in [the case inputs](../../../tests/TestSupport/Modules/TopologicalSort.lean): no vertices, vertices without relations, 1,000 vertices without relations, chains in both directions, a diamond, repeated relations, relations of a vertex to itself, cycles of two, three, and 40 vertices, a cycle reachable from an acyclic part, arbitrary relations among 20 and 40 vertices, and invalid inputs, on which the module computes the Lean function: the empty array, an even number of words, a vertex at or above the count, and a relation with the count 0.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each input with the result of the Lean function `topoSort`.  [The verified driver](../../../tests/verified/run.sh) runs the cases in Wasmtime and checks the file theorems, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `topoInputs` in [the case inputs](../../../tests/TestSupport/Modules/TopologicalSort.lean): no vertices, vertices without relations, 1,000 vertices without relations, chains in both directions, a diamond, repeated relations, relations of a vertex to itself, cycles of two, three, and 40 vertices, a cycle reachable from an acyclic part, arbitrary relations among 20 and 40 vertices, and invalid inputs, on which the module computes the Lean function: the empty array, an even number of words, a vertex at or above the count, and a relation with the count 0.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each input with the result of the Lean function `topoSort`.  `make cases-topoSort` runs the cases in Wasmtime, `make file-topoSort` checks the file theorems, and `make native-verified-topoSort` runs the cases on the module's translation to C, compiled with CompCert.
 
 ## References
 

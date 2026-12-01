@@ -10,16 +10,8 @@
 # It lists up to 20 disagreements and every unresolved vector, and exits with status 1 if any
 # result disagrees, any vector is unresolved, or OUT and VECTORS differ in their numbers of lines.
 set -eu
-emu=$1
-vectors=$2
-out=$3
-"$emu" "$vectors" >"$out"
-want=$(wc -l <"$vectors")
-got=$(wc -l <"$out")
-if [ "$want" -ne "$got" ]; then
-  echo "check.sh: $vectors has $want lines, $out $got" >&2
-  exit 1
-fi
+$1 $2 >$3
+[ $(wc -l <$2) = $(wc -l <$3) ]
 awk '
   {
     key = $1 " " $2
@@ -68,4 +60,4 @@ awk '
     printf "\n%d vectors, %d disagreements, %d unresolved\n", NR, disagreements, unresolved
     exit (disagreements > 0 || unresolved > 0)
   }
-' "$out"
+' $3

@@ -8,10 +8,9 @@ public meta import Examples.Shape.Cases
 @[expose] public section
 
 /-!
-The module cases of `euler` and of `shapes`, which `tests/verified/run.sh` checks through
-`tests/modules/run.sh` on the verified `euler` and `sums` modules, one line per case in that
-driver's format.  `tests/native/verified.sh` runs them
-on the translations.  Run with `lake env lean --run`.
+The module cases of `euler` and of `shapes`, one line per case, which `make module-case-lines`
+writes to `build/module-cases.txt`.  `make module-cases` runs them on the verified `euler` and
+`sums` modules in Wasmtime, and `make native-verified` on their translations to C.
 -/
 
 def main : IO Unit := do

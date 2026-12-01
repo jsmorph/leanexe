@@ -78,13 +78,13 @@ The theorems are in [the base-2 theorem module](Exp2Theorem.lean), [the base-10 
 | `Exp2File.exp2_file` | `build/verified/exp2.wasm` holds `encode Exp2.compiled.module`. |
 | `Exp2File.exp2_file_decode` | `build/verified/exp2.wasm` decodes to the module of `exp2_module_accuracy`. |
 
-Every theorem in the table has a `#print axioms` line.  Every theorem of the `exp2` and `exp10` modules, both byte theorems, and `exp2_module_accuracy` report only `propext`, `Classical.choice`, and `Quot.sound`.  `tests/verified/run.sh` builds `Library.Numerics.Float64.Exp2.Exp2Bytes`, checks `Exp2File.lean` against the `exp2.wasm` that it writes earlier in the same run, and fails unless both file theorems report exactly the three permitted axioms.  `exp2_file_decode` depends on both byte theorems through `exp2_module_accuracy`, so its report covers both.  Its run passes that check and prints the permitted report for every theorem in the table.
+Every theorem in the table has a `#print axioms` line.  Every theorem of the `exp2` and `exp10` modules, both byte theorems, and `exp2_module_accuracy` report only `propext`, `Classical.choice`, and `Quot.sound`.  `make file-exp2` writes `exp2.wasm`, checks `Exp2File.lean` against it, and fails unless both file theorems report only the three permitted axioms.  `exp2_file_decode` depends on both byte theorems through `exp2_module_accuracy`, so its report covers both.  The report of every theorem in the table names only the permitted axioms.
 
 ## Proof
 
 ### Modules
 
-The proof adds the modules of `Library/Numerics/Float64/Exp2/` to the chain of `ExpTheorem`, whose table, scale, one-step, and compensated-subnormal lemmas it reuses.  The table lists them by stage, in dependency order within each stage.  [The library aggregate](../../../../Library.lean) includes `Exp2Bytes`, and `tests/verified/run.sh` also builds `Library.Numerics.Float64.Exp2.Exp2Bytes` before it checks the emitted file.
+The proof adds the modules of `Library/Numerics/Float64/Exp2/` to the chain of `ExpTheorem`, whose table, scale, one-step, and compensated-subnormal lemmas it reuses.  The table lists them by stage, in dependency order within each stage.  [The library aggregate](../../../../Library.lean) includes `Exp2Bytes`.
 
 | Stage | Modules | Content |
 |---|---|---|

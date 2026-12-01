@@ -35,17 +35,17 @@ the C functions of the module's translation.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Random.SplitMix64.Compiled
+lake build Library.Random.SplitMix64.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Library.Random.SplitMix64.Compiled Library.Random.SplitMix64.compiled.module \
   build/verified/prng.wasm
 build/tools/leanexe-wasmtime-host call build/verified/prng.wasm splitMix list:i64,i64 i64:0
 build/tools/leanexe-wasmtime-host call build/verified/prng.wasm unitFloat f64 \
   i64:16294208416658607535
 uv run tests/prng/compare.py
-tests/verified/run.sh --cases prng
-tests/native/verified.sh --module prng
+make file-prng cases-prng
+make native-verified-prng
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the
@@ -57,15 +57,14 @@ bits of 0.8833108082136426.
 
 [`tests/prng/compare.py`](../../../tests/prng/compare.py) reads `build/verified/prng.wasm` when
 given no path, and it checks one step from 106 seeds, 1,000 successive steps from seeds 0 and 42,
-and `unitFloat` on 40 words against a Python transcription of the reference code.  [The verified
-driver](../../../tests/verified/run.sh) compares 96 calls of each function with native Lean in
-Wasmtime, from 0, 1, and four seeds whose advance wraps or reaches zero, 40 arbitrary words, and 50
-successive states from 0, and checks that no call allocates.  The seeds are `splitMixSeeds` of [the
-verified library cases](../../../tests/TestSupport/LibraryCases.lean), and [the native
-driver](../../../tests/native/verified.sh) runs the same calls on the module's translation to C,
-compiled with CompCert.  Without `--cases`, the verified driver also checks the file module against
-the file it wrote, and it fails unless `prng_file` and `prng_file_decode` report only `propext`,
-`Classical.choice`, and `Quot.sound`.
+and `unitFloat` on 40 words against a Python transcription of the reference code.  `make cases-prng`
+compares 96 calls of each function with native Lean in Wasmtime, from 0, 1, and four seeds whose
+advance wraps or reaches zero, 40 arbitrary words, and 50 successive states from 0, and checks that
+no call allocates.  The seeds are `splitMixSeeds` of [the verified library
+cases](../../../tests/TestSupport/LibraryCases.lean), and `make native-verified-prng` runs the same
+calls on the module's translation to C, compiled with CompCert.  `make file-prng` checks the file
+module against the file that it writes, and it fails unless `prng_file` and `prng_file_decode`
+report only `propext`, `Classical.choice`, and `Quot.sound`.
 
 ## Related examples
 

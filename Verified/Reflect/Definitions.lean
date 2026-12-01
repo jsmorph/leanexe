@@ -1013,6 +1013,21 @@ unsafe def evalModuleUnsafe (name : Name) : MetaM Wasm.Module :=
 @[implemented_by evalModuleUnsafe]
 opaque evalModule (name : Name) : MetaM Wasm.Module
 
+unsafe def evalPoolUnsafe (name : Name) : MetaM Bytes.LiteralPool :=
+  evalExpr' Bytes.LiteralPool ``Bytes.LiteralPool (mkConst name)
+
+/-- The literal pool of the constant `name`, from its compiled code, as `evalModule` evaluates a
+module. -/
+@[implemented_by evalPoolUnsafe]
+opaque evalPool (name : Name) : MetaM Bytes.LiteralPool
+
+unsafe def evalTableUnsafe (name : Name) : MetaM (Array UInt64) :=
+  evalExpr (Array UInt64) (mkApp (mkConst ``Array [.zero]) (mkConst ``UInt64)) (mkConst name)
+
+/-- The table of the constant `name`, from its compiled code, as `evalModule` evaluates a module. -/
+@[implemented_by evalTableUnsafe]
+opaque evalTable (name : Name) : MetaM (Array UInt64)
+
 /-- The component of the tuple `x` along `steps`: `false` for a pair's first component and `true`
 for its second. -/
 def tuplePath (x : Lean.Expr) : List Bool → MetaM Lean.Expr

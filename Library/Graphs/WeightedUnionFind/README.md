@@ -32,12 +32,12 @@ The proof uses the invariant `Inv` of the module of Algorithm E: the links form 
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Graphs.WeightedUnionFind.Compiled
-tests/verified/run.sh --cases weightedUnionFind
-tests/native/verified.sh --module weightedUnionFind
+lake build Library.Graphs.WeightedUnionFind.Compiled
+make file-weightedUnionFind cases-weightedUnionFind
+make native-verified-weightedUnionFind
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases are `weightedInputs` of [the case inputs](../../../tests/TestSupport/Modules/WeightedUnionFind.lean): the inputs of [the cases of Algorithm E](../../../tests/TestSupport/Modules/UnionFind.lean), and binomial trees of 32 and 4,096 elements whose searches of up to 12 links compress their paths.  Each case expects the result of `leastLabels`, which finds the classes by a search of the graph of the pairs.  No case can observe a parent link or a size, so the cases test the result alone.  [The verified driver](../../../tests/verified/run.sh) runs the cases in Wasmtime and checks that a call leaves three blocks, the host's two arrays and the result, after at most six allocations, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases are `weightedInputs` of [the case inputs](../../../tests/TestSupport/Modules/WeightedUnionFind.lean): the inputs of [the cases of Algorithm E](../../../tests/TestSupport/Modules/UnionFind.lean), and binomial trees of 32 and 4,096 elements whose searches of up to 12 links compress their paths.  Each case expects the result of `leastLabels`, which finds the classes by a search of the graph of the pairs.  No case can observe a parent link or a size, so the cases test the result alone.  `make cases-weightedUnionFind` runs the cases in Wasmtime and checks that a call leaves three blocks, the host's two arrays and the result, after at most six allocations, and `make native-verified-weightedUnionFind` runs them on the module's translation to C, compiled with CompCert.
 
 ## References
 

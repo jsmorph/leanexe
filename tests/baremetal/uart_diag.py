@@ -16,7 +16,7 @@ start count and the registers in one line and checks them against EXPECT:
 
 - probe, the state that st-flash reset leaves: DHCSR.C_DEBUGEN 1 and DBGMCU_APB1_FZ 0x1800, which
   shows that the image reads the bits that a debugger sets;
-- nrst, the state after tools/baremetal/stlink_nrst.py: DHCSR's control bits C_DEBUGEN, C_HALT,
+- nrst, the state after baremetal/stlink_nrst.py: DHCSR's control bits C_DEBUGEN, C_HALT,
   C_STEP, C_MASKINTS, and C_SNAPSTALL 0, DEMCR 0, FP_CTRL and DWT_CTRL at a reset value of the
   Cortex-M7 (DDI 0489F, Tables 9-7 and 11-1), ITM_TCR 0, the DBGMCU registers 0, and RCC_CSR
   0x04000000, PINRSTF alone;

@@ -5,7 +5,7 @@ import LeanExe.Native.ClightN.Read
 import ClightNEuler.EulerSpec
 
 /-!
-The statement `euler_terminates` of the instance that `clightn/check.sh` writes for the
+The statement `euler_terminates` of the instance that `clightn/check.py` writes for the
 bare-metal program of the Euler solver on a grid of 16 cells, `solve 4` of
 `Demos/Euler/Verified.lean`: N's program judgment holds of the definitions and `main` of
 `clightgen`'s file either with one volatile store to `lx_out` of each byte of the solver's packed

@@ -14,7 +14,7 @@ for every value of every register field, register 31 included, and every state. 
 a register form are equal, so the theorem under `kvm` follows from the theorem under `tcg`: the
 kernel checks that the two footprints are equal, and `Agrees.of_reads` carries the theorem to
 `kvm`, which agrees with `tcg` on the registers that the trace reads.
-`tests/isla/theorems.sh` elaborates the module and prints the axioms of its theorems.
+`make isla` elaborates the module and prints the axioms of its theorems.
 
 The forward direction of a proof takes each path of the trace to its outcome, and the backward
 direction builds the path of each case of register 31 among the fields.  `reg_end` and `subs_end`

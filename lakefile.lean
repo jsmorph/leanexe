@@ -5,14 +5,12 @@ open Lake DSL
 /-- Whether Lake elaborated this configuration with `-K fast=true`, which builds this package's
 modules without the kernel's checks into `.lake/build-fast` and leaves the dependencies' checked
 builds in use.  Lake keeps the options of the last elaboration until `-R` elaborates the file again,
-and `tools/leanrun` adds `-R` when they differ from a command's
-(`docs/verified-manual.md#fast-builds`). -/
+so `make build` passes `-R` (`docs/verified-manual.md#fast-builds`). -/
 def fast : Bool := get_config? fast == some "true"
 
 /-- The thread count `-j N` of the `lean` processes that `lake build` starts for this package's
 modules, from `-K leanThreads=N`, and Lean's default, the processor count, without it.  The option
-stays with the cached configuration until the next `lake -R`
-(`docs/verified-manual.md#toolsleanrun-and-the-shared-lock`).  Lake leaves weak arguments out of a
+stays with the cached configuration until the next `lake -R`.  Lake leaves weak arguments out of a
 module's trace, so the option rebuilds nothing. -/
 def leanThreads : Array String :=
   match get_config? leanThreads with
@@ -84,7 +82,7 @@ lean_exe «a64-fpexhaust» where
   srcDir := "tests"
   root := `TestSupport.A64.FpExhaustMain
 
--- The comparison of the Cortex-M7 encoder with the GNU assembler (tests/baremetal/m7-encode.sh)
+-- The comparison of the Cortex-M7 encoder with the GNU assembler (make m7-encode)
 -- and the co-simulation of the Cortex-M7 model (tests/baremetal/m7-cosim.sh); not default
 -- targets.
 lean_exe «m7-encode» where
@@ -101,7 +99,7 @@ lean_exe «m7-windows» where
   srcDir := "tests"
   root := `TestSupport.M7.WindowsMain
 
--- The comparison of the AArch64 encoder with the GNU assembler (tests/baremetal/a64-encode.sh);
+-- The comparison of the AArch64 encoder with the GNU assembler (make a64-encode);
 -- not a default target.
 lean_exe «a64-encode» where
   srcDir := "tests"
@@ -154,80 +152,35 @@ lean_exe «xxhash64-vectors» where
   srcDir := "tests"
   root := `TestSupport.Hashing.XxHash64Vectors
 
--- The native checks of tests/regex/run.sh, compiled, since the interpreter of `lean --run` takes
--- most of an hour over the native check's inputs; not default targets.
-lean_exe «regex-native» where
+lean_exe «sha2-vectors» where
   srcDir := "tests"
-  root := `TestSupport.Regex.Native
+  root := `TestSupport.Hashing.Sha2Vectors
+
+lean_exe «hmac-vectors» where
+  srcDir := "tests"
+  root := `TestSupport.Hashing.HmacVectors
 
 lean_exe «regex-python-cases» where
   srcDir := "tests"
   root := `TestSupport.Regex.PythonCases
 
--- The case generators of tests/verified/run.sh, compiled so that their runs fit the driver's time
--- limit; not default targets.
+-- The programs of make bignum that evaluate the bignum functions and their specifications on the
+-- cases of tests/bignum/*check.mjs; not default targets.
+lean_exe «bignum-lines» where
+  srcDir := "tests"
+  root := `TestSupport.Bignum.Lines
+
+lean_exe «bignum-second-lines» where
+  srcDir := "tests"
+  root := `TestSupport.Bignum.SecondLines
+
+lean_exe «bignum-third-lines» where
+  srcDir := "tests"
+  root := `TestSupport.Bignum.ThirdLines
+
+-- The case generators that make case-lines runs; not default targets.
 lean_exe «verified-cases» where
   root := `Verified.Examples.Cases
-
-lean_exe «verified-cases-treecopy» where
-  root := `Verified.Examples.TreeCopyCasesMain
-
-lean_exe «verified-cases-treecore» where
-  root := `Verified.Examples.TreeCasesMain
-
-lean_exe «verified-cases-lists» where
-  root := `Verified.Examples.ListsCasesMain
-
-lean_exe «verified-cases-signed» where
-  root := `Verified.Examples.SignedCasesMain
-
-lean_exe «verified-cases-composition» where
-  root := `Verified.Examples.CompositionCasesMain
-
-lean_exe «verified-cases-scalarcomposition» where
-  root := `Verified.Examples.ScalarCompositionCasesMain
-
-lean_exe «verified-cases-relocation» where
-  root := `Verified.Examples.RelocationCasesMain
-
-lean_exe «verified-cases-wgsl» where
-  root := `Verified.Examples.WgslWasmCasesMain
-
-lean_exe «verified-cases-gpt32» where
-  root := `Demos.Gpt32.VerifiedWasmCasesMain
-
-lean_exe «verified-cases-listrecursion» where
-  root := `Verified.Examples.ListRecursionCasesMain
-
-lean_exe «verified-cases-listloops» where
-  root := `Verified.Examples.ListLoopsCasesMain
-
-lean_exe «verified-cases-listtail» where
-  root := `Verified.Examples.ListTailCasesMain
-
-lean_exe «verified-cases-recursivetypes» where
-  root := `Verified.Examples.RecursiveTypesCasesMain
-
-lean_exe «verified-cases-sha256» where
-  srcDir := "tests"
-  root := `TestSupport.Hashing.Sha256CasesMain
-
-lean_exe «verified-cases-sha512» where
-  srcDir := "tests"
-  root := `TestSupport.Hashing.Sha512CasesMain
-
-lean_exe «verified-cases-hmac» where
-  srcDir := "tests"
-  root := `TestSupport.Hashing.HmacCasesMain
-
-lean_exe «verified-cases-taggedtypes» where
-  root := `Verified.Examples.TaggedTypesCasesMain
-
-lean_exe «verified-cases-heapsums» where
-  root := `Verified.Examples.HeapSumsCasesMain
-
-lean_exe «verified-cases-typedtrees» where
-  root := `Verified.Examples.TypedTreesCasesMain
 
 lean_exe «verified-cases-arraytrees» where
   root := `Verified.Examples.ArrayTreesCasesMain
@@ -235,49 +188,13 @@ lean_exe «verified-cases-arraytrees» where
 lean_exe «verified-cases-buffertrees» where
   root := `Verified.Examples.BufferTreesCasesMain
 
-lean_exe «verified-cases-regex» where
-  srcDir := "tests"
-  root := `TestSupport.Regex.CasesMain
-
-lean_exe «verified-cases-sha3» where
-  srcDir := "tests"
-  root := `TestSupport.Hashing.Sha3CasesMain
-
-lean_exe «verified-cases-crc» where
-  srcDir := "tests"
-  root := `TestSupport.Hashing.CrcCasesMain
-
-lean_exe «verified-cases-crcbitwise» where
-  srcDir := "tests"
-  root := `TestSupport.Hashing.CrcBitwiseCasesMain
-
-lean_exe «verified-cases-siphash» where
-  srcDir := "tests"
-  root := `TestSupport.Hashing.SipHashCasesMain
-
-lean_exe «verified-cases-xxhash64» where
-  srcDir := "tests"
-  root := `TestSupport.Hashing.XxHash64CasesMain
-
-lean_exe «verified-cases-slew» where
-  srcDir := "tests"
-  root := `TestSupport.Slew.CasesMain
-
 lean_exe «verified-cases-energy» where
   srcDir := "tests"
   root := `TestSupport.Energy.CasesMain
 
-lean_exe «verified-cases-orderbook» where
-  srcDir := "tests"
-  root := `TestSupport.OrderBook.CasesMain
-
 lean_exe «verified-cases-rcv» where
   srcDir := "tests"
   root := `TestSupport.Rcv.CasesMain
-
-lean_exe «verified-cases-rcv-maine» where
-  srcDir := "tests"
-  root := `TestSupport.Rcv.MaineCasesMain
 
 lean_exe «rcv-bound» where
   srcDir := "tests"
@@ -465,7 +382,7 @@ lean_exe «native-verified» where
   supportInterpreter := true
 
 -- The module cases that tests/native/verified.sh runs natively, compiled as the case generators
--- of tests/verified/run.sh are; not a default target.
+-- of make case-lines are; not a default target.
 lean_exe «native-module-cases» where
   srcDir := "tests"
   root := `TestSupport.Native.ModuleCases

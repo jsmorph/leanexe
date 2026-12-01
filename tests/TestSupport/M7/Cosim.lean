@@ -10,7 +10,7 @@ The co-simulation of the Cortex-M7 model of `LeanExe/M7/Machine.lean` against QE
 whose processor is an emulated Cortex-M7.  `harness` writes an assembly file of cases, each an
 instruction of one of the model's forms with a state drawn from SplitMix64: r0 to r12, SP, LR, the
 flags, and a window of 64 bytes of memory.  The file's `main` runs every case under the startup
-code of `tools/baremetal/armv7m/start.S` and then calls `cosim_print` of
+code of `baremetal/armv7m/start.S` and then calls `cosim_print` of
 `tests/baremetal/m7cosim.c`, which prints each case's state before and after its instruction.
 
 A case copies its window into `cosim_win`, adds the window's address to the table entries of the

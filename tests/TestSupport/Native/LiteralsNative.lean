@@ -11,7 +11,7 @@ The theorems that `verified_compile` adds for the literal and byte examples.  Th
 each module contains every one of its functions.  The literal example's module has a literal
 pool, so its functions' theorems are `ImplementsStatic`, whose premises add that the pool holds
 the literals, and their theorems `p.f.native` are `NativeStaticImpl`.  The byte example's module
-has no literal, and its theorems `p.f.native` are `NativeImpl`.  `tests/native/bytes.sh` runs the
+has no literal, and its theorems `p.f.native` are `NativeImpl`.  `make native-bytes` runs the
 cases of both examples on their translations.
 -/
 

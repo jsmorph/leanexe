@@ -65,14 +65,14 @@ The executable `crc-vectors`, built from [the vector check](../../../tests/TestS
 The vector check also runs the bitwise functions on every message from the CRC of no bytes: `crc32Byte` over the message's bytes, and `crc32Word` over its words of eight bytes from the most significant, the last word filled with bytes after the message and passed with the count of the message's bytes in it.  A second run passes nonzero high bits in each CRC and byte argument and the count 2^64 - 1 for each full word.  Both runs agree with zlib on all 273 messages.  [The cases of `crcBitwise`](../../../tests/TestSupport/Hashing/CrcBitwiseCases.lean) compare 417 calls in Wasmtime and in the module's translation to C with the CRC-32 that `zlib.crc32` gives, which [the generator](../../../data/hashing/crc/bitwise.py) writes to `data/hashing/crc/bitwise.txt`, and 16 calls of `crc32Reg` from registers with high bits with the table program's step.  The calls include CRC arguments and bytes with high bits set, counts from 0 to beyond 8, and the two words of the check string, `0x3132333435363738` with the count 8 and `0x3900000000000000` with the count 1, whose result is `0xCBF43926`.  Each case requires that the call allocate nothing.
 
 ```sh
-tools/leanrun --timeout 1h lake build Library.Hashing.Crc.Bytes Library.Hashing.Crc.Bitwise.Compiled \
+lake build Library.Hashing.Crc.Bytes Library.Hashing.Crc.Bitwise.Compiled \
   TestSupport.M7.CrcBitwise crc-vectors
-tools/leanrun --timeout 10m .lake/build/bin/crc-vectors
-tests/verified/run.sh --cases crc
-tests/verified/run.sh --cases crcBitwise
-tests/native/verified.sh --module crcBitwise
-tools/leanrun --timeout 10m lake env lean Library/Hashing/Crc/File.lean
-tools/leanrun --timeout 10m lake env lean Library/Hashing/Crc/Bitwise/File.lean
+lake env .lake/build/bin/crc-vectors
+make file-crc cases-crc
+make file-crcBitwise cases-crcBitwise
+make native-verified-crcBitwise
+lake env lean Library/Hashing/Crc/File.lean
+lake env lean Library/Hashing/Crc/Bitwise/File.lean
 ```
 
 ## References

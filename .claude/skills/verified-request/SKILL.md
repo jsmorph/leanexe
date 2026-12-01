@@ -26,8 +26,8 @@ the result, and `top` has increased by at most the bound.
 [`tools/verified-request-check`](../../../tools/verified-request-check) writes the statement
 itself.  It accepts the run only if `compute_callSpec` proves the statement with no axioms beyond
 `propext`, `Classical.choice`, and `Quot.sound`, the specification is the one the review accepted,
-and the module returns `expected` on every sample in Wasmtime and, where CompCert is installed, in
-the module's translation to C.  The verified compiler's generated theorems state that the module
+and the module returns `expected` on every sample in Wasmtime and in the module's translation to
+C, which CompCert 3.18 compiles.  The verified compiler's generated theorems state that the module
 computes the program, so the run proves that the program equals the specification.  The theorem
 says nothing about the request beyond what `expected` says, so the independent review of
 `expected` against the request is the only check that the theorem states what the request asks.
@@ -135,7 +135,7 @@ verified_compile compiled := [f, …, compute]
 end Examples.Name
 ```
 
-Build it with `tools/leanrun --timeout 60m lake build Examples.Name.Compiled`.  A rejected form
+Build it with `lake build Examples.Name.Compiled`.  A rejected form
 names its term in the message, and the manual's restrictions table gives the rewrite.  Then run
 `tools/verified-request-check --run NAME`, which emits the module and runs the samples in Wasmtime
 without proofs, and fix the program until every sample passes.  Before the proofs, read the
@@ -210,7 +210,7 @@ proving](../../../docs/verified-manual.md#proving) describes the generated theor
 Rewrite a bound with `compiled.compute.bound_eq` and read the goal before choosing lemmas, and
 never evaluate a bound with `#eval`, which runs the interpreter of the reflected program and can
 take minutes.  A `simp` call that unfolds a large term may need `set_option maxHeartbeats 1000000
-in`.  Build with `tools/leanrun --timeout 60m lake build Examples.Name.Proof` and then
+in`.  Build with `lake build Examples.Name.Proof` and then
 `Examples.Name.Compiled`.  End the stage with the lessons of the proofs that apply beyond this
 program: a missing lemma, a tactic that misled, or a goal shape that no entry names.  Write each
 such lesson that names existing declarations as a new entry or a change to an entry under
@@ -220,9 +220,9 @@ lesson as a proposal in the same form in `journal.md`.
 
 ## Stage 4: acceptance and records
 
-1. Run `tools/verified-request-check NAME`.  It must print the theorem line, the module,
-   `samples: N passed, 0 failed`, and either `native samples: N passed, 0 failed` or the line that
-   says CompCert's tools were not found.
+1. Run `tools/verified-request-check NAME`, which needs CompCert 3.18's `ccomp` and `clightgen`.
+   It must exit with status 0.  It prints no report: a check that fails prints its difference or
+   error and ends the run.
 2. Write `README.md` with these sections: "Request, specification, review, and program" (the
    request, the specification and its decisions, the review, and the program), a section whose
    heading states the main theorem, such as "The module searches the tree" (a table of
@@ -236,7 +236,8 @@ lesson as a proposal in the same form in `journal.md`.
    Examples.Name.Compiled` to [`Examples/Verified.lean`](../../../Examples/Verified.lean).  Add
    `public import Examples.Name.Spec` and `public import Examples.Name.Samples` to [the verified
    cases](../../../Verified/Examples/Cases.lean), and at the end of `portCases` a loop that prints
-   each sample in the verified driver's format, as the running-maximum loop does:
+   each sample in the case format that `tests/verified/cases.py` reads, as the running-maximum
+   loop does:
 
    ```lean
      for xs in _root_.Examples.Name.samples do
@@ -247,19 +248,19 @@ lesson as a proposal in the same form in `journal.md`.
    The sixth field is the number of blocks that stay allocated after the call: one for each array
    argument, which the host allocates, and one for an array result.  A program from two words to a
    word has the line `s!"NAME|compute|i64|i64:{a} i64:{b}|{_root_.Examples.Name.expected (a,
-   b)}|0"`.  Run `tests/verified/run.sh --cases NAME`, and `tests/native/verified.sh --module NAME`
-   where CompCert is installed.  The registry entry gives the module its native coverage: the
-   native driver translates every module of the registry to C, compiles it with CompCert, and runs
-   its cases.
-4. Run the required checks of a new example: the acceptance check of step 1, `tests/verified/run.sh --cases
-   NAME`, `tests/native/verified.sh --module NAME`, a build of every module that the run adds or
-   changes and of those that import them, and the VKB check.  The build is `tools/leanrun
-   --timeout 3h lake build Examples.Name.Compiled Examples.Verified Verified
-   Verified.Examples.Cases verified-cases native-verified native-module-cases`, and the VKB check is
-   `tools/leanrun --timeout 10m lake env lean --run VKB/Check.lean VKB/entries`.  [The verified
+   b)}|0"`.  Run `make file-NAME cases-NAME`, and `make native-verified-NAME`
+   where CompCert is installed.  The registry entry gives the module its native coverage: `make
+   native-verified` translates every module of the registry to C, compiles it with CompCert, and
+   runs its cases.
+4. Run the required checks of a new example: the acceptance check of step 1, `make file-NAME
+   cases-NAME`, `make native-verified-NAME`, a build of every module that the run adds
+   or changes and of those that import them, and the VKB check.  The build is `lake build
+   Examples.Name.Compiled Examples.Verified Verified Verified.Examples.Cases verified-cases
+   native-verified native-module-cases`, and the VKB check is `make vkb`.  [The verified
    compiler manual's full check](../../../docs/verified-manual.md#the-full-check) remains the required check
    for a change to the verified compiler or the runtime.
-5. Report the result to the user with the theorem line, the sample counts, the results of those checks,
+5. Report the result to the user with the axiom report that the check of step 1 prints, the number
+   of samples, the results of those checks,
    the VKB entries that the run wrote or changed, and the proposals in `journal.md`.  Commit only when the user's instructions call for it, after those checks pass.
 
 Keep `journal.md` during the run in natural prose: the decisions in the specification, the

@@ -35,16 +35,16 @@ and when it copies.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Updates.Compiled
+lake build Examples.Updates.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Updates.Compiled Examples.Updates.compiled.module build/verified/exampleUpdates.wasm
 build/tools/leanexe-wasmtime-host call build/verified/exampleUpdates.wasm pushTwo array-u64 \
   array-u64:1,2 i64:3 i64:4
 build/tools/leanexe-wasmtime-host call build/verified/exampleUpdates.wasm insertErase array-u64 \
   array-u64:1,2,3 i64:1 i64:0 i64:9
-tests/verified/run.sh --cases exampleUpdates
-tests/native/verified.sh --module exampleUpdates
+make file-exampleUpdates cases-exampleUpdates
+make native-verified-exampleUpdates
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the
@@ -54,7 +54,7 @@ position 1 and then removes position 0, and prints `[9, 2, 3]`.
 
 [The verified compiler's cases](../../Verified/Examples/Cases.lean) take the arguments `pushArgs`
 and `updateArgs` of [`Cases.lean`](Cases.lean), with positions inside and past the end of each
-array, and [the verified driver](../../tests/verified/run.sh) compares the results in Wasmtime with
+array, and `make cases` compares the results in Wasmtime with
 native Lean.  [The native driver](../../tests/native/verified.sh) runs the same cases on the
 module's translation to C, compiled with CompCert.  The cases state one block left allocated by
 `pushTwo` and `insertErase`, which consume the host's array, and two by `setTwice` and `pushCopy`,

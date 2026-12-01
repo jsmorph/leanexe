@@ -4,7 +4,7 @@ import LeanExe.Native.ClightN.Read
 import ClightNDepth.DepthSpec
 
 /-!
-The statement `depth_terminates` of the instance that `clightn/check.sh` writes for the
+The statement `depth_terminates` of the instance that `clightn/check.py` writes for the
 bare-metal program of `recursive 1000` of `Verified/Examples/Fold.lean`, a recursion of depth
 1,000: N's program judgment holds of the definitions and `main` of `clightgen`'s file either with
 one volatile store to `lx_out` of each byte of the result and the result 0, or with no event and

@@ -12,7 +12,7 @@ integer `z`, returns +0 for `z = 0`, and otherwise rounds the real `z / 2^0`, wh
 `±(|z| · 2^149) / 1` of `fpRound32_q` (`cvt_val32`, `cvt_int32`), so `fpRound32_q` and
 `rsm_eq_rrm32` give Talos's `roundScaledMagnitude` of `|z| · 2^149`, which is `fromInt z`.  The
 signed theorem holds for the translation in which `asl_Int`'s `result` has the type Int
-(`fix-output.sh`); with lean-sail v6's coercion `CoeT Int x Nat`, SInt of a negative operand was
+(`fix-output.py`); with lean-sail v6's coercion `CoeT Int x Nat`, SInt of a negative operand was
 0.
 -/
 

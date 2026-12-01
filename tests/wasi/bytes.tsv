@@ -46,3 +46,5 @@ nestedBuild	bytes	i64:0	_	0	0
 nestedBuild	bytes	i64:1	ff	2	1
 nestedBuild	bytes	i64:3	ff0001	4	3
 nestedBuild	bytes	i64:9	ff0001020304050607	10	9
+buildPattern	bytes	i64:4294967296 i64:0	trap	_	_
+buildPattern	bytes	i64:18446744073709551615 i64:0	trap	_	_

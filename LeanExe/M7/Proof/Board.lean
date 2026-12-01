@@ -29,7 +29,7 @@ option bytes select (OPTCR reads 0xFFFFAAFD, IWDG_SW and WWDG_SW set), so that n
 and no interrupt, NMI, debug halt, debugger access, or DMA during the run.  The reset of
 `st-flash` does not meet the first condition: it leaves DHCSR's C_DEBUGEN set and DBGMCU_APB1_FZ
 at 0x1800, which a system reset keeps, and with C_DEBUGEN set a debug event halts the processor.
-`tools/baremetal/stlink_nrst.py` writes those registers' power-on values over SWD, leaves debug
+`baremetal/stlink_nrst.py` writes those registers' power-on values over SWD, leaves debug
 mode, and then pulses NRST.
 
 `boardWith_setup` runs the image of a program whose module has an area, laid out by

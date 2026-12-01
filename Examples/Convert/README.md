@@ -34,4 +34,4 @@ Each theorem states that the Image writes to the UART the eight bytes of a word 
 
 ## Cases
 
-[`Cases.lean`](Cases.lean) gives the inputs: the operands of the floor cases, the integers that round at a tie or past one at either width, each with its negation, and the floats of the special values.  [`SignedCases.lean`](../../Verified/Examples/SignedCases.lean) compares the exports with native Lean on every input, and `scale` on every integer with every gain of the cases, through `tests/verified/run.sh --cases convert`.
+[`Cases.lean`](Cases.lean) gives the inputs: the operands of the floor cases, the integers that round at a tie or past one at either width, each with its negation, and the floats of the special values.  [`SignedCases.lean`](../../Verified/Examples/SignedCases.lean) compares the exports with native Lean on every input, and `scale` on every integer with every gain of the cases, through `make file-convert cases-convert`.

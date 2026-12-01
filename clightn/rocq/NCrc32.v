@@ -1,5 +1,5 @@
 (* The bare-metal program of crcCheck 0x3837363534333231 0x39, CRC-32 of 123456789: from the
-   statement crc32_terminates of the instance that clightn/check.sh writes from clightgen's Coq
+   statement crc32_terminates of the instance that clightn/check.py writes from clightgen's Coq
    file crc32.v, which Lean proves in clightn/lean/Crc32.lean, crc32_asm gives by
    NInst.terminates_asm a termination of the Asm program with the trace of the bytes of the
    result and the result 0, or with no event and the code of unreachable. *)

@@ -10,7 +10,7 @@ potentials in the form of e-maxx's assignment algorithm, which returns an optima
 potentials `u`, `v` with `u i + v j ≤ c i j` for every pair and equality on the assignment's
 pairs.  A forbidden pair enters the solver with the cost `2⁵⁰`.  `instances` draws random costs
 from a linear congruential generator, and `certificates` gives, for each instance, the solver's
-certificate and its mutations.  `cases` prints the module cases for `tests/verified/run.sh`, and
+certificate and its mutations.  `cases` prints the module cases for `tests/verified/cases.py`, and
 `bits` prints, for `tests/gate/assignment.py`, one line per call:
 `check label n c perm u v status row col`, with each array as comma-separated words. -/
 

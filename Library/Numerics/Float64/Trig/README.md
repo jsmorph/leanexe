@@ -77,13 +77,13 @@ The theorems are in [the trigonometric theorem module](TrigTheorem.lean), [the a
 | `TrigNear.sin_near`, `cos_near` | For finite `x`, the word of `Trig.sin x` or `Trig.cos x` is finite and lies within `(71/50) · 2^-53` of `Real.sin` or `Real.cos` of `value x.toBits` (`F64Approx.FApprox`).  The proofs of the Bessel functions use these distances, which are tighter than the one-step bound next to 1. |
 | `TrigDistance.quadrant_distance` | For every exponent field from 1022 to 2046 and every significand `m` from `2^52` to `2^53 - 1`, `m · 2^(E-1075) · 2/π` lies more than `2^-63` from every integer. |
 
-Each module ends with `#print axioms` lines.  `tests/verified/run.sh` builds `Library.Numerics.Float64.Trig.TrigTheorem`, checks `TrigFile.lean` against the `trig.wasm` it has written, and fails unless both file theorems report exactly the three permitted axioms.  In its run, which passes that check, every `#print axioms` line of the trigonometric modules reports `propext`, `Classical.choice`, and `Quot.sound` or a subset of them, and `sin_within`, `cos_within`, `sin_bytes_accuracy`, and `cos_bytes_accuracy` report all three.  `TrigNear.sin_near` and `cos_near` report the same three axioms.
+Each module ends with `#print axioms` lines.  `make file-trig` writes `trig.wasm`, checks `TrigFile.lean` against it, and fails unless both file theorems report only the three permitted axioms.  Every `#print axioms` line of the trigonometric modules reports `propext`, `Classical.choice`, and `Quot.sound` or a subset of them, and `sin_within`, `cos_within`, `sin_bytes_accuracy`, and `cos_bytes_accuracy` report all three.  `TrigNear.sin_near` and `cos_near` report the same three axioms.
 
 ## Proof
 
 ### Modules
 
-The table groups the proof modules in `Library/Numerics/Float64/Trig/` by stage.  `TrigFile` adds the file theorem.  [The library aggregate](../../../../Library.lean) includes `TrigTheorem`, and `tests/verified/run.sh` builds it before checking `TrigFile`.
+The table groups the proof modules in `Library/Numerics/Float64/Trig/` by stage.  `TrigFile` adds the file theorem.  [The library aggregate](../../../../Library.lean) includes `TrigTheorem`.
 
 | Stage | Modules | Content |
 |---|---|---|
@@ -154,7 +154,7 @@ Powers such as `2^1088` in the context exceed the recursion depth of `omega`, `p
 
 [The accuracy check](../../../../tests/TestSupport/Numerics/TrigAccuracy.lean) compares `Trig.sin` and `Trig.cos` natively with the doubles nearest to `sin x` and `cos x` from [the integer reference](../../../../tests/TestSupport/Numerics/Reference.lean), which reduces with a 2,400-bit `π` from Machin's formula and sums the Taylor series at 300 bits, and it fails at the first result more than one step away.  It first compares the words of `invPi` and `halfPi` with `2/π` and `π/2` from the same `π`.  Its 180,031 arguments are 100,000 hashed values with exponents from `2^-30` to `2^1023` and both signs, 20,001 evenly spaced values from 0 to 100, the doubles at and next to the rounded `k · π/2` for `k` from 1 to 20,000, five hard arguments and their negatives (`6381956970095103 · 2^797`, `1647100`, `10^22`, `10^300`, and the largest finite double), and the 20 inputs of `WorstCases.sin` and `WorstCases.cos`.  Those 20 are the double-precision inputs that give the largest known errors of `sin` and `cos` in Tables 4 to 11 of Gladman, Innocente, Mather, Ozaki, and Zimmermann's report [16], whose Table 3 lists 0.831 and 0.834 units for FreeBSD 15.1 and 0.516 for GNU libc 2.44.
 
-In a run of `tests/verified/run.sh`, all 360,062 results, those of `sin` and `cos` at each argument, lie within one step of the reference, and 7,400 of them differ from it.  The largest measured distance therefore equals the proved bound.  The C library of the test run, glibc 2.41, lies within 8 steps, with 315 results unequal to the reference, and the 8 steps occur at `6381956970095103 · 2^797`, where its `cos` lies 7.95 units from a 1,200-digit computation.  The reference's docstrings state its truncation errors, below `2^-231` relative for every value the check compares, and no theorem proves them.
+In a run of the accuracy check, all 360,062 results, those of `sin` and `cos` at each argument, lie within one step of the reference, and 7,400 of them differ from it.  The largest measured distance therefore equals the proved bound.  The C library of the test run, glibc 2.41, lies within 8 steps, with 315 results unequal to the reference, and the 8 steps occur at `6381956970095103 · 2^797`, where its `cos` lies 7.95 units from a 1,200-digit computation.  The reference's docstrings state its truncation errors, below `2^-231` relative for every value the check compares, and no theorem proves them.
 
 ## Limits
 

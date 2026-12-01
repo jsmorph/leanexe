@@ -7,7 +7,7 @@ public import TestSupport.M7.Windows
 
 /-!
 The kernel's check of the code of the CRC-32 step for USART3 that `m7-windows image crc-usart3`
-writes.  `tests/baremetal/m7-image.sh` elaborates this file in the directory of that file, so
+writes.  `make m7-image` elaborates this file in the directory of that file, so
 `file_nat%` and `file_size%` read it, and no build target includes it.  The kernel evaluates
 `genProgram` on `crcUsart3Tick`'s module and index, the initial state `crcInit`, the code's base,
 the stack's limit at the area's end, the device window, and the code of `udivmod64`, and checks

@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/liblists.wasm`: the file holds
+/-! Checked after `make emit-liblists` writes `build/verified/liblists.wasm`: the file holds
 `encode compiled.module`, and it decodes to the module of `compiled.bytes`. -/
 
 namespace Library.Lists.Word.File

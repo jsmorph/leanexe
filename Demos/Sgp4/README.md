@@ -75,7 +75,7 @@ The proofs of the enclosing program use no accuracy theorem of `pow` and no encl
 
 ## Tests
 
-`tests/sgp4/run.sh` runs both programs in native Lean on the near-Earth element sets of the verification file of the Vallado code and compares them with the 221 states that the reference code printed.
+`make sgp4` runs both programs in native Lean on the near-Earth element sets of the verification file of the Vallado code and compares them with the 221 states that the reference code printed.
 
 | Measure | Result |
 |---|---|
@@ -86,7 +86,7 @@ The proofs of the enclosing program use no accuracy theorem of `pow` and no encl
 
 The reference code and the binary64 program stop their iteration for Kepler's equation at a correction below `10⁻¹²`, which moves the position by up to that times the semimajor axis, and the intervals contain the model's value with the exact root.  The test requires the status of the enclosing program to equal that of the binary64 program at every time, including the times after the decay of three objects.  It reads the same element sets through `Tle.propagate`, changes a digit of each line and expects status 10, writes the catalog fields in the Alpha-5 form and expects the unchanged status, and writes the eccentricity 0 and expects status 0.  It expects status 7 for an eccentricity of `10⁻⁴`, whose interval has points on both sides of a threshold of the model.
 
-`tests/verified/run.sh` with `--cases sgp4`, `--cases sgp4box`, or `--cases sgp4omm` compares a module with native Lean, audits the axioms of its theorems, and checks its file theorems.
+`make file-NAME cases-NAME` with `NAME` one of `sgp4`, `sgp4box`, and `sgp4omm` compares a module with native Lean and checks its file theorems, and `make axioms` audits the axioms of its theorems.
 
 | Module | Functions | Size | Calls compared |
 |---|---|---|---|

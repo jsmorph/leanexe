@@ -6,7 +6,7 @@ public import TestSupport.Host
 @[expose] public section
 
 /-! Cases of the conjunction module.  `cases` prints the module cases of `pc`, `assess`,
-`pcMessage`, and `assessMessage` for `tests/verified/run.sh`.  `bits` prints, for each valid input
+`pcMessage`, and `assessMessage` for `tests/verified/cases.py`.  `bits` prints, for each valid input
 of `pc` and each panel count, the bit patterns `m1 m2 c11 c12 c22 r n status lo hi` that
 `tests/conjunction/reference.py` checks against a reference value.  `messageBits` prints, for each
 input of the message form and each panel count, its kind, the bit patterns of the 25 inputs, `n`,

@@ -4,7 +4,7 @@ import LeanExe.Native.ClightN.Read
 import ClightNSha.ShaSpec
 
 /-!
-The statement `sha_reads` of the instance that `clightn/check.sh` writes for the program with
+The statement `sha_reads` of the instance that `clightn/check.py` writes for the program with
 input around the export `sha256` of `Library.Hashing.Sha256.compiled`: for every sequence `σ` of
 the values of its volatile loads, N's program judgment holds of the definitions and `main` of
 `clightgen`'s file with a trace whose `k`-th volatile load reads `σ k`.  `reads_n` carries the

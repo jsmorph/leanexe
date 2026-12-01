@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/taggedtypes.wasm`: the file holds
+/-! Checked after `make emit-taggedtypes` writes `build/verified/taggedtypes.wasm`: the file holds
 `encode TaggedTypes.compiled.module`, and it decodes to the module of `TaggedTypes.compiled.bytes`.
 -/
 

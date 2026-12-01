@@ -15,7 +15,7 @@ every value of the S bit and of the immediate fields, every machine whose progra
 is below 2^32, every platform, and every sequence of device values.  The theorems of `ADDW` and
 `SUBW` with SP as destination also take the premise that the result is a multiple of 4: the
 model clears bits 1 and 0 of a value written to SP, as the M-profile does, and the A-profile
-writes all 32 bits.  `tests/isla/m7-theorems.sh` elaborates the module and prints the axioms of
+writes all 32 bits.  `make m7-isla` elaborates the module and prints the axioms of
 its theorems.
 
 The traces compute the sum in 128 bits and write N, Z, C, and V as the bits of a word of 4 bits.

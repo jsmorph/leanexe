@@ -7,7 +7,7 @@ public import TestSupport.M7.DelimLoop
 /-!
 The kernel's check of the image of the echo of records of `dlUsart3Tick` for the NUCLEO-F767ZI
 that `m7-windows delim-board` writes, `delim.bin`, and the theorems over that file.
-`tests/baremetal/m7-board.sh check delim` elaborates this file in the directory of the image, so
+`make m7-board-delim` elaborates this file in the directory of the image, so
 that `file_nat%` and `file_size%` read it, and no build target includes it.  The kernel evaluates
 `bootProgram` on `dlUsart3Tick`'s module and index and the words of the initial state `dlInit`,
 with the layout `bootWith initOvrdis`, whose initialization writes `OVRDIS` to `USART_CR3` before

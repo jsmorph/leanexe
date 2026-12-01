@@ -28,7 +28,7 @@ hypothesis on the meanings `A` and list FPSR among the changed registers.  The f
 register leave `V_set`'s choice above bit 127, so their theorems list `_Z`, and `FMOV Wd`, `FCVTZU`,
 `FCVTZS`, and `FCMP` have one outcome.  The case splits of each backward lemma follow the conditions
 on the fields that the trace tests, which are those of the double-precision form of the same shape.
-`tests/isla/theorems.sh` elaborates the module and prints the axioms of its theorems.
+`make isla` elaborates the module and prints the axioms of its theorems.
 -/
 
 namespace TestSupport.A64.Isla

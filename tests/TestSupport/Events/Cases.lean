@@ -5,7 +5,7 @@ public import TestSupport.Host
 
 @[expose] public section
 
-/-! Cases of the event-window module for `tests/verified/run.sh --cases events`: the shadow of a
+/-! Cases of the event-window module for `make file-events cases-events`: the shadow of a
 low orbit with the three cones and a padding, a geostationary orbit, an eccentric orbit, the
 exclusion events of an inertial vector and of a vector in the orbit's frame, the caps, rejected
 enclosures, invalid inputs, and orbits and events that a linear congruential generator draws. -/

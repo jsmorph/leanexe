@@ -107,15 +107,14 @@ execution tests.
 ## Build and run
 
 ```sh
-tests/running-sum/run.sh
+make running-sum
 printf '12\n-5\n20\n' | .lake/build/bin/running-sum-native
 printf '12\n-5\n20\n' | build/tools/leanexe-wasmtime-host run build/running-sum/sum.wasm
 ```
 
 Commands run from the repository root, and [the host
-setup](../../docs/verified-manual.md#the-wasmtime-host) provides the pinned Wasmtime host.  [The
-application driver](../../tests/running-sum/run.sh) builds the proofs and `running-sum-native`,
-writes `build/running-sum/sum.wasm`, audits the axioms of the proofs, tests native arithmetic and
+setup](../../docs/verified-manual.md#the-wasmtime-host) provides the pinned Wasmtime host.  `make
+running-sum` writes `build/running-sum/sum.wasm`, tests native arithmetic and
 stream handling, exercises scripted Wasm transfers and failures, compares native and Wasmtime
 output and status, checks interactive output before EOF, and checks the exit status after a read
 error from a directory and, where `/dev/full` exists, a write error from `/dev/full`.  The other

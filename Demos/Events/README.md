@@ -71,7 +71,7 @@ output  0        status: 0 complete, 1 stopped at C, 2 invalid input (2, 0, 0, 0
 
 ## Theorems
 
-Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and `Quot.sound`, which [the axiom audit](../../tests/events/Axioms.lean) reports.  For an input `xs`, `Condition xs t` is the condition of its event for its Kepler trajectory at `t` minutes, `Returned out t` states that `t` lies between the ends of run `j` of the output for some `j` with `6 + 3j` below the output's size, and `valid xs` is the input check of the interface.
+Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and `Quot.sound`, which `make axioms` checks.  For an input `xs`, `Condition xs t` is the condition of its event for its Kepler trajectory at `t` minutes, `Returned out t` states that `t` lies between the ends of run `j` of the output for some `j` with `6 + 3j` below the output's size, and `valid xs` is the input check of the interface.
 
 | Code | Theorem | File | Statement |
 |---|---|---|---|
@@ -94,7 +94,7 @@ The proofs of [`Isolation.lean`](Isolation.lean) hold for any event with two fun
 
 ## Tests
 
-`tests/verified/run.sh --cases events` writes the module, validates it, compares `events` with native Lean on [the module cases](../../tests/TestSupport/Events/Cases.lean), runs the axiom audit, and checks the file theorems.  The cases hold the three cones and a padding on a low orbit, a geostationary and a Molniya orbit, the two vector events, the caps, rejected enclosures, invalid inputs, and 12 inputs from a linear congruential generator.  All 28 cases agree with native Lean bit for bit, and the 34 theorems of the audit report only the three permitted axioms.
+`make file-events cases-events` writes the module, validates it, compares `events` with native Lean on [the module cases](../../tests/TestSupport/Events/Cases.lean), and checks the file theorems.  The cases hold the three cones and a padding on a low orbit, a geostationary and a Molniya orbit, the two vector events, the caps, rejected enclosures, invalid inputs, and 12 inputs from a linear congruential generator.  All 28 cases agree with native Lean bit for bit, and the 34 theorems of the former audit `tests/events/Axioms.lean` reported only the three permitted axioms.
 
 [The oracle](../../tests/events/oracle.py) checks the module against dense sampling of the model, written apart from the program.  It solves Kepler's equation and evaluates the USNO formula and each event's functions on its own, in binary64 at a step of `10⁻³` minutes with both ends of the window sampled, and in mpmath at 30 digits for samples near zero and for the refinement of each crossing to `10⁻¹⁰` minutes.  [The requirements](requirements.md#tests) list its checks: the stated status and counts, the order of the runs, every sampled and refined time of the condition in a run, every sampled and refined time without it outside the runs labeled 1, the same for trajectories displaced by the padding, and the method's bound on the runs where the margins far exceed rounding.  [The harness](../../tests/events/events.mjs) calls the module under Node in a fresh instance for each case.
 

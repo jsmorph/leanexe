@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/arraytrees.wasm`: the file holds
+/-! Checked after `make emit-arraytrees` writes `build/verified/arraytrees.wasm`: the file holds
 `encode ArrayTrees.compiled.module`, and it decodes to the module of `ArrayTrees.compiled.bytes`. -/
 
 namespace Verified.Examples.ArrayTreesFile

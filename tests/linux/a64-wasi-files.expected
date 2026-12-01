@@ -1,0 +1,49 @@
+files 1
+scenario p 0 0
+scenario f 0 0
+scenario c 0 0
+scenario h 0 0
+scenario t 0 0
+scenario m 0 0
+scenario c-closed 0 0
+strace c 0
+strace h 0
+strace t 0
+qemu p 1
+qemu f 1
+qemu c 1
+qemu h 1
+qemu t 1
+qemu 1 1
+qemu 2 1
+qemu 3 1
+qemu 4 1
+qemu 5 1
+qemu 6 1
+qemu 7 1
+qemu 8 1
+qemu 9 1
+qemu files 1
+limit 1024 0 2046 29 254 255 0
+limit 2048 2 2042
+trap 1 2
+trap 2 2
+trap 3 2
+trap 4 2
+trap 5 2
+trap 6 2
+trap 7 2
+trap 8 2
+trap 9 2
+openat2(0x3, PATH, HOW, 0x18)
+fault again3 0 5
+fault again4 29 4
+fault again 29 4
+fault d1024 2 1
+fault d4096 2 1
+fault eio 29 1
+fault five 2 1
+fault max-openat2 29 1
+fault max-close 29 1
+fault max-read 29 2
+fault max-write 29 1

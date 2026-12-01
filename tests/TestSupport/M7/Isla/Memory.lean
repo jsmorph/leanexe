@@ -17,7 +17,7 @@ device window, 0x40000000 to 0x4003fffc.  The SP forms state the alignment as SP
 being multiples of 4, the invariant under which the A-profile's R[13] and the M-profile's
 `SP<31:2>:'00'` (B1.4.7) agree.  Each theorem assumes the descriptor that the walk reads from
 `Mach.far`, `0x745` at 0x100000000 for the GiB of DTCM and `0x0060000040000441` at 0x100000008 for
-the GiB of the device window.  `tests/isla/m7-theorems.sh` elaborates the module and prints the
+the GiB of the device window.  `make m7-isla` elaborates the module and prints the
 axioms of its theorems.
 
 The trace's memory event carries no memory type, and the semantics takes an access as a device

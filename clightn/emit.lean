@@ -8,14 +8,14 @@ import Demos.Energy.Loop
 import LeanExe.Native.Bare
 
 /-!
-Writes, for each instance that `clightn/check.sh` names, the C text of its whole program to
+Writes, for each instance that `clightn/check.py` names, the C text of its whole program to
 `DIR/NAME/NAME.c`, as `native-bare` writes it (`tests/TestSupport/Bare/Emit.lean`), and, for a
 bare-metal program, the bytes of its output, separated by commas, to `DIR/NAME/NAME.bytes`.  The
 program of each instance is that of the theorem that its Lean proof carries: the entry, the
 arguments, and the kind of result of a bare-metal program, the entry of a program with input,
 the step and the initial state of a controller, and the step and the words of the initial state
 of a program with requests.  The emitter is untrusted, since each proof checks that renaming the
-theorem's program gives the program of `clightgen`'s file.  `clightn/check.sh` runs it with
+theorem's program gives the program of `clightgen`'s file.  `clightn/check.py` runs it with
 `lake env lean --run`.
 -/
 

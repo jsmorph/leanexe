@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/modes.wasm`: the file holds
+/-! Checked after `make emit-modes` writes `build/verified/modes.wasm`: the file holds
 `encode Modes.compiled.module`, and it decodes to the module of `Modes.compiled.bytes`. -/
 
 namespace Verified.Examples.ModesFile

@@ -17,7 +17,7 @@ bounding its error.
 ## The compiled module and its theorems
 
 [The verified compilation](Verified.lean) compiles the model's functions, from `dot` to
-`sampleTopK`, with `verified_compile`, and `tests/verified/run.sh` writes the module to
+`sampleTopK`, with `verified_compile`, and `make emit` writes the module to
 `build/verified/gpt.wasm`.  For each function `f`, the generated theorem `compiled.f.implements`
 states that the module computes `f` bit for bit, unless the call stops at `unreachable`, and
 `compiled.f.trapFree` excludes the stop when `top` is at least the allocation bound
@@ -83,22 +83,21 @@ and `sampleTopK`.  It also rejects `forward`, whose 28 parameters exceed its lim
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Demos.Gpt.Causal Demos.Gpt.Exact \
+lake build Demos.Gpt.Causal Demos.Gpt.Exact \
   Demos.Gpt.VerifiedGeneration
-tests/verified/run.sh --cases gpt
+make file-gpt gpt
 uv run tests/gpt/gpt2_compare.py
 uv run tools/gpt2.py --output-tokens 8 --prompt "It was a dark and stormy night"
 ```
 
 The commands build the proofs, write and test the module, compare it with Hugging Face's model, and
 generate text, with the setup of [the repository README](../../README.md#commands).
-`tests/verified/run.sh --cases gpt` writes the module, validates it with `wasm-tools`, and runs
-[`tests/gpt/run.sh`](../../tests/gpt/run.sh), which compares the module with native Lean on the
-2,733 cases of [`tests/gpt/Cases.lean`](../../tests/gpt/Cases.lean), and
+`make file-gpt` writes the module, validates it with `wasm-tools`, checks `VerifiedFile.lean`
+against the file it wrote, and requires the axiom reports of both file theorems to name only
+`propext`, `Classical.choice`, and `Quot.sound`.  `make gpt` compares the module with native Lean on
+the 2,733 cases of [`tests/gpt/Cases.lean`](../../tests/gpt/Cases.lean) and runs
 [`tests/gpt/sessions.sh`](../../tests/gpt/sessions.sh), which checks that sessions free every
-allocation.  Without `--cases`, the driver also checks `VerifiedFile.lean` against the file it wrote
-and requires the axiom reports of both file theorems to name only `propext`, `Classical.choice`, and
-`Quot.sound`.
+allocation.
 
 [`tests/gpt/gpt2_compare.py`](../../tests/gpt/gpt2_compare.py) downloads the pinned GPT-2 124M
 checkpoint, writes its weights to `build/gpt2-124m/`, about 1.0 GB, and compares `forward` and the

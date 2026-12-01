@@ -23,7 +23,7 @@ bits of `SMCR_EL1` and `SMCR_EL2`, as that of `FMOV Xd, Dn` does, and every bran
 The proofs walk the traces with the tactics of `LeanExe/A64/Isla/Walk.lean` and
 `LeanExe/A64/Isla/Float.lean`.  The forward lemma takes every path to `exec`'s state, and the
 backward lemma builds one, after a case split on the destination register 31, the zero register,
-and under `sme` on those bits.  `tests/isla/theorems.sh` elaborates the module and prints the
+and under `sme` on those bits.  `make isla` elaborates the module and prints the
 axioms of its theorems.
 
 The theorems whose names end in `_vhe` state the same for the traces of `tests/isla/linux-vhe`,

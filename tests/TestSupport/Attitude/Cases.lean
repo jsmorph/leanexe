@@ -6,7 +6,7 @@ public import TestSupport.Host
 @[expose] public section
 
 /-! Cases of the attitude module.  `cases` prints the module cases of `triad` for
-`tests/verified/run.sh`, and `bits` prints, for each input, its class, the bits of the fourteen
+`tests/verified/cases.py`, and `bits` prints, for each input, its class, the bits of the fourteen
 arguments and of the true attitude's quaternion, and the result, which
 `tests/attitude/reference.py` checks against an independent computation in mpmath.
 

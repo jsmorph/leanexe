@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/signed.wasm`: the file holds
+/-! Checked after `make emit-signed` writes `build/verified/signed.wasm`: the file holds
 `encode Signed.compiled.module`, and it decodes to the module of `Signed.compiled.bytes`. -/
 
 namespace Verified.Examples.SignedFile

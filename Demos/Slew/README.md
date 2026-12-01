@@ -141,7 +141,7 @@ has at most 1,025 edges.
 ## Theorems
 
 Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and
-`Quot.sound`, which [the axiom audit](../../tests/slew/Axioms.lean) and the file check confirm.
+`Quot.sound`, which the axiom check and the file check confirm.
 For an input `xs`, status 1 means `(plan xs)[0] = 1`, and `q_g`, `n_g`, and `θ_g` are the
 quaternion, axis, and angle of segment `g` of the output, with the goal quaternion as `q_K`.
 The real value of a float is the real number that it represents, and the real value of a
@@ -313,28 +313,23 @@ measured.  No theorem concerns the header's count of finalized nodes.
 
 ## Building and testing
 
-The commands run from the repository root.  They require Lean through Elan at the version in
-[the toolchain file](../../lean-toolchain), `wasm-tools`, and the Wasmtime host that
-`tools/build-wasmtime-host.sh` builds after `tools/download-wasmtime.sh`, as
-[the repository's commands](../../README.md#commands) describe.  The first build covers every
-module of the planner except the file theorems, which read the written module.
+The commands run from the repository root.  They require Lean through Elan at the version in [the
+toolchain file](../../lean-toolchain) and `wasm-tools`, as [the repository's
+commands](../../README.md#commands) describe.  `make build` builds the Wasmtime host, the case
+programs, and every module of the planner except the file theorems, which read the written module.
 
 ```sh
-tools/download-wasmtime.sh
-tools/build-wasmtime-host.sh
-tools/leanrun --timeout 60m lake build Demos.Slew.Optimal Demos.Slew.Premise Demos.Slew.Bound
-tests/verified/run.sh --cases slew
-tools/leanrun --timeout 10m lake env lean Demos/Slew/File.lean
-tools/leanrun --timeout 30m lake build TestSupport.Slew.CasesMain
-tools/leanrun --timeout 10m lake env lean --run tests/TestSupport/Slew/CasesMain.lean --summary
+make build
+make file-slew cases-slew
+lake env lean Demos/Slew/File.lean
+printf 'import TestSupport.Slew.Cases\n#eval TestSupport.Slew.Cases.run true\n' | lake env lean --stdin
 ```
 
-`tests/verified/run.sh --cases slew` writes and validates `build/verified/slew.wasm`, runs
-[the edge test](../../tests/slew/edges.sh), runs [the axiom audit](../../tests/slew/Axioms.lean),
-which fails on any axiom other than the three, checks the file theorems, and compares the module
-with native Lean on the generated cases.  The full `tests/verified/run.sh` runs the same steps and
-checks the file theorems in its loop over the written modules.  Among Lake's build messages, a
-passing run of `--cases slew` prints these lines.
+`make file-slew cases-slew` writes and validates `build/verified/slew.wasm`, checks the file
+theorems, and compares the module with native Lean on the generated cases.  `make axioms` fails on
+any axiom other than the three, and `make slew-edges` compares the export `edgeOk` with native Lean
+on 100,000 edges.  Among Lake's build messages, a passing run of the former
+`tests/verified/run.sh --cases slew` printed these lines.
 
 ```text
 random: 40000 edges, 13866 accepted
@@ -348,10 +343,10 @@ native Lean: 0 accesses past the end and 0 insertIdx! past the end, as the cases
 verified: passed 2077 failed 0
 ```
 
-`Demos/Slew/File.lean` prints the axiom reports of `slew_file` and `slew_file_decode`, and
-`CasesMain.lean --summary` prints the count of each class's statuses, as the table of
-[the tests](#tests) gives them.  In runs on an aarch64 Linux machine with the proof modules
-built, the generator took 14 s, the edge test 9 s, and the whole of
+`Demos/Slew/File.lean` prints the axiom reports of `slew_file` and `slew_file_decode`, and the
+last command prints the count of each class's statuses, as the table of [the tests](#tests) gives
+them.  In runs on an aarch64 Linux machine with the proof modules built, the
+generator took 14 s, the edge test 9 s, and the whole of the former
 `tests/verified/run.sh --cases slew` 92 s.  In the host, a call took at most 51 ms for a plan of 500
 waypoints and 18 to 28 ms for a call of `atan2`, which measures the start of the host and the
 compilation of the module.  These times come from single runs and vary by machine.
@@ -386,7 +381,7 @@ the upper settling time, the lower `maxEdge`, the goal's norm, a waypoint's norm
 norm, and a cosine below -1.  The cases also call the `atan2` export on all 225 pairs of 15
 special values and on 1,000 random arguments.
 
-[The edge test](../../tests/slew/edges.sh) compares the module's `edgeOk` export with native Lean
+`make slew-edges` compares the module's `edgeOk` export with native Lean
 on 100,000 single-cone edges from [the edge generator](../../tests/TestSupport/Slew/Edges.lean), all
 in one session of the host, the program in `build/tools/leanexe-wasmtime-host` that calls a
 module's exports through Wasmtime.  The edges are 40,000 random rotations, 30,000 cones that graze a

@@ -12,7 +12,7 @@ byte of the access in the RAM GiB, for every value of the fields `imm12`, `Rn`, 
 `memory`, under the profiles `tcg` and `kvm`.  The two traces differ: under `kvm`, FEAT_LSE2 lets
 an unaligned access within 16 bytes run as one access, and the exception entry of the alignment
 fault writes more fields of `PSTATE`, so each profile has its own proof.
-`tests/isla/theorems.sh` elaborates the module and prints the axioms of its theorems.
+`make isla` elaborates the module and prints the axioms of its theorems.
 
 A theorem states as premises, in the model's terms, the constraints that the trace's `assume`
 events and fixed reads check.  The mask constraint of `traces.sh` puts `u.ttbr0`, the value of

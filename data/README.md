@@ -11,9 +11,9 @@
 | [XXH64](hashing/xxhash64/NOTICE) | Reference lengths, seeds, and digests.  The notice specifies the generator that reconstructs each message. | [XXH64 vector test](../tests/TestSupport/Hashing/XxHash64Vectors.lean) |
 
 The notices record the sources, file transformations, and licenses.  Downloaded NIST files
-retain their original CRLF line endings.  The SHA-2 test runs with `lake env lean --run`, and
-the others are the Lake executables `sha3-vectors`, `crc-vectors`, `siphash-vectors`, and
-`xxhash64-vectors`, which `lake build` builds only when a command names them.
+retain their original CRLF line endings.  The tests are the Lake executables `sha3-vectors`,
+`sha2-vectors`, `crc-vectors`, `siphash-vectors`, and `xxhash64-vectors`, which `lake build`
+builds only when a command names them.
 
 ## Decimal conversion
 

@@ -2,13 +2,14 @@ import Lean
 
 /-!
 The axioms of every declaration of the repository.  The check imports the root modules of the
-libraries `LeanExe`, `Examples`, `Demos`, `Verified`, `Library`, and `TestSupport`, walks the
-constants that the declarations of those modules use, transitively, and fails when the walk
+libraries `LeanExe`, `Examples`, `Demos`, `Verified`, `Library`, and `TestSupport`, and the modules
+that its arguments name, which the roots do not import, walks the constants that the declarations of
+those modules use, transitively, and fails when the walk
 reaches an axiom other than `propext`, `Classical.choice`, and `Quot.sound`, such as `sorryAx`,
 `Lean.ofReduceBool`, or an axiom that a file declares.  For each such axiom it prints a chain of
 uses from a declaration of the repository to the axiom.  It covers the declarations that no
 `#print axioms` names, which the build's audit of the reports does not.
-Usage: lake env lean --run tests/verified/AllAxioms.lean
+Usage: lake env lean --run tests/verified/AllAxioms.lean [MODULE...]
 -/
 
 open Lean
@@ -20,9 +21,10 @@ def permitted : Array Name := #[``propext, ``Classical.choice, ``Quot.sound]
 /-- Whether the module `m` belongs to the repository. -/
 def ours (m : Name) : Bool := roots.any (·.isPrefixOf m)
 
-def main : IO UInt32 := do
+def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
-  let env ← importModules (roots.map ({ module := · })) {} (trustLevel := 1024)
+  let modules := roots ++ args.toArray.map String.toName
+  let env ← importModules (modules.map ({ module := · })) {} (trustLevel := 1024)
   let mut parent : Std.HashMap Name Name := {}
   let mut stack : Array Name := #[]
   let mut starts := 0

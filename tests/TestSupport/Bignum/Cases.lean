@@ -19,7 +19,7 @@ dividend leaves a negative remainder in both signed divisions, and the four sign
 each division.  The theorems `natDivMod_eq`, `intTDivMod_eq`, and `intEDivMod_eq` cover them.
 
 `bignum`, `bignum2`, and `bignum3` print the cases of the modules `bignum`, `bignum2`, and
-`bignum3` in the form of `tests/verified/run.sh`, one line per call of an export with the result
+`bignum3` in the form of `tests/verified/cases.py`, one line per call of an export with the result
 that the library's specification gives in native Lean: `limbsOf`, `BigInt.ofInt`, `printSpec`,
 `readSpec`, `natReadSpec`, and the specifications of the exports.  A natural is one `array-u64`
 argument, a `BigInt` its sign as an `i64` and its magnitude, and a text an `array-u64` of one byte

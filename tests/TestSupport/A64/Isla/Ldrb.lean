@@ -11,7 +11,7 @@ the RAM GiB, for every value of the fields `imm12`, `Rn`, and `Rt`, register 31 
 traces are `ldrb` of `tests/isla/tcg`, `tests/isla/kvm`, and `tests/isla/sme` with the arguments
 `memory`, under the profiles `tcg`, `kvm`, and `sme`.  The traces differ in the exception entry of
 the alignment fault, which writes more fields of `PSTATE` under `kvm` and `sme`, and in `sme`
-reads `PSTATE.SM` there alone, so each profile has its own proof.  `tests/isla/theorems.sh`
+reads `PSTATE.SM` there alone, so each profile has its own proof.  `make isla`
 elaborates the module and prints the axioms of its theorems.
 
 A theorem states as premises, in the model's terms, the constraints that the trace's `assume`

@@ -27,6 +27,7 @@ public import Verified.TreeLayout
 public import Verified.TreeCopyWork
 public import Verified.TreeNodeLayout
 public import Verified.Compile
+public import Verified.CompileStated
 public import Verified.CodeMask
 public import Verified.State
 public import Verified.Correct

@@ -241,7 +241,7 @@ the page draws the plane, the interval, and the verdict.
 
 ### Open items
 
-1. Done: CARA's test files, downloaded at a pinned commit when `tests/conjunction/cara.sh` runs.
+1. Done: CARA's test files, downloaded at a pinned commit when `make conjunction-cara` runs.
 2. Done for `pc`: `pcTail` evaluates Chan's cases 8 and 10, whose probabilities lie near `1e-27`,
    with `erfc` and returns intervals as narrow relative to the value as those of the other cases.
    `pcAdaptive` keeps `erf`, and its intervals for these cases stop at the floor of `erf`'s

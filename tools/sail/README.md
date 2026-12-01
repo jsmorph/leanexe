@@ -26,9 +26,17 @@ rationals ([`emu/`](emu/)).  Nothing in the A64 model or its proofs depends on t
 | Lean support library | lean-sail `v6` (`c816ea7a`), which the back end names | [rems-project/lean-sail](https://github.com/rems-project/lean-sail) |
 | Lean | v4.29.0, which the back end names, and v4.34.0-rc2, the repository's toolchain when these runs were made | elan |
 
-[`install.sh`](install.sh) creates the opam root and the switch and installs Sail, in 3.5 min
-with 6 jobs and 1.1 GB.  Sail's installation guide names the Debian packages
-`build-essential`, `libgmp-dev`, `z3`, and `pkg-config`.  Sail calls Z3 to check constraints.
+On Lean v4.36.0, the repository's toolchain since 2026-11-26, the check fails, so the proofs were
+last checked on v4.34.0-rc2.  The linter `linter.internalConstructors` rejects the constructors whose
+names begin with `__` in `Armv9fp.lean`.  With `weak.linter.internalConstructors` set to false for
+that module, `F7/Base.lean` reaches `maxRecDepth` at lines 270 and 286, and with `maxRecDepth` 16384
+for the F7 proofs, `F7/FPToFixed.lean:135`, the `decide` on 64-bit vector conditions in
+`val_of_nan`, still fails.
+
+[`install.sh`](install.sh) creates the opam root when it does not exist and the switch
+`sail-0.20.3`, and installs Sail, in 3.5 min with 6 jobs and 1.1 GB.  Sail's installation guide
+names the Debian packages `build-essential`, `libgmp-dev`, `z3`, and `pkg-config`.  Sail calls Z3 to
+check constraints.
 
 ## Sources
 
@@ -107,10 +115,9 @@ the type of `SailM` to lean-sail's `trivialChoiceSource`.
 
 ## Elaboration
 
-The back end's output does not elaborate as written.  [`fix-output.sh`](fix-output.sh) makes the
-edits below and prints how many rewrites each makes, and [`lean-sail-v6.diff`](lean-sail-v6.diff)
-applies to lean-sail the fix of `ArchSemSequential.lean` that its tag `v9` carries and deletes its
-coercion `CoeT Int x Nat`.
+The back end's output does not elaborate as written.  [`fix-output.py`](fix-output.py) makes the
+edits below, and [`lean-sail-v6.diff`](lean-sail-v6.diff) applies to lean-sail the fix of
+`ArchSemSequential.lean` that its tag `v9` carries and deletes its coercion `CoeT Int x Nat`.
 
 | Failure | Lean versions | Edit | Rewrites | Check that the edit changes nothing else |
 |---|---|---|---|---|
@@ -138,20 +145,20 @@ changes its own hashes and not those of the constants that refer to it.
 
 The comparisons of the `assert` and fraction edits ran on the Float-valued output of the
 nine-root slice, with Lean v4.29.0 and lean-sail v6 unchanged.  For the `assert` edit, a copy of
-the project that `probe429.sh` built took the generated sources with every edit but the
+the Float-valued project that the commands below build in `$O/v429` took the generated sources with every edit but the
 qualification and built without an error, and `ConstDump.lean` gave each of the 6,464 constants
 the same hashes in the two builds.  Without the fraction edit the root module does not elaborate
 and leaves no `.olean` to import, so `lake env lean --tstack=400000` elaborated the root module as
 a file followed by the body of `ConstDump.lean`, once with the edit and once without.  Lean's
 error recovery still adds a definition whose body fails, so both runs hash every constant.  With
-the edit the run gave every constant the hashes of `probe429.sh`'s build.  Without it Lean
+the edit the run gave every constant the hashes of that build.  Without it Lean
 reported 14 errors, one at each fraction, each a failure to synthesize `HDiv Bool Nat Bool`, the
 division of a comparison's Boolean result by 2, and only the values of FPRoundBase__1,
 FPRoundInt, and FPToFixed differed.
 
 The comparison of the cut built the Float-valued output of `fp-slice.isail` without its
 `:slice_cuts` line on v4.29.0, with `ArmExtras.lean` without the two stand-ins, since that output
-defines both functions.  The count checks of `fix-output.sh` hold on that output, where the script
+defines both functions.  The count checks of `fix-output.py` hold on that output, where the script
 also parenthesizes the step `-1` of a loop, and the uncut slice needs one more edit:
 IncrementInstructionCounter compares two `BitVec.join1 [b]`, whose unification runs in `whnf`
 without end, and the edit compares the two bits.  On v4.34.0-rc2 the do elaborator also fails on
@@ -174,14 +181,14 @@ module, at a peak of 4.5 GB.
 
 The root modules of the Float-valued and rational outputs differ from the real-number output's
 only in the module name, the import of `FakeReal` in place of `Real`, and `noncomputable
-section`, so every count check of `fix-output.sh` holds on the three outputs, with 41
+section`, so every count check of `fix-output.py` holds on the three outputs, with 41
 qualifications, 30 conversions, and 14 fractions in each.
 [`elaborate.sh`](elaborate.sh) builds the real-number output with the repository's toolchain and
 Mathlib in a scratch copy of the repository, with only Mathlib's naming warnings, and
-[`probe429.sh`](probe429.sh) builds the Float-valued output with Lean v4.29.0 and lean-sail v6
-unchanged.  With one CPU each, `probe429.sh` took 307 s, 248 s of them for the root module, at a
-peak of 4.6 GB, and `probe434.sh` took 308 s, 210 s of them for the rational root module, at a
-peak of 3.0 GB.  In that run the real-number output was the file that `check.sh` had built, so
+the commands below build the Float-valued output with Lean v4.29.0 and lean-sail v6 unchanged.
+With one CPU each, the Float-valued build took 307 s, 248 s of them for the root module, at a peak
+of 4.6 GB, and the elaboration of both translations with `Eval.lean` took 308 s, 210 s of them for
+the rational root module, at a peak of 3.0 GB.  In that run the real-number output was the file that `check.sh` had built, so
 Lake did not rebuild it, and `Eval.lean` found no difference.
 [`Check.lean`](Check.lean) prints the types and axioms of the six functions.
 
@@ -500,7 +507,7 @@ the 64-bit masks; `fixedToFP32_eq_f32ConvertI64U` gives `f32ConvertI64U` for
 and `fixedToFP32_eq_f32ConvertI32S` gives `f32ConvertI32S` for
 `FixedToFP a 0 false 0x02000000 FPRounding_TIEEVEN 32` on a 32-bit word, the call of SCVTF S←W,
 with `cvtMask32` and `cvtMask32S`.  The signed conversion holds for the translation with the
-explicit conversions of `fix-output.sh` (Elaboration), and it fails for the translation with
+explicit conversions of `fix-output.py` (Elaboration), and it fails for the translation with
 lean-sail's coercion, whose SInt maps every negative operand to 0.
 `fpToFixed32_eq_i64TruncSatF32U` gives `i64TruncSatF32U` for
 `FPToFixed a 0 true 0x02000000 FPRounding_ZERO 64` on a 32-bit word, the call of FCVTZU X←S, and
@@ -613,19 +620,19 @@ and FEAT_SEL2.  The theorems depend on `propext`, `Classical.choice`, and `Quot.
 
 ## The check
 
-[`check.sh`](check.sh) regenerates the translation from pinned inputs and checks the proofs
-against it, on a host with Sail 0.20.3 in the opam switch `sail-0.20.3`, a scratch copy of the
-repository whose `.lake/packages` are built, sail-arm at `7d0581642`, and lean-sail at `v6`.  It
-copies the model files that `translate.sh` reads and lean-sail's sources into a new work
-directory, applies `lean-sail-v6.diff`, and translates the slice with the options of the
-real-number translation.  It compares the SHA-256 hashes of the model files, of lean-sail's
-sources after the patch, of every generated file, and of the files after `fix-output.sh` with
-[`check.sha256`](check.sha256), and fails on a difference; `--record` writes the file instead.
-It then builds the translation and the library `F7` of [`F7/`](F7/) in the copy, whose lakefile
-gains the libraries `Sail`, `Armv9fp`, and `F7`, first with `undefined_real` returning the
-opaque constant `opaqueReal` and then as generated.  After each build it prints the axioms of
-the theorems that [`Axioms.lean`](Axioms.lean) names and fails on any axiom besides `propext`,
-`Classical.choice`, and `Quot.sound`.  The repository's own build takes neither Sail nor
+[`check.sh`](check.sh) regenerates the translation from pinned inputs and checks the proofs against
+it, on a host with Sail 0.20.3 in the opam switch `sail-0.20.3`, a scratch copy of the repository
+whose `.lake/packages` are built, sail-arm at `7d0581642`, and lean-sail at `v6`.  It copies the
+model files that `translate.sh` reads and lean-sail's sources into a new work directory, applies
+`lean-sail-v6.diff`, and translates the slice with the options of the real-number translation.  It
+compares the SHA-256 hashes of the model files, of lean-sail's sources after the patch, of every
+generated file, and of the files after `fix-output.py` with [`check.sha256`](check.sha256), and
+fails on a difference; `--record` writes the file instead.  It then builds the translation and the
+library `F7` of [`F7/`](F7/) in the copy, whose lakefile gains the libraries `Sail`, `Armv9fp`, and
+`F7`, first with `undefined_real` returning the opaque constant `opaqueReal` and then as generated.
+After each build it writes the axioms of the theorems that [`Axioms.lean`](Axioms.lean) names to
+`axioms-opaque.txt` or `axioms-generated.txt` in the work directory and fails on any axiom besides
+`propext`, `Classical.choice`, and `Quot.sound`.  The repository's own build takes neither Sail nor
 lean-sail: whether it should is a decision on dependencies that remains open.
 
 A run with `--record` wrote `check.sha256`, and a second run, which compared the hashes with it,
@@ -656,12 +663,12 @@ the chain below translates the ASL faithfully.
 | Sail 0.20.3's front end, rewrites, and Lean back end, which its authors call experimental, with its eager `&&` and `\|\|` | the translation of the Sail slice into Lean |
 | lean-sail v6 with `lean-sail-v6.diff` | the monad, register map, bit-vector operations, and `whileFuelM`.  v6 has two defects: the coercion `CoeT Int x Nat`, which the diff deletes, and `set_slice_int`, which computes `toInt (updateSubrange' (ofInt len n) lo len x)` and so gives −1 for `[int_mant with 0 .. 0 = 0b1]`; the translation reaches `set_slice_int` only in FPRoundBase__1's `FPRounding_ODD` branch, which no theorem of `F7/` enters.  lean-sail `v9` fixes `set_slice_int` and keeps the coercion |
 | The back end's reliance on lean-sail's coercion `CoeT Int x Nat`, which maps a negative integer to 0 | removed: the translation elaborates without the coercion after the conversions below |
-| The explicit conversions of `fix-output.sh`: the type Int of `asl_Int`'s `result`, and `.toNat` in `integer_subrange` (the width from `hi` and `lo`, and `lo`), `integer_update_subrange` (the width), FPInfinity, FPMaxNormal, FPZero, and FPDefaultNaN__1 (the widths `E`, `F`, `E − 1`, and `F − 1`), FPProcessException (`enable` and `cumul`), FPRoundBase__1 (the fuel of each loop and the widths `N − (E + F + 1)` and `N − 1`), and FPProcessNaN__1 (`topfrac`), and in `to_bytes_le`, `from_bytes_le`, `slice_zeros_concat`, `subrange_zeros_concat`, `sext_slice`, `unsigned_subrange`, and `vector_update_subrange_from_integer_subrange`, which no theorem of `F7/` reaches | each value is nonnegative by the guarantee of the model that the script's comment cites, except in `sext_slice`, `slice_zeros_concat`, and `subrange_zeros_concat`, whose types do not bound each operand; each conversion other than `asl_Int`'s elaborates to the coercion's term |
+| The explicit conversions of `fix-output.py`: the type Int of `asl_Int`'s `result`, and `.toNat` in `integer_subrange` (the width from `hi` and `lo`, and `lo`), `integer_update_subrange` (the width), FPInfinity, FPMaxNormal, FPZero, and FPDefaultNaN__1 (the widths `E`, `F`, `E − 1`, and `F − 1`), FPProcessException (`enable` and `cumul`), FPRoundBase__1 (the fuel of each loop and the widths `N − (E + F + 1)` and `N − 1`), and FPProcessNaN__1 (`topfrac`), and in `to_bytes_le`, `from_bytes_le`, `slice_zeros_concat`, `subrange_zeros_concat`, `sext_slice`, `unsigned_subrange`, and `vector_update_subrange_from_integer_subrange`, which no theorem of `F7/` reaches | each value is nonnegative by the guarantee of the model that the script's comment cites, except in `sext_slice`, `slice_zeros_concat`, and `subrange_zeros_concat`, whose types do not bound each operand; each conversion other than `asl_Int`'s elaborates to the coercion's term |
 | The back end's `Real.lean` | the real-number primitives on Mathlib's ℝ, and `Int.floor` for `round_down` |
 | `ArmExtras.lean` | `sign_extend`, and the stand-ins of the two cut trap functions |
 | The slice: the files that `translate.sh` omits and the cut at the trap functions | the definitions that the translation contains |
 | `fp-measures.sail` | the loop measures, whose sufficiency `loop1_exit` and `loop2_exit` prove |
-| `fix-output.sh` | the textual edits above |
+| `fix-output.py` | the textual edits above |
 | The sources: sail-arm `7d0581642` in place of the IR's `111345b`, and Sail 0.20.3's library in place of `f3da8185`'s | the comparisons in Sources |
 | `armv9p4-checked-fp.diff`: `FPAdd64`, `FPSub64`, `FPMul64`, `FPDiv64`, and `FPSqrt64` return `FPAdd`, `FPSub`, `FPMul`, `FPDiv`, and `FPSqrt` at 64 bits, `FixedToFP64` returns `FixedToFP` at N = 64, and `FPToFixed64` returns `FPToFixed` at M = 64 | in the Isla row |
 | `armv9p4-checked-fp.diff`: `FPAdd32`, `FPSub32`, `FPMul32`, `FPDiv32`, and `FPSqrt32` return `FPAdd`, `FPSub`, `FPMul`, `FPDiv`, and `FPSqrt` at 32 bits, `FPRoundInt32` returns `FPRoundInt` of a 32-bit operand, `FixedToFP64_32` and `FixedToFP32_32` return `FixedToFP` at N = 32, and `FPToFixed32_64` and `FPToFixed32_32` return `FPToFixed` of a 32-bit operand at M = 64 and M = 32 | in the Isla row |
@@ -675,29 +682,37 @@ directory, `$L` lean-sail v6, `$T` this directory, `$O` an output directory, `$W
 directory, and `$R` a scratch copy of the repository whose `.lake/packages` are built:
 
 ```sh
-sh $T/install.sh
-sh $T/check.sh $S $L $R $W
-opam exec --switch sail-0.20.3 -- sh $T/translate.sh $M $O/real armv9fp $T/fp-slice.isail \
+$T/install.sh
+$T/check.sh $S $L $R $W
+opam exec --switch sail-0.20.3 -- $T/translate.sh $M $O/real armv9fp $T/fp-slice.isail \
   --lean-real-numbers --lean-noncomputable --lean-single-file
-opam exec --switch sail-0.20.3 -- sh $T/translate.sh $M $O/float armv9float $T/fp-slice.isail \
+opam exec --switch sail-0.20.3 -- $T/translate.sh $M $O/float armv9float $T/fp-slice.isail \
   --lean-single-file
-opam exec --switch sail-0.20.3 -- sh $T/translate.sh $M $O/rat armv9rat $T/fp-slice.isail \
+opam exec --switch sail-0.20.3 -- $T/translate.sh $M $O/rat armv9rat $T/fp-slice.isail \
   --lean-single-file
 cp -R $L $L-lean434 && patch -d $L-lean434 -p1 < $T/lean-sail-v6.diff
-sh $T/probe429.sh $O/float/armv9float $O/v429
-sh $T/probe434.sh $R $L-lean434 $O
-sh $T/lean-file.sh $R $T/Check.lean
-sh $T/lean-file.sh $R $T/Vectors.lean
-opam exec --switch sail-0.20.3 -- sh $T/emu/build.sh $M $O/emu
-sh $T/emu/check.sh $O/emu/fpemu $R/tmp/sail/vectors.txt $O/emu/vectors.out
+mkdir $O/v429 && cp -R $O/float/armv9float/. $O/v429
+uv run $T/fix-output.py $O/v429 Armv9float
+(cd $O/v429 && lake update && lake build)
+sed 's/THE_MODULE_NAME/Armv9rat/g' $T/RatReal.lean >$O/rat/armv9rat/Armv9rat/FakeReal.lean
+$T/elaborate.sh $R $L-lean434 $O/real/armv9fp Armv9fp
+$T/elaborate.sh $R $L-lean434 $O/rat/armv9rat Armv9rat
+cp $T/Eval.lean $R/tmp/sail/Eval.lean
+(cd $R && lake env lean tmp/sail/Eval.lean)
+(cd $R && lake env lean --tstack=400000 $T/Check.lean)
+(cd $R && lake env lean --tstack=400000 $T/Vectors.lean)
+opam exec --switch sail-0.20.3 -- $T/emu/build.sh $M $O/emu
+$T/emu/check.sh $O/emu/fpemu $R/tmp/sail/vectors.txt $O/emu/vectors.out
 ```
 
-`probe434.sh` elaborates both translations in `$R` and runs `Eval.lean`; `Vectors.lean` needs
+The two `elaborate.sh` commands build both translations in `$R`, the rational one with
+`RatReal.lean` in place of Sail's Float-valued reals, and `Eval.lean` compares them with Talos's
+functions; `Vectors.lean` needs
 `lake build TestSupport.A64.FpVectors` in `$R` first.  With `$A` and `$B` the `src` directories
 of sail-arm `111345b` and `7d0581642`, `uv run $T/srcdiff.py $A $B
 $O/real/armv9fp/Armv9fp.lean prelude.sail v8_base.sail stubs.sail interface.sail impdefs.sail
 fetch.sail` lists the changed definitions, and `ConstDump.lean`, with the module name
-substituted, writes `consts.txt` in a project that `probe429.sh` built.  For a root module that
+substituted, writes `consts.txt` in the project of `$O/v429`.  For a root module that
 does not elaborate, the root module followed by `ConstDump.lean` without its `import` line, run
 with `lake env lean --tstack=400000` in the project after `lake build` of the modules that the
 root module imports, writes the same file.

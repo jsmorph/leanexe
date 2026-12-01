@@ -9,7 +9,7 @@ its array depends on the capacity the allocator gave its block, which differs be
 so the counts are checked to leave exactly the results and the command arrays allocated.
 
 Usage: uv run tests/modules/chunks.py [path/to/insert.wasm].  Without a path the module is the
-verified compiler's build/verified/insert.wasm, which tests/verified/run.sh writes."""
+verified compiler's build/verified/insert.wasm, which `make emit-insert` writes."""
 
 import random
 import struct

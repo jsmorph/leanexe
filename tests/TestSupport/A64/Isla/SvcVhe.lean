@@ -14,7 +14,7 @@ FEAT_VHE, from the trace `tests/isla/linux-vhe/svc`, which the former
 `tests/TestSupport/A64/Isla/Svc.lean` held with `svc_el1`.  `tests/TestSupport/A64/IslaSvc.lean`
 gives `SvcAgrees`, which the theorem states, and describes the theorems and their proofs, and
 `SvcEl1.lean` holds `svc_el1`, which the check elaborates at the same time.
-`tests/isla/theorems.sh` elaborates the module and prints the axioms of its theorem.
+`make isla` elaborates the module and prints the axioms of its theorem.
 -/
 
 namespace TestSupport.A64.Isla

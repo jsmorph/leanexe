@@ -5,7 +5,7 @@ import Demos.Sgp4.Program
 file of the Vallado code, `report` prints the widths of the coordinates of `sgp4Box` over
 `[t₀, t₀ + h]` and the ranges of the coordinates over 401 samples of `sgp4` in that interval, and
 `timing` times 2,000 boxes in the interpreter.  Run with
-`tools/leanrun --timeout 25m lake env lean tests/screening/BoxWidth.lean`; the output is in
+`lake env lean tests/screening/BoxWidth.lean`; the output is in
 `Demos/Screening/requirements.md`. -/
 
 open Demos.Sgp4 Library.Numerics.Interval

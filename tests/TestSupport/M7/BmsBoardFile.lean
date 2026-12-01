@@ -7,7 +7,7 @@ public import TestSupport.M7.BmsLoop
 /-!
 The kernel's check of the image of the BMS step `bmsTickUsart3` for the NUCLEO-F767ZI that
 `m7-windows bms-board` writes, `bms.bin`, and the board theorems B1, B2, B3, B3a, and B5 of
-`Demos/Bms/requirements.md` over that file.  `tests/baremetal/m7-board.sh check bms` elaborates this
+`Demos/Bms/requirements.md` over that file.  `make m7-board-bms` elaborates this
 file in the directory of the image, so that `file_nat%` and `file_size%` read it, and no build
 target includes it.  The kernel evaluates `bootProgram` on `bmsTickUsart3`'s module and index and
 the words of the initial state `bmsInit`, with the layout `bootWith initOvrdis`, whose

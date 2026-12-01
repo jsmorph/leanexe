@@ -5,7 +5,7 @@ command whose `random_get` calls take the bytes of a file in order, as they do i
 with `--random-bytes FILE`: a call takes the file's next bytes, and a call that asks for more bytes
 than remain returns errno 29 (`io`).  Writes take every byte that they offer.
 
-`tests/random-histogram/run.sh` runs `lake env lean --run` on this file with a directory and the
+`tests/demos.py` runs `lake env lean --run` on this file with a directory and the
 names of its cases.  For each name, `NAME.args` holds the arguments, the program name first, one to
 a line, and `NAME.bytes` the random bytes.  The script writes the output that the specification
 gives to `NAME.expected` and the status in decimal to `NAME.status`.
