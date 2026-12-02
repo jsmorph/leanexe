@@ -171,6 +171,34 @@ def ResetOk (m : Module) (k : Nat) (J J' : Heap → Store Unit → Prop) : Prop 
   ∀ (heap : Heap) (st : Store Unit), heap.At st → J' heap st →
     ∃ heap0 : Heap, heap0.At (resetStore m k st) ∧ J heap0 (resetStore m k st)
 
+/-- The heap with `top` at `top0`, no free block, and no allocation: the heap in which a module
+whose globals start at `top0` and three zeros starts. -/
+def startHeap (top0 : UInt64) : Heap :=
+  { top := top0, free := [], allocs := 0, releases := 0, frees := 0 }
+
+/-- For a step with an area whose module's globals start at `top0` and three zeros, the reset
+routine leads from every store with a heap at it to a store at which `startHeap top0` holds: the
+routine writes that heap's globals, and `Heap.At` requires nothing of memory above `top`. -/
+theorem resetOk_start {m : Module} {k : Nat} {top0 : UInt64} (hu : usesArea m k = true)
+    (hg : m.globals.map (·.init) = [.i64 top0, .i64 0, .i64 0, .i64 0])
+    (h4 : 4096 ≤ top0.toNat) (h64 : top0.toNat ≤ 65536) :
+    ResetOk m k (fun heap _ => heap = startHeap top0) (fun _ _ => True) := by
+  intro heap st hat _
+  have hb := hat.base
+  have ht := hat.top
+  refine ⟨startHeap top0, ⟨?_, .nil, h4, ?_, ?_, nofun, nofun⟩, rfl⟩
+  · simp only [resetStore, hu, ↓reduceIte, hg]
+    rfl
+  · simp only [resetStore, hu, ↓reduceIte]
+    show top0.toNat ≤ st.mem.pages * 65536
+    have : 1 ≤ st.mem.pages := by
+      rcases Nat.eq_zero_or_pos st.mem.pages with h | h
+      · rw [h] at ht; omega
+      · exact h
+    omega
+  · simp only [resetStore, hu, ↓reduceIte]
+    exact hat.pages
+
 /-- The reset routine changes only the globals, so it keeps the memory caps. -/
 theorem memoryCap_resetStore (m : Module) (k : Nat) (st : Store Unit) (i : Nat) :
     (resetStore m k st).memoryCap m i = st.memoryCap m i := by
