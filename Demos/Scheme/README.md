@@ -55,3 +55,16 @@ The reference semantics of input and output is `Demos/Scheme/Semantics/Console.l
 
 The theorems leave these points open.  The machine meets the reference semantics by theorem on the three acceptance programs at one tuple of arguments, and the case executable compares the two on the corpus and the syntax programs; the refinement for every program is the plan of [the journal](devnotes.md).  No theorem shows that a host can reach a ready store with a source buffer from the module's start store through `alloc`, which the call theorem assumes.  The corpus's expected outcomes, written by the author of the reference semantics, test that semantics against a reading of the report, not against an independent implementation.  The cross-check of §7.2 shares the reference reader and expander, so it checks the transcription's core evaluation alone, and it compares answers that are data.
 
+
+## The command line
+
+`Demos/Scheme/leanscheme` runs the compiled interpreter on the program that standard input holds and prints the value of its last form after the program's output.  It calls the export `run` of `build/verified/scheme.wasm` in mode 2 in the Wasmtime host, and the file theorems of [`File.lean`](File.lean) state that the file holds the compiled module.  The host and the file come from these commands:
+
+```sh
+tools/build-wasmtime-host.sh
+lake build Demos.Scheme.Verified
+lake env lean --run tools/Emit.lean Demos.Scheme.Verified Demos.Scheme.Machine.compiled.module build/verified/scheme.wasm
+echo '(list 1 2)' | Demos/Scheme/leanscheme
+```
+
+The last command prints `(1 2)`.  For an outcome other than a value, the command prints the outcome's name and text to standard error and exits with its status: `x` gives `leanscheme: error: unbound variable: x` and status 3.  `SLOTS`, `OUTPUT`, and `STEPS` set the arena's slots, at most 16,777,216, the default, the output buffer's bytes, and the number of steps.  A run takes about 0.35 s with the default arena and 0.1 s with `SLOTS=1048576` on an AArch64 machine.  The machine reclaims no slot, so the arena bounds what a program allocates in all: `(loop (- n 1) (+ acc 1))` in a loop of the form `(define loop (lambda (n acc) (if (= n 0) acc …)))` takes 27 slots an iteration, so 100,000 iterations run in 2.1 s and 1,000,000 run out of space.
