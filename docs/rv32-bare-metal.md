@@ -1,6 +1,6 @@
 # The RV32IM back end
 
-The RV32IM back end will compile a step function, the Lean function of a program with requests, to machine code for a 32-bit RISC-V core with the base integer instructions and the M extension, aimed at the ESP32-C3 microcontroller, as [the Cortex-M7 back end](m7-bare-metal.md) does for the STM32F767ZI.  This document covers its first part: a Lean model of the RV32IM instructions that an integer back end needs, an encoder and decoder with the theorem `decode_encode`, a comparison of the encoder with the GNU assembler, Isla's traces of each form in the RISC-V Sail model with Lean proofs that the 35 forms agree with them, and co-simulation of the model against QEMU.  It also covers the second part: the code generator, the routine `udivmod64`, `main`'s reactive loop, and the layout of an image, with the proofs of the simulation theorem, of `step_call`, and of `main`'s loop.  The images run on QEMU's `sifive_e` machine, since [the UART of QEMU's `virt` machine](#the-uart-of-qemus-virt-machine) has no register that `main`'s word accesses reach for its status, and on [the ESP32-C3 board](#the-esp32-c3-board), whose theorems are not yet written.
+The RV32IM back end will compile a step function, the Lean function of a program with requests, to machine code for a 32-bit RISC-V core with the base integer instructions and the M extension, aimed at the ESP32-C3 microcontroller, as [the Cortex-M7 back end](m7-bare-metal.md) does for the STM32F767ZI.  This document covers its first part: a Lean model of the RV32IM instructions that an integer back end needs, an encoder and decoder with the theorem `decode_encode`, a comparison of the encoder with the GNU assembler, Isla's traces of each form in the RISC-V Sail model with Lean proofs that the 35 forms agree with them, and co-simulation of the model against QEMU.  It also covers the second part: the code generator, the routine `udivmod64`, `main`'s reactive loop, and the layout of an image, with the proofs of the simulation theorem, of `step_call`, and of `main`'s loop.  The images run on QEMU's `sifive_e` machine, since [the UART of QEMU's `virt` machine](#the-uart-of-qemus-virt-machine) has no register that `main`'s word accesses reach for its status, and on [the ESP32-C3 board](#the-esp32-c3-board), whose image's run from reset to the program's entry in SRAM is proved and whose kernel check of the image's file is not yet written.
 
 | Link | What it states | Established by | Status |
 |---|---|---|---|
@@ -214,7 +214,7 @@ The runs test QEMU's emulation of RV32IM, not a processor, and only in the state
 
 ## The ESP32-C3 board
 
-The board is an ESP32-C3 Super Mini with a 0.42 inch OLED: an ESP32-C3 (QFN32) of revision v0.4 with 4 MB of embedded flash and a 40 MHz crystal, a USB-C connector wired to the chip's USB Serial/JTAG controller, UART0 on GPIO21 (TX) and GPIO20 (RX), and an SSD1306-compatible display controller at the I2C address `0x3C` on GPIO5 (SDA) and GPIO6 (SCL).  The references are the ESP32-C3 Technical Reference Manual, version 1.4 (the TRM), the ESP32-C3 datasheet, version 2.5, and the SSD1306 datasheet, Rev 1.1.  The modules are test support: `tests/TestSupport/RV32/Esp32c3.lean`, `Oled.lean`, `Font5x7.lean`, `Esp32c3Oled.lean`, `IntSumSpec.lean`, `IntSum.lean`, and `IntSumProof.lean`.  The board's theorems after the Cortex-M7's `Boot.lean` and `Board.lean` are not yet written.
+The board is an ESP32-C3 Super Mini with a 0.42 inch OLED: an ESP32-C3 (QFN32) of revision v0.4 with 4 MB of embedded flash and a 40 MHz crystal, a USB-C connector wired to the chip's USB Serial/JTAG controller, UART0 on GPIO21 (TX) and GPIO20 (RX), and an SSD1306-compatible display controller at the I2C address `0x3C` on GPIO5 (SDA) and GPIO6 (SCL).  The references are the ESP32-C3 Technical Reference Manual, version 1.4 (the TRM), the ESP32-C3 datasheet, version 2.5, and the SSD1306 datasheet, Rev 1.1.  The modules are test support: `tests/TestSupport/RV32/Esp32c3.lean`, `Oled.lean`, `Font5x7.lean`, `Esp32c3Oled.lean`, `IntSumSpec.lean`, `IntSum.lean`, `IntSumProof.lean`, `Esp32c3Boot.lean`, and `IntBoot.lean`, with `LeanExe/RV32/Init.lean`, `LeanExe/RV32/Proof/Init.lean`, and `LeanExe/RV32/Proof/Boot.lean` in the library.  The theorems from reset to the program's entry in SRAM follow the Cortex-M7's `Boot.lean` and `Board.lean`, and the kernel's check of the image's file is not yet written.
 
 ### Direct boot and the state at the image's entry
 
@@ -244,7 +244,36 @@ Both initializations are lists of the `InitOp`s of `LeanExe/RV32/Init.lean`, aft
 
 ### Platform and the reset statement
 
-`platform` names the first 368 KiB of SRAM 1 as Normal memory for an image in flash, `sramPlatform` the bytes from `0x3FCA0000` to `0x3FCDC000` for an image whose program runs from SRAM, and both name the peripheral space `0x60000000` to `0x600D0FFF` as devices (TRM Figure 3.2-1).  Requests reach the 65,536 words from `0x60000000`: UART0, GPIO, the IO MUX, the RTC controller, timer group 0, and I2C0, but not the system registers at `0x600C0000`, which only the initialization writes.  The reset statement to prove against, after the Cortex-M7's `Reset`, is a state at `0x42000008` with an empty trace and no read done, every register and byte of memory arbitrary, and a code map that holds the file's bytes from `0x42000000`; for an image run from SRAM, the boot theorem runs the copy in the model under a platform whose Normal memory includes the program's room, shows that the bytes at `0x3FC80000` are then the program's words, and continues with a code map that holds those words at `0x40380000`, under `sramPlatform`.  The link between the two code maps, that the CPU fetches at `0x40380000 + k` the byte that a store wrote at `0x3FC80000 + k`, is TRM section 3.3.2 and belongs to the trusted base.
+`platform` names the first 368 KiB of SRAM 1 as Normal memory for an image in flash, `sramPlatform` the bytes from `0x3FCA0000` to `0x3FCDC000` for an image whose program runs from SRAM, and both name the peripheral space `0x60000000` to `0x600D0FFF` as devices (TRM Figure 3.2-1).  Requests reach the 65,536 words from `0x60000000`: UART0, GPIO, the IO MUX, the RTC controller, timer group 0, and I2C0, but not the system registers at `0x600C0000`, which only the initialization writes.
+
+`Reset org b` of `LeanExe/RV32/Proof/Boot.lean` states that `b` is a state at the entry `org` with an empty trace and no read done, with every register, SP among them, and every byte of memory arbitrary.  `FileAt code n len org` states that the code map holds from `org` the words of the `len` bytes of the number `n` that `file_nat%` reads from a file: at `org + 4 j` the word of bytes `4 j` to `4 j + 3`, the lowest byte at the lowest address.  The board's reset statement is `Reset entry b`, with `entry` `0x42000008` (TRM section 7.2), and `Flash code n len` of `tests/TestSupport/RV32/Esp32c3Boot.lean` is `FileAt` from `flashBase`, `0x42000000`, where the ROM maps the flash for instruction fetches.  `code_of_file` turns the equality of the file's number with the bytes of a list of words into each word at its address, and `codeAt_entry` places the instructions of a direct-boot image whose bytes the file holds at the entry.
+
+### The boot from flash to SRAM
+
+`sramFileOk B m k s0 n len` of `Esp32c3.lean` is the check of an image run from SRAM: `sramImage`, which the command `rv32-windows` also runs to write the file, gives bytes whose number is `n` and whose length is `len`.  The kernel evaluates it on the step's module, index, and initial state with the image's layout, as `echo_file` evaluates `directFileOk` for the echo's image.  `sramFileOk_ok` turns it into the generator's program, its size within the room of 128 KiB, and the file's bytes as `directBytes (sramBoot B prog)`.
+
+`run_copyWords` proves the copy by induction on the words.  x5 holds the middle of the current 4 KiB block, set with `LUI` and `ADDI` when the block changes, `movConst` builds the word in x6 or leaves x0 for 0, and `SW` stores it at x5 plus an offset from -2,048 to 2,047, whose sum is the word's address (`copy_addr`).  When the bytes of the copied words are Normal memory, the copy ends after its code with x1, SP, the registers above x7, the trace, and the read count unchanged, `load32` at `a + 4 (i + k)` gives word `k`, and every byte outside the copied words keeps its value.  `run_jump` runs `FENCE.I`, which only advances the program counter, `LUI` and `ADDI` of x5, and `JALR x0` to `sramCode`.
+
+`sram_boot` runs an image that `sramFileOk` checks, with an initialization `ops` whose registers are device words, from `Reset entry` under `platform`, whose Normal memory includes the program's room `0x3FC80000` to `0x3FC9FFFF`.  The model reaches `sramCode`, `0x40380000`, with SP at `stackTop`, the trace `initTrace ops σ`, `initReads ops` reads, and the encoding of instruction `i` of the program at `sramCodeData + 4 i`, `0x3FC80000 + 4 i`.  The program's phase takes a second code map, which holds the program at `sramCode`, and `sramPlatform`, whose Normal memory excludes the program's room, and [the trusted base's row on the copy](#trusted-base-of-the-board) states the link between the two maps.  `sram_ready` gives, for every state at `sramCode` with SP at `stackTop`, the premises of `main_run` that concern the stack, the area, and the device window under `sramPlatform`: the alignment of `sramCode`, `DevWindow sramPlatform devBase`, the outgoing area below SP, `StackOk` with the stack's limit `sramLimit` for a bias of at most 2,048 bytes and a stack's bound that fits between `sramLimit` and `stackTop`, and `AreaHolds` for a program without an area.
+
+For the integer sum, `IntBoot.lean` states by the kernel's evaluation that the functions that `intTick`, function 15 of `intCompiled.module`, reaches use only the covered forms (`int_covered`), that its program has no area (`int_noArea`), that the program's bias is 2,048 bytes (`int_bias`), and that a call of the step needs 2,792 bytes of stack (`int_stackBound`).  The module builds in 64 s.  `intOps`, the watchdogs' accesses followed by I2C0's, is the image's initialization (`intBoot_init`).  `int_boot` and `int_handover` instantiate `sram_boot` and `sram_ready`: from `Reset entry` the model reaches `sramCode` with the trace `initTrace intOps σ` and two reads, and in the state that it reaches, for every code map that holds the program at `sramCode` and every store, the premises of `main_run` above hold.  Every theorem of this section depends only on `propext`, `Classical.choice`, and `Quot.sound`.
+
+```lean
+theorem int_boot {n len : Nat}
+    (hk : sramFileOk intBoot intCompiled.module 15 (intWords intInit) n len = true)
+    {σ : Nat → UInt32} {code : UInt32 → Option UInt32} (hf : Flash code n len) (b : State)
+    (hb : Reset entry b) :
+    ∃ prog, genProgram intCompiled.module 15 (intWords intInit) sramCode sramLimit devBase 0
+        udivmod64 = .ok prog ∧
+      ∃ t, Reach platform σ code b t ∧ t.pc = sramCode ∧ t.sp = stackTop ∧
+        t.trace = initTrace intOps σ ∧ t.reads = 2 ∧
+        ∀ i (hi : i < prog.length),
+          load32 t.mem (sramCodeData + UInt32.ofNat (4 * i)) = encode prog[i]
+```
+
+### The kernel's check of the image
+
+The check `sramFileOk` of `int-sram-esp32c3.bin`, 326,480 bytes for a program of 27,126 instructions, is not yet written.  The kernel's evaluation of the generator for the whole program as one declaration exceeded a memory cap of 14 GiB after 64 s, and the step function alone, 14,351 instructions, took 48 s.  The memory has three sources, which `set_option diagnostics true` shows as the kernel's unfoldings.  Each declaration evaluates the module's function bodies from the verified compiler, about 2.5 GB.  The generator's appends copy each construct's code at every level of nesting, 12 times the code for the step function.  The copy's check forms each instruction's bytes through 32-bit and 8-bit words and costs 0.87 MB a program word, against 0.17 MB for the program's own bytes.  The choice between checking the copy in parts below the step function's body and an image that holds the program's words for a copy loop through the flash's data-bus mapping (TRM section 3.3.3.1) is open.
 
 ### The device
 
@@ -254,7 +283,8 @@ The programs talk through UART0 and its PL2303 cable, with requests at index 0 (
 
 | Item | What is trusted | Evidence |
 |---|---|---|
-| Direct boot | The ROM maps the image's bytes at `0x42000000` and jumps to `0x42000008`, with the watchdogs as the table above gives | TRM section 7.2; the diagnostic image's record; every run |
+| Direct boot | The ROM maps the image's bytes at `0x42000000` and jumps to `0x42000008`, with the watchdogs as the table above gives, which `Reset entry` and `Flash` state | TRM section 7.2; the diagnostic image's record; every run |
+| The flash | The flash holds the file's bytes | esptool's hash check after each write |
 | The copy to SRAM | The C3's alias of SRAM 1: the byte at `0x40380000 + k` on the instruction bus is the byte at `0x3FC80000 + k` on the data bus.  The ordering of the copy's stores before the fetches is `FENCE.I`'s, which the Zifencei chapter states and the Isla check covers | TRM section 3.3.2; every run of the SRAM images |
 | UART0 | The ROM's configuration of UART0, and its FIFO and status registers as TRM chapter 26 states | The echo's 5,433 bytes and the integer test's replies |
 | I2C0 and the display | I2C0 as TRM chapter 28 states, the display's controller as the SSD1306 datasheet states, and the bus at 20 kHz with the pads' pull-ups only | The display's runs, seen by the camera; an I2C read of the status `0x05`, which rules out an SH1106 |
@@ -274,7 +304,7 @@ The programs talk through UART0 and its PL2303 cable, with requests at index 0 (
 
 ### Open questions
 
-The board's theorems after the Cortex-M7's `Boot.lean` and `Board.lean`: the reset statement, the copy's boot theorem, and the initializations' traces.  A peripheral reset of I2C0 after an error, which needs the system registers in the requests' window or an initialization step.  The flash's read mode and clock, which the SRAM copy makes unnecessary for speed.
+The kernel's check of the image's file, [above](#the-kernels-check-of-the-image), and the theorem of the image's windows, which joins `int_handover` to `main_run`.  A peripheral reset of I2C0 after an error, which needs the system registers in the requests' window or an initialization step.  The flash's read mode and clock, which the SRAM copy makes unnecessary for speed.
 
 ## References
 
