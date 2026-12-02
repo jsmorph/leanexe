@@ -218,14 +218,15 @@ theorem limbDigits_eq (A B : Nat) (hs : (limbsOf (20001 * A + 18 * B)).size < 2 
   simp only [limbDigits, m9, aD, m20000, aN, m2, dm]
 
 /-- The word of an array of at most one limb: its limb, or 0 for the empty array. -/
-def smallValue (u : Array UInt64) : UInt64 := u.getD 0 0
+def smallValue (u : Array UInt64) : UInt64 :=
+  if u.size.toUInt64 == 0 then 0 else u[(0 : UInt64).toNat]!
 
 theorem smallValue_limbsOf {n : Nat} (h : n < 2 ^ 32) :
     smallValue (limbsOf n) = UInt64.ofNat n := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp [smallValue, limbsOf_zero]
   · rw [limbsOf_small (by omega) h]
-    rfl
+    simp [smallValue]
 
 /-- Every operand of `limbDigits` after `n` lines has at most `(6 n + 46) / 32` limbs, the
 number of 32-bit limbs of `6 n + 15` bits rounded up. -/
