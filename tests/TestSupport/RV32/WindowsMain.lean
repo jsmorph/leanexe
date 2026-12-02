@@ -26,8 +26,8 @@ def main (args : List String) : IO UInt32 := do
           let want := input.map (· ^^^ 32)
           for (k, (lo, hi)) in c.kinds.toList.toArray.qsort (fun a b => a.1 < b.1) do
             IO.println s!"rv32-windows: {k}: {lo} to {hi} instructions"
-          IO.println (s!"rv32-windows: {c.windows} windows, {c.steps} steps, {c.output.size} " ++
-            s!"bytes written for {input.size} read")
+          IO.println (s!"rv32-windows: an image of {c.instrs} instructions, {c.windows} windows, " ++
+            s!"{c.steps} steps, {c.output.size} bytes written for {input.size} read")
           if c.output ≠ want then
             IO.println "rv32-windows: the output differs from the input with bit 5 flipped"
             return 1

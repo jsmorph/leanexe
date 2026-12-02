@@ -2,6 +2,7 @@ module
 
 public import Std.Data.HashMap
 public import LeanExe.RV32.Image
+public import LeanExe.RV32.Proof.Step
 public import TestSupport.Bare.Req
 
 @[expose] public section
@@ -13,7 +14,7 @@ counts of its windows.  The program is the echo `usart3Tick`, function 9 of `req
 from the state 3, whose requests name USART3's registers `USART_ISR`, `USART_RDR`, and
 `USART_TDR` by their indices `0x1207`, `0x1209`, and `0x120A` in a window of words from `devBase`.
 `main`'s accesses are word loads and stores, so the run tests the generator, `main`, and
-`udivmod64` with a device of 32-bit registers; it does not run on QEMU's `virt` machine, whose
+`udivmod64` with a device of 32-bit registers.  It does not run on QEMU's `virt` machine, whose
 NS16550A places its registers one byte apart.
 
 `boot` places the image at `0x80000000`, as QEMU's `virt` machine loads one, with SP at
@@ -27,6 +28,10 @@ end shows a received byte in `USART_ISR` while input bytes remain, except on eve
 read, and room in the transmitter, except on every fifth, so that every kind of window occurs.  A
 read of `USART_RDR` takes the next input byte, and a write of `USART_TDR` appends its low byte to
 the output.
+
+`echo_covered`, `echo_noArea`, and `echo_stackBound` state, by the kernel's evaluation, that the
+functions that the echo's step reaches use only the forms that the simulation's statement covers,
+that its program has no area, and that a call of the step needs 360 bytes of stack.
 
 At each arrival at the loop's head after the first, the run compares the state word in `main`'s
 outgoing area with the state that `usart3Tick` computes in native Lean from the state and the
@@ -89,12 +94,13 @@ def echoKind (s v : UInt64) : String :=
   | _ => "sent"
 
 /-- The counts of a run: the instructions of each kind of window, as the least and the most, the
-number of windows, and the output. -/
+number of windows and of steps, the output, and the number of instructions of the image. -/
 structure Counts where
   kinds : Std.HashMap String (Nat × Nat) := {}
   windows : Nat := 0
   steps : Nat := 0
   output : Array UInt8 := #[]
+  instrs : Nat := 0
 
 /-- The run of the echo's image on `input` for at most `limit` steps, or the first difference
 from native Lean. -/
@@ -109,7 +115,7 @@ def runEcho (input : Array UInt8) (limit : Nat) : Except String Counts := do
   let mut regs : Array UInt32 := Array.replicate 31 0
   let mut pc := boot.org
   let mut far : FarEnd := { input }
-  let mut counts : Counts := {}
+  let mut counts : Counts := { instrs := is.length }
   let mut native : Option (UInt64 × UInt64) := none
   let mut since := 0
   for _ in [0:limit] do
@@ -166,5 +172,14 @@ def runEcho (input : Array UInt8) (limit : Nat) : Except String Counts := do
     since := since + 1
     counts := { counts with steps := counts.steps + 1 }
   throw s!"no end after {limit} steps, {far.pos} bytes read and {far.output.size} written"
+
+/-- The functions that the echo's step reaches use only the forms that the simulation covers. -/
+theorem echo_covered : reachCovered reqCompiled.module 9 = true := by decide +kernel
+
+/-- The echo's program has no area. -/
+theorem echo_noArea : usesArea reqCompiled.module 9 = false := by decide +kernel
+
+/-- A call of the echo's step needs 360 bytes of stack. -/
+theorem echo_stackBound : stackBound reqCompiled.module 9 = 360 := by decide +kernel
 
 end TestSupport.RV32.Windows
