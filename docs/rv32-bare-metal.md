@@ -1,6 +1,6 @@
 # The RV32IM back end
 
-The RV32IM back end will compile a step function, the Lean function of a program with requests, to machine code for a 32-bit RISC-V core with the base integer instructions and the M extension, aimed at the ESP32-C3 microcontroller, as [the Cortex-M7 back end](m7-bare-metal.md) does for the STM32F767ZI.  This document covers its first part: a Lean model of the RV32IM instructions that an integer back end needs, an encoder and decoder with the theorem `decode_encode`, a comparison of the encoder with the GNU assembler, Isla's traces of each form in the RISC-V Sail model with Lean proofs that the 34 forms agree with them, and co-simulation of the model against QEMU.  It also covers the second part: the code generator, the routine `udivmod64`, `main`'s reactive loop, the layout of an image, and the statements of the simulation theorem and of `step_call`, whose proofs are not yet written.  The images run on QEMU's `sifive_e` machine, since [the UART of QEMU's `virt` machine](#the-uart-of-qemus-virt-machine) has no register that `main`'s word accesses reach for its status, and the ESP32-C3's board is not yet written.
+The RV32IM back end will compile a step function, the Lean function of a program with requests, to machine code for a 32-bit RISC-V core with the base integer instructions and the M extension, aimed at the ESP32-C3 microcontroller, as [the Cortex-M7 back end](m7-bare-metal.md) does for the STM32F767ZI.  This document covers its first part: a Lean model of the RV32IM instructions that an integer back end needs, an encoder and decoder with the theorem `decode_encode`, a comparison of the encoder with the GNU assembler, Isla's traces of each form in the RISC-V Sail model with Lean proofs that the 34 forms agree with them, and co-simulation of the model against QEMU.  It also covers the second part: the code generator, the routine `udivmod64`, `main`'s reactive loop, the layout of an image, and the statements of the simulation theorem and of `step_call`, whose proofs are partly written.  The images run on QEMU's `sifive_e` machine, since [the UART of QEMU's `virt` machine](#the-uart-of-qemus-virt-machine) has no register that `main`'s word accesses reach for its status, and the ESP32-C3's board is not yet written.
 
 | Link | What it states | Established by | Status |
 |---|---|---|---|
@@ -9,7 +9,7 @@ The RV32IM back end will compile a step function, the Lean function of a program
 | Model to processor | QEMU executes each form as the model does | Co-simulation on QEMU's `virt` machine | Tested |
 | Generated code | The generator's code for the forms on operand slots and `udivmod64` compute Lean's `UInt64` operations | `make rv32-gen`, on QEMU's `virt` machine and in the model | Tested |
 | The loop | Each window of `main` calls the step and performs its request as one device access | `make rv32-windows`, the echo and the gateway in the model against native Lean | Tested in the model |
-| WebAssembly to the model | The generated step, called from `main`, returns with the words of the step's result in `main`'s outgoing area | `SimulationStatement` and `StepCallStatement` | Stated, not proved |
+| WebAssembly to the model | The generated step, called from `main`, returns with the words of the step's result in `main`'s outgoing area | `SimulationStatement` and `StepCallStatement` | Stated, partly proved |
 
 ## The machine model
 
@@ -129,6 +129,18 @@ QEMU's `sifive_e` machine has an E31 core whose reset vector jumps to the XIP fl
 The statements differ from the Cortex-M7's where the machines differ.  Code lies at an address that is a multiple of 4, since the model stops on a branch, `JAL`, or `JALR` to any other address, and `CodeAt` places a word every 4 bytes.  A call starts with a return address in x1 that is a multiple of 4 and returns to that address with x2 and x1 as they were.  The relation places the slots at `State.base b`, x2 less the program's bias.  `FrameOk` requires the stack's limit at least 16 bytes below SP, the room of `udivmod64`, and `stackBound` adds those 16 bytes to every frame of a chain of calls.  `StoreRel` admits at most 254 globals, and `AreaHolds` takes the area's address, a parameter of the generator.
 
 `StepCallStatement` is the statement of `step_call`: from the premises of `StepCallPremises`, which are those of the Cortex-M7's `step_call` with the base a multiple of 4, the return address in x1, and the area's address, the model reaches a state that `StepCallResult` describes, a return to the address in x1 with SP, x1, the device trace, and the read count as they were, every byte from the end of the outgoing area up unchanged, the words of `tick s v` in the outgoing area, and the store after Talos's call in the area.  `StepCallStepsStatement` states the same within the steps that `costRun` gives.  `StepCall`, what the statements take of Talos's run of the step, is the Cortex-M7's.
+
+The proofs follow the Cortex-M7's modules, and the table lists those written.  Not yet written are the results of the operations' register code, on which `sim_binary` and the simulations of `eqzI64` and the shifts rest, the simulation of the divisions from `udivmod64_spec`, calls and functions, `instr_sim` and `list_sim`, and `step_call`.  Every proof depends only on the axioms `propext`, `Classical.choice`, and `Quot.sound`.  The proofs add two premises to the statements: `CtlOk` requires every enclosing construct's target to be a multiple of 4, and `StoreRel` requires the area's address to be a multiple of 4, since the model stops on a jump or a word access at any other address.
+
+| Module | Proves |
+|---|---|
+| `Proof/Machine.lean`, `Memory.lean`, `Slots.lean`, `Straight.lean` | Runs of straight-line code, slot code at x2, word loads and stores, and the fields of branches and `JAL` |
+| `Proof/Forms.lean` | `local.get`, `local.set`, `i64.const`, `extendUI32`, `wrapI64`, and `sim_binary`, the simulation of an operation on the two values on top given the result of its register code |
+| `Proof/Branch.lean`, `Control.lean` | `br`, `br_if`, and `return`, with the long branch |
+| `Proof/Gens.lean` | The generator's code for each covered form and `genInstr_size`, the length that `instrSize` gives |
+| `Proof/Constructs.lean` | Lists, `block`, `loop`, and `if` |
+| `Proof/Area.lean`, `Access.lean` | `global.get`, `global.set`, `load64`, and `store64`, with the bounds test and Talos's `read64` and `write64` |
+| `Proof/Div.lean` | `udivmod64_spec`: the quotient and remainder of a nonzero divisor in at most `divBound` steps |
 
 ## Validating the model against the processor
 
