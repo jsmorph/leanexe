@@ -346,6 +346,204 @@ Part R3 has 7,606 lines against the plan's estimate of 5,000.  The changes touch
 | `ExpandGen.lean` | `XSpec`, `XExt`, `Spent`, transfers, `XEnd.bind` | 499 | 2.4 s | 2.2 GB |
 | `ExpandList.lean` | `listNext`, `list_walk` | 437 | 8.7 s | 2.2 GB |
 
+## Collector and space: the design of `scheme/gc`
+
+The user decided on 2026-12-01 that the machine reclaims arena slots by mark and sweep with a free list, that track R is built on the machine with that collector, and that the interpreter becomes properly tail recursive with respect to space.  This section records the branch `scheme/gc` that prepares the work, the design that the first round proposes for review, the plan of the remaining work, and the questions for the user.  No code of the collector exists yet, and the figures come from spark2 on 2026-12-01, with the round's journal in `~/exaspec/scheme-gc/journal.md` on that host.
+
+William D. Clinger's "Proper tail recursion and space efficiency" (*Proceedings of the ACM SIGPLAN 1998 Conference on Programming Language Design and Implementation*, pages 174–185) supplies the definitions of space that the statement below uses: Definition 3 (the class `O(f)` of functions bounded by `c₁ f + c₀`), Definition 5 (an implementation is properly tail recursive when its space consumption is in `O(S_tail)`), Definition 21 (a space-efficient computation applies the garbage collection rule wherever the rule applies), Definition 23 (`S_X(P, D)` is `|P|` plus the supremum of the space of the configurations of such computations), Figure 5 (the semantics `I_tail` and its garbage collection rule), and Figures 7 and 8 (the space of a configuration with flat and with linked environments).  R4RS §1.1 requires proper tail recursion so that an iterative computation runs in constant space, and it permits an implementation to reclaim the storage of any object that cannot matter to the future of the computation.
+
+### Branch
+
+`scheme/gc` starts at leanexe main `855d49ac1`, merges `scheme/int1` (`d35f280c1`) as `df8f36af7`, and merges `scheme/refine` (`6b4ba1339`) as `841293502`.  The first merge had two conflicts, which it resolves as the earlier merge of `scheme/int1` into main did.  `lakefile.lean` keeps main's removal of `verified-cases-orderbook` and adds `verified-cases-scheme`, and `tests/verified/run.sh` stays deleted, since main's `make case-lines` runs the programs of `tests/verified/case-generators.txt`, to which the merge adds `scheme:verified-cases-scheme`, the change that `scheme/int1` had made to the script.  The second merge had one conflict, in this file, where both branches added sections after "Groundwork for the tracks" and items at the end of the plan.  The resolution keeps the sections of tracks B and D, then that of track R, and in the plan the items of track D, then those of track R.
+
+The build `b1` ran `LEAN_NUM_THREADS=8 lake -R -K leanThreads=1 build` on the targets below, in a tree whose `.lake` is a copy of the built `.lake` of `~/exaspec/compile-growth/leanexe` on spark2, a tree that differs from main only in two documents.  The commands of the README's section "The command line" ran after it, except `make build`, for the reason that the last paragraph gives.
+
+| Target or command | Result | Cause or figure |
+|---|---|---|
+| `Demos.Scheme.Verified` | builds | 3,554 s at one thread, and the build's largest process peaked at 14.6 GiB |
+| `Demos.Scheme.Call` | fails | lines 27, 33, 46, 60, and 68: the index of `run` and the step's bound, as the next paragraph states |
+| `verified-cases-scheme` | builds and passes | 1,340 lines, 0 failures, 7.6 s |
+| `Demos.Scheme.Refinement.Arena` | fails | line 334: `runWith_eq_runFrom` applies `initMachine` to three arguments, and track D gave it a first parameter `host` |
+| The other 30 modules of track R | not built | each imports `Arena` |
+| `make emit-scheme` | passes | 10 s, and `wasm-tools validate` accepts the module |
+| `make file-scheme` | passes | 470 s and 6.4 GiB, and the two file theorems use only the three standard axioms |
+| `echo '(list 1 2)' \| Demos/Scheme/leanscheme` | passes | prints `(1 2)` |
+| `make cases-scheme` | fails | `make case-lines` rejects every line on the case programs' standard error but the panics that it lists, and `verified-cases-scheme` writes its report there (question 11) |
+| `uv run tests/verified/cases.py` on the 1,340 lines of `scheme` in `build/verified/cases.txt` | passes | 89 s on the emitted module |
+
+The integration round that the plan lists for tracks B and D has not happened, and `Call.lean` shows it.  The module exports `run` as function 164 and `runFor` as 165, by an evaluation of `compiled.module.exports`, where `run_export` states 145.  `compiled.step.bound` is no longer 0, since two step functions copy the arena.  `expandStep` binds `h := m.heap`, sets `loc` by a record update (line 424 of `Expand.lean`), and reads `h` after the update, so its bound is `Verified.blockCost (m.heap.size * 5)` at every step of `EXPAND`, and `Ports.apply` reads `fa m.heap m.args` inside the update that answers `eof-object?` (line 87 of `Ports.lean`), which `applyPrim`'s bound charges with the same block.  Each is the fault that stages 5 and 6 describe, so the compiled module copies the arena at each such step, and `run_bound` fails before any collector changes it.
+
+To see past `Arena`, a diagnostic build replaced line 334's `initMachine cap outCap mode` by `initMachine H_RUN cap outCap mode`, the application that `runWith` makes, in the working tree only.  `Arena`, `Rep`, `Keep`, `Read`, `Store`, `Lookup`, and `ExpandSpec` then build, with warnings for the deprecated `if_pos` and `if_neg`.  `EvalSpec` fails at lines 169 and 179, where the proofs of `strings_sim` and `ports_sim` rest on the emptiness of `Strings.Op` and `Ports.Op`, which tracks B and D have filled.  `ExpandBase` fails at line 192, since the expander now sets the register `loc` from the datum's location (task D6), so the record that `syntaxError` receives is no longer `m`, and lines 212 and 214 then reach the limit of heartbeats.  The other 22 modules import one of these two, since the track is one chain of imports, so their state is unknown.  `make build`, whose targets include the library `Demos`, cannot succeed on the branch until every module that `Demos.lean` imports builds.
+
+### Roots and fields
+
+A collection keeps every slot that the roots reach through the fields that hold references and frees the others.  The roots are registers of the machine record, and a table by kind and subkind names the fields that hold references, so that a field that holds a length, a byte, a lexical address, or a small count is never read as a reference.  The record's fields divide as follows.
+
+| Fields | Contents | Root |
+|---|---|---|
+| `x`, `env`, `val`, `args`, `k` | the registers of the reader, the expander, the evaluator, and the printer | by the mode, as the next table states |
+| `syms` | the chain of interned symbols, whose fields `b` hold the globals | at every collection, or weakly (question 4) |
+| `forms` | the program's remaining data | no: the evaluator does not read it, and the frames `E_TOP` and `E_TOPC` hold the forms that remain |
+| `aux` | the list of cdrs of `carsAndCdrs`, the reader's last cell of the program, or a phase for `PRINT` | no: `mapNext` stores the list in a frame in the step that builds it, and the evaluator's modes read `aux` nowhere else |
+| `detail` | the irritant of a decided outcome, a symbol for an unbound variable | no: collections run only while `status` is 0 |
+| `top`, `cap`, `outLen`, `outCap`, `mode`, `status`, `pos`, `nargs`, `runMode`, `host`, `req`, `reqPort`, `reqStart`, `reqLen`, `reqMode`, `outMark`, `inBase`, `lcol`, `lpos`, `tloc`, `loc`, `flags` | numbers | no |
+| `heap`, `out`, and the new `free`, `nfree`, and `marks` | the arena, the output buffer, the free list, its length, and the mark stack | no |
+
+Collections run only at the boundaries of the evaluator's modes (see "When a collection runs"), and there the roots are the registers of the reference configuration that `ConfigRep` relates, with the interned symbols.
+
+| Mode | Roots | Reference configuration |
+|---|---|---|
+| `EVAL` | `x`, `env`, `k`, `syms` | `.eval e ρ k s` |
+| `RETURN` | `val`, `k`, `syms` | `.ret v k s` |
+| `APPLY` | `val`, `args`, `k`, `syms` | `.apply f args k s` |
+
+A fixed set of the eight registers that can hold references (`x`, `env`, `val`, `args`, `k`, `forms`, `syms`, and `aux`) in every mode is simpler for the collector and also safe, but a stale register can keep a structure that the reference has dropped, without bound.  A `map` that an escape procedure leaves midway leaves `aux` holding the list of the cdrs of its lists until a later step writes `aux`: the next `map` or `for-each`, a call of `write`, `display`, `read-char`, or `peek-char`, or the end of the run.  A loop in between that extends a tail of such a list with `set-cdr!` and drops the earlier pairs keeps every pair reachable from `aux`, while the reference's reachable store stays constant.  The roots by mode exclude such registers, and their safety rests on one obligation for each step: a register that is no root at a collection is written before any later step reads it.  A probe of the current machine (`~/exaspec/scheme-gc/probe` on spark2, outside the repository) counted the reachable slots at every boundary of the evaluator's modes, with the fields of the table below, for the loop `(define loop (lambda (n acc) (if (= n 0) acc (loop (- n 1) (+ acc 1)))))`, for this case as the program `(define grow (lambda (p n) (if (= n 0) 'done (let ((q (list n))) (set-cdr! p q) (grow q (- n 1)))))) (define l (list 0 0)) (call-with-current-continuation (lambda (k) (map (lambda (x) (k 0)) l))) (let ((p (cdr l))) (set! l 0) (grow p n))`, and for the program `f` of "Proper tail recursion in space".
+
+| Program | Iterations | Slots allocated | Most slots reachable from the eight registers | From the roots by mode |
+|---|---|---|---|---|
+| `(loop n 0)` | 1, 10, 100, 1,000 | 175, 418, 2,848, 27,148 (148 + 27 n) | 97 | 66 |
+| `(loop n 0)` with the call wrapped in `(+ 0 …)` | 10, 100, 1,000 | 489, 3,459, 33,159 | 153, 603, 5,103 | 119, 569, 5,069 |
+| `grow` | 10, 100, 1,000 | 770, 4,280, 39,380 | 203, 293, 1,193 | 145, 145, 145 |
+| `(f n)`, with today's strong table of symbols | 10, 100, 1,000 | 506, 3,566, 34,166 | 142, 412, 3,112 | 107, 377, 3,077 |
+
+The tail loop's reachable slots stay constant, so the machine's tail calls already push no frame, and reclamation is what the loop lacks to run in constant space.  The wrapped loop keeps 5 more slots for each pending call, which the code accounts for as the frames `E_FNV` and `E_ARG`, the pair that holds the operand `0`, and the two cells of the caller's environment, which `E_ARG` holds.  From the eight registers `grow` keeps one more pair reachable for each iteration, and from the roots by mode none, while `(f n)` keeps 3 more slots for each iteration from both, an interned symbol, its spelling, and the spelling's chunk.  The fields of each kind are these, from the allocation sites of `Demos/Scheme/Machine/`.
+
+| Kind | Fields that hold references | Fields that hold numbers |
+|---|---|---|
+| pair | `a`, `b` | |
+| symbol | `a` (spelling), `b` (global), `c` (next interned symbol) | `d`, which is 0 |
+| string, vector | `b` (first chunk) | `a`, the length |
+| chunk of values (`CH_VALUES`) | `a` (next chunk), `b`, `c`, `d` | |
+| chunk of bytes (`CH_BYTES`) | `a` (next chunk) | `b`, `c`, `d`, the bytes |
+| cell, closure | `a`, `b` | |
+| escape | `a` (frame chain) | |
+| code | every field but those in the next column | `C_LREF` `a` and `C_LSET` `a` (lexical addresses), `C_LAMBDA` `a` and `b` (the number of fixed variables and the rest flag) |
+| frame | every field but those in the next column | `R_LIST` `d` (the state of a dot), `R_BASE` `b` (the session's flag), `P_VEC` `c` (the index), `X_BEGIN` `c` (a keyword code), `E_LSET` `b` (a lexical address) |
+| flonum (reserved for track C) | | `a`, the 64 bits |
+| port and engine (reserved for track D) | fixed by task D4 | |
+
+The kind word is never traced, since its count holds source locations and the counts of frames.  The table names every field that the allocation sites and the writes of `Demos/Scheme/Machine/` fill with a number, as far as this round's reading of them found.  A number traced as a reference only keeps garbage, a lexical address of 9 being the word of slot 1, while a reference left untraced is unsafe, which the check after each collection in "Tests" detects on the programs that reach it.  A track that adds a kind, a subkind, or a field adds its row in the same change.
+
+### Mark
+
+| | Mark stack | Pointer reversal (Deutsch–Schorr–Waite) |
+|---|---|---|
+| Memory | a block of `min cap 2^24` words, one for each slot, that `initMachine` allocates once | none: the path lives in the traced fields that it reverses, and the field under visit in two free bits of the kind word |
+| `run_bound` | gains `Verified.blockCost (min cap MAXCAP).toNat`: 48 bytes of blocks for each slot, against 40 today | unchanged |
+| Bound of a step | 0: the stack moves with the record | 0 |
+| Invariant of the loop | every marked slot is reachable, every root is marked, and every marked slot that is not on the stack has its traced fields' slots marked.  Each slot is pushed once, so the stack holds at most `top - 1` entries | the arena with its reversed path equals the original arena after the loop, with an invariant of the path over four fields and the table of traced fields |
+| Proof | a worklist argument | proved for nodes of two fields by Mehta and Nipkow in Isabelle/HOL (CADE 2003, LNCS 2741), and four fields and the table make it harder |
+
+The recommendation is the mark stack, since its proof is the plain worklist argument and its cost is 8 bytes for each slot, 128 MiB at `MAXCAP`.  The mark bit is bit 9 of the kind word (512), which no kind word uses today: bits 0 to 7 hold the kind, bit 8 the mutability flag, bits 16 to 23 the subkind, and bits 32 to 63 the count.  Marking pushes each root, and until the stack is empty it pops a slot and pushes the slots that its traced fields refer to, where a push sets the mark bit and skips slot 0, an index at or above `top`, a free slot, and a marked slot.  The stack is a field `marks` of the record, so the step functions must read it and the arena only through the current record, after the lesson of stage 6 about reads of a moved array.
+
+### Sweep, free list, and allocation
+
+The sweep visits the slots from `top - 1` down to 1.  A marked slot loses its mark bit, and any other slot becomes `⟨0, free, 0, 0, 0⟩`, a kind word of 0 with the next free slot in `a`, and joins the head of the list, so the list comes out in ascending order and is rebuilt whole at each collection, with its length in `nfree`.  Slot 0 stays outside the list, as `NONE` refers to it.
+
+`allocSlot` takes the head of the free list when `free` is not `NONE`, then slot `top` while `top < cap`, and reports *out of space* only when both are exhausted.  Before the first collection `free` is `NONE`, so a run that never collects allocates the same slots as today.  The objects need no special case.  A string's or a vector's chunks die with their header, whose `b` reaches the chain, and the code of a top-level form dies once its evaluation ends unless a closure holds it.  The reader's data stays while the frames `E_TOP` and `E_TOPC` hold the remaining forms or a `C_CONST` node holds a quotation, and the expander's scopes, frames, and temporary lists die when the form's code returns.
+
+### When a collection runs
+
+A collection inside `allocSlot` when the arena is exhausted would free slots that a step still holds in local variables.  In `returnStep`, the case `E_ARG` pops the frame and then allocates the pair of the value and `s.d`, the values so far, which only the popped frame reaches, and `appendLists` builds a reversed copy of a list that only a local variable holds while a second walk allocates.  Rooting every such local would change the code at many of the machine's 210 calls that allocate and need a lemma for each.
+
+A collection at the boundary of a step is safe, since a step is a function of the record, the table of names, and the source bytes, and every value that one step passes to the next lies in the record.  The collection is the first part of `step`, so the fuel counts the same steps as today, and it runs only at boundaries in `EVAL`, `RETURN`, and `APPLY`.  The reader, the expander, the printer, and the input and output procedures never collect, so parts R2 and R4 need no lemma about collections, and the next boundary of evaluation reclaims their garbage.
+
+The trigger is a free count below half the arena: `nfree + cap - top < cap / 2`.  At a boundary the free count is then at least `cap / 2` or, right after a collection, `cap - live`, so a step runs out of space only when its allocation exceeds the smaller of the two.  Track R's `stepCost` bounds the allocation of every rule, so an arena of at least `2 · max(live, stepCost)` slots lets every step succeed, which is the argument of the space theorem below.  When the live slots exceed half the arena, every boundary of evaluation collects: outcomes stay the same and time grows, and question 1 offers the alternatives.  For the tail loop with 1,024 slots, 97 live slots or fewer, and 27 slots for each iteration, this arithmetic gives a collection about every 15 iterations, each visiting about 600 slots, since the free list serves first and `top` stays near 512.
+
+### Proper tail recursion in space
+
+The reference semantics corresponds to Clinger's `I_tail`: `enterBody` evaluates a body's last expression with the continuation of the call, an arm of `if` gets the continuation of the `if`, and the application of a closure pushes no frame.  It never frees, so the measure counts only the part of the store that a configuration reaches, as Clinger's garbage collection rule leaves it.  The machine uses linked environments, so the measure follows Clinger's Figure 8, under which the analogue `U_tail` of `S_tail` satisfies `U_tail ≤ S_tail`, so that a machine in `O(U_tail)` is properly tail recursive by Definition 5.
+
+`space c` of a configuration `c` is the number of distinct bindings of the environments in `c`, plus, for each frame, 1 and the lengths of its lists of expressions and values, plus, for each location that `c` reaches through its expression's literals, its environment, its value, its arguments, its frames, the closures and escapes among them, and the globals, 1 and the size of the location's value, which is the length for a string or a vector and 1 otherwise.  A program's size `|src|` is its length in bytes.  Three statements are reasonable.
+
+| Statement | Content | What it needs |
+|---|---|---|
+| A, recommended | There are constants `c₁` and `c₀` such that for every program `src` whose reference run in mode 2 ends with an outcome and whose configurations all have `space` at most `N`, `runWith names 2 cap outCap fuel src` gives that outcome's bytes for every `cap` with `c₁ (N + \|src\|) + c₀ ≤ cap ≤ 2^24`, with enough fuel and output buffer | the measure, statement B, the trigger argument, and the completeness of track R (part R7) |
+| B | At every boundary of the evaluator's modes after a collection, the allocated slots are at most `c₁ (space c + \|src\|) + c₀` for the configuration `c` that `ConfigRep` relates | the footprint lemmas and a bound of each relation's slots by the size of its reference object |
+| C | The tests below, with no theorem | nothing beyond the collector |
+
+Statement A is Clinger's Definition 5 stated against the project's reference semantics: the machine's space consumption, the least arena that completes a run, is at most `c₁ U + c₀` with `U = |src| + sup space`.  The constants may not depend on the program, which is the condition that Clinger's §13 sets against Appel's formulation.  With a strong symbol table, statement A is false: `(define f (lambda (i) (if (= i 0) 'done (begin (string->symbol (number->string i)) (f (- i 1))))))` runs in constant space in the reference, whose symbols are atoms, while the machine keeps one interned symbol for each iteration of `(f n)`.  Question 4 offers a weak table, which makes A hold, or a measure that also counts the interned symbols.
+
+The test of statement A runs `(loop n 0)` with `n` of 1,000, 10,000, 100,000, and 10,000,000 in an arena of 1,024 slots, which must give `n` with status 0 each time, and finds the least arena that completes each `n`, which must be the same for all four.  The same arena must give *out of space* for the wrapped loop at 10,000 iterations, whose reachable slots grow by 5 an iteration, so that the test also shows that the collector frees no frame of a pending call.
+
+### Tests
+
+| Test | Expectation |
+|---|---|
+| The tail loop of the previous section | `n` and status 0 in 1,024 slots, and the same least arena for every `n` |
+| The wrapped loop at 10,000 iterations in 1,024 slots | status 5 |
+| The 1,340 lines of `verified-cases-scheme` with their arenas | the same bytes, but for the two resource cases below |
+| `(letrec ((f (lambda () (f)))) (f))` with 256 slots and fuel `10^8` | status 5 today, and status 6 with the collector after `10^8` steps, so the case needs less fuel |
+| `equal?` of two circular lists with 4,096 slots and fuel `10^8` | status 5 today, since each comparison allocates pairs that the next one drops, and status 6 with the collector, with the same change of fuel |
+| A loop that interns a new symbol at each iteration | constant space with the weak table |
+| An escape out of `map`, then a loop of `set-cdr!` that drops earlier pairs | constant space with the roots by mode |
+| Every corpus program in an arena of twice its largest count of reachable slots | the outcome that 65,536 slots give |
+| After each collection, in the native case executable | no root and no traced field of an allocated slot refers to a free slot |
+| The emitted module: `make cases-scheme`, and `Demos/Scheme/leanscheme` with `SLOTS=1024` | the native bytes |
+
+### Effect on track R
+
+Track R must first follow `scheme/int1`'s machine, as "Branch" lists: `initMachine`'s parameter `host`, the procedures of tracks B and D, whose hypotheses `PrimSim` the families now prove instead of `strings_sim` and `ports_sim`, the register `loc`, and, by the code, frames whose count now holds a source location where `KontRep` states a count of 0.  The collector then breaks three assumptions of R1 to R3.  An allocated slot below `top` can be freed and reallocated with another kind, which `Keep φ h t h'` excludes, since it keeps every kind below `t`.  A fresh slot can lie below `top`, which `Grows`, `Ext`, and `ExpEnd`'s "every slot below the start keeps its contents" exclude.  The slots of one step need not be consecutive, which the proofs' 131 sums of the form `m.top.toNat + q` in 19 modules assume, among 991 uses of `.top`.
+
+The new forms keep `t` as the index `top`, since the relations of `Rep.lean` fix a kind other than 0 for the slots that they name, so no relation holds of a free slot.
+
+| Statement | New form |
+|---|---|
+| `Inv` | adds the free list: a chain from `free` of distinct slots below `top` with kind word 0, of length `nfree`, which holds every slot in `[1, top)` whose kind byte is 0, and no kind word with the mark bit |
+| `allocSlot_ok`, `allocSlot_get`, `allocSlot_val`, `allocSlot_top` | split into the case of the free list's head and the case of `top`, with a sequence `Fresh m q`, the slot of the `q`-th next allocation, injective and free in `m` |
+| `Keep φ h t h'` | ranges over the slots below `t` whose kind byte is not 0 |
+| `Grows φ φ' h t` | admits new places on slots that are free in `h` or at least `t` |
+| `MapOk.below` | places lie on allocated slots |
+| `Ext`, `XExt`, `ExpEnd`, `TopEnd`, `XEnd` | "below the start" becomes "allocated at the start", and the range of the expander's nodes becomes the set of slots allocated since the start |
+| `StepEnd` | *out of space* only when the free count after the boundary's collection is below `stepCost c`, and the allocated count rises by at most `stepCost c` |
+| new `Reach h w i` | slot `i` is reachable from the word `w` through traced fields |
+| new footprints | each of `DatumRep`, `SymObj`, `CodeRep`, `ScopeRep`, `EnvRep`, `ValRep`, `ArgList`, `KontRep`, and `StoreRep` holds of an arena that agrees with the old one on the slots that its word reaches |
+| new `φ ↾ R` | after a collection, the map restricted to the locations whose place lies on a reachable slot keeps `MapOk`, `StoreRep`, and `GlobalsRep`, and `ConfigRep φ T m c` gives `ConfigRep (φ ↾ R) T (collect m) c` |
+| new read lemma | a step from a boundary of mode `M` reads only the roots of `M` and slots reachable from them, and writes every non-root register before a later step reads it |
+
+| Module (lines today) | Change | Lines |
+|---|---|---|
+| `Arena`, `Rep`, `Keep` (1,431) | `Inv`, `allocSlot`, `Fresh`, `Keep`, `Grows`, `MapOk`, `Reach`, and the stability lemmas | 450 changed, 1,250 added |
+| `Read`, `Store`, `Lookup` (1,260) | fresh slots from `Fresh` | 200 changed |
+| `ExpandSpec` to `ExpandList` (1,336) | the statements of R2 over allocated slots | 500 to 800 changed |
+| `EvalSpec` (181) | `StepEnd` | 30 changed |
+| `EvalBase` to `EvalVector` (7,425) | `Fresh m q` for `m.top.toNat + q`, and `Ext` over allocated slots | 1,500 to 2,500 changed |
+| new `Collect` | `mark`, `sweep`, and `collect` at the level of the machine | 1,500 to 2,500 added |
+| new `GcStable` | footprints, `φ ↾ R`, `ConfigRep` after a collection, and the read lemma | 1,500 to 2,500 added |
+| new `Space` | `space`, statement B, the trigger argument, and statement A | 3,000 to 5,000 added |
+
+The changes come to about 2,700 to 4,000 changed lines and 7,250 to 11,250 added lines, on top of the plan's remaining parts.  The figures are estimates from the modules' sizes and the counts above, not measurements of a proof.
+
+### Plan of the remaining work
+
+| Part | Content | Lines | After |
+|---|---|---|---|
+| G0 | The integration of tracks B and D (question 10): `Call.lean` at function 164, the two reads of the arena moved before the updates, so that `compiled.step.bound` is 0 again, and the report of `verified-cases-scheme` (question 11), with a compile and `make cases-scheme` | 20 to 50 | |
+| G1 | Track R on `scheme/int1`'s machine: `Arena` line 334, the families' hypotheses in `EvalSpec`, the register `loc`, and the counts of frames in R2 and R3 | 800 to 1,500 changed, a guess from the first two failures | |
+| G2 | The collector: `free`, `nfree`, and `marks`, `allocSlot` from the list, `mark`, `sweep`, and `collect`, the trigger in `step`, the table of fields, the symbol table of question 4, `runBound` and `run_bound`, the compile of `Demos.Scheme.Verified`, and the kernel's evaluations of `MachineResults`, which then run the trigger at each step | 300 to 500 of machine code | G0 and the answers to the questions |
+| G3 | The tests of "Tests", native and on the emitted module | 200 to 400 | G2 |
+| G4 | The collector's proof at the level of the machine | 1,500 to 2,500 | G2 |
+| G5 | R1 to R3 on the free list, as "Effect on track R" lists | 2,700 to 4,000 changed, 1,250 added | G1 and G2 |
+| G6 | Stability under a collection: footprints, `φ ↾ R`, the read lemma, and `StepEnd` | 1,500 to 2,500 | G4 and G5's R1 |
+| G7 | The remaining forms of R2, written on G5's statements | the plan's | G5's R2 |
+| G8 | Proper tail recursion: `space`, statement B, then statement A with part R7 | 3,000 to 5,000 | G6 and R7 |
+
+G0 comes first, since G2 restates `run_bound`.  G1 runs beside G0, G2, and G3, since it changes the proofs and they change the machine.  G4 and G5 run at once after G2 fixes the code, and G6 and G7 run at once after G5's statements.  Parts R4 to R6 of the earlier plan can run beside G5 to G7 once G5 has restated R1, and G7 should wait for G5's statements of R2, so that the about 4,700 lines that remain of the expander's 6,000 are written once.
+
+### Questions
+
+1. The trigger: a free count below half the arena, which loses half the arena in the worst case and collects at every boundary when the live slots pass half.  A register that holds the free count after the last collection would trigger at half of that count instead, at the cost of one field and its invariant.  The recommendation is half the arena, for the simplest invariant, and a change only if the tests show collections that take most of the time.
+2. Where collections run: at the boundaries of `EVAL`, `RETURN`, and `APPLY` only, or at every boundary.  Every boundary would let a long reading or expansion reclaim earlier garbage, but parts R2 and R4 would then need the stability of their own states under a collection.  The recommendation is the evaluator's boundaries.
+3. The roots: by mode, as "Roots and fields" states, or the eight reference registers in every mode.  The fixed set is the simpler collector, but its stale registers make statement A false, as the example of `aux` shows.  The recommendation is the roots by mode.
+4. The symbol table: weak, or strong with a measure that counts interned symbols.  A weak table marks a symbol at a collection only when a root or a traced field reaches it or its global was ever defined or assigned, which a flag in bit 10 of its kind word records at `define` and `set!`.  The chain `c` of `syms` is then no traced field, the sweep unlinks the other symbols from `syms`, since the next `intern` of the spelling builds an equal symbol, and `GlobalsRep` relates a global whose symbol is not interned to its initial value.  The recommendation is the weak table, which makes statement A hold for every program.
+5. The mark: a stack of one word for each slot, or pointer reversal.  The recommendation is the stack.
+6. The table of fields: by kind and subkind, as above, or numbers stored as fixnums so that every frame field holds a value word, which would change the code at the five frame fields and the four code fields of the table and their lemmas.  The recommendation is the table.
+7. The statement: A, B, or the tests alone.  The recommendation is A, with B as its lemma, after part R7.
+8. The order: G1 before G5, and the remaining forms of R2 after G5's statements of R2.  The recommendation is this order, which writes the expander's remaining lines once.
+9. The two resource cases that the collector changes from *out of space* to *steps exhausted*: lower their fuel to keep the run short, or replace them with cases whose live data exceeds the arena.  The recommendation is both: lower the fuel and add the wrapped loop and a list longer than the arena.
+10. Where the integration of tracks B and D happens: on `scheme/int1`, whose plan lists it, with a new merge into `scheme/gc`, or on `scheme/gc` as part G0.  The recommendation is `scheme/int1`, so that the branch that goes to main carries its own call theorem.
+11. The report of `verified-cases-scheme` on standard error, which `make case-lines` takes for a failure: the executable writes it only when a case fails, or `case-lines` accepts its form.  The recommendation is the first, since the exit status and the failing cases' lines already report a failure, and `case-lines` stays as main has it.
+
 ## Plan
 
 - [x] Stage 1: design report.
@@ -372,3 +570,13 @@ Part R3 has 7,606 lines against the plan's estimate of 5,000.  The changes touch
 - [x] Track R, parts R2 and R3: the statements, the expander's one-step cases, constants, and closures.
 - [ ] Track R, part R2: the expander's remaining forms (applications, `lambda`, `if`, `set!`, `begin`, `let`, `letrec`, `and`, `or`, `cond`, `case`, quasiquotation, and the top level).
 - [x] Track R, part R3: the evaluator's rules, the standard procedures, and `StepSpec` (`stepSpec`).
+- [x] Branch `scheme/gc`: main `855d49ac1` with `scheme/int1` and `scheme/refine`, and the design of the collector and of proper tail recursion in space.
+- [ ] G0: the integration of tracks B and D, with `Call.lean` at function 164 and the step's bound 0 again.
+- [ ] G1: track R on `scheme/int1`'s machine.
+- [ ] G2: the collector in the machine.
+- [ ] G3: the collector's tests, native and on the emitted module.
+- [ ] G4: the collector's proof at the level of the machine.
+- [ ] G5: R1 to R3 on the free list.
+- [ ] G6: the relations' stability under a collection.
+- [ ] G7: the remaining forms of R2 on G5's statements.
+- [ ] G8: proper tail recursion in space, statements B and A.
