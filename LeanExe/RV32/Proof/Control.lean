@@ -323,7 +323,8 @@ theorem steps_beq3_taken {u : State} {off : Int} (hc : CodeAt code u.pc [Instr.b
     (he : off % 2 = 0) (hlo : -4096 ≤ off) (hhi : off < 4096) (h0 : u.x 3 = 0)
     (h4 : (u.pc + UInt32.ofInt off) % 4 = 0) :
     Steps P σ code 1 u { u with pc := u.pc + UInt32.ofInt off } := by
-  have e : exec P σ (Instr.bTo (.beq 3 0) off) u = some { u with pc := u.pc + UInt32.ofInt off } := by
+  have e : exec P σ (Instr.bTo (.beq 3 0) off) u =
+      some { u with pc := u.pc + UInt32.ofInt off } := by
     simp only [exec_bTo_beq 3 0 he hlo hhi u, State.x_zero, h0, ↓reduceIte]
     exact jump_ok u h4
   exact steps_exec hc e (Steps.refl _)

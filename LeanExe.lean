@@ -501,6 +501,7 @@ public import LeanExe.RV32.Isla.Trace
 public import LeanExe.RV32.Isla.TraceDef
 public import LeanExe.RV32.Machine
 public import LeanExe.RV32.Proof.Branch
+public import LeanExe.RV32.Proof.Constructs
 public import LeanExe.RV32.Proof.Control
 public import LeanExe.RV32.Proof.Forms
 public import LeanExe.RV32.Proof.Gens

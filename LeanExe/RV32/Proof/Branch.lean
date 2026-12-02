@@ -35,7 +35,8 @@ theorem offsetTo_ok {bits : Nat} {here target : UInt32} {d : Int}
     cases h
     exact ⟨rfl, by omega, by omega, by omega⟩
 
-theorem jalAt_ok {rd : Fin 8} {here target : UInt32} {i : Instr} (h : jalAt rd here target = .ok i) :
+theorem jalAt_ok {rd : Fin 8} {here target : UInt32} {i : Instr}
+    (h : jalAt rd here target = .ok i) :
     ∃ off, i = Instr.jalTo rd off ∧ off % 2 = 0 ∧ -1048576 ≤ off ∧ off < 1048576 ∧
       here + UInt32.ofInt off = target := by
   unfold jalAt at h
@@ -126,7 +127,8 @@ theorem add8_mod4 {a : UInt32} (h : a % 4 = 0) : (a + UInt32.ofInt 8) % 4 = 0 :=
     have := congrArg UInt32.toNat h; simpa [UInt32.toNat_mod] using this
   apply UInt32.toNat_inj.mp
   have := toNat_lt32 a
-  simp only [UInt32.toNat_mod, UInt32.toNat_add, toNat_ofInt32, show (4 : UInt32).toNat = 4 from rfl,
+  simp only [UInt32.toNat_mod, UInt32.toNat_add, toNat_ofInt32,
+    show (4 : UInt32).toNat = 4 from rfl,
     show (0 : UInt32).toNat = 0 from rfl, Nat.reducePow]
   omega
 
