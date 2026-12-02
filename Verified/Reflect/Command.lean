@@ -161,10 +161,24 @@ meta def selectProof (names? : Option Lean.Expr) (proof : Lean.Expr) : MetaM Lea
     | _ => throwError "verified_compile: no theorem carries {ty} to the selected exports"
   mkAppM transfer #[names, proof]
 
+/-- `h` with `Prog.depthFuns prog` in its type replaced by `Prog.depthFunsStated prog`
+(`Prog.depthFuns_eq_stated`), and `h` itself when its type holds no `Prog.depthFuns`.  A wrapper's
+theorem states its index as `2 + S.length + prog.depthFuns.length + j`, and the kernel compared
+that index with the claim's numeral by computing the flag `depth` from the body of every function
+of the program. -/
+meta def statedIndex (h : Lean.Expr) : MetaM Lean.Expr := do
+  let ty ← instantiateMVars (← inferType h)
+  let some df := ty.find? (·.isAppOfArity ``Prog.depthFuns 2) | return h
+  let stated := mkAppN (Lean.mkConst ``Prog.depthFunsStated) df.getAppArgs
+  let motive ← withLocalDeclD `l (← inferType df) fun l =>
+    mkLambdaFVars #[l] (ty.replace fun e => if e == df then some l else none)
+  let cast ← mkEqNDRec motive h (← mkAppM ``Prog.depthFuns_eq_stated #[df.appArg!])
+  mkExpectedTypeHint cast (ty.replace fun e => if e == df then some stated else none)
+
 meta def addStaticTheorem (base name : Name) (funsVal h : Lean.Expr) (r : Reflected)
     (index : Nat) (tables? : Option Lean.Expr := none) (names? : Option Lean.Expr := none) :
     MetaM Unit := do
-  let h ← mkAppM ``ImplementsStatic.lean #[h]
+  let h ← statedIndex (← mkAppM ``ImplementsStatic.lean #[h])
   let simple := Name.mkSimple r.name.getString!
   let proof ← selectProof names? (← staticProof (base ++ `funs) funsVal h (← leanFun r) r
     (base ++ simple ++ `argsAgree) (base ++ simple ++ `resultAgree))
@@ -963,7 +977,7 @@ meta def elabVerifiedCompile : CommandElab
       liftTermElabM do
         let h ← Term.elabTerm (← `(Verified.ImplementsTables.lean $hStx)) none
         Term.synthesizeSyntheticMVarsNoPostponing
-        let h ← instantiateMVars h
+        let h ← statedIndex (← instantiateMVars h)
         let F ← leanFun r
         let proof ← selectProof names? (← wrapperProof (base ++ `funs) funsVal h F r
           (base ++ simple ++ `argsAgree) (base ++ simple ++ `resultAgree))
@@ -983,7 +997,7 @@ meta def elabVerifiedCompile : CommandElab
             $progId $funsId $meaningId $tablesId $wrappersId
             (j := $(Lean.quote j)) rfl (hNoLiterals := $noLiterals)))) none
         Term.synthesizeSyntheticMVarsNoPostponing
-        let h ← instantiateMVars h
+        let h ← statedIndex (← instantiateMVars h)
         let proof ← selectProof names? (← wrapperProof (base ++ `funs) funsVal h (← leanFun r) r
           (base ++ simple ++ `argsAgree) (base ++ simple ++ `resultAgree)
           ``ImplementsTablesAligned.transferAgree)
@@ -1012,7 +1026,7 @@ meta def elabVerifiedCompile : CommandElab
                 (j := $(Lean.quote j)) rfl rfl rfl (hNoLiterals := $noLiterals))
           let h0 ← Term.elabTerm h0Stx none
           Term.synthesizeSyntheticMVarsNoPostponing
-          let h0 ← instantiateMVars h0
+          let h0 ← statedIndex (← instantiateMVars h0)
           let h0Ty ← instantiateMVars (← inferType h0)
           let #[_, _, ia, _, _, _, _, _, _, _, post] := h0Ty.getAppArgs
             | throwError "verified_compile: the wrapper's bounded theorem {h0Ty}"
