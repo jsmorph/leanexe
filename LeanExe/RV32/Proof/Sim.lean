@@ -33,7 +33,8 @@ makes only aligned 64-bit accesses inside memory, `AlignedOne` of
 `LeanExe/ProofKit/AlignedDefs.lean`.  `FunSim` states the simulation of a call of a function from
 its entry, with the arguments in the caller's outgoing area and a return address that is a
 multiple of 4 in x1, and `CallsOk` that every function of a table satisfies it below a fuel.
-`DivAt` places the code of `udivmod64` at the address that the functions share.
+`DivAt` places the code of `udivmod64` at the address that the functions share, a multiple of 4,
+for a bias of at most 2,048.
 
 `SimulationStatement` is the statement of the simulation theorem: at every fuel the lists of
 covered forms simulate, as `list_sim` of `LeanExe/M7/Proof/Constructs.lean` states for the
@@ -64,9 +65,10 @@ def coveredList : List Instruction → Bool
   | i :: rest => coveredInstr i && coveredList rest
 end
 
-/-- The code of `udivmod64` lies at the address that the functions of a program share. -/
+/-- The code of `udivmod64` lies at the address that the functions of a program share, a multiple
+of 4, and the program's bias is at most 2,048, as the theorem of `udivmod64` requires. -/
 def DivAt (code : UInt32 → Option UInt32) (S : Shared) : Prop :=
-  CodeAt code S.udivmod (udivmod64 S.bias)
+  CodeAt code S.udivmod (udivmod64 S.bias) ∧ S.udivmod.toNat % 4 = 0 ∧ S.bias ≤ 2048
 
 /-- For a program with an area, the machine holds Talos's store there as `StoreRel` states it,
 below the stack's limit, and for a program without one it states nothing. -/
