@@ -384,8 +384,8 @@ def checkFailures : IO Nat := do
     IO.eprintln "scheme engine: a repeated reply is accepted"
   return failures
 
-/-- All checks of the engine, with a line on the standard error that counts them; the number of
-failures. -/
+/-- All checks of the engine, with a line on the standard error that counts them when one fails;
+the number of failures. -/
 def engineChecks : IO UInt32 := do
   (← IO.getStdout).flush
   let mut failures := 0
@@ -401,7 +401,8 @@ def engineChecks : IO UInt32 := do
     failures := failures + (← checkBatch src input)
   failures := failures + (← checkLocations)
   failures := failures + (← checkFailures)
-  IO.eprintln s!"scheme engine: {batchCases.length + handCases.length} batch programs under 24 hosts each, {replCases.length} interactive sessions under 6 hosts each, {locationCases.length} locations, 3 failing hosts; {failures} failures"
+  if failures != 0 then
+    IO.eprintln s!"scheme engine: {batchCases.length + handCases.length} batch programs under 24 hosts each, {replCases.length} interactive sessions under 6 hosts each, {locationCases.length} locations, 3 failing hosts; {failures} failures"
   return failures.toUInt32
 
 end TestSupport.Scheme.Cases.Ports

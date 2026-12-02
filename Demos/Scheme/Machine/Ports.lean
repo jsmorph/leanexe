@@ -84,7 +84,9 @@ def portCall (m : Machine) (p : UInt64) : Machine :=
 /-- The application of the procedure `p` to the arguments in `m.args`, a list whose last argument
 is first, with `m.nargs` elements, a number that meets the procedure's arity. -/
 @[inline] def apply (m : Machine) (p : UInt64) : Machine :=
-  if p == O_ISEOF then { m with val := boolV (fa m.heap m.args == EOFV), mode := RETURN }
+  if p == O_ISEOF then
+    let v := boolV (fa m.heap m.args == EOFV)
+    { m with val := v, mode := RETURN }
   else portCall m p
 
 end Demos.Scheme.Machine.Ports
