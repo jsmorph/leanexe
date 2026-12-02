@@ -647,6 +647,14 @@ theorem runsList_runsFrom (l : List VT) (t : VT) (k : Nat) (acc : List (VT × Na
   | nil => rfl
   | cons t rest => rw [runsOf, runsList_runsFrom]; simp [runsList]
 
+/-- `localTy` in compiled code, where nothing keeps the runs of `c.locals` from one call to the next:
+the lookup in the list. -/
+def localTyList (c : FCtx) (i : Nat) : Option VT := c.locals[i]?
+
+@[csimp] theorem localTy_eq_list : @localTy = @localTyList := by
+  funext c i
+  exact localTy_eq c i
+
 /-- `σ` without its top `n` types, by matching `σ`, or `none` when `σ` has fewer than `n`. -/
 def dropMatch : Nat → List VT → Option (List VT)
   | 0, σ => some σ
