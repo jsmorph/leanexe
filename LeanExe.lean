@@ -521,6 +521,7 @@ public import LeanExe.RV32.Proof.Pair
 public import LeanExe.RV32.Proof.Program
 public import LeanExe.RV32.Proof.Prologue
 public import LeanExe.RV32.Proof.Relation
+public import LeanExe.RV32.Proof.Setup
 public import LeanExe.RV32.Proof.Slots
 public import LeanExe.RV32.Proof.Sim
 public import LeanExe.RV32.Proof.Simulation
@@ -528,6 +529,7 @@ public import LeanExe.RV32.Proof.Step
 public import LeanExe.RV32.Proof.StepCall
 public import LeanExe.RV32.Proof.Store
 public import LeanExe.RV32.Proof.Straight
+public import LeanExe.RV32.Setup
 public import LeanExe.Runtime.Defs
 public import LeanExe.Runtime.FreeList
 public import LeanExe.Runtime.Tree
