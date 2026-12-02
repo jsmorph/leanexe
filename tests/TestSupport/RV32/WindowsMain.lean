@@ -10,6 +10,7 @@ public import TestSupport.RV32.Esp32c3Oled
 public import TestSupport.RV32.IntSum
 public import TestSupport.RV32.PumpRun
 public import TestSupport.RV32.OledNack
+public import TestSupport.RV32.PumpWinRun
 
 @[expose] public section
 
@@ -35,11 +36,16 @@ from SRAM) from `tests/TestSupport/RV32/Esp32c3Oled.lean`, of the integer sum
 (`int-sram-esp32c3`) from `tests/TestSupport/RV32/IntSum.lean`, of the test of the display's
 restart (`nack-sram-esp32c3`) from `tests/TestSupport/RV32/OledNack.lean`, and of the pump's
 posterior (`pump-esp32c3`, and `pump-bound-esp32c3` from the counts of 249 lines) from
-`tests/TestSupport/RV32/Pump.lean`.
+`tests/TestSupport/RV32/Pump.lean`, and of the pump's posterior over a window with its input on a
+timer (`pumpwin-esp32c3`) from `tests/TestSupport/RV32/PumpWin.lean`.
 `rv32-windows pump INPUT OUTPUT LIMIT [C0 C1]` runs the pump's image on the bytes of INPUT for at
 most LIMIT steps, from the counts C0 and C1 when given, with the run of
 `tests/TestSupport/RV32/PumpRun.lean`, writes the bytes written to UART0 to OUTPUT, and prints the
-counts of the run and the display's lines.
+counts of the run and the display's lines.  `rv32-windows pumpwin OUTPUT RNGS CYCLES START TICK
+SEED LIMIT` runs the window's image for CYCLES cycles with the run of
+`tests/TestSupport/RV32/PumpWinRun.lean`, the timer's count from START advancing by TICK at each
+update and the generator from SEED, writes the bytes written to UART0 to OUTPUT and the random
+numbers read to RNGS, and prints the counts of the run.
 -/
 
 open TestSupport.RV32.Windows
@@ -112,6 +118,39 @@ def pumpReport (input output : String) (limit : Nat) (s0 : TestSupport.RV32.Pump
       | none => pure ()
       return 0
 
+open TestSupport.RV32.PumpWinRun in
+/-- The run of the sliding-window image for `cycles` cycles, with the timer's count from `start`
+advancing by `tick` at each update and the generator from `seed`, with its UART0 output written to
+`output` and the random numbers, one per line, to `rngFile`. -/
+def winReport (output rngFile : String) (cycles start tick : Nat) (seed : UInt32) (limit : Nat) :
+    IO UInt32 := do
+  match run TestSupport.RV32.PumpWin.winInit cycles start tick seed limit with
+  | .error e =>
+      IO.println s!"rv32-windows: pumpwin: {e}"
+      return 1
+  | .ok c =>
+      IO.FS.writeBinFile output (ByteArray.mk c.output)
+      IO.FS.writeFile rngFile (String.intercalate "\n" (c.rngs.toList.map toString) ++ "\n")
+      for (k, (lo, hi)) in c.kinds.toList.toArray.qsort (fun a b => a.1 < b.1) do
+        IO.println s!"rv32-windows: pumpwin: {k}: {lo} to {hi} instructions"
+      IO.println (s!"rv32-windows: pumpwin: a program of {c.instrs} instructions, {c.windows} " ++
+        s!"windows, {c.steps} steps, main's entry after {c.entry} steps, " ++
+        s!"{c.output.size} bytes written")
+      IO.println (s!"rv32-windows: pumpwin: {c.cycles.size} windows that compute a cycle, " ++
+        s!"the most {c.cycles.foldl max 0} instructions")
+      IO.println (s!"rv32-windows: pumpwin: the longest gap between two chunks of an I2C " ++
+        s!"transaction: {c.maxGap} instructions")
+      IO.println (s!"rv32-windows: pumpwin: the stack down to " ++
+        s!"{(TestSupport.RV32.Esp32c3.stackTop - c.minSp).toNat} bytes below its top")
+      match c.final with
+      | some g =>
+          let l1 := lineText TestSupport.RV32.PumpWin.l1a TestSupport.RV32.PumpWin.l1b
+          let l2 := lineText g.l2a 0x20202020
+          let l3 := lineText g.l3a g.l3b
+          IO.println s!"rv32-windows: pumpwin: display \"{l1}\" \"{l2}\" \"{l3}\""
+      | none => pure ()
+      return 0
+
 def main (args : List String) : IO UInt32 := do
   match args with
   | ["image", "echo-sifive", file] =>
@@ -171,6 +210,14 @@ def main (args : List String) : IO UInt32 := do
           pumpReport input output l
             { TestSupport.RV32.Pump.pumpInit with c0 := a.toUInt64, c1 := b.toUInt64 }
       | _, _, _ => usage
+  | ["image", "pumpwin-esp32c3", file] =>
+      writeImage "pumpwin-esp32c3" file
+        (TestSupport.RV32.PumpWin.winImage TestSupport.RV32.PumpWin.winInit)
+        (TestSupport.RV32.PumpWin.winHead TestSupport.RV32.PumpWin.winInit)
+  | ["pumpwin", output, rngFile, cycles, start, tick, seed, limit] =>
+      match cycles.toNat?, start.toNat?, tick.toNat?, seed.toNat?, limit.toNat? with
+      | some c, some s, some t, some e, some l => winReport output rngFile c s t e.toUInt32 l
+      | _, _, _, _, _ => usage
   | ["echo"] => report echoProg 2000000
   | ["gateway"] => report (gwProg 6) 100000000
   | ["crc", pages] =>
@@ -181,5 +228,5 @@ def main (args : List String) : IO UInt32 := do
 where
   usage : IO UInt32 := do
     IO.eprintln ("usage: rv32-windows echo | gateway | crc PAGES | image NAME FILE | " ++
-      "pump INPUT OUTPUT LIMIT [C0 C1]")
+      "pump INPUT OUTPUT LIMIT [C0 C1] | pumpwin OUTPUT RNGS CYCLES START TICK SEED LIMIT")
     return 2
