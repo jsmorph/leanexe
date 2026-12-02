@@ -25,9 +25,11 @@ open LeanExe.RV32 TestSupport.RV32.Esp32c3 TestSupport.RV32.Pump TestSupport.RV3
 def ramBase : UInt32 := sramCodeData
 
 /-- SRAM 1 from `ramBase` to `stackTop` as Normal memory, so that the copy's stores reach the
-program's room, and the devices of `platform`. -/
+program's room, the 8 MiB of the flash's data-bus mapping from `flashData`, from which the copy
+loads, and the devices of `platform`. -/
 def runPlatform : Platform :=
-  { normal := fun b => b - ramBase < stackTop - ramBase, device := platform.device }
+  { normal := fun b => b - ramBase < stackTop - ramBase || b - flashData < 0x800000
+    device := platform.device }
 
 def uartFifo : UInt32 := 0x60000000
 def uartStatus : UInt32 := 0x6000001C
@@ -82,8 +84,10 @@ def kind (s : PumpState) (v : UInt64) : String :=
 head at which the step has read all input or stopped, has no output pending, and shows its lines
 on the display, or the first difference from native Lean. -/
 def run (s0 : PumpState) (input : Array UInt8) (limit : Nat) : Except String Counts := do
+  let file ← pumpImage s0
   let prog ← pumpProgram s0
-  let boot := sramBoot pumpBoot prog
+  let flash := ByteArray.mk file.toArray
+  let boot := sramBoot pumpBoot prog.length
   let words := pumpWords s0
   let mut code : Std.HashMap UInt32 Instr := {}
   for (i, k) in boot.zipIdx do
@@ -143,6 +147,7 @@ def run (s0 : PumpState) (input : Array UInt8) (limit : Nat) : Except String Cou
     let st : State :=
       { regs := fun r => regs[r.val]!, pc,
         mem := fun a => if a - ramBase < UInt32.ofNat size then ram.get! (a - ramBase).toNat
+          else if a - flashData < UInt32.ofNat flash.size then flash.get! (a - flashData).toNat
           else 0,
         trace := [], reads := 0 }
     let (dev, far') := match i with

@@ -180,12 +180,15 @@ def pumpProgram (s0 : PumpState) : GenM (List Instr) :=
   genProgram pumpCompiled.module pumpIndex (pumpWords s0) sramCode pumpLimit devBase pumpHeader
     pumpPages udivmod64
 
-/-- The bytes of the image from `s0`, run from SRAM. -/
+/-- The bytes of the image from `s0`, run from SRAM: the boot code, which copies the program from
+the flash's data bus, and the program's words from `sramProgOffset`. -/
 def pumpImage (s0 : PumpState) : GenM (List UInt8) := do
   let prog ← pumpProgram s0
   if 4 * prog.length > pumpCodeRoom then
     throw s!"a program of {4 * prog.length} bytes exceeds the {pumpCodeRoom} bytes of its room"
-  return directBytes (sramBoot pumpBoot prog)
+  if sramProgOffset < (directBytes (sramBoot pumpBoot prog.length)).length then
+    throw s!"boot code beyond the program's offset {sramProgOffset}"
+  return sramBytes pumpBoot prog
 
 /-- The address of the loop's head of the image from `s0`. -/
 def pumpHead (s0 : PumpState) : UInt32 :=

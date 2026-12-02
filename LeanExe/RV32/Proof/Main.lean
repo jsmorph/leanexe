@@ -24,6 +24,8 @@ values of `σ` from the number of reads before the loop on.  Each window passes 
 routine the store that the call before it left, with a heap at it, the condition `J'` of
 `StepCall`, and the area's relation `AreaHolds`; the routine leaves `resetStore m k` of it, which
 by `ResetOk` has a heap with the condition `J`, and the window passes that store to `step_call`.
+`resetOk_noArea` gives `ResetOk m k J J` for every `J` of a step without an area, whose routine
+leaves the store as it is.
 The window's device access and its stores into the outgoing area keep `AreaHolds`, since they
 leave every byte below the stack's limit.
 
@@ -198,6 +200,14 @@ theorem resetOk_start {m : Module} {k : Nat} {top0 : UInt64} (hu : usesArea m k 
     omega
   · simp only [resetStore, hu, ↓reduceIte]
     exact hat.pages
+
+/-- For a step without an area, `resetStore` keeps the store, so the reset routine leads from every
+condition `J` to itself. -/
+theorem resetOk_noArea {m : Module} {k : Nat} {J : Heap → Store Unit → Prop}
+    (hu : usesArea m k = false) : ResetOk m k J J := by
+  intro heap st hat hJ
+  have h : resetStore m k st = st := by simp [resetStore, hu]
+  exact ⟨heap, by rw [h]; exact hat, by rw [h]; exact hJ⟩
 
 /-- The reset routine changes only the globals, so it keeps the memory caps. -/
 theorem memoryCap_resetStore (m : Module) (k : Nat) (st : Store Unit) (i : Nat) :
