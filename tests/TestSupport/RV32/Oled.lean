@@ -2,6 +2,7 @@ module
 
 public import LeanExe.Native.Requests
 public import LeanExe.RV32.Gen
+public import LeanExe.RV32.Init
 public import LeanExe.Pipeline.Implements
 public import TestSupport.RV32.Font5x7
 
@@ -27,7 +28,8 @@ address; 20 kHz leaves 9.5 us for each rise.  It resets both FIFOs, clears the i
 bits, and synchronizes the configuration with `I2C_CONF_UPGATE` (section 28.4.5).  It then routes
 I2C0's SDA and SCL, GPIO matrix signals 54 and 53 (TRM Table 5.11-1), to GPIO5 and GPIO6 with
 their outputs always enabled and open-drain pads, and back to I2C0's inputs, and gives both pins
-the GPIO function with input and pull-up (TRM sections 5.4.3 and 5.5.2).
+the GPIO function with input and pull-up (TRM sections 5.4.3 and 5.5.2).  `i2cOps` lists these
+accesses as the `InitOp`s of `LeanExe/RV32/Init.lean`, and `i2cInit` is their code.
 
 A transaction of `len` bytes, the address byte first, runs in chunks of at most 32 bytes, the size
 of the TX RAM (section 28.4.10), each a command sequence ended by END, or by STOP for the last
@@ -309,25 +311,23 @@ starts again from the bus clear, with no line shown. -/
     ({ d with
       ctl := (d.ctl &&& (0x2E000000 : UInt64)) ||| j ||| (t' <<< 8) ||| rd }, r)
 
-/-- I2C0's initialization: its clock, its configuration, its FIFOs and interrupt bits, the
-synchronization, and then the pins.  x5 holds a block's base and x6 the values. -/
-def i2cInit : List Instr :=
-  liWord 5 0x600C0000 ++ [.lw 6 5 0x10, .ori 6 6 0x80, swImm 6 5 0x10] ++
-  liWord 5 0x60013000 ++
-  liWord 6 0x200013 ++ [swImm 6 5 0x54] ++
-  [.addi 6 0 0x31B, swImm 6 5 0x04,
-    .addi 6 0 49, swImm 6 5 0x00, swImm 6 5 0x40, swImm 6 5 0x44, swImm 6 5 0x48,
-    swImm 6 5 0x4C,
-    .addi 6 0 10, swImm 6 5 0x30, .addi 6 0 24, swImm 6 5 0x34] ++
-  liWord 6 (30 + 18 * 512) ++ [swImm 6 5 0x38, .addi 6 0 50, swImm 6 5 0x84] ++
-  liWord 6 0x708B ++ [swImm 6 5 0x18] ++ liWord 6 0x408B ++ [swImm 6 5 0x18] ++
-  [.addi 6 0 0x377, swImm 6 5 0x50] ++
-  liWord 6 0x3FFFF ++ [swImm 6 5 0x24] ++ liWord 6 0xB1B ++ [swImm 6 5 0x04] ++
-  liWord 5 0x60004000 ++
-  [.addi 6 0 4, swImm 6 5 0x88, swImm 6 5 0x8C, .addi 6 0 0x236, swImm 6 5 0x568,
-    .addi 6 0 0x235, swImm 6 5 0x56C, .addi 6 0 0x46, swImm 6 5 0x228, .addi 6 0 0x45,
-    swImm 6 5 0x22C, .addi 6 0 0x60, swImm 6 5 0x24] ++
-  liWord 5 0x60009000 ++ liWord 6 0x1B00 ++ [swImm 6 5 0x18, swImm 6 5 0x1C]
+/-- The accesses of I2C0's initialization: its clock, by a read-modify-write of
+`SYSTEM_PERIP_CLK_EN0_REG`, its configuration, its FIFOs and interrupt bits, the synchronization,
+and then the pins, in the GPIO matrix and in the IO MUX. -/
+def i2cOps : List InitOp :=
+  [.rmw 0x600C0010 0 0x80,
+    .write 0x60013054 0x200013, .write 0x60013004 0x31B,
+    .write 0x60013000 49, .write 0x60013040 49, .write 0x60013044 49, .write 0x60013048 49,
+    .write 0x6001304C 49, .write 0x60013030 10, .write 0x60013034 24,
+    .write 0x60013038 (30 + 18 * 512), .write 0x60013084 50,
+    .write 0x60013018 0x708B, .write 0x60013018 0x408B, .write 0x60013050 0x377,
+    .write 0x60013024 0x3FFFF, .write 0x60013004 0xB1B,
+    .write 0x60004088 4, .write 0x6000408C 4, .write 0x60004568 0x236, .write 0x6000456C 0x235,
+    .write 0x60004228 0x46, .write 0x6000422C 0x45, .write 0x60004024 0x60,
+    .write 0x60009018 0x1B00, .write 0x6000901C 0x1B00]
+
+/-- I2C0's initialization: the code of its accesses. -/
+def i2cInit : List Instr := initCode i2cOps
 
 /-- The initialization of the bus's pins `ns`: for each, its IO MUX word, its pad, and its
 output's source, then their output bits cleared and their output enables cleared.  x5 holds a

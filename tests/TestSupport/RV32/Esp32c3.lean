@@ -1,6 +1,7 @@
 module
 
 public import LeanExe.RV32.Image
+public import LeanExe.RV32.Init
 public import TestSupport.Bare.Req
 
 @[expose] public section
@@ -27,7 +28,8 @@ again, writes the key `0x8F1D312A` to `RTC_CNTL_SWD_WPROTECT_REG`, sets
 clears the key, and writes the key to `TIMG_WDTWPROTECT_REG` of timer group 0, `0x00400000` to
 its `TIMG_WDTCONFIG0_REG`, which clears `TIMG_WDT_EN` and `TIMG_WDT_FLASHBOOT_MOD_EN` and sets
 `TIMG_WDT_CONF_UPDATE_EN` so that the change takes effect, and 0 to the key.  The register
-addresses are those of ESP-IDF v5.4.1's `rtc_cntl_reg.h` and `timer_group_reg.h`.
+addresses are those of ESP-IDF v5.4.1's `rtc_cntl_reg.h` and `timer_group_reg.h`.  `wdtOps` lists
+these accesses as the `InitOp`s of `LeanExe/RV32/Init.lean`, and `init` is their code.
 
 UART0 keeps the configuration in which the ROM printed its boot messages: 8 data bits, 1 stop bit,
 no parity, and the crystal's 40 MHz divided by 347 3/16, 115,212 baud, on the pins GPIO21 (TX) and
@@ -85,28 +87,21 @@ def entry : UInt32 := 0x42000008
 def magic : List UInt32 := [0xAEDB041D, 0xAEDB041D]
 
 /-- The write-protect key of the RTC watchdog and of the timer groups' watchdogs. -/
-def wdtKey : Nat := 0x50D83AA1
+def wdtKey : UInt32 := 0x50D83AA1
 
 /-- The write-protect key of the super watchdog. -/
-def swdKey : Nat := 0x8F1D312A
+def swdKey : UInt32 := 0x8F1D312A
 
-/-- The initialization: the RTC watchdog and timer group 0's watchdog disabled, and the super
-watchdog set to feed itself.  x5 holds a block's base, and x6 and x7 the values. -/
-def init : List Instr :=
-  liWord 5 0x60008000 ++ liWord 6 wdtKey ++
-  [swImm 6 5 0xA8, swImm 0 5 0x90, swImm 0 5 0xA8] ++
-  liWord 6 swdKey ++
-  [swImm 6 5 0xB0, .lw 6 5 0xAC, .lui 7 0x80000, .or 6 6 7, swImm 6 5 0xAC, swImm 0 5 0xB0] ++
-  liWord 5 0x6001F000 ++ liWord 6 wdtKey ++
-  [swImm 6 5 0x64, .lui 6 0x400, swImm 6 5 0x48, swImm 0 5 0x64]
+/-- The watchdogs' accesses: the RTC watchdog disabled, the super watchdog set to feed itself by a
+read-modify-write of `RTC_CNTL_SWD_CONF_REG`, and timer group 0's watchdog disabled, each between
+writes of its write-protect key and of 0. -/
+def wdtOps : List InitOp :=
+  [.write 0x600080A8 wdtKey, .write 0x60008090 0, .write 0x600080A8 0,
+    .write 0x600080B0 swdKey, .rmw 0x600080AC 0 0x80000000, .write 0x600080B0 0,
+    .write 0x6001F064 wdtKey, .write 0x6001F048 0x00400000, .write 0x6001F064 0]
 
-/-- The device accesses of the initialization, where `v` is the value that its read of
-`RTC_CNTL_SWD_CONF_REG` returns. -/
-def initTrace (v : UInt32) : List Access :=
-  [.write 0x600080A8 0x50D83AA1, .write 0x60008090 0, .write 0x600080A8 0,
-    .write 0x600080B0 0x8F1D312A, .read 0x600080AC v, .write 0x600080AC (v ||| 0x80000000),
-    .write 0x600080B0 0,
-    .write 0x6001F064 0x50D83AA1, .write 0x6001F048 0x00400000, .write 0x6001F064 0]
+/-- The initialization: the code of the watchdogs' accesses. -/
+def init : List Instr := initCode wdtOps
 
 /-- The image's layout: at the direct boot's entry, SP 368 KiB above the base of SRAM 1, and the
 watchdogs' initialization. -/
