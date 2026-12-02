@@ -1,6 +1,6 @@
 # The RV32IM back end
 
-The RV32IM back end will compile a step function, the Lean function of a program with requests, to machine code for a 32-bit RISC-V core with the base integer instructions and the M extension, aimed at the ESP32-C3 microcontroller, as [the Cortex-M7 back end](m7-bare-metal.md) does for the STM32F767ZI.  This document covers its first part: a Lean model of the RV32IM instructions that an integer back end needs, an encoder and decoder with the theorem `decode_encode`, a comparison of the encoder with the GNU assembler, Isla's traces of each form in the RISC-V Sail model with Lean proofs that the 34 forms agree with them, and co-simulation of the model against QEMU.  It also covers the second part: the code generator, the routine `udivmod64`, `main`'s reactive loop, and the layout of an image, with the proofs of the simulation theorem, of `step_call`, and of `main`'s loop.  The images run on QEMU's `sifive_e` machine, since [the UART of QEMU's `virt` machine](#the-uart-of-qemus-virt-machine) has no register that `main`'s word accesses reach for its status, and the ESP32-C3's board is not yet written.
+The RV32IM back end will compile a step function, the Lean function of a program with requests, to machine code for a 32-bit RISC-V core with the base integer instructions and the M extension, aimed at the ESP32-C3 microcontroller, as [the Cortex-M7 back end](m7-bare-metal.md) does for the STM32F767ZI.  This document covers its first part: a Lean model of the RV32IM instructions that an integer back end needs, an encoder and decoder with the theorem `decode_encode`, a comparison of the encoder with the GNU assembler, Isla's traces of each form in the RISC-V Sail model with Lean proofs that the 34 forms agree with them, and co-simulation of the model against QEMU.  It also covers the second part: the code generator, the routine `udivmod64`, `main`'s reactive loop, and the layout of an image, with the proofs of the simulation theorem, of `step_call`, and of `main`'s loop.  The images run on QEMU's `sifive_e` machine, since [the UART of QEMU's `virt` machine](#the-uart-of-qemus-virt-machine) has no register that `main`'s word accesses reach for its status, and on [the ESP32-C3 board](#the-esp32-c3-board), whose theorems are not yet written.
 
 | Link | What it states | Established by | Status |
 |---|---|---|---|
@@ -210,6 +210,63 @@ The runs test QEMU's emulation of RV32IM, not a processor, and only in the state
 | `make rv32-windows` | The images of the echo and the gateway in the model against native Lean's `usart3Tick` and `gwTickUsart3` | `lake build rv32-windows` |
 | `tests/isla/rv32-traces.sh` | Writes the traces of `tests/isla/rv32` | The patched Isla, the IR `~/isla-probe/ir/rv32imc.ir` that the script's header describes, Z3, and `uv` |
 
+## The ESP32-C3 board
+
+The board is an ESP32-C3 Super Mini with a 0.42 inch OLED: an ESP32-C3 (QFN32) of revision v0.4 with 4 MB of embedded flash and a 40 MHz crystal, a USB-C connector wired to the chip's USB Serial/JTAG controller, UART0 on GPIO21 (TX) and GPIO20 (RX), and an SSD1306-compatible display controller at the I2C address `0x3C` on GPIO5 (SDA) and GPIO6 (SCL).  The references are the ESP32-C3 Technical Reference Manual, version 1.4 (the TRM), the ESP32-C3 datasheet, version 2.5, and the SSD1306 datasheet, Rev 1.1.  The modules are test support: `tests/TestSupport/RV32/Esp32c3.lean`, `Oled.lean`, `Font5x7.lean`, `Esp32c3Oled.lean`, `IntSumSpec.lean`, and `IntSum.lean`.  The board's theorems after the Cortex-M7's `Boot.lean` and `Board.lean` are not yet written.
+
+### Direct boot and the state at the image's entry
+
+When the first 8 bytes of flash are the word `0xAEDB041D` twice, the ROM of a chip of revision v0.3 or later runs the image without a second-stage bootloader: it maps flash through the cache at `0x42000000` for instruction fetches and at `0x3C000000` for data, and jumps to `0x42000008` (TRM section 7.2).  A diagnostic image, `diagProgram`, recorded the registers at that jump; the table gives what the image's initialization and the model rely on.
+
+| Fact | Value at the entry | Source |
+|---|---|---|
+| Program counter | `0x42000008` | TRM section 7.2; the diagnostic image's run |
+| Flash mapping | MMU entries 0, 1, 63, and 64 map pages 0, 1, 63, and 64; `EXTMEM_ICACHE_CTRL_REG` 1 | Measured |
+| CPU and APB clocks | Crystal divided by 2, 20 MHz (`SYSTEM_SYSCLK_CONF_REG` `0x000A8001`) | TRM section 6.2.4.1 and Table 6.2-4; measured |
+| Watchdog of timer group 0 | Flash boot mode, resets the chip after 26,000,000 APB cycles, 1.3 s (`TIMG_WDTCONFIG0` `0x0004C000`, stage 0 hold `0x018CBA80`, prescaler 1) | TRM section 12.2.2.4; measured, with reset cause 7 and 12 resets in 15 s |
+| RTC watchdog | Disabled (`RTC_CNTL_WDTCONFIG0` 0) | Measured; TRM section 12.2.2.4 states that the ROM enables it for a flash boot |
+| Super watchdog | Feeds itself (`RTC_CNTL_SWD_CONF` `0x84B00000`, bit 31) | TRM section 12.3; measured |
+| UART0 | 8N1 at 115,212 baud from the 40 MHz crystal (`UART_CLKDIV` `0x0030015B`, `UART_CLK_CONF` `0x03700000`) | TRM chapter 26; measured |
+| SRAM 1 | 384 KiB at `0x3FC80000` (data) and `0x40380000` (instructions), the same bytes | TRM section 3.3.2 and Table 3.3-1 |
+| Interrupts | `mstatus` 9 (MIE set), `mtvec` `0x40001D01` | Measured; no interrupt source is enabled by the images |
+
+### Image layouts
+
+An image in flash places the magic at offset 0, then `Boot.start` (SP to `0x3FCDC000`), the initialization, and the generator's program, all fetched through the cache.  The cache holds 16 KB (TRM section 3.3.3.2) and the ROM leaves SPI0 in single-line slow read with a divider of 4 (`SPI_MEM_CTRL_REG` `0x00200000`, `SPI_MEM_CLOCK_REG` `0x00030103`), so a program whose window's code exceeds the cache fetches every 32-byte line from flash, about 29 us a line: the display program from flash ran at 60 cycles an instruction.  An image whose program runs from SRAM (`sramImage`) places after the initialization a copy of the program's words to `0x3FC80000`, one `SW` of an immediate for each word (`copyWords`), and `JALR x0` to `0x40380000`, where the generator placed the program; its stack runs from `0x3FCDC000` down to `0x3FCA0000`, above the program's 128 KiB, and `sramPlatform` names only those bytes as Normal memory, so no store of the program reaches its code.  The copy runs once from flash, about 0.2 s for the display programs.
+
+### Initialization
+
+The watchdogs' initialization, `init`, writes the write-protect key `0x50D83AA1` to `RTC_CNTL_WDTWPROTECT_REG`, 0 to `RTC_CNTL_WDTCONFIG0_REG`, and 0 to the key; the key `0x8F1D312A` to `RTC_CNTL_SWD_WPROTECT_REG`, `RTC_CNTL_SWD_AUTO_FEED_EN` into `RTC_CNTL_SWD_CONF_REG` by a read-modify-write, and 0 to the key; and the key to timer group 0's `TIMG_WDTWPROTECT_REG`, `0x00400000` to its `TIMG_WDTCONFIG0_REG`, which clears the enable and the flash boot mode and sets `TIMG_WDT_CONF_UPDATE_EN`, and 0 to the key (TRM sections 12.2.2.3, 12.2.2.4, and 12.3).  With it, the echo ran for minutes with no reset; without it, timer group 0 reset the chip every 1.3 s.  The display's initialization, `i2cInit` of `Oled.lean`, enables I2C0's clock and configures it, as that module's header describes with the TRM's sections.  UART0 keeps the ROM's configuration.
+
+### Platform and the reset statement
+
+`platform` names the first 368 KiB of SRAM 1 as Normal memory for an image in flash, `sramPlatform` the bytes from `0x3FCA0000` to `0x3FCDC000` for an image whose program runs from SRAM, and both name the peripheral space `0x60000000` to `0x600D0FFF` as devices (TRM Figure 3.2-1).  Requests reach the 65,536 words from `0x60000000`: UART0, GPIO, the IO MUX, the RTC controller, timer group 0, and I2C0, but not the system registers at `0x600C0000`, which only the initialization writes.  The reset statement to prove against, after the Cortex-M7's `Reset`, is a state at `0x42000008` with an empty trace and no read done, every register and byte of memory arbitrary, and a code map that holds the file's bytes from `0x42000000`; for an image run from SRAM, the boot theorem runs the copy in the model under a platform whose Normal memory includes the program's room, shows that the bytes at `0x3FC80000` are then the program's words, and continues with a code map that holds those words at `0x40380000`, under `sramPlatform`.  The link between the two code maps, that the CPU fetches at `0x40380000 + k` the byte that a store wrote at `0x3FC80000 + k`, is TRM section 3.3.2 and belongs to the trusted base.
+
+### The device
+
+The programs talk through UART0 and its PL2303 cable, with requests at index 0 (`UART_FIFO_REG`) and 7 (`UART_STATUS_REG`).  The USB Serial/JTAG controller at `0x60043000` needs no cable but was rejected: its FIFO holds written bytes until a write of `USB_SERIAL_JTAG_WR_DONE` or the 64th byte (TRM section 30.3.2), so every step's write would need a second request; its index lies beyond the requests' window; the host's CDC port, on the workstation's VM, stopped passing the device's data after its first close until a USB port reset; and the same controller resets the chip and carries the debugger.  UART0 has word registers with status and data, as USART3 has on the Cortex-M7 board.
+
+### Trusted base of the board
+
+| Item | What is trusted | Evidence |
+|---|---|---|
+| Direct boot | The ROM maps the image's bytes at `0x42000000` and jumps to `0x42000008`, with the watchdogs as the table above gives | TRM section 7.2; the diagnostic image's record; every run |
+| The copy to SRAM | The CPU fetches from `0x40380000 + k` the byte written at `0x3FC80000 + k`, with no instruction to order the stores and the fetches | TRM section 3.3.2; every run of the SRAM images.  RISC-V's Zifencei would order them with `FENCE.I`, which the model lacks |
+| UART0 | The ROM's configuration of UART0, and its FIFO and status registers as TRM chapter 26 states | The echo's 5,433 bytes and the integer test's replies |
+| I2C0 and the display | I2C0 as TRM chapter 28 states, the display's controller as the SSD1306 datasheet states, and the bus at 20 kHz with the pads' pull-ups only | The display's runs, seen by the camera; an I2C read of the status `0x05`, which rules out an SH1106 |
+
+### Tests on the board
+
+| Run | Result |
+|---|---|
+| `echo-esp32c3.bin`, UART0 at 115,200 baud | 4,096 bytes in lockstep and bursts of 2 to 1,000 bytes, all 5,433 replies the byte with bit 5 flipped |
+| `num-sram-esp32c3.bin`, the display | All transactions acknowledged; a line of 80 bytes in about 72 ms, the 8 pages cleared at about 1,050 bytes/s; the line received on UART0 shown on line 2 |
+| `int-sram-esp32c3.bin`, the integer sum, `tests/baremetal/esp32c3_int.py` with seed 20261202 | 120 lines, one every 2 s, among them 26 that are not integers, 23 negative, 15 above 63, and 22 with CRLF: every reply equal to the model's, within 2 to 11 ms; the display's frames after every 10th line showed the model's count and sum, 94 and 60 at the end |
+
+### Open questions
+
+The board's theorems after the Cortex-M7's `Boot.lean` and `Board.lean`: the reset statement, the copy's boot theorem, and the initializations' traces.  Whether the model needs `FENCE.I` before the jump into SRAM.  A peripheral reset of I2C0 after an error, which needs the system registers in the requests' window or an initialization step.  The flash's read mode and clock, which the SRAM copy makes unnecessary for speed.
+
 ## References
 
 - [The RISC-V Instruction Set Manual, Volume I: Unprivileged Architecture, version 20260120](https://docs.riscv.org/reference/isa/v20260120/unpriv/colophon.html)
@@ -219,3 +276,7 @@ The runs test QEMU's emulation of RV32IM, not a processor, and only in the state
 - [Isla](https://github.com/rems-project/isla)
 - [QEMU, the RISC-V `virt` board](https://www.qemu.org/docs/master/system/riscv/virt.html)
 - [GNU assembler, RISC-V dependent features](https://sourceware.org/binutils/docs/as/RISC_002dV_002dDependent.html)
+- [ESP32-C3 Technical Reference Manual, version 1.4](https://www.espressif.com/sites/default/files/documentation/esp32-c3_technical_reference_manual_en.pdf)
+- [ESP32-C3 datasheet, version 2.5](https://www.espressif.com/sites/default/files/documentation/esp32-c3_datasheet_en.pdf)
+- [SSD1306 datasheet, Rev 1.1](https://cdn-shop.adafruit.com/datasheets/SSD1306.pdf)
+- [Espressif's direct boot example](https://github.com/espressif/esp32c3-direct-boot-example)
