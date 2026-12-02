@@ -88,7 +88,25 @@ theorem genInstr_base {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UIn
       obtain ⟨_, _, _, _, _, _, _, _, _, _, he⟩ := gen_localGet hg; cases he; simp; omega
   | localSet i =>
       obtain ⟨h1, _, _, _, _, _, _, _, _, _, he⟩ := gen_localSet hg; cases he; simp; omega
-  | constI64 v => obtain ⟨_, _, _, _, he⟩ := gen_constI64 hg; cases he; simp; omega
+  | localTee i =>
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, he⟩ := gen_localTee hg; cases he; exact hb
+  | constI64 v =>
+      simp only [genInstr] at hg
+      obtain ⟨_, _, _, _, he⟩ := gen_const hg; cases he; simp; omega
+  | const v =>
+      simp only [genInstr] at hg
+      obtain ⟨_, _, _, _, he⟩ := gen_const hg; cases he; simp; omega
+  | eq =>
+      simp only [genInstr] at hg
+      obtain ⟨h1, -, -, -, -, -, -, he⟩ := gen_bin32 hg
+      cases he; simp; omega
+  | unreachable => obtain ⟨_, he⟩ := gen_unreachable hg; cases he
+  | memorySize =>
+      obtain ⟨_, _, _, _, _, _, he⟩ := gen_memorySize hg
+      cases he; simp; omega
+  | memoryGrow =>
+      obtain ⟨_, _, h1, _, _, _, _, _, he⟩ := gen_memoryGrow hg
+      cases he; simp; omega
   | addI64 | subI64 | andI64 | orI64 | xorI64 | mulI64 | eqI64 | neI64 | ltUI64 | leUI64
   | geUI64 | ltSI64 | leSI64 =>
       simp only [genInstr] at hg

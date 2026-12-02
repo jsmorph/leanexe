@@ -6,12 +6,13 @@ public import LeanExe.RV32.Proof.Pair
 @[expose] public section
 
 /-!
-The simulation of the `i64` operations on the two values on top, of the shifts, and of `eqzI64`,
-after `LeanExe/M7/Proof/Ops.lean` and the binary forms of `LeanExe/M7/Proof/Forms.lean`.  Each
-binary form is `sim_binary` of `Proof/Forms.lean` with the lemma of `Proof/Pair.lean` that states
-what its register code leaves.  A shift loads the amount's low word alone into x5, and `sim_shift`
-states its simulation from what its register code leaves in x3 and x4.  `eqzI64` loads one value
-into x3:x4 and stores the 1 or 0 of `SLTIU` with x0 as the high word.
+The simulation of the `i64` operations on the two values on top, of the shifts, of `eqzI64`, and
+of `i32.eq`, after `LeanExe/M7/Proof/Ops.lean` and the binary forms of
+`LeanExe/M7/Proof/Forms.lean`.  Each binary form is `sim_binary` of `Proof/Forms.lean` with the
+lemma of `Proof/Pair.lean` that states what its register code leaves.  A shift loads the amount's
+low word alone into x5, and `sim_shift` states its simulation from what its register code leaves in
+x3 and x4.  `eqzI64` loads one value into x3:x4 and stores the 1 or 0 of `SLTIU` with x0 as the
+high word, and `i32.eq` loads the low words alone and stores the low word of its result.
 -/
 
 namespace LeanExe.RV32
@@ -205,6 +206,90 @@ theorem sim_shrSI64 (F : Nat) : InstrSim P σ code F .shrSI64 :=
     (fun _ _ _ _ => rfl) rfl
     (fun f α m st sl b a vs hv => by simp only [execOne.eq_def, hv]) (by invalid_tac)
     regs_sar (fun _ _ => trivial) rfl (fun _ => rfl) F
+
+/-! ## `i32.eq` -/
+
+/-- The loads of the low words of the slots at the offsets `x` and `y` from the frame's base into
+x3 and x5. -/
+theorem slotRun_ld35 (w : State) {b x y : Nat} (h0 : b ≤ x + 2048) (h1 : x < b + 2048)
+    (h2 : b ≤ y + 2048) (h3 : y < b + 2048) :
+    (slotRun P σ [.lw 3 sp (imm12 ((x : Int) - b)), .lw 5 sp (imm12 ((y : Int) - b))] w).mem =
+        w.mem ∧
+      (slotRun P σ [.lw 3 sp (imm12 ((x : Int) - b)), .lw 5 sp (imm12 ((y : Int) - b))] w).sp =
+        w.sp ∧
+      (slotRun P σ [.lw 3 sp (imm12 ((x : Int) - b)), .lw 5 sp (imm12 ((y : Int) - b))] w).x 3 =
+        load32 w.mem (w.base b + UInt32.ofNat x) ∧
+      (slotRun P σ [.lw 3 sp (imm12 ((x : Int) - b)), .lw 5 sp (imm12 ((y : Int) - b))] w).x 5 =
+        load32 w.mem (w.base b + UInt32.ofNat y) := by
+  have e1 := sp_add_spOff h0 h1 w
+  have e2 := sp_add_spOff h2 h3 w
+  rw [← e1, ← e2]
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
+/-- The store of register `t` into the word at the offset `x` from the frame's base. -/
+theorem slotRun_sw1 (w : State) (t : Fin 8) {b x : Nat} (h0 : b ≤ x + 2048)
+    (h1 : x < b + 2048) :
+    (slotRun P σ [swImm t sp (imm12 ((x : Int) - b))] w).mem =
+      store32 w.mem (w.base b + UInt32.ofNat x) (w.x t) := by
+  simp only [slotRun, List.foldl, swImm, slotStep, swImm_imm, sp_add_spOff h0 h1]
+
+/-- `i32.eq` loads the low words of the two values on top into x3 and x5 and stores the 1 or 0 of
+`SLTIU` of their `XOR` into the lower's low word, whose high word stays 0. -/
+theorem sim_eq (F : Nat) : InstrSim P σ code F .eq := by
+  intro E ctl σs a is fin hgen hcode _ _ hb _ α m st sl ms hinv hsr hpc _ need D _ _ _
+  simp only [genInstr] at hgen
+  obtain ⟨hb2, hlt, h0, h1, h2, h3, rfl, rfl⟩ := gen_bin32 hgen
+  cases F with
+  | zero => simp only [execOne.eq_def, Outcome]
+  | succ f =>
+      by_cases hshape : ∃ y x vs, sl.values = .i32 y :: .i32 x :: vs
+      · obtain ⟨y, x, vs, hv⟩ := hshape
+        simp only [execOne.eq_def, hv]
+        have hh := hinv.len
+        have hvl : vs.length = σs.length - 2 := by rw [hv] at hh; simp at hh; omega
+        have hst := hinv.stack
+        rw [hv] at hst
+        obtain ⟨hx0, hx1⟩ := hst vs.length (.i32 x) stack_top2.1
+        obtain ⟨hy0, -⟩ := hst (vs.length + 1) (.i32 y) stack_top2.2
+        rw [hvl] at hx0 hx1
+        rw [show vs.length + 1 = σs.length - 1 by omega] at hy0
+        obtain ⟨hk8, hklr, -⟩ := E.frame.opAt_bounds (k := σs.length - 2) (by omega)
+        obtain ⟨hj8, hjlr, hlrs⟩ := E.frame.opAt_bounds hlt
+        have hfit := hinv.frame.fits
+        have hops : ([Instr.xor 3 3 5, .sltiu 3 3 1]).all Instr.opForm = true := rfl
+        have hok := slotsOk_append (slotsOk_append
+          (slotsOk_lw (t := 3) (by decide) h0 h1 (hinv.frame.word (by omega) (by omega))
+          (slotsOk_lw (P := P) (t := 5) (by decide) h2 h3 (hinv.frame.word (by omega) (by omega))
+          (slotsOk_nil _))) (slotsOk_ops hops))
+          (slotsOk_sw (t := 3) h0 h1 (hinv.frame.word (by omega) (by omega)) (slotsOk_nil _))
+        obtain ⟨m1, s1, x31, x51⟩ := slotRun_ld35 (P := P) (σ := σ) ms h0 h1 h2 h3
+        generalize hu1 : slotRun P σ
+          [.lw 3 sp (imm12 ((E.frame.opAt (σs.length - 2) : Int) - E.bias)),
+            .lw 5 sp (imm12 ((E.frame.opAt (σs.length - 1) : Int) - E.bias))] ms = u1
+          at m1 s1 x31 x51
+        obtain ⟨m3, s3⟩ := slotRun_ops (P := P) (σ := σ) hops u1
+        have hb3 : (slotRun P σ [.xor 3 3 5, .sltiu 3 3 1] u1).base E.bias = ms.base E.bias := by
+          unfold State.base; rw [s3, s1]
+        have hval := regs_eq32 (P := P) (σ := σ) u1 x y (by rw [x31, hx0]) (by rw [x51, hy0])
+        refine Outcome.mono (outcome_write (w0 := if x = y then 1 else 0) (w1 := 0) hinv hsr hpc
+          hcode hok ?_ (by omega) (by omega) hvl (fun h v hv' => ?_) ⟨rfl, rfl⟩
+          (Typed.cons trivial ?_)) (le_costOne_plain rfl rfl)
+        · rw [slotRun_append, slotRun_append, hu1, slotRun_sw1 _ _ h0 h1, m3, m1, hb3, hval]
+          generalize (if x = y then (1 : UInt32) else 0) = r
+          rw [← hx1, ← load32_store32_off (m := ms.mem) (sp := ms.base E.bias) (v := r)
+            (x := E.frame.opAt (σs.length - 2)) (by omega) (by omega) (by omega),
+            store32_load32]
+        · have hl := getElem?_reverse_lt hv'
+          exact hst h v (by
+            rw [getElem?_reverse_cons (by simp; omega), getElem?_reverse_cons hl]; exact hv')
+        · have := hinv.types.drop 2
+          rw [hv] at this
+          simpa using this
+      · simp only [execOne.eq_def]
+        split
+        · rename_i y x vs hv
+          exact absurd ⟨y, x, vs, hv⟩ hshape
+        · trivial
 
 /-! ## `eqzI64` -/
 

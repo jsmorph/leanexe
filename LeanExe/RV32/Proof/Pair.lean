@@ -78,6 +78,10 @@ theorem slotStep_mulhu (d a b : Fin 8) (s : State) :
       { s.setX d (UInt32.ofNat ((s.x a).toNat * (s.x b).toNat / 4294967296)) with
         pc := s.pc + 4 } := rfl
 
+theorem slotStep_addi (d a : Fin 8) (imm : Fin 4096) (s : State) :
+    slotStep P σ (.addi d a imm) s =
+      { s.setX d (s.x a + sext 12 imm.val) with pc := s.pc + 4 } := rfl
+
 theorem slotStep_xori (d a : Fin 8) (imm : Fin 4096) (s : State) :
     slotStep P σ (.xori d a imm) s =
       { s.setX d (s.x a ^^^ sext 12 imm.val) with pc := s.pc + 4 } := rfl
@@ -104,8 +108,8 @@ macro "regs_simp" : tactic =>
   `(tactic| simp (disch := decide) only [slotRun_cons, slotRun_nil, List.cons_append,
     List.nil_append, slotStep_add, slotStep_sub, slotStep_and, slotStep_or, slotStep_xor,
     slotStep_sll, slotStep_srl, slotStep_sra, slotStep_slt, slotStep_sltu, slotStep_mul,
-    slotStep_mulhu, slotStep_xori, slotStep_sltiu, slotStep_slli, slotStep_srli, slotStep_srai,
-    ↓State.x_withPc, ↓State.x_setX_same, ↓State.x_setX_ne, State.x_zero])
+    slotStep_mulhu, slotStep_addi, slotStep_xori, slotStep_sltiu, slotStep_slli, slotStep_srli,
+    slotStep_srai, ↓State.x_withPc, ↓State.x_setX_same, ↓State.x_setX_ne, State.x_zero])
 
 /-! ## Words -/
 
@@ -912,6 +916,13 @@ theorem regs_eq (u : State) (a b : UInt64) (h3 : u.x 3 = a.toUInt32)
   regs_simp
   rw [h3, h4, h5, h6, sext_one]
   exact eq_slot a b
+
+/-- The equality of the `i32`s in x3 and x5 as 1 or 0 in x3. -/
+theorem regs_eq32 (u : State) (a b : UInt32) (h3 : u.x 3 = a) (h5 : u.x 5 = b) :
+    (slotRun P σ [.xor 3 3 5, .sltiu 3 3 1] u).x 3 = if a = b then 1 else 0 := by
+  regs_simp
+  rw [h3, h5, sext_one]
+  exact flag_iff ((lt_one_iff _).trans UInt32.xor_eq_zero_iff)
 
 theorem regs_ne (u : State) (a b : UInt64) (h3 : u.x 3 = a.toUInt32)
     (h4 : u.x 4 = (a >>> 32).toUInt32) (h5 : u.x 5 = b.toUInt32)

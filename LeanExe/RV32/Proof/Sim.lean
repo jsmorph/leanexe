@@ -22,8 +22,9 @@ a program without one.  A trap, an invalid state, and the end of the fuel give n
 clause reaches its state in at most the steps of a cost: `InstrSim`, `ListSim`, and `FunSim` give
 the costs `costOne`, `costExec`, and `costRun` of Talos's run (`LeanExe/RV32/Cost.lean`).
 
-`coveredInstr` and `coveredList` name the forms whose simulation the statement covers, the forms
-of the Cortex-M7 back end's simulation.  `InstrSim F inst` states the simulation of `inst` at fuel
+`coveredInstr` and `coveredList` name the forms whose simulation the statement covers: the forms
+of the Cortex-M7 back end's simulation, `unreachable`, `local.tee`, `i32.const`, `i32.eq`,
+`memory.size`, and `memory.grow`.  `InstrSim F inst` states the simulation of `inst` at fuel
 `F` for every placement at an address that is a multiple of 4 that the generator gives it, from a
 state whose stack holds at least `D` bytes below SP, where `D` bounds the stack of each call that
 `inst` makes.  The address is a multiple of 4 because the model stops on a branch, `JAL`, or
@@ -51,10 +52,11 @@ variable (P : Platform) (σ : Nat → UInt32) (code : UInt32 → Option UInt32)
 mutual
 /-- The forms whose simulation the statement covers. -/
 def coveredInstr : Instruction → Bool
-  | .localGet _ | .localSet _ | .constI64 _ | .andI64 | .orI64 | .xorI64 | .addI64 | .subI64
-  | .mulI64 | .eqI64 | .neI64 | .ltUI64 | .leUI64 | .geUI64 | .ltSI64 | .leSI64 | .eqzI64
-  | .extendUI32 | .wrapI64 | .shlI64 | .shrUI64 | .shrSI64 | .divUI64 | .remUI64 | .load64 _
-  | .store64 _ | .globalGet _ | .globalSet _ | .br _ | .br_if _ | .ret | .call _ => true
+  | .localGet _ | .localSet _ | .localTee _ | .constI64 _ | .const _ | .andI64 | .orI64 | .xorI64
+  | .addI64 | .subI64 | .mulI64 | .eqI64 | .neI64 | .eq | .ltUI64 | .leUI64 | .geUI64 | .ltSI64
+  | .leSI64 | .eqzI64 | .extendUI32 | .wrapI64 | .shlI64 | .shrUI64 | .shrSI64 | .divUI64
+  | .remUI64 | .load64 _ | .store64 _ | .globalGet _ | .globalSet _ | .memorySize | .memoryGrow
+  | .unreachable | .br _ | .br_if _ | .ret | .call _ => true
   | .block _ _ body _ _ | .loop _ _ body _ _ => coveredList body
   | .iff _ _ thn els _ _ => coveredList thn && coveredList els
   | _ => false

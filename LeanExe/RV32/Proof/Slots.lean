@@ -379,31 +379,29 @@ theorem below_write_op {E : Env} {ms t : State} {k b : Nat} {w0 w1 : UInt32}
   refine slotSame_store2 hmem (by omega) (by simp only [Frame.opAt] at *; omega) ?_
   simp only [Frame.opAt] at *; omega
 
-/-- The relation after the store of `v`, the top of the stack `v :: vs`, into the slot of local
-`i`, which `local.set` performs. -/
+/-- The relation after the store of `v` into the slot of local `i`, which `local.set` and
+`local.tee` perform, with the stack `vs`, whose values lie in the slots that they had. -/
 theorem Inv.write_local {E : Env} {σs σ' : List ValueType} {sl s' : Locals} {ms t : State}
     {i dst : Nat} {w0 w1 : UInt32} {v : Value} {vs : List Value} (hinv : Inv P E σs sl ms)
     (hsp : t.sp = ms.sp)
     (hmem : t.mem = store32 (store32 ms.mem (ms.base E.bias + UInt32.ofNat dst) w0)
       (ms.base E.bias + UInt32.ofNat (dst + 4)) w1)
-    (hdst : E.frame.localOff i = some dst) (hv : sl.values = v :: vs)
-    (hil : i < (sl.params ++ sl.locals).length)
+    (hdst : E.frame.localOff i = some dst)
+    (hsuf : ∀ (h : Nat) (u : Value), vs.reverse[h]? = some u → sl.values.reverse[h]? = some u)
+    (hlen : vs.length ≤ sl.values.length) (hil : i < (sl.params ++ sl.locals).length)
     (hs' : s'.params ++ s'.locals = (sl.params ++ sl.locals).set i v) (hr : SlotRel v w0 w1)
     (htv : ∀ ty, E.localTypes[i]? = some ty → HasType ty v) (hty : Typed σ' vs) :
     Inv P E σ' { s' with values := vs } t := by
   have hf := hinv.frame.fits
   obtain ⟨hd8, hdb, -, hdop⟩ := Frame.localOff_bounds hdst
   have hh := hinv.height
-  rw [hv] at hh
-  refine ⟨by simp at hh ⊢; omega, fun h v' hv' => ?_, ?_, fun j v' o' hj ho' => ?_,
+  refine ⟨by simp only; omega, fun h v' hv' => ?_, ?_, fun j v' o' hj ho' => ?_,
     fun j v' ty o' hj hty' ho' => ?_, hinv.frame.congr hsp, hty⟩
   · have hl : h < vs.length := by
       have := (List.getElem?_eq_some_iff.mp hv').1; simpa using this
-    have hst := hinv.stack h v' (by
-      rw [hv, List.reverse_cons, List.getElem?_append_left (by simpa using hl)]; exact hv')
-    exact hst.congr hsp (slotSame_store2 hmem (by omega)
-      (by have := E.frame.opAt_bounds (k := h) (by simp at hh; omega); omega)
-      ((hdop h (by simp at hh; omega)).symm))
+    exact (hinv.stack h v' (hsuf h v' hv')).congr hsp (slotSame_store2 hmem (by omega)
+      (by have := E.frame.opAt_bounds (k := h) (by omega); omega)
+      ((hdop h (by omega)).symm))
   · show (s'.params ++ s'.locals).length = _
     rw [hs', List.length_set, hinv.count]
   · change (s'.params ++ s'.locals)[j]? = some v' at hj

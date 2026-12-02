@@ -8,11 +8,13 @@ public import LeanExe.ProofKit.Locals
 
 /-!
 The simulation of the forms that copy slots and build constants, after
-`LeanExe/M7/Proof/Forms.lean`: `local.get`, `local.set`, `i64.const`, `extendUI32`, and
-`wrapI64`, and `outcome_write`, the outcome of placed slot code whose memory afterwards holds a
-value in the slot of a height.  The slot code of a load or a store of a slot at the offset `o` from
-the frame's base is an access at x2 with the immediate `o - b` for the program's bias `b`, which
-`sp_add_spOff` turns into the base plus `o`.
+`LeanExe/M7/Proof/Forms.lean`: `local.get`, `local.set`, `local.tee`, `i64.const`, `i32.const`,
+`extendUI32`, and `wrapI64`, of `unreachable`, which traps in Talos, and `outcome_write`, the
+outcome of placed slot code whose memory afterwards holds a value in the slot of a height.
+`local.set` and `local.tee` share `outcome_local`, and the two constants `sim_genConst`.  The slot
+code of a load or a store of a slot at the offset `o` from the frame's base is an access at x2 with
+the immediate `o - b` for the program's bias `b`, which `sp_add_spOff` turns into the base plus
+`o`.
 -/
 
 namespace LeanExe.RV32
@@ -228,6 +230,17 @@ theorem slotRun_ld56 (w : State) {b x : Nat} (h1 : b ≤ x + 2048) (h2 : x + 4 <
   rw [← e1, ← e2]
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+/-! ## Stacks -/
+
+theorem getElem?_reverse_cons {β : Type} {x : β} {l : List β} {h : Nat} (hh : h < l.length) :
+    (x :: l).reverse[h]? = l.reverse[h]? := by
+  rw [List.reverse_cons, List.getElem?_append_left (by simpa using hh)]
+
+theorem getElem?_reverse_lt {β : Type} {l : List β} {h : Nat} {v : β}
+    (hv : l.reverse[h]? = some v) : h < l.length := by
+  have := (List.getElem?_eq_some_iff.mp hv).1
+  simpa using this
+
 /-! ## `local.get` -/
 
 theorem gen_localGet {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UInt32} {i : Nat}
@@ -281,7 +294,7 @@ theorem sim_localGet (F i : Nat) : InstrSim P σ code F (.localGet i) := by
         (le_costOne_plain rfl rfl)
       rw [slotRun_append, slotRun_st2 _ _ _ h2 h3, hm, hbase, hx3, hx4]
 
-/-! ## `local.set` -/
+/-! ## `local.set` and `local.tee` -/
 
 theorem gen_localSet {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UInt32} {i : Nat}
     {is : List Instr} {fin : Option (List ValueType)}
@@ -307,63 +320,139 @@ theorem gen_localSet {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UInt
     simp only [not_or, Ne, Decidable.not_not] at hc
     exact ⟨by omega, hc.2, hlt, dst, Env.loc_ok hdst, h0, h1, h2, h3, rfl, rfl⟩
 
+theorem gen_localTee {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UInt32} {i : Nat}
+    {is : List Instr} {fin : Option (List ValueType)}
+    (hg : genInstr E ctl σs a (.localTee i) = .ok (is, fin)) :
+    curBase ctl + 1 ≤ σs.length ∧ σs.head? = E.localTypes[i]? ∧
+      σs.length - 1 < E.frame.height ∧ ∃ dst, E.frame.localOff i = some dst ∧
+        E.bias ≤ E.frame.opAt (σs.length - 1) + 2048 ∧
+        E.frame.opAt (σs.length - 1) + 4 < E.bias + 2048 ∧ E.bias ≤ dst + 2048 ∧
+        dst + 4 < E.bias + 2048 ∧
+        is = ld2 E.bias 3 4 (E.frame.opAt (σs.length - 1)) ++ st2 E.bias 3 4 dst ∧
+        fin = some σs := by
+  unfold genInstr at hg
+  by_cases hc : σs.length < curBase ctl + 1 ∨ σs.head? ≠ E.localTypes[i]?
+  · simp only [hc, ↓reduceIte, except_bind_ok] at hg
+    obtain ⟨_, h, -⟩ := hg
+    exact absurd h except_throw_ok
+  · simp only [hc, ↓reduceIte, except_bind_ok, except_pure_ok, Prod.mk.injEq] at hg
+    obtain ⟨src, hsrc, dst, hdst, c, hcp, rfl, rfl⟩ := hg
+    obtain ⟨hlt, rfl⟩ := Env.op_ok hsrc
+    obtain ⟨l1, l2, hl1, hl2, rfl⟩ := copySlot_ok hcp
+    obtain ⟨h0, h1, rfl⟩ := ldPair_ld2 hl1
+    obtain ⟨h2, h3, rfl⟩ := stPair_st2 hl2
+    simp only [not_or, Ne, Decidable.not_not] at hc
+    exact ⟨by omega, hc.2, hlt, dst, Env.loc_ok hdst, h0, h1, h2, h3, rfl, rfl⟩
+
+/-- The top `v` of a related stack whose type is that of local `i`: its slot holds it, local `i`
+exists, and `v` has the local's type. -/
+theorem Inv.local_top {E : Env} {σs : List ValueType} {sl : Locals} {ms : State} {i : Nat}
+    (hinv : Inv P E σs sl ms) (h1 : 1 ≤ σs.length) (hhead : σs.head? = E.localTypes[i]?) :
+    ∃ v vs, sl.values = v :: vs ∧ i < (sl.params ++ sl.locals).length ∧
+      ValAt E.bias ms (E.frame.opAt (σs.length - 1)) v ∧
+      ∀ ty, E.localTypes[i]? = some ty → HasType ty v := by
+  have hh := hinv.len
+  obtain ⟨v, vs, hv⟩ : ∃ v vs, sl.values = v :: vs := by
+    cases hvs : sl.values with
+    | nil => rw [hvs] at hh; simp at hh; omega
+    | cons v vs => exact ⟨v, vs, rfl⟩
+  obtain ⟨t, hti⟩ : ∃ t, E.localTypes[i]? = some t := by
+    rw [← hhead]
+    cases σs with
+    | nil => simp at h1
+    | cons t _ => exact ⟨t, rfl⟩
+  have hil : i < (sl.params ++ sl.locals).length := by
+    rw [hinv.count]; exact (List.getElem?_eq_some_iff.mp hti).1
+  have hvl : vs.length = σs.length - 1 := by rw [hv] at hh; simp at hh; omega
+  have htop := hinv.stack vs.length v (by
+    rw [hv, List.reverse_cons, List.getElem?_append_right (by simp), List.length_reverse,
+      Nat.sub_self, List.getElem?_cons_zero])
+  rw [hvl] at htop
+  have hty := hinv.types
+  rw [hv] at hty
+  refine ⟨v, vs, hv, hil, htop, fun ty hty' => ?_⟩
+  rw [hti, Option.some.injEq] at hty'
+  subst hty'
+  exact hty.head_cons (hhead.trans hti)
+
+/-- The outcome of the copy of the top `v` of the stack into the slot `dst` of local `i`, which
+`local.set` and `local.tee` perform, when Talos's locals `s'` hold `v` in local `i` and the stack
+`vs`, whose values lie in the slots that they had, in one step for each instruction. -/
+theorem outcome_local {E : Env} {ctl : List Ctl} {σs σ' : List ValueType} {sl s' : Locals}
+    {ms : State} {a : UInt32} {α : Type} {st : Store α} {i dst : Nat} {v : Value}
+    {vs : List Value} (hinv : Inv P E σs sl ms) (hsr : StoreOk P E.toShared st ms)
+    (hpc : ms.pc = a)
+    (hcode : CodeAt code a (ld2 E.bias 3 4 (E.frame.opAt (σs.length - 1)) ++ st2 E.bias 3 4 dst))
+    (h0 : E.bias ≤ E.frame.opAt (σs.length - 1) + 2048)
+    (h1 : E.frame.opAt (σs.length - 1) + 4 < E.bias + 2048) (h2 : E.bias ≤ dst + 2048)
+    (h3 : dst + 4 < E.bias + 2048) (hlt : σs.length - 1 < E.frame.height)
+    (hb : curBase ctl ≤ E.frame.height) (hdst : E.frame.localOff i = some dst)
+    (htop : ValAt E.bias ms (E.frame.opAt (σs.length - 1)) v)
+    (hil : i < (sl.params ++ sl.locals).length)
+    (hs' : s'.params ++ s'.locals = (sl.params ++ sl.locals).set i v)
+    (htv : ∀ ty, E.localTypes[i]? = some ty → HasType ty v)
+    (hsuf : ∀ (h : Nat) (u : Value), vs.reverse[h]? = some u → sl.values.reverse[h]? = some u)
+    (hlen : vs.length ≤ sl.values.length) (hty : Typed σ' vs) :
+    Outcome P σ code E ctl (some σ')
+      (after a (ld2 E.bias 3 4 (E.frame.opAt (σs.length - 1)) ++ st2 E.bias 3 4 dst).length)
+      (.Fallthrough st { s' with values := vs })
+      (ld2 E.bias 3 4 (E.frame.opAt (σs.length - 1)) ++ st2 E.bias 3 4 dst).length ms := by
+  obtain ⟨hk8, hklr, hlrs⟩ := E.frame.opAt_bounds hlt
+  obtain ⟨hd8, hdb, -, -⟩ := Frame.localOff_bounds hdst
+  have hok : SlotsOk P ms.sp
+      (ld2 E.bias 3 4 (E.frame.opAt (σs.length - 1)) ++ st2 E.bias 3 4 dst) :=
+    slotsOk_lw (by decide) h0 (by omega) (hinv.frame.word (by omega) (by omega))
+      (slotsOk_lw (by decide) (by omega) h1 (hinv.frame.word (by omega) (by omega))
+      (slotsOk_sw h2 (by omega) (hinv.frame.word (by omega) (by omega))
+      (slotsOk_sw (by omega) h3 (hinv.frame.word (by omega) (by omega)) (slotsOk_nil _))))
+  rw [← hpc] at hcode
+  obtain ⟨hr', hp, hk'⟩ := steps_slots (σ := σ) hok hcode
+  obtain ⟨hm, hsp, hx3, hx4, -⟩ := slotRun_ld34 (P := P) (σ := σ) ms h0 h1
+  have hbase : (slotRun P σ (ld2 E.bias 3 4 (E.frame.opAt (σs.length - 1))) ms).base E.bias =
+      ms.base E.bias := by
+    unfold State.base; rw [hsp]
+  have hmem : (slotRun P σ
+      (ld2 E.bias 3 4 (E.frame.opAt (σs.length - 1)) ++ st2 E.bias 3 4 dst) ms).mem =
+      store32 (store32 ms.mem (ms.base E.bias + UInt32.ofNat dst)
+        (load32 ms.mem (ms.base E.bias + UInt32.ofNat (E.frame.opAt (σs.length - 1)))))
+        (ms.base E.bias + UInt32.ofNat (dst + 4))
+        (load32 ms.mem (ms.base E.bias + UInt32.ofNat (E.frame.opAt (σs.length - 1) + 4))) := by
+    rw [slotRun_append, slotRun_st2 _ _ _ h2 h3, hm, hbase, hx3, hx4]
+  obtain ⟨hk, hbl⟩ := keeps_write_local (b := curBase ctl) hinv.frame hmem hdst hb
+  exact ⟨σ', rfl, _, hr', by rw [hp, hpc, after_eq], hk'.sp, hk'.trace, hk'.reads, hk, hbl,
+    Inv.write_local hinv hk'.sp hmem hdst hsuf hlen hil hs' htop htv hty,
+    hsr.congr (keepsBelow_write_local hinv.frame hmem hdst)⟩
+
 theorem sim_localSet (F i : Nat) : InstrSim P σ code F (.localSet i) := by
   intro E ctl σs a is fin hgen hcode _ _ hb _ α m st sl ms hinv hsr hpc _ need D _ _ _
   obtain ⟨hb1, hhead, hlt, dst, hdst, h0, h1, h2, h3, rfl, rfl⟩ := gen_localSet hgen
   cases F with
   | zero => simp only [execOne.eq_def, Outcome]
   | succ f =>
-      have hh := hinv.len
-      obtain ⟨v, vs, hv⟩ : ∃ v vs, sl.values = v :: vs := by
-        cases hvs : sl.values with
-        | nil => rw [hvs] at hh; simp at hh; omega
-        | cons v vs => exact ⟨v, vs, rfl⟩
-      obtain ⟨σ0, hti⟩ : ∃ t, E.localTypes[i]? = some t := by
-        rw [← hhead]
-        cases σs with
-        | nil => simp at hb1
-        | cons t _ => exact ⟨t, rfl⟩
-      have hil : i < (sl.params ++ sl.locals).length := by
-        rw [hinv.count]; exact (List.getElem?_eq_some_iff.mp hti).1
-      obtain ⟨s', hs', hpl, hvals⟩ := ProofKit.Locals.set?_append sl i v hil
+      obtain ⟨v, vs, hv, hil, htop, htv⟩ := hinv.local_top (by omega) hhead
+      obtain ⟨s', hs', hpl, -⟩ := ProofKit.Locals.set?_append sl i v hil
       simp only [execOne.eq_def, hv, hs']
-      have hvl : vs.length = σs.length - 1 := by rw [hv] at hh; simp at hh; omega
-      have htop := hinv.stack vs.length v (by
-        rw [hv, List.reverse_cons, List.getElem?_append_right (by simp), List.length_reverse,
-          Nat.sub_self, List.getElem?_cons_zero])
-      rw [hvl] at htop
       have hty := hinv.types
       rw [hv] at hty
-      obtain ⟨hk8, hklr, hlrs⟩ := E.frame.opAt_bounds hlt
-      obtain ⟨hd8, hdb, -, -⟩ := Frame.localOff_bounds hdst
-      have hok : SlotsOk P ms.sp
-          (ld2 E.bias 3 4 (E.frame.opAt (σs.length - 1)) ++ st2 E.bias 3 4 dst) :=
-        slotsOk_lw (by decide) h0 (by omega) (hinv.frame.word (by omega) (by omega))
-          (slotsOk_lw (by decide) (by omega) h1 (hinv.frame.word (by omega) (by omega))
-          (slotsOk_sw h2 (by omega) (hinv.frame.word (by omega) (by omega))
-          (slotsOk_sw (by omega) h3 (hinv.frame.word (by omega) (by omega)) (slotsOk_nil _))))
-      rw [← hpc] at hcode
-      obtain ⟨hr', hp, hk'⟩ := steps_slots (σ := σ) hok hcode
-      obtain ⟨hm, hsp, hx3, hx4, -⟩ := slotRun_ld34 (P := P) (σ := σ) ms h0 h1
-      have hbase : (slotRun P σ (ld2 E.bias 3 4 (E.frame.opAt (σs.length - 1))) ms).base E.bias =
-          ms.base E.bias := by
-        unfold State.base; rw [hsp]
-      have hmem : (slotRun P σ
-          (ld2 E.bias 3 4 (E.frame.opAt (σs.length - 1)) ++ st2 E.bias 3 4 dst) ms).mem =
-          store32 (store32 ms.mem (ms.base E.bias + UInt32.ofNat dst)
-            (load32 ms.mem (ms.base E.bias + UInt32.ofNat (E.frame.opAt (σs.length - 1)))))
-            (ms.base E.bias + UInt32.ofNat (dst + 4))
-            (load32 ms.mem (ms.base E.bias + UInt32.ofNat (E.frame.opAt (σs.length - 1) + 4))) := by
-        rw [slotRun_append, slotRun_st2 _ _ _ h2 h3, hm, hbase, hx3, hx4]
-      obtain ⟨hk, hbl⟩ := keeps_write_local (b := curBase ctl) hinv.frame hmem hdst (by omega)
-      exact ⟨σs.tail, rfl, _, hr'.mono (le_costOne_plain rfl rfl), by rw [hp, hpc, after_eq],
-        hk'.sp, hk'.trace, hk'.reads, hk, hbl,
-        Inv.write_local hinv hk'.sp hmem hdst hv hil hpl htop
-          (fun ty hty' => by
-            rw [hti, Option.some.injEq] at hty'
-            subst hty'
-            exact hty.head_cons (hhead.trans hti))
-          hty.tail, hsr.congr (keepsBelow_write_local hinv.frame hmem hdst)⟩
+      exact (outcome_local (vs := vs) hinv hsr hpc hcode h0 h1 h2 h3 hlt (by omega) hdst htop
+        hil hpl htv
+        (fun h u hu => by rw [hv, getElem?_reverse_cons (getElem?_reverse_lt hu)]; exact hu)
+        (by rw [hv]; simp) hty.tail).mono (le_costOne_plain rfl rfl)
+
+theorem sim_localTee (F i : Nat) : InstrSim P σ code F (.localTee i) := by
+  intro E ctl σs a is fin hgen hcode _ _ hb _ α m st sl ms hinv hsr hpc _ need D _ _ _
+  obtain ⟨hb1, hhead, hlt, dst, hdst, h0, h1, h2, h3, rfl, rfl⟩ := gen_localTee hgen
+  cases F with
+  | zero => simp only [execOne.eq_def, Outcome]
+  | succ f =>
+      obtain ⟨v, vs, hv, hil, htop, htv⟩ := hinv.local_top (by omega) hhead
+      obtain ⟨s', hs', hpl, hvals⟩ := ProofKit.Locals.set?_append sl i v hil
+      simp only [execOne.eq_def, hv, hs']
+      have h := outcome_local (σ := σ) (ctl := ctl) (st := st) (s' := s') (vs := sl.values) hinv
+        hsr hpc hcode h0 h1 h2 h3 hlt (by omega) hdst htop hil hpl htv (fun _ _ h => h)
+        (Nat.le_refl _) hinv.types
+      rw [← hvals] at h
+      exact h.mono (le_costOne_plain rfl rfl)
 
 /-! ## Constants -/
 
@@ -493,16 +582,15 @@ theorem toUInt32_ofNat_hi (v : UInt64) :
 theorem constReg_ne4 (w : Nat) : constReg 3 w ≠ 4 := by
   unfold constReg; split <;> decide
 
-theorem gen_constI64 {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UInt32} {v : UInt64}
-    {is : List Instr} {fin : Option (List ValueType)}
-    (hg : genInstr E ctl σs a (.constI64 v) = .ok (is, fin)) :
+theorem gen_const {E : Env} {σs : List ValueType} {v : UInt64} {t : ValueType}
+    {is : List Instr} {fin : Option (List ValueType)} (hg : genConst E σs v t = .ok (is, fin)) :
     σs.length < E.frame.height ∧ E.bias ≤ E.frame.opAt σs.length + 2048 ∧
       E.frame.opAt σs.length + 4 < E.bias + 2048 ∧
       is = movConst 3 (v.toNat % 4294967296) ++ movConst 4 (v.toNat / 4294967296) ++
         st2 E.bias (constReg 3 (v.toNat % 4294967296)) (constReg 4 (v.toNat / 4294967296))
           (E.frame.opAt σs.length) ∧
-      fin = some (.i64 :: σs) := by
-  unfold genInstr at hg
+      fin = some (t :: σs) := by
+  unfold genConst at hg
   simp only [except_bind_ok, except_pure_ok, Prod.mk.injEq] at hg
   obtain ⟨dst, hdst, c, hc, rfl, rfl⟩ := hg
   obtain ⟨hlt, rfl⟩ := Env.op_ok hdst
@@ -512,13 +600,24 @@ theorem gen_constI64 {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UInt
   obtain ⟨h0, h1, rfl⟩ := stPair_st2 hl
   exact ⟨hlt, h0, h1, rfl, rfl⟩
 
-theorem sim_constI64 (F : Nat) (v : UInt64) : InstrSim P σ code F (.constI64 v) := by
-  intro E ctl σs a is fin hgen hcode _ _ hb _ α m st sl ms hinv hsr hpc _ need D _ _ _
-  obtain ⟨hlt, h0, h1, rfl, rfl⟩ := gen_constI64 hgen
+/-- The simulation of a form that the generator compiles with `genConst`: the words of `v` built
+in x3 and x4 and stored into the slot of the new top, when Talos pushes `r`, a value of the type
+`t` whose slot holds the words of `v`.  The form costs the instructions of its code. -/
+theorem sim_genConst {inst : Instruction} {v : UInt64} {t : ValueType} {r : Value}
+    (hgen : ∀ E ctl σs a, genInstr E ctl σs a inst = genConst E σs v t)
+    (hfall : ∀ f {α : Type} (m : Module) (st : Store α) (sl : Locals),
+      execOne (f + 1) m st sl inst = .Fallthrough st { sl with values := r :: sl.values })
+    (hr : SlotRel r v.toUInt32 (v >>> 32).toUInt32) (ht : HasType t r)
+    (hplain : plainForm inst = true)
+    (hcost : ∀ ar, constSize v + 2 = (instrSize (fun _ => none) ar 0 inst).1) (F : Nat) :
+    InstrSim P σ code F inst := by
+  intro E ctl σs a is fin hg hcode _ _ hb _ α m st sl ms hinv hsr hpc _ need D _ _ _
+  rw [hgen] at hg
+  obtain ⟨hlt, h0, h1, rfl, rfl⟩ := gen_const hg
   cases F with
   | zero => simp only [execOne.eq_def, Outcome]
   | succ f =>
-      simp only [execOne.eq_def]
+      rw [hfall f m st sl]
       have hh := hinv.len
       have hv := v.toNat_lt_size
       simp only [UInt64.size] at hv
@@ -543,14 +642,38 @@ theorem sim_constI64 (F : Nat) (v : UInt64) : InstrSim P σ code F (.constI64 v)
         unfold State.base; rw [hsp]
       refine Outcome.mono (outcome_write (w0 := UInt32.ofNat (v.toNat % 4294967296))
         (w1 := UInt32.ofNat (v.toNat / 4294967296)) hinv hsr hpc hcode hok ?_ hlt hb (by rw [hh])
-        hinv.stack ?_ (Typed.cons trivial hinv.types)) (le_costOne_plain rfl ?_)
+        hinv.stack ?_ (Typed.cons ht hinv.types)) (le_costOne_plain hplain ?_)
       · rw [slotRun_append, slotRun_st2 _ _ _ h0 h1, hm, hbase, slotRun_append,
           e1.2 _ (constReg_ne4 _), e0.1, e1.1]
-      · show _ ∧ _
-        rw [toUInt32_ofNat_lo, toUInt32_ofNat_hi]
-        exact ⟨rfl, rfl⟩
-      · simp [instrSize, movConst_length, constSize, st2]
+      · rw [toUInt32_ofNat_lo, toUInt32_ofNat_hi]
+        exact hr
+      · rw [← hcost]
+        simp [movConst_length, constSize, st2]
         omega
+
+theorem sim_constI64 (F : Nat) (v : UInt64) : InstrSim P σ code F (.constI64 v) :=
+  sim_genConst (t := .i64) (r := .i64 v) (fun _ _ _ _ => rfl)
+    (fun f α m st sl => by simp only [execOne.eq_def]) ⟨rfl, rfl⟩ trivial rfl (fun _ => rfl) F
+
+/-- The words of an `i32` widened to 64 bits: the `i32` and 0. -/
+theorem slotRel_toUInt64 (v : UInt32) :
+    SlotRel (.i32 v) v.toUInt64.toUInt32 (v.toUInt64 >>> 32).toUInt32 := by
+  refine ⟨UInt32.toUInt32_toUInt64 v, ?_⟩
+  apply UInt32.toNat_inj.mp
+  rw [toNat_hi64, UInt32.toNat_toUInt64, Nat.div_eq_of_lt (toNat_lt32 v)]
+  rfl
+
+theorem sim_const (F : Nat) (v : UInt32) : InstrSim P σ code F (.const v) :=
+  sim_genConst (t := .i32) (r := .i32 v) (fun _ _ _ _ => rfl)
+    (fun f α m st sl => by simp only [execOne.eq_def]) (slotRel_toUInt64 v) trivial rfl
+    (fun _ => rfl) F
+
+/-! ## `unreachable` -/
+
+/-- `unreachable` traps in Talos, whose outcome gives no claim. -/
+theorem sim_unreachable (F : Nat) : InstrSim P σ code F .unreachable := by
+  intro E ctl σs a is fin _ _ _ _ _ _ α m st sl ms _ _ _ _ need D _ _ _
+  cases F <;> simp only [execOne.eq_def, Outcome]
 
 /-! ## Operations on the two values on top -/
 
@@ -579,15 +702,6 @@ theorem gen_bin {E : Env} {ctl : List Ctl} {σs : List ValueType} {ops : List In
     obtain ⟨h2, h3, rfl⟩ := ldPair_ld2 hl2
     obtain ⟨-, -, rfl⟩ := stPair_st2 hl3
     exact ⟨by omega, hlt, h0, h1, h2, h3, rfl, rfl⟩
-
-theorem getElem?_reverse_cons {β : Type} {x : β} {l : List β} {h : Nat} (hh : h < l.length) :
-    (x :: l).reverse[h]? = l.reverse[h]? := by
-  rw [List.reverse_cons, List.getElem?_append_left (by simpa using hh)]
-
-theorem getElem?_reverse_lt {β : Type} {l : List β} {h : Nat} {v : β}
-    (hv : l.reverse[h]? = some v) : h < l.length := by
-  have := (List.getElem?_eq_some_iff.mp hv).1
-  simpa using this
 
 theorem stack_top2 {vs : List Value} {x y : Value} :
     (y :: x :: vs).reverse[vs.length]? = some x ∧

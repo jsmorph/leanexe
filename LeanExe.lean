@@ -519,6 +519,7 @@ public import LeanExe.RV32.Proof.Main
 public import LeanExe.RV32.Proof.MainParts
 public import LeanExe.RV32.Proof.Memory
 public import LeanExe.RV32.Proof.Ops
+public import LeanExe.RV32.Proof.Pages
 public import LeanExe.RV32.Proof.Pair
 public import LeanExe.RV32.Proof.Program
 public import LeanExe.RV32.Proof.Prologue

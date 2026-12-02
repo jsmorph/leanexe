@@ -3,6 +3,7 @@ module
 public import LeanExe.RV32.Proof.Access
 public import LeanExe.RV32.Proof.Call
 public import LeanExe.RV32.Proof.Divrem
+public import LeanExe.RV32.Proof.Pages
 
 @[expose] public section
 
@@ -27,7 +28,9 @@ theorem instr_sim {F : Nat} (hP : ∀ g < F, ListSim P σ code g) (inst : Instru
   cases inst <;> simp only [coveredInstr, Bool.false_eq_true] at hcov
   case localGet i => exact sim_localGet F i
   case localSet i => exact sim_localSet F i
+  case localTee i => exact sim_localTee F i
   case constI64 v => exact sim_constI64 F v
+  case const v => exact sim_const F v
   case andI64 => exact sim_andI64 F
   case orI64 => exact sim_orI64 F
   case xorI64 => exact sim_xorI64 F
@@ -35,6 +38,7 @@ theorem instr_sim {F : Nat} (hP : ∀ g < F, ListSim P σ code g) (inst : Instru
   case subI64 => exact sim_subI64 F
   case mulI64 => exact sim_mulI64 F
   case eqI64 => exact sim_eqI64 F
+  case eq => exact sim_eq F
   case neI64 => exact sim_neI64 F
   case ltUI64 => exact sim_ltUI64 F
   case leUI64 => exact sim_leUI64 F
@@ -53,6 +57,9 @@ theorem instr_sim {F : Nat} (hP : ∀ g < F, ListSim P σ code g) (inst : Instru
   case store64 off => exact sim_store64 F off
   case globalGet i => exact sim_globalGet F i
   case globalSet i => exact sim_globalSet F i
+  case memorySize => exact sim_memorySize F
+  case memoryGrow => exact sim_memoryGrow F
+  case unreachable => exact sim_unreachable F
   case iff pa ra thn els pts rts =>
     simp only [Bool.and_eq_true] at hcov
     cases F with
