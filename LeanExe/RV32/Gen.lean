@@ -12,8 +12,9 @@ index of a step function, and the words of the step's initial state, a program o
 instruction forms whose `main` calls the step forever and performs, after each call, the one
 register access that the step requests.  It follows the generator of the Cortex-M7 back end,
 `LeanExe/M7/Gen.lean`, definition by definition.  It covers the integer forms of the C path's
-subset, calls, the constructs, and the 64-bit loads and stores of linear memory and the accesses
-of globals, and it rejects floating point and every other form with a message.
+subset, calls, the constructs, the 64-bit loads and stores of linear memory, the accesses of
+globals, `memory.size`, and `memory.grow`, and it rejects floating point and every other form with
+a message.
 
 The model names x0 to x7.  x0 reads as 0, x1 holds the return address, x2 is SP, and x3 to x7
 serve as working registers: an operation loads its operands into x3:x4 and x5:x6, computes in x3
@@ -60,18 +61,25 @@ trap stub when it is 0, and otherwise call `udivmod64` at the address `Shared.ud
 the dividend in x3:x4 and the divisor in x5:x6 and returns the quotient in x3:x4 and the remainder
 in x5:x6 (`LeanExe/RV32/Div.lean`).  Each trap stub is a `JAL x0` to itself.
 
-A program whose functions load, store, or access a global has an area at the address `header`,
-in the layout of `areaByte` of `LeanExe/Area.lean`: the size word, which holds the memory's size
-in bytes less 8, global `i` in the slot at `header + 8 * (i + 1)`, and from `header + 4096` the
-memory's bytes.  The area holds a memory of `pages` pages, a parameter of the program, the module's
-memory satisfies `areaOk` for `pages` pages, its globals are at most 254 `i32`s and `i64`s, whose
-slots the 12-bit offsets from `header` reach, and the stack's limit lies at or above the area's
-end.  A load or a store of 8 bytes at an offset `off` of at
-most 2,040 loads the address's words into x3:x4 and the size word into x6, subtracts `off` from
-x6, and branches to the trap stub `trapBounds` when x4 is nonzero or x3 exceeds x6, the test of
-`a + off + 8 ≤ pages * 65536` on registers before any addition.  It then accesses the two words at
-`header + 4096 + a + off`.  An access of a global copies the two words of its slot.  Only a
-program with an area has the stub `trapBounds`, after the other three.
+A program whose functions load, store, access a global, or read or grow the memory has an area at
+the address `header`, in the layout of `areaByte` of `LeanExe/Area.lean`: the size word, which
+holds the memory's size in bytes less 8, global `i` in the slot at `header + 8 * (i + 1)`, and
+from `header + 4096` the memory's bytes.  The area holds a memory of at most `pages` pages, a
+parameter of the program and the memory's cap, the module's memory satisfies `areaOk` for `pages`
+pages, its globals are at most 254 `i32`s and `i64`s, whose slots the 12-bit offsets from `header`
+reach, and the stack's limit lies at or above the area's end.  A load or a store of 8 bytes at an
+offset `off` of at most 2,040 loads the address's words into x3:x4 and the size word into x6,
+subtracts `off` from x6, and branches to the trap stub `trapBounds` when x4 is nonzero or x3
+exceeds x6, the test of `a + off + 8 ≤ pages * 65536` on registers before any addition.  It then
+accesses the two words at `header + 4096 + a + off`.  An access of a global copies the two words of
+its slot.  Only a program with an area has the stub `trapBounds`, after the other three.
+
+`memory.size` loads the size word, adds 8, and shifts right by 16, which gives the memory's pages.
+`memory.grow` computes the pages into x4 the same way, subtracts them from the cap, a constant of
+the generator, and compares the difference with the delta as unsigned words: `SLTU` gives 1 in x7
+when the growth would pass the cap.  The mask `x7 - 1` selects the delta or 0, the code stores the
+size word of the pages plus the selection, which is the old size word after a failure, and the
+result is the pages ORed with `0 - x7`, the old pages or `0xFFFFFFFF`, without a branch.
 
 Every form of the model is 32 bits wide, so the generator places code in units of one
 instruction, 4 bytes: `after a n` is the address `n` instructions after `a`, a function's list of
@@ -164,6 +172,18 @@ def constCode (b : Nat) (v : UInt64) (o : Nat) : GenM (List Instr) := do
   let lo := v.toNat % 4294967296
   let hi := v.toNat / 4294967296
   return movConst 3 lo ++ movConst 4 hi ++ (← stPair b (constReg 3 lo) (constReg 4 hi) o)
+
+/-- The memory's pages in `d` from the size word in `d`, the pages times 65,536 less 8: `ADDI` of
+8 and `SRLI` by 16. -/
+def pagesOps (d : Fin 8) : List Instr := [.addi d d (imm12 8), .srli d d 16]
+
+/-- The growth by the delta in x3 of a memory of the pages in x4 under the cap of `cap` pages,
+without a branch: x7 is 1 when the pages plus the delta pass the cap and 0 otherwise, x6 the mask
+`x7 - 1`, x3 the delta under the mask, the delta or 0, and x6 then the size word of the pages plus
+x3, `((x4 + x3) << 16) - 8`. -/
+def growOps (cap : Nat) : List Instr :=
+  liWord 6 cap ++ [.sub 6 6 4, .sltu 7 6 3, .addi 6 7 (imm12 (-1)), .and 3 3 6, .add 6 4 3,
+    .slli 6 6 16, .addi 6 6 (imm12 (-8))]
 
 /-- Sets `rd` to `rs` plus `d`, for `d` from -4096 to 4094: one `ADDI` when `d` lies from -2048 to
 2047, and otherwise `ADDI` of -2048 or 2047 and `ADDI` of the rest. -/
@@ -298,6 +318,12 @@ def branchTo (E : Env) (t : Ctl) (σ : List ValueType) (a : UInt32) : GenM (List
   let moves ← if t.arity = 1 then copySlot E.bias (← E.op (σ.length - 1)) (← E.op t.base)
     else pure []
   return moves ++ [← jalAt 0 (after a moves.length) t.target]
+
+/-- The constant `v`, a value of type `t`, pushed onto the operand stack of types `σ`: its words
+stored into the slot of the new top. -/
+def genConst (E : Env) (σ : List ValueType) (v : UInt64) (t : ValueType) :
+    GenM (List Instr × Option (List ValueType)) := do
+  return (← constCode E.bias v (← E.op σ.length), some (t :: σ))
 
 /-- An operation on the two values on top: the loads of the lower into x3:x4 and of the top into
 x5:x6, the instructions `ops`, and the store of the pair `res` into the lower's slot, a value of
@@ -437,6 +463,8 @@ def instrSize (sig : Nat → Option (Nat × Nat)) (ar : List Nat) (h : Nat) :
   | .store64 _ => (17, some (h - 2))
   | .globalGet _ => (6, some (h + 1))
   | .globalSet _ => (6, some (h - 1))
+  | .memorySize => (7, some (h + 1))
+  | .memoryGrow => (20, some h)
   | .unreachable => (1, none)
   | .br n => (4 * ar[n]?.getD 0 + 1, none)
   | .br_if n => (if ar[n]?.getD 0 = 0 then 3 else 4 * ar[n]?.getD 0 + 3, some (h - 1))
@@ -481,9 +509,8 @@ def genInstr (E : Env) (ctl : List Ctl) (σ : List ValueType) (a : UInt32) :
       if σ.length < curBase ctl + 1 ∨ σ.head? ≠ E.localTypes[i]? then
         throw s!"local.tee {i} at height {σ.length}"
       return (← copySlot E.bias (← E.op (σ.length - 1)) (← E.loc i), some σ)
-  | .constI64 v => do return (← constCode E.bias v (← E.op σ.length), some (.i64 :: σ))
-  | .const v => do
-      return (← constCode E.bias v.toUInt64 (← E.op σ.length), some (.i32 :: σ))
+  | .constI64 v => genConst E σ v .i64
+  | .const v => genConst E σ v.toUInt64 .i32
   | .eqI64 => genBin E ctl σ eqOps (3, 0) .i32
   | .neI64 => genBin E ctl σ neOps (3, 0) .i32
   | .eq => genBin32 E ctl σ [.xor 3 3 5, .sltiu 3 3 1]
@@ -564,6 +591,22 @@ def genInstr (E : Env) (ctl : List Ctl) (σ : List ValueType) (a : UInt32) :
           return ((← ldPair E.bias 3 4 (← E.op (σ.length - 1))) ++ liWord 5 A.header.toNat ++
             [swImm 3 5 (← imm (8 * (i + 1))), swImm 4 5 (← imm (8 * (i + 1) + 4))],
             some σ.tail)
+  | .memorySize => do
+      match E.area with
+      | none => throw "memory.size in a program without an area"
+      | some A =>
+          return (liWord 5 A.header.toNat ++ [.lw 3 5 0] ++ pagesOps 3 ++
+            (← stPair E.bias 3 0 (← E.op σ.length)), some (.i32 :: σ))
+  | .memoryGrow => do
+      match E.area with
+      | none => throw "memory.grow in a program without an area"
+      | some A =>
+          if σ.length < curBase ctl + 1 ∨ σ.head? ≠ some .i32 then
+            throw s!"memory.grow at height {σ.length}"
+          let x ← E.op (σ.length - 1)
+          return ([.lw 3 sp (← spOff E.bias x)] ++ liWord 5 A.header.toNat ++ [.lw 4 5 0] ++
+            pagesOps 4 ++ growOps A.pages ++ [swImm 6 5 0, .sub 7 0 7, .or 3 4 7] ++
+            (← stPair E.bias 3 0 x), some (.i32 :: σ.tail))
   | .unreachable => do return ([← jalAt 0 a E.trapUnreachable], none)
   | .br n => do
       match ctl[n]? with
@@ -683,10 +726,10 @@ def listLocals : List Instruction → List Nat
 end
 
 mutual
-/-- Whether `ins` accesses the area: a load, a store, or an access of a global, also in the body
-of a construct. -/
+/-- Whether `ins` accesses the area: a load, a store, an access of a global, `memory.size`, or
+`memory.grow`, also in the body of a construct. -/
 def instrArea : Instruction → Bool
-  | .load64 _ | .store64 _ | .globalGet _ | .globalSet _ => true
+  | .load64 _ | .store64 _ | .globalGet _ | .globalSet _ | .memorySize | .memoryGrow => true
   | .block _ _ body _ _ | .loop _ _ body _ _ => listArea body
   | .iff _ _ thn els _ _ => listArea thn || listArea els
   | _ => false

@@ -6,8 +6,9 @@ public import LeanExe.RV32.Proof.Control
 
 /-!
 The code that the generator emits for the forms whose simulation needs more than slot code: the
-loads and stores of the area, the accesses of globals, `eqz`, the shifts, the divisions, calls,
-`block`, `loop`, `if`, and lists.  Each lemma states the premises that the generator checks and
+loads and stores of the area, the accesses of globals, `memory.size`, `memory.grow`,
+`unreachable`, `i32.eq`, `eqz`, the shifts, the divisions, calls, `block`, `loop`, `if`, and
+lists.  Each lemma states the premises that the generator checks and
 the instructions that it emits, with the slot code of `ldPair` and `stPair` as `ld2` and `st2` and
 the copies of a call's arguments and results as `CopyCode`.  `genInstr_size` and `genList_size`
 state that the code of a covered instruction or list has the length that `instrSize` and
@@ -18,7 +19,42 @@ namespace LeanExe.RV32
 
 open Wasm LeanExe.ProofKit
 
-/-! ## `eqz`, shifts, and divisions -/
+/-! ## `unreachable`, `i32.eq`, `eqz`, shifts, and divisions -/
+
+theorem gen_unreachable {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UInt32}
+    {is : List Instr} {fin : Option (List ValueType)}
+    (hg : genInstr E ctl σs a .unreachable = .ok (is, fin)) : is.length = 1 ∧ fin = none := by
+  unfold genInstr at hg
+  simp only [except_bind_ok, except_pure_ok, Prod.mk.injEq] at hg
+  obtain ⟨j, -, rfl, rfl⟩ := hg
+  exact ⟨rfl, rfl⟩
+
+theorem gen_bin32 {E : Env} {ctl : List Ctl} {σs : List ValueType} {ops : List Instr}
+    {is : List Instr} {fin : Option (List ValueType)}
+    (hg : genBin32 E ctl σs ops = .ok (is, fin)) :
+    curBase ctl + 2 ≤ σs.length ∧ σs.length - 1 < E.frame.height ∧
+      E.bias ≤ E.frame.opAt (σs.length - 2) + 2048 ∧
+      E.frame.opAt (σs.length - 2) < E.bias + 2048 ∧
+      E.bias ≤ E.frame.opAt (σs.length - 1) + 2048 ∧
+      E.frame.opAt (σs.length - 1) < E.bias + 2048 ∧
+      is = [.lw 3 sp (imm12 ((E.frame.opAt (σs.length - 2) : Int) - E.bias)),
+        .lw 5 sp (imm12 ((E.frame.opAt (σs.length - 1) : Int) - E.bias))] ++ ops ++
+        [swImm 3 sp (imm12 ((E.frame.opAt (σs.length - 2) : Int) - E.bias))] ∧
+      fin = some (.i32 :: σs.drop 2) := by
+  unfold genBin32 at hg
+  by_cases hc : σs.length < curBase ctl + 2 ∨ σs.take 2 ≠ [.i32, .i32]
+  · simp only [hc, ↓reduceIte, except_bind_ok] at hg
+    obtain ⟨_, h, -⟩ := hg
+    exact absurd h except_throw_ok
+  · simp only [hc, ↓reduceIte, except_bind_ok, except_pure_ok, Prod.mk.injEq] at hg
+    obtain ⟨x, hx, y, hy, c0, hc0, c1, hc1, c2, hc2, rfl, rfl⟩ := hg
+    obtain ⟨-, rfl⟩ := Env.op_ok hx
+    obtain ⟨hlt, rfl⟩ := Env.op_ok hy
+    obtain ⟨h0, h1, rfl⟩ := spOff_ok hc0
+    obtain ⟨h2, h3, rfl⟩ := spOff_ok hc1
+    obtain ⟨-, -, rfl⟩ := spOff_ok hc2
+    simp only [not_or] at hc
+    exact ⟨by omega, hlt, h0, h1, h2, h3, rfl, rfl⟩
 
 theorem gen_eqzI64 {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UInt32}
     {is : List Instr} {fin : Option (List ValueType)}
@@ -244,6 +280,53 @@ theorem gen_globalSet {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UIn
     obtain ⟨h1, rfl⟩ := imm_ok hc1
     simp only [not_or, Ne, Decidable.not_not] at hc
     exact ⟨A, hA, by omega, hc.2, hlt, h2, h3, h0, rfl, rfl⟩
+
+theorem gen_memorySize {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UInt32}
+    {is : List Instr} {fin : Option (List ValueType)}
+    (hg : genInstr E ctl σs a .memorySize = .ok (is, fin)) :
+    ∃ A, E.area = some A ∧ σs.length < E.frame.height ∧
+      E.bias ≤ E.frame.opAt σs.length + 2048 ∧ E.frame.opAt σs.length + 4 < E.bias + 2048 ∧
+      is = liWord 5 A.header.toNat ++
+        ([.lw 3 5 0] ++ (pagesOps 3 ++ st2 E.bias 3 0 (E.frame.opAt σs.length))) ∧
+      fin = some (.i32 :: σs) := by
+  unfold genInstr at hg
+  split at hg
+  · exact absurd hg except_throw_ok
+  · rename_i A hA
+    simp only [except_bind_ok, except_pure_ok, Prod.mk.injEq] at hg
+    obtain ⟨o, ho, l, hl, rfl, rfl⟩ := hg
+    obtain ⟨hlt, rfl⟩ := Env.op_ok ho
+    obtain ⟨h2, h3, rfl⟩ := stPair_st2 hl
+    exact ⟨A, hA, hlt, h2, h3, by simp only [List.append_assoc], rfl⟩
+
+theorem gen_memoryGrow {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UInt32}
+    {is : List Instr} {fin : Option (List ValueType)}
+    (hg : genInstr E ctl σs a .memoryGrow = .ok (is, fin)) :
+    ∃ A, E.area = some A ∧ curBase ctl + 1 ≤ σs.length ∧ σs.head? = some .i32 ∧
+      σs.length - 1 < E.frame.height ∧
+      E.bias ≤ E.frame.opAt (σs.length - 1) + 2048 ∧
+      E.frame.opAt (σs.length - 1) + 4 < E.bias + 2048 ∧
+      is = ([.lw 3 sp (imm12 ((E.frame.opAt (σs.length - 1) : Int) - E.bias))] ++
+        liWord 5 A.header.toNat) ++ ([.lw 4 5 0] ++ ((pagesOps 4 ++ growOps A.pages) ++
+        ([swImm 6 5 0] ++ ([.sub 7 0 7, .or 3 4 7] ++
+          st2 E.bias 3 0 (E.frame.opAt (σs.length - 1)))))) ∧
+      fin = some (.i32 :: σs.tail) := by
+  unfold genInstr at hg
+  split at hg
+  · exact absurd hg except_throw_ok
+  · rename_i A hA
+    by_cases hc : σs.length < curBase ctl + 1 ∨ σs.head? ≠ some .i32
+    · simp only [hc, ↓reduceIte, except_bind_ok] at hg
+      obtain ⟨_, h, -⟩ := hg
+      exact absurd h except_throw_ok
+    simp only [hc, ↓reduceIte, except_bind_ok, except_pure_ok, Prod.mk.injEq] at hg
+    obtain ⟨x, hx, c, hc0, l, hl, rfl, rfl⟩ := hg
+    obtain ⟨hlt, rfl⟩ := Env.op_ok hx
+    obtain ⟨h0, -, rfl⟩ := spOff_ok hc0
+    obtain ⟨-, h1, rfl⟩ := stPair_st2 hl
+    simp only [not_or, Ne, Decidable.not_not] at hc
+    exact ⟨A, hA, by omega, hc.2, hlt, h0, h1,
+      by simp only [List.append_assoc, List.cons_append, List.nil_append], rfl⟩
 
 /-! ## Calls -/
 
@@ -517,9 +600,30 @@ theorem genInstr_size_of {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : 
   | localSet i =>
       obtain ⟨-, -, -, dst, -, -, -, -, -, rfl, rfl⟩ := gen_localSet hg
       exact ⟨rfl, by simp [instrSize]⟩
+  | localTee i =>
+      obtain ⟨-, -, -, dst, -, -, -, -, -, rfl, rfl⟩ := gen_localTee hg
+      exact ⟨rfl, rfl⟩
   | constI64 v =>
-      obtain ⟨-, -, -, rfl, rfl⟩ := gen_constI64 hg
+      simp only [genInstr] at hg
+      obtain ⟨-, -, -, rfl, rfl⟩ := gen_const hg
       exact ⟨by simp [instrSize, movConst_length, constSize, st2]; omega, rfl⟩
+  | const v =>
+      simp only [genInstr] at hg
+      obtain ⟨-, -, -, rfl, rfl⟩ := gen_const hg
+      exact ⟨by simp [instrSize, movConst_length, constSize, st2]; omega, rfl⟩
+  | eq =>
+      simp only [genInstr] at hg
+      obtain ⟨hb2, -, -, -, -, -, rfl, rfl⟩ := gen_bin32 hg
+      exact ⟨rfl, by simp [instrSize]; omega⟩
+  | unreachable =>
+      obtain ⟨hl, rfl⟩ := gen_unreachable hg
+      exact ⟨by simp [instrSize, hl], by simp [instrSize]⟩
+  | memorySize =>
+      obtain ⟨A, -, -, -, -, rfl, rfl⟩ := gen_memorySize hg
+      exact ⟨by simp [instrSize, liWord, pagesOps, st2], rfl⟩
+  | memoryGrow =>
+      obtain ⟨A, -, hb1, -, -, -, -, rfl, rfl⟩ := gen_memoryGrow hg
+      exact ⟨by simp [instrSize, liWord, pagesOps, growOps, st2], by simp [instrSize]; omega⟩
   | addI64 | subI64 | andI64 | orI64 | xorI64 | mulI64 | eqI64 | neI64 | ltUI64 | leUI64
   | geUI64 | ltSI64 | leSI64 =>
       simp only [genInstr] at hg
