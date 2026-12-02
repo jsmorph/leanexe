@@ -72,3 +72,5 @@ Every entry of the table factors over 2, 3, and 5, so $A = 2^{a_2} 3^{a_3} 5^{a_
 | [`countDigits_eq`](StepProof.lean) | On the counts of a histogram of fewer than 65,536 lines, packed in two words, `countDigits` is `digits h`. |
 | [`lineDone_line`, `lineDone_invalid`, `lineDone_bound`](StepProof.lean) | At a line's LF, with the reader's state after the line's bytes, `lineDone` counts a line of the grammar below the bound and gives the output line of `digits` of the new histogram, and gives the error line with the line's number otherwise. |
 | [`outByte_result`](StepProof.lean) | The bytes of a result's output line are `decimalWords` of the digits and LF. |
+| [`windowDigits_eq`](WindowProof.lean) | Over a ring of the patterns `ps`, the fixed-width computation of `Window.lean` gives `digits` of the histogram of the last 32 patterns, with `quot14_eq` for the division and `ringOf_push` for the ring after each pattern. |
+| [`windowDigits_conditional`](WindowProof.lean) | The same number is the rounded conditional probability of a leak given those 32 observations, through `digits_conditional`. |
