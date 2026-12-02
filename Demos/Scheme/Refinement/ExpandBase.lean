@@ -29,6 +29,9 @@ theorem Inv.of_eq {m m' : Machine} (hm : Inv m) (h1 : m'.heap = m.heap) (h2 : m'
 theorem fail_eq {m : Machine} (h : m.status = 0) (st d : UInt64) :
     fail m st d = { m with status := st, detail := d, mode := DONE } := fail_of_zero h st d
 
+/-- The kind byte of a slot that links to no chunk: no string, vector, or chunk. -/
+abbrev NoLink (kb : UInt64) : Prop := kb ≠ K_STRING ∧ kb ≠ K_VECTOR ∧ kb ≠ K_CHUNK
+
 /-- An expansion that ends with a syntax error and changes nothing else. -/
 theorem expEnd_error {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {err : SyntaxError}
     (hs : ExpStart t0 m d σ) (entry detail : UInt64) (hne : S_SYNTAX + entry ≠ 0)
@@ -38,7 +41,7 @@ theorem expEnd_error {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {err 
       { m with status := S_SYNTAX + entry, detail := detail, mode := DONE } := fail_eq hs.live _ _
   rw [e]
   exact ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl, rfl, le_rfl, hs.noSyms,
-    Or.inr (Or.inr ⟨err, rfl, hne, fun _ _ => rfl, he⟩)⟩
+    fun i h1 h2 => absurd h2 (Nat.not_lt.mpr h1), Or.inr (Or.inr ⟨err, rfl, hne, fun _ _ => rfl, he⟩)⟩
 
 /-- An expansion whose one step allocates the node of the code and returns it. -/
 theorem expEnd_node {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {e : Expr}
@@ -61,7 +64,7 @@ theorem expEnd_node {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {e : E
     rw [hn]
     refine ⟨⟨hinv.size, hinv.cap_le, hinv.top_pos, hinv.top_le, hinv.out_size, hinv.len_le,
       hinv.outCap_le⟩, ?_, by show _ ≤ (node m sub a b c).top.toNat; rw [htop]; omega,
-      ?_, ?_⟩
+      ?_, ?_, ?_⟩
     · show { node m sub a b c with mode := EXPANDED } = _
       rw [hnode]
     · intro i hi hi'
@@ -72,6 +75,12 @@ theorem expEnd_node {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {e : E
       · subst e; rw [hslot]; show kindByte (codeKind sub) ≠ _
         rw [kindByte_codeKind sub hsub]; decide
       · rw [hbelow i (by omega)]; exact hs.noSyms i hi (by omega)
+    · intro i hi hi'
+      show NoLink (kindByte ((node m sub a b c).heap[i]!).kind)
+      change i < (node m sub a b c).top.toNat at hi'
+      rw [htop] at hi'
+      rw [show i = m.top.toNat by omega, hslot]; show NoLink (kindByte (codeKind sub))
+      rw [kindByte_codeKind sub hsub]; decide
     · refine Or.inr (Or.inl ⟨e, rfl, ?_, rfl, ?_, ?_, hbelow, ?_⟩)
       · show (node m sub a b c).status = 0
         rw [hnode]; exact hs.live
@@ -88,7 +97,8 @@ theorem expEnd_node {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {e : E
         { m with status := S_SPACE, detail := 0, mode := EXPANDED, val := m.val } := by
       rw [hn]; rfl
     rw [hn']
-    refine ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl, rfl, le_rfl, hs.noSyms, Or.inl ⟨rfl, ?_⟩⟩
+    refine ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl, rfl, le_rfl, hs.noSyms,
+      fun i h1 h2 => absurd h2 (Nat.not_lt.mpr h1), Or.inl ⟨rfl, ?_⟩⟩
     have : ¬ m.top.toNat < m.cap.toNat := h
     show m.cap.toNat < m.top.toNat + cost
     omega

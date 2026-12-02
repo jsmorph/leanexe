@@ -92,7 +92,13 @@ theorem EvalOk.ofFresh {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT 
         by show M.top.toNat ≤ max m'.cap.toNat 1; rw [hMt]; have := hx.inv.top_le; omega,
         hx.inv.out_size, hx.inv.len_le,
         hx.inv.outCap_le⟩, hx.live, by rw [hMt]; omega, hx.agree,
-        fun i h1 h2 => hx.noSym i h1 (by rw [hMt] at h2; omega), hx.regs⟩
+        fun i h1 h2 => hx.noSym i h1 (by rw [hMt] at h2; omega), hx.regs, hx.syms,
+        fun hl => hl.keep (hx.keep (fun _ => none)) (by rw [hMt]; omega)
+          fun i c h1 h2 => LinksTo.of_plain (by
+            rw [hMt] at h2
+            show Plain (kindByte (m'.heap[i]!).kind)
+            rw [show i = m.top.toNat + (i - m.top.toNat) by omega, hf (i - m.top.toNat) (by omega)]
+            show Plain (kindByte PAIRM); decide)⟩
     obtain ⟨φ1, hg1, he1, hr1⟩ := ih (m' := M) hxM hMt hf.init fun j hj => by
       have := hv j (by omega); rwa [getElem!_append_lt hj] at this
     have hxMm : Ext M m' :=
@@ -100,7 +106,12 @@ theorem EvalOk.ofFresh {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT 
         fun i h1 h2 => by
           rw [hMt] at h1; rw [htop] at h2
           rw [show i = m.top.toNat + n by omega, hf n (by omega)]
-          show kindByte PAIRM ≠ K_SYMBOL; decide, ⟨rfl, rfl, rfl, rfl⟩⟩
+          show kindByte PAIRM ≠ K_SYMBOL; decide, ⟨rfl, rfl, rfl, rfl⟩, rfl,
+        fun hl => hl.keep (Keep.refl (fun _ => none) _ _) (by rw [hMt]; omega)
+          fun i c h1 h2 => LinksTo.of_plain (by
+          rw [hMt] at h1; rw [htop] at h2
+          rw [show i = m.top.toNat + n by omega, hf n (by omega)]
+          show Plain (kindByte PAIRM); decide)⟩
     have hslot : m'.heap[M.top.toNat]! = ⟨PAIRM, w n, freshHead m.top.toNat acc n, 0, 0⟩ := by
       rw [hMt, hf n (by omega)]; rfl
     have hkM : Keep φ1 m.heap m.top.toNat M.heap := hxM.keep φ1
@@ -180,6 +191,7 @@ theorem ValRep.eq_nil {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w :
   | bool b => cases b <;> decide
   | unspecified => decide
   | undefined => decide
+  | eof => decide
   | _ =>
     rw [beq_eq_false_iff_ne.mpr ?_]
     · rfl
@@ -356,7 +368,7 @@ theorem carsAndCdrs_spec {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (h
   generalize LeanExe.repeatWhile 16777216 (m, wl, NILV, 0) walkCond (walkStep carWord) = st1 at hw1 ⊢
   rcases hw1 with ⟨hsz1, hx1, hs1, htop1, hfr1, hhd1, hcn1⟩ | ⟨hcap1, hst1, hag1, hle1, heq1⟩
   · let m2 : Machine := { st1.1 with args := st1.2.2.1, nargs := st1.2.2.2 }
-    have hx2 : Ext m m2 := hx1.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    have hx2 : Ext m m2 := hx1.congr rfl rfl rfl rfl rfl rfl rfl rfl
     have hc2 : Chain m2.heap m2.top.toNat wl is := hc.agree hx1.agree hx1.top
     have hw2 := walk_spec fa hx2.inv hx2.live (acc := NILV) (c0 := 0) hc2 fun h' hag i hi => by
       obtain ⟨j, hj, rfl⟩ := hmem i hi
@@ -367,7 +379,7 @@ theorem carsAndCdrs_spec {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (h
     generalize LeanExe.repeatWhile 16777216 (m2, wl, NILV, 0) walkCond (walkStep fa) = st2 at hw2 ⊢
     rcases hw2 with ⟨hsz2, hx2', hs2, htop2, hfr2, hhd2, _⟩ | ⟨hcap2, hst2, hag2, hle2, heq2⟩
     · let m3 : Machine := { st2.1 with val := st2.2.2.1 }
-      have hx3 : Ext m2 m3 := hx2'.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      have hx3 : Ext m2 m3 := hx2'.congr rfl rfl rfl rfl rfl rfl rfl rfl
       have hm2t : m2.top.toNat = t + is.length := by rw [ht]; exact htop1
       have hm3t : m3.top.toNat = t + 2 * is.length := by
         show st2.1.top.toNat = _; rw [htop2, hm2t]; omega
@@ -418,7 +430,7 @@ theorem carsAndCdrs_spec {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (h
         have ha3 := congrArg Machine.args hs3
         have hn3 := congrArg Machine.nargs hs3
         let r : Machine := { st3.1 with aux := st3.2.2.1 }
-        have hxr : Ext m r := ((hx2.trans hx3).trans hx3').congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        have hxr : Ext m r := ((hx2.trans hx3).trans hx3').congr rfl rfl rfl rfl rfl rfl rfl rfl
         have hrt : r.top.toNat = t + 3 * is.length := by
           show st3.1.top.toNat = _; rw [htop3, hm3t, freshSlots_length]; omega
         have hpos1 : 1 ≤ t := by have := hm.top_pos; omega
@@ -567,7 +579,7 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
       by_cases h1 : r.top < r.cap
       · have hrt24 : r.top.toNat < 2 ^ 24 := by
           have := hxr.inv.cap_le; have : r.top.toNat < r.cap.toNat := h1; omega
-        have hgo : ∀ (sub dd : UInt64), kindByte (mkKind K_FRAME sub r.loc) ≠ K_SYMBOL →
+        have hgo : ∀ (sub dd : UInt64), Plain (kindByte (mkKind K_FRAME sub r.loc)) →
             let r2 := allocSlot r (mkKind K_FRAME sub r.loc) r.k wf r.aux dd
             Ext r r2 ∧ r2.top.toNat = r.top.toNat + 1 ∧
             r2.heap[r.top.toNat]! = ⟨mkKind K_FRAME sub r.loc, r.k, wf, r.aux, dd⟩ ∧
@@ -594,10 +606,10 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
           generalize allocSlot r (mkKind K_FRAME E_MAP r.loc) r.k wf r.aux wd = r2 at hx2 ht2 hsl hv2 hfa ha2 hn2
           have hx12 := hxr.trans hx2
           have hxm' : Ext m { r2 with k := r2.val, val := wf, mode := APPLY } :=
-            (hxmr.trans hx2).congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+            (hxmr.trans hx2).congr rfl rfl rfl rfl rfl rfl rfl rfl
           refine stepEnd_ext hxm' ⟨rfl, hx12.val hT hf, by rw [ha2]; exact hx2.args hT har,
             by show r2.nargs = _; rw [hn2, hnr, List.length_map], hcars, ?_,
-            (hx12.evalOk hT he).congr rfl rfl rfl rfl rfl rfl rfl⟩
+            (hx12.evalOk hT he).congr rfl rfl rfl rfl rfl rfl rfl rfl⟩
             (by show r2.top.toNat ≤ _; rw [ht2, htr]; omega)
           show KontRep φ r2.heap r2.top.toNat T r2.val _
           rw [hv2]
@@ -614,10 +626,10 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
           generalize allocSlot r (mkKind K_FRAME E_FOREACH r.loc) r.k wf r.aux 0 = r2 at hx2 ht2 hsl hv2 hfa ha2 hn2
           have hx12 := hxr.trans hx2
           have hxm' : Ext m { r2 with k := r2.val, val := wf, mode := APPLY } :=
-            (hxmr.trans hx2).congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+            (hxmr.trans hx2).congr rfl rfl rfl rfl rfl rfl rfl rfl
           refine stepEnd_ext hxm' ⟨rfl, hx12.val hT hf, by rw [ha2]; exact hx2.args hT har,
             by show r2.nargs = _; rw [hn2, hnr, List.length_map], hcars, ?_,
-            (hx12.evalOk hT he).congr rfl rfl rfl rfl rfl rfl rfl⟩
+            (hx12.evalOk hT he).congr rfl rfl rfl rfl rfl rfl rfl rfl⟩
             (by show r2.top.toNat ≤ _; rw [ht2, htr]; omega)
           show KontRep φ r2.heap r2.top.toNat T r2.val _
           rw [hv2]
@@ -665,7 +677,7 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
         generalize LeanExe.repeatWhile 16777216 (m1, wd, NILV, 0) walkCond (walkStep fa) = st at hw ⊢
         rcases hw with ⟨_, hxs, hss, hts, hfs, hhs, _⟩ | ⟨hcap, hst, hag, hle, heq⟩
         · let r : Machine := { st.1 with val := st.2.2.1 }
-          have hxr : Ext m1 r := hxs.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+          have hxr : Ext m1 r := hxs.congr rfl rfl rfl rfl rfl rfl rfl rfl
           obtain ⟨φ', hg, he', hv'⟩ := EvalOk.ofFresh hT he (acc := NILV) (tv := .nil) .nil
             (w := fun j => fa m1.heap (ref isd[j]!)) done.reverse (m' := r) hxr
             (by show st.1.top.toNat = _; rw [hts, hdl, List.length_reverse])
@@ -678,8 +690,8 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
           have hkk : r.k = m1.k := by
             have := congrArg Machine.k (show st.1 = _ from hss); exact this
           have hgm := Grows.of_ext hx hg
-          refine stepEnd_grow (hx.trans (hxr.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl)) hgm
-            ⟨rfl, ?_, ?_, he'.congr rfl rfl rfl rfl rfl rfl rfl⟩ ?_
+          refine stepEnd_grow (hx.trans (hxr.congr rfl rfl rfl rfl rfl rfl rfl rfl)) hgm
+            ⟨rfl, ?_, ?_, he'.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩ ?_
           · show ValRep φ' r.heap r.top.toNat T st.2.2.1 _
             rw [hhs, hdl, ← List.length_reverse]; exact hv'
           · show KontRep φ' r.heap r.top.toNat T r.k k
@@ -696,9 +708,9 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
         have href : Demos.Scheme.Semantics.forEachNext f lists k s = .ret .unspecified k s := by
           unfold Demos.Scheme.Semantics.forEachNext; rw [if_neg hp, if_pos hn]
         rw [href]
-        have hx' : Ext m (returnVal m1 UNSPEC) := hx.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        have hx' : Ext m (returnVal m1 UNSPEC) := hx.congr rfl rfl rfl rfl rfl rfl rfl rfl
         have hx1' : Ext m1 (returnVal m1 UNSPEC) :=
-          (Ext.refl hm1 he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+          (Ext.refl hm1 he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl
         exact stepEnd_ext hx' ⟨rfl, .unspecified, hx1'.kont hT hk, hx1'.evalOk hT he⟩
           (by show m1.top.toNat ≤ _; omega)
     · rw [if_neg hn]
@@ -726,7 +738,7 @@ theorem mapNext_failed {m1 : Machine} (hs : m1.status ≠ 0) (hc : ¬ m1.top < m
     simp (disch := (apply walkCond_of_status; simpa using hs)) only [repeatWhile_stop0, dropCount]
     cases isMap <;> simp only [Bool.false_eq_true, ite_true, ite_false] <;>
       simp (disch := first | simpa using hc | simpa using hs) only [pushFrameN_full_eq] <;>
-      simp [EvalRegs]
+      simp [EvalRegs, consoleRegs]
   · split
     · cases isMap <;> simp only [Bool.false_eq_true, ite_true, ite_false]
       · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩

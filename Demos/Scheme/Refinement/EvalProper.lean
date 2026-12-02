@@ -315,7 +315,7 @@ theorem reverseOnto_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {l acc :
   rcases walk_spec fa hm hl hc hg (acc := acc) (c0 := 0) with
     ⟨h1, hx, hsr, htop, hfp, hhead, _⟩ | ⟨hcap, hst, hag, hle, hsp⟩
   · left
-    refine ⟨h1, hx.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl, ?_, htop, ?_, hhead⟩
+    refine ⟨h1, hx.congr rfl rfl rfl rfl rfl rfl rfl rfl, ?_, htop, ?_, hhead⟩
     · generalize LeanExe.repeatWhile 16777216 (m, l, acc, 0) walkCond (walkStep fa) = st at hsr ⊢
       show { st.1 with val := st.2.2.1 } = _
       unfold SameRegs at hsr

@@ -264,6 +264,8 @@ public import Demos.Scheme.Refinement.Lookup
 public import Demos.Scheme.Refinement.Read
 public import Demos.Scheme.Refinement.Rep
 public import Demos.Scheme.Refinement.Store
+public import Demos.Scheme.Refinement.StrBase
+public import Demos.Scheme.Refinement.StrChars
 public import Demos.Scheme.Report
 public import Demos.Scheme.ReportCheck
 public import Demos.Scheme.Semantics.Console

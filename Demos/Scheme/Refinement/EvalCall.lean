@@ -72,7 +72,7 @@ theorem apply_escape (names : Array UInt64) (src : LeanExe.Bytes)
         rw [hstep, show Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.apply (.proc tag (.escape k')) [v] k s) = .ret v k' s from rfl]
         exact ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
-          Or.inr ⟨⟨rfl, hv, hke, he.congr rfl rfl rfl rfl rfl rfl rfl⟩,
+          Or.inr ⟨⟨rfl, hv, hke, he.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩,
             by show m.top.toNat ≤ _; omega⟩⟩
       | cons v2 rest2 =>
         have hn1 : (m.nargs == 1) = false := by
@@ -95,13 +95,15 @@ theorem apply_escape (names : Array UInt64) (src : LeanExe.Bytes)
         (.apply (.proc tag (.escape k')) [] k s) = .fault (.error .arity) from rfl]
       exact stepEnd_error he .arity 0 (fun _ h => nomatch h)
 
-/-- A machine whose arena agrees with that of `m` below `m`'s allocation index and holds no new
-symbol keeps the invariants of evaluation with the same map. -/
+/-- A machine whose arena agrees with that of `m` below `m`'s allocation index, that holds no new
+symbol, and whose chain of symbols starts where that of `m` does keeps the invariants of evaluation
+with the same map. -/
 theorem EvalOk.extend {φ : LocMap} {T : TopRel} {m m' : Machine} {s : State} (hT : T.Stable)
     (he : EvalOk φ T m s) (hinv : Inv m') (hlive : m'.status = 0)
     (ht : m.top.toNat ≤ m'.top.toNat) (hag : ∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!)
-    (hns : ∀ i, m.top.toNat ≤ i → i < m'.top.toNat → kindByte (m'.heap[i]!).kind ≠ K_SYMBOL) :
-    EvalOk φ T m' s := by
+    (hns : ∀ i, m.top.toNat ≤ i → i < m'.top.toNat → kindByte (m'.heap[i]!).kind ≠ K_SYMBOL)
+    (hsy : m'.syms = m.syms)
+    (hlk : ChunkLinks m.heap m.top.toNat → ChunkLinks m'.heap m'.top.toNat) : EvalOk φ T m' s := by
   have hk : Keep φ m.heap m.top.toNat m'.heap := keep_of_agree φ hag
   have hsym : ∀ {i x}, SymAt m'.heap m'.top.toNat (ref i) i x →
       SymAt m.heap m.top.toNat (ref i) i x := by
@@ -112,10 +114,10 @@ theorem EvalOk.extend {φ : LocMap} {T : TopRel} {m m' : Machine} {s : State} (h
     have hlt : i < m.top.toNat := by
       by_contra hn; exact hns i (by omega) hit hkb
     rw [hag i hlt] at hkb
-    obtain ⟨x', hx'⟩ := he.symsWf i hlt hkb
+    obtain ⟨x', hx', -⟩ := he.symsWf i hlt hkb
     have : x' = x := SymObj.unique ⟨i, hx'.keep hk ht⟩ ⟨i, hx⟩
     rw [← this]; exact hx'
-  refine ⟨hinv, hlive, he.map.mono ht, ?_, ?_, ?_, ?_⟩
+  refine ⟨hinv, hlive, he.map.mono ht, ?_, ?_, ?_, ?_, ?_, ?_, hlk he.links⟩
   · exact StoreRep.grow hT he.store hag (Grows.refl φ m.heap _) ht he.map (List.prefix_refl _)
       fun l q e e' => by rw [e] at e'; cases e'
   · exact GlobalsRep.grow he.globals hag (Grows.refl φ m.heap _) (fun i x hx => hsym hx) rfl
@@ -125,8 +127,10 @@ theorem EvalOk.extend {φ : LocMap} {T : TopRel} {m m' : Machine} {s : State} (h
     have hlt : i < m.top.toNat := by
       by_contra hn; exact hns i (by omega) hi hkb
     rw [hag i hlt] at hkb
-    obtain ⟨x, hx⟩ := he.symsWf i hlt hkb
-    exact ⟨x, hx.keep hk ht⟩
+    obtain ⟨x, hx, hb⟩ := he.symsWf i hlt hkb
+    exact ⟨x, hx.keep hk ht, hb⟩
+  · rw [hsy]; exact he.chain.keep hk ht hns
+  · exact he.fresh.grow hk ht (List.prefix_refl _) rfl fun _ _ hn => hn
 
 /-- The operator's value goes to the call when there are no operands, and otherwise to the
 first operand's evaluation under the frames `E_FNV`, which holds the value, and `E_ARG`
@@ -161,7 +165,7 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
     rw [hstep, show Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
       (.ret v (.fn [] ρ :: k) s) = .apply v [] k s from rfl]
     exact ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
-      Or.inr ⟨⟨rfl, hv, .nil, rfl, by decide, hk, he.congr rfl rfl rfl rfl rfl rfl rfl⟩,
+      Or.inr ⟨⟨rfl, hv, .nil, rfl, by decide, hk, he.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩,
         by show m.top.toNat ≤ _; omega⟩⟩
   | cons a as =>
     obtain ⟨j, hatj, hcj, hrest⟩ := hch.cons_inv
@@ -185,7 +189,7 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
     let N := countOf (m.heap[i]!).kind
     have hm1 : Inv { m with k := (m.heap[i]!).a, loc := L } := hm.of_eq rfl rfl rfl rfl rfl rfl
     have he1 : EvalOk φ T { m with k := (m.heap[i]!).a, loc := L } s :=
-      he.congr rfl rfl rfl rfl rfl rfl rfl
+      he.congr rfl rfl rfl rfl rfl rfl rfl rfl
     let b := (m.heap[j]!).b
     let cc := (m.heap[i]!).c
     let S1 : Slot := ⟨mkKind K_FRAME E_FNV N, (m.heap[i]!).a, m.val, 0, 0⟩
@@ -213,7 +217,14 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
         rw [kindByte_frame _ _ (by decide)]; decide
       have hev2 : EvalOk φ T M2 s :=
         he.extend hT hinv2 he.live (by show _ ≤ (m.top + 1).toNat; omega)
-          (fun x hx => by rw [hget1 x, if_neg (by omega)]) hns2
+          (fun x hx => by rw [hget1 x, if_neg (by omega)]) hns2 rfl
+          fun hl => hl.keep (keep_of_agree (fun _ => none) fun x hx => by
+              rw [hget1 x, if_neg (by omega)]) (by show _ ≤ (m.top + 1).toNat; omega)
+            fun x c hx hx' => LinksTo.of_plain (by
+              have : x = m.top.toNat := by
+                change x < (m.top + 1).toNat at hx'; rw [htop1] at hx'; omega
+              rw [hget1 x, if_pos this]; show Plain (kindByte (mkKind K_FRAME E_FNV N))
+              rw [kindByte_frame _ _ (by decide)]; decide)
       by_cases h2 : M2.top < M2.cap
       · rw [pushFrameN_ok hinv2 h2]
         have ht2 : (m.top + 1).toNat < m.cap.toNat := h2
@@ -255,6 +266,16 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
             have : x = m.top.toNat + 1 := by
               change x < (M2.top + 1).toNat at hx'; rw [htop3] at hx'; rw [hM2top] at hx; omega
             rw [hget x, if_pos this]; show kindByte (mkKind K_FRAME E_ARG 0) ≠ K_SYMBOL; decide)
+          rfl
+          (fun hl => hl.keep (keep_of_agree (fun _ => none) fun x hx => by
+              show (M2.heap.set! (m.top.toNat + 1) S2)[x]! = M2.heap[x]!
+              rw [set_get hsz2 S2 x, if_neg (by rw [hM2top] at hx; omega)])
+            (by show _ ≤ (M2.top + 1).toNat; omega)
+            fun x c hx hx' => LinksTo.of_plain (by
+              show Plain (kindByte ((M2.heap.set! (m.top.toNat + 1) S2)[x]!).kind)
+              have : x = m.top.toNat + 1 := by
+                change x < (M2.top + 1).toNat at hx'; rw [htop3] at hx'; rw [hM2top] at hx; omega
+              rw [hget x, if_pos this]; show Plain (kindByte (mkKind K_FRAME E_ARG 0)); decide))
         have hT' : ∀ w pending rest, T φ m.heap m.top.toNat w pending rest →
             T φ (M2.heap.set! (m.top.toNat + 1) S2) (m.top.toNat + 2) w pending rest :=
           fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hka (Grows.refl φ m.heap _) (by omega) hr
@@ -283,7 +304,7 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
           · rw [hs2]; exact ⟨⟨rfl, hm.top_pos, by omega, by omega⟩, by rw [hs1]⟩
           · rw [hs1]; exact hv.keep hT' hka (Grows.refl φ m.heap _) (by omega)
           · rw [hs1]; exact hk.keep hT' hka (Grows.refl φ m.heap _) (by omega)
-        · exact hev3.congr rfl rfl rfl rfl rfl rfl rfl
+        · exact hev3.congr rfl rfl rfl rfl rfl rfl rfl rfl
         · show (M2.top + 1).toNat ≤ _
           rw [htop3]; show _ ≤ m.top.toNat + 8; omega
       · have hf2 : pushFrameN M2 E_ARG 0 b cc NILV =

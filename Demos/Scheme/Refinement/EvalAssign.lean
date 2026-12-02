@@ -25,13 +25,18 @@ theorem EvalOk.write {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT : 
   have hk : Keep φ m.heap m.top.toNat (m.heap.set! j ((m.heap[j]!).set f w)) :=
     keep_set_place hf ⟨l, Or.inl hl⟩
   refine ⟨inv_set hm _ _, he.live, he.map, he.store.write hT he.map hl hf hw,
-    he.globals.write he.map hl hf, ?_, ?_⟩
+    he.globals.write he.map hl hf, ?_, ?_, ?_, ?_,
+    he.links.keep hk le_rfl fun i c h1 h2 => absurd h2 (Nat.not_lt.mpr h1)⟩
   · intro a b x ha hb
     exact he.syms a b x (ha.keep hk.symm le_rfl) (hb.keep hk.symm le_rfl)
   · intro i hi hkb
     rw [hk.kind hi] at hkb
-    obtain ⟨x, hx⟩ := he.symsWf i hi hkb
-    exact ⟨x, hx.keep hk le_rfl⟩
+    obtain ⟨x, hx, hb⟩ := he.symsWf i hi hkb
+    exact ⟨x, hx.keep hk le_rfl, hb⟩
+  · exact he.chain.keep hk le_rfl fun i h1 h2 => absurd h2 (Nat.not_lt.mpr h1)
+  · refine he.fresh.step hk le_rfl (fun _ _ => rfl) fun l' _ hn => ⟨hn, ?_⟩
+    have hne : l' ≠ l := by rintro rfl; rw [hl] at hn; cases hn
+    rw [State.read_write s (he.store l _ hl).1, ite_eq_right hne]
 
 theorem KontRep.assign_inv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : UInt64}
     {x : Var} {ρ : Env} {k : List Frame} (hk : KontRep φ h t T w (.assign x ρ :: k)) :
@@ -68,7 +73,7 @@ theorem stepEnd_write {pc : Prim → List Val → State → Nat} {T : TopRel} {�
     keep_set_place hf ⟨l, Or.inl hl⟩
   have hev := he.write hT hl hf hv
   refine ⟨φ, Grows.refl φ m.heap _, hkp, ⟨rfl, rfl, rfl, rfl⟩, Or.inr ⟨⟨rfl, .unspecified, ?_,
-    hev.congr rfl rfl rfl rfl rfl rfl rfl⟩, by show m.top.toNat ≤ _; omega⟩⟩
+    hev.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩, by show m.top.toNat ≤ _; omega⟩⟩
   exact hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp (Grows.refl φ m.heap _) le_rfl hr) hkp
     (Grows.refl φ m.heap _) le_rfl
 
@@ -157,7 +162,7 @@ theorem ret_assign (names : Array UInt64) (src : LeanExe.Bytes)
       exact StepEnd.congr (m₁ := { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind })
         rfl rfl rfl rfl rfl rfl
         (stepEnd_error (m := { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind })
-          (he.congr rfl rfl rfl rfl rfl rfl rfl)
+          (he.congr rfl rfl rfl rfl rfl rfl rfl rfl)
           (.unbound y) _
           fun y' e => by cases e; exact hsym)
     · have hnu' : (m.heap[jy]!).b ≠ UNBOUND := (he.store l _ hpl).2.ne_unbound
@@ -216,13 +221,23 @@ theorem ret_define (names : Array UInt64) (src : LeanExe.Bytes)
       by show m.top.toNat ≤ _; omega⟩⟩
     · exact hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp hg le_rfl hr) hkp hg le_rfl
     · refine ⟨(inv_set he.inv jy ((m.heap[jy]!).set 1 m.val)).of_eq rfl rfl rfl rfl rfl rfl, he.live,
-        hφ', hs', hgl', ?_, ?_⟩
+        hφ', hs', hgl', ?_, ?_, ?_, ?_,
+        he.links.keep hkp le_rfl fun i c h1 h2 => absurd h2 (Nat.not_lt.mpr h1)⟩
       · intro a b y ha hb
         exact he.syms a b y (ha.keep hkp.symm le_rfl) (hb.keep hkp.symm le_rfl)
       · intro a ha hka
         rw [hkp.kind ha] at hka
-        obtain ⟨y, hy⟩ := he.symsWf a ha hka
-        exact ⟨y, hy.keep hkp le_rfl⟩
+        obtain ⟨y, hy, hb⟩ := he.symsWf a ha hka
+        exact ⟨y, hy.keep hkp le_rfl, hb⟩
+      · exact he.chain.keep hkp le_rfl fun i h1 h2 => absurd h2 (Nat.not_lt.mpr h1)
+      · refine he.fresh.step hkp le_rfl (fun y hy => ?_) fun l hl hn => ⟨?_, ?_⟩
+        · have hyx : y ≠ x := by rintro rfl; exact hy jy hsa
+          show ((x, s.store.length) :: s.globals).lookup y = s.globals.lookup y
+          have hb : (y == x) = false := by simp [hyx]
+          rw [List.lookup_cons, hb]
+        · show φ.set s.store.length (.field jy 1) l = none
+          unfold LocMap.set; rw [ite_eq_right (show l ≠ s.store.length by omega)]; exact hn
+        · exact State.read_prefix (State.alloc_prefix s v) hl
   · rw [hl]
     exact stepEnd_write hT he hpl (storeField_symbol_b hkb) hv hk
 

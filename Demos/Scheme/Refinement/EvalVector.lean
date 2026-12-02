@@ -250,6 +250,56 @@ theorem chunks_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {lst : UInt64
 /-- The kind word of a mutable vector's header. -/
 abbrev VECM : UInt64 := mkKind K_VECTOR 0 0 ||| MUTABLE
 
+/-- The links of chunks after `listToVector`: the fresh chunk at `t + q` links to the chunk before
+it, the first to `NONE`, and the header at `t + C` to the last chunk, so that every new link names
+a slot below `t + C + 1` and no other slot links to the slot that a new slot names. -/
+theorem ChunkLinks.vector {h h' : Array Slot} {t C : Nat} (hl : ChunkLinks h t)
+    (hag : ∀ x < t, h'[x]! = h[x]!) (h61 : t + C < 2 ^ 61)
+    (hchunk : ∀ q < C, kindByte (h'[t + q]!).kind = K_CHUNK ∧
+      (h'[t + q]!).a = (if q = 0 then NONE else ref (t + q - 1)))
+    (hhead : kindByte (h'[t + C]!).kind = K_VECTOR ∧
+      (h'[t + C]!).b = (if C = 0 then NONE else ref (t + C - 1))) :
+    ChunkLinks h' (t + C + 1) := by
+  have hk : Keep (fun _ => none) h t h' := keep_of_agree _ hag
+  have hnone : NONE = ref 0 := by decide
+  have key : ∀ (i c : Nat) (w : UInt64), c < 2 ^ 61 → t ≤ i → i ≤ t + C →
+      w = (if i - t = 0 then NONE else ref (i - 1)) → w = ref c →
+      c = 0 ∨ (c + 1 = i ∧ t ≤ c) := by
+    intro i c w hc h1 h2 hw e
+    by_cases hq : i - t = 0
+    · rw [ite_eq_left hq, hnone] at hw; rw [hw] at e
+      exact Or.inl ((ref_inj hc (by omega)).mp e.symm)
+    · rw [ite_eq_right hq] at hw; rw [hw] at e
+      have := (ref_inj hc (by omega)).mp e.symm
+      exact Or.inr ⟨by omega, by omega⟩
+  have hnew : ∀ i c, t ≤ i → i < t + C + 1 → c < 2 ^ 61 → LinksTo h' i c →
+      c = 0 ∨ (c + 1 = i ∧ t ≤ c) := by
+    intro i c h1 h2 hc hli
+    by_cases hi : i < t + C
+    · obtain ⟨hkb, ha⟩ := hchunk (i - t) (by omega)
+      rw [show t + (i - t) = i by omega] at hkb ha
+      rcases hli with ⟨hkb' | hkb', _⟩ | ⟨_, e⟩
+      · rw [hkb] at hkb'; exact absurd hkb' (by decide)
+      · rw [hkb] at hkb'; exact absurd hkb' (by decide)
+      · exact key i c _ hc h1 (by omega) ha e
+    · obtain rfl : i = t + C := by omega
+      obtain ⟨hkb, hb⟩ := hhead
+      rcases hli with ⟨_, e⟩ | ⟨hkb', _⟩
+      · exact key (t + C) c _ hc (by omega) le_rfl (by rw [hb, show t + C - t = C by omega]) e
+      · rw [hkb] at hkb'; exact absurd hkb' (by decide)
+  refine ⟨fun i c hi hc hli => ?_, fun i j c hi hj h1 hc hli hlj => ?_⟩
+  · by_cases hit : i < t
+    · have := hl.1 i c hit hc ((LinksTo.keep hk hit).mp hli); omega
+    · rcases hnew i c (by omega) hi hc hli with h0 | ⟨h0, _⟩ <;> omega
+  · by_cases hit : i < t <;> by_cases hjt : j < t
+    · exact hl.2 i j c hit hjt h1 hc ((LinksTo.keep hk hit).mp hli) ((LinksTo.keep hk hjt).mp hlj)
+    · have := hl.1 i c hit hc ((LinksTo.keep hk hit).mp hli)
+      rcases hnew j c (by omega) hj hc hlj with h0 | ⟨_, h0⟩ <;> omega
+    · have := hl.1 j c hjt hc ((LinksTo.keep hk hjt).mp hlj)
+      rcases hnew i c (by omega) hi hc hli with h0 | ⟨_, h0⟩ <;> omega
+    · rcases hnew i c (by omega) hi hc hli with h0 | ⟨e1, _⟩ <;>
+        rcases hnew j c (by omega) hj hc hlj with h0' | ⟨e2, _⟩ <;> omega
+
 /-- `listToVector` on a chain of `N` pairs allocates `C` chunks and the header, or runs out of
 space. -/
 theorem listToVector_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {lst : UInt64}
@@ -286,7 +336,8 @@ theorem listToVector_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {lst : 
       rw [hM]
       refine Or.inl ⟨⟨⟨by simp [hHs, hsize], hcap, by show 1 ≤ (T + 1).toNat; omega,
           by show (T + 1).toNat ≤ max m.cap.toNat 1; omega, hm.out_size, hm.len_le,
-          hm.outCap_le⟩, hl, by show _ ≤ (T + 1).toNat; omega, ?_, ?_, ⟨rfl, rfl, rfl, rfl⟩⟩,
+          hm.outCap_le⟩, hl, by show _ ≤ (T + 1).toNat; omega, ?_, ?_, ⟨rfl, rfl, rfl, rfl⟩, rfl,
+          ?_⟩,
         rfl, by show (T + 1).toNat = _; omega, ?_, ?_, ?_⟩
       · intro x hx; show (H.set! _ _)[x]! = _
         rw [set_get hsz, if_neg (by omega), hag x hx]
@@ -298,6 +349,15 @@ theorem listToVector_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {lst : 
         · rw [if_pos e]; show kindByte VECM ≠ K_SYMBOL; decide
         · rw [if_neg e, show x = m.top.toNat + (x - m.top.toNat) by omega, hq _ (by omega)]
           show kindByte (mkKind K_CHUNK CH_VALUES 0 ||| MUTABLE) ≠ K_SYMBOL; decide
+      · intro hlk
+        show ChunkLinks (H.set! _ _) (T + 1).toNat
+        rw [hT1, show T.toNat + 1 = m.top.toNat + (is.length + 2) / 3 + 1 by omega]
+        refine ChunkLinks.vector hlk (fun x hx => ?_) (by omega) (fun q hq' => ?_) ?_
+        · rw [set_get hsz, if_neg (by omega), hag x hx]
+        · rw [set_get hsz, if_neg (by omega), hq q hq']
+          exact ⟨by show kindByte (mkKind K_CHUNK CH_VALUES 0 ||| MUTABLE) = K_CHUNK; decide, rfl⟩
+        · rw [set_get hsz, if_pos (by omega)]
+          exact ⟨by show kindByte (mkKind K_VECTOR 0 0 ||| MUTABLE) = K_VECTOR; decide, rfl⟩
       · show mkRef T = _; rw [mkRef_eq_ref (by omega), hT]
       · show (H.set! _ _)[_]! = _
         rw [set_get hsz, if_pos hT.symm]
@@ -339,7 +399,8 @@ theorem chunkList_fresh {h : Array Slot} {T t C : Nat} (hpos : 1 ≤ t)
     rw [show freshSlots t (C' + 1) = (t + C') :: freshSlots t C' by
       simp [freshSlots, List.range_succ], if_neg (by omega)]
     obtain ⟨hk, ha⟩ := hslots C' (by omega)
-    refine ⟨⟨by congr 1, by omega, by omega, by omega⟩, by rw [hk]; decide, Or.inr ⟨rfl, hk⟩, ?_⟩
+    refine ⟨⟨by congr 1, by omega, by omega, by omega⟩, by rw [hk]; decide,
+      hk.trans (ite_eq_left rfl).symm, ?_⟩
     rw [ha]; exact chunkList_fresh hpos hslots h24 hT C' (by omega)
 
 /-- The map after `list->vector`: the elements' locations from `L + 1` on the payload fields of the
@@ -448,7 +509,13 @@ theorem vector_sim : SimpleSim .listToVector := by
           show elemWord _ _ _ (3 * (j / 3) + 2) = _
           unfold elemWord; rw [if_pos (by omega), show 3 * (j / 3) + 2 = j by omega]
       have hev : EvalOk φ' T M s' := by
-        refine he.grow hT hx hg hmap ⟨[.unspecified] ++ xs, by simp [s']⟩ rfl ?_
+        refine he.grow hT hx hg hmap ⟨[.unspecified] ++ xs, by simp [s']⟩ rfl ?_ ?_
+        swap
+        · intro (l : Nat) hl hn
+          have h1 : φ' l = φ2 l := ite_eq_right (show l ≠ s.store.length by omega)
+          have h2 : φ2 l = φ l := ite_eq_right (show ¬ (s.store.length + 1 ≤ l ∧
+            l < s.store.length + 1 + is.length) by omega)
+          rw [h1, h2]; exact hn
         intro (l : Nat) p e e'
         by_cases hl : l = s.store.length
         · subst hl
@@ -494,11 +561,14 @@ theorem vector_sim : SimpleSim .listToVector := by
           rw [if_pos (by omega)]
           simp only [Option.some.injEq, Place.field.injEq, Fin.mk.injEq]
           omega
-      refine stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl) hg
+      refine stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
         ⟨rfl, hvr, by show KontRep _ _ _ T M.k k; rw [hkM]; exact Ext.kontG hT hx hg hk,
           hev.of_regs _ _⟩ (by show M.top.toNat ≤ _; rw [htop, hcost, hcl]; simp; omega)
     · exact stepEnd_space hag hst hr (by rw [hcost, hcl]; simp; omega)
 
+/-- The main theorem of part R3: every rule that the evaluator's part covers is matched by one or
+more steps of the machine of the export `run` in the console's world, given the numeric layer and,
+for a call of a family's procedure, that family's simulation with its share `pc` of the cost. -/
 theorem stepSpec (pc : Prim → List Val → State → Nat) : StepSpec pc :=
   stepSpec_of append_sim vector_sim
 

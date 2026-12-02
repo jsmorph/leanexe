@@ -78,13 +78,16 @@ def ExpRegs (m m' : Machine) : Prop :=
 
 /-- The end of an expansion from `m` with the reference result `r`.  Every slot below the start
 is unchanged unless the run ran out of space: after a failed allocation the rest of the step may
-write through a stale word, and the outcome *out of space* reads no slot. -/
+write through a stale word, and the outcome *out of space* reads no slot.  The slots that the
+expansion allocates are no symbols, strings, vectors, or chunks. -/
 structure ExpEnd (t0 : Nat) (m m' : Machine) (σ : List Var) (cost : Nat)
     (r : Except SyntaxError Expr) : Prop where
   inv : Inv m'
   regs : ExpRegs m m'
   top_le : m.top.toNat ≤ m'.top.toNat
   noSyms : ∀ i, t0 ≤ i → i < m'.top.toNat → kindByte (m'.heap[i]!).kind ≠ K_SYMBOL
+  plain : ∀ i, m.top.toNat ≤ i → i < m'.top.toNat → kindByte (m'.heap[i]!).kind ≠ K_STRING ∧
+    kindByte (m'.heap[i]!).kind ≠ K_VECTOR ∧ kindByte (m'.heap[i]!).kind ≠ K_CHUNK
   out : (m'.status = S_SPACE ∧ m.cap.toNat < m.top.toNat + cost) ∨
     (∃ e, r = .ok e ∧ m'.status = 0 ∧ m'.mode = EXPANDED ∧ m'.k = m.k ∧
       m'.top.toNat ≤ m.top.toNat + cost ∧ (∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!) ∧
@@ -111,12 +114,15 @@ def ExpanderSpec : Prop :=
     ∃ n m', Reach names src n m m' ∧ ExpEnd t0 m m' σ (expCost d) r
 
 /-- The end of the expansion of a top-level datum: out of space, a syntax error, or the mode
-`TOPCODE` above the same frame chain with the chain of the datum's top-level forms in `val`. -/
+`TOPCODE` above the same frame chain with the chain of the datum's top-level forms in `val`.  The
+slots that the expansion allocates are no symbols, strings, vectors, or chunks. -/
 structure TopEnd (t0 : Nat) (m m' : Machine) (cost : Nat)
     (r : Except SyntaxError (List TopForm)) : Prop where
   inv : Inv m'
   top_le : m.top.toNat ≤ m'.top.toNat
   noSyms : ∀ i, t0 ≤ i → i < m'.top.toNat → kindByte (m'.heap[i]!).kind ≠ K_SYMBOL
+  plain : ∀ i, m.top.toNat ≤ i → i < m'.top.toNat → kindByte (m'.heap[i]!).kind ≠ K_STRING ∧
+    kindByte (m'.heap[i]!).kind ≠ K_VECTOR ∧ kindByte (m'.heap[i]!).kind ≠ K_CHUNK
   out : (m'.status = S_SPACE ∧ m.cap.toNat < m.top.toNat + cost) ∨
     (∃ fs, r = .ok fs ∧ m'.status = 0 ∧ m'.mode = TOPCODE ∧ m'.k = m.k ∧
       m'.top.toNat ≤ m.top.toNat + cost ∧ (∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!) ∧

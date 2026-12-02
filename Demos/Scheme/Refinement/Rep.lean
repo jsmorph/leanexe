@@ -27,7 +27,8 @@ to the relations, and the existing clauses do not change.
 
 A standard procedure corresponds to a code of the machine by its name (`PrimRep`): the reference's
 `primNames` and the machine's `entries` give the same name to the procedure and the code, so a
-family's procedures join the relation when the family adds its names. -/
+family's procedures join the relation when the family adds its names.  The three procedures without
+names, which continue `equal?`, `member`, and `assoc`, correspond to their codes by `unnamedCodes`. -/
 
 namespace Demos.Scheme.Refinement
 
@@ -61,11 +62,11 @@ def ChunkList (h : Array Slot) (t : Nat) (ok : UInt64 → Prop) : UInt64 → Lis
   | c, i :: cs => Obj t c i ∧ kindByte (h[i]!).kind = K_CHUNK ∧ ok (h[i]!).kind ∧
       ChunkList h t ok (h[i]!).a cs
 
-/-- The kind words of the chunks of a string or a vector with the mutability flag `m`: an
-immutable object's chunks carry no flag, and a mutable object's chunks may carry it, so that a
-family that writes them sets it. -/
+/-- The kind word of a chunk of a string or a vector with the mutability flag `m`: the flag of
+the object, so that `Keep` admits a store write into a mutable object's chunk and none into an
+immutable object's. -/
 def chunkOk (sub : UInt64) (m : Bool) (kind : UInt64) : Prop :=
-  kind = mkKind K_CHUNK sub 0 ∨ (m = true ∧ kind = mkKind K_CHUNK sub 0 ||| MUTABLE)
+  kind = if m then mkKind K_CHUNK sub 0 ||| MUTABLE else mkKind K_CHUNK sub 0
 
 /-- Word `j` of the payload of the chunks `cs`, three to a chunk in fields `b`, `c`, and `d`. -/
 def payload (h : Array Slot) (cs : List Nat) (j : Nat) : UInt64 :=
@@ -149,10 +150,18 @@ def codeOfName (n : Sym) : Option UInt64 :=
   (entries.find? fun e => e.1 != 0 && e.1 < 1000 && Demos.Scheme.Semantics.bytes e.2 == n).map
     (·.1)
 
+/-- The codes of the standard procedures without names, which continue `equal?`, `member`, and
+`assoc`. -/
+def unnamedCodes : List (Prim × UInt64) :=
+  [(.strings .equalNext, S_EQUALNEXT), (.strings .memberNext, S_MEMBERNEXT),
+    (.strings .assocNext, S_ASSOCNEXT)]
+
 /-- The standard procedure `p` has the machine code `c`: a name of `p` in the reference's
-`primNames` is the name of `c` in the machine's table. -/
+`primNames` is the name of `c` in the machine's table, or `p` is a procedure without a name whose
+code is `c`. -/
 def PrimRep (p : Prim) (c : UInt64) : Prop :=
-  ∃ n, (n, p) ∈ Demos.Scheme.Semantics.primNames ∧ codeOfName n = some c ∧ 64 ≤ c ∧ c < 1000
+  (∃ n, (n, p) ∈ Demos.Scheme.Semantics.primNames ∧ codeOfName n = some c ∧ 64 ≤ c ∧ c < 1000) ∨
+    (p, c) ∈ unnamedCodes
 
 /-! ## Code -/
 
@@ -366,6 +375,7 @@ inductive ValRep (φ : LocMap) (h : Array Slot) (t : Nat) (T : TopRel) : UInt64 
   | nil : ValRep φ h t T NILV .nil
   | unspecified : ValRep φ h t T UNSPEC .unspecified
   | undefined : ValRep φ h t T UNDEF .undefined
+  | eof : ValRep φ h t T EOFV .eof
   | pair {w i la ld m n} : Obj t w i → (h[i]!).kind = pairKind m n → φ la = some (.field i 0) →
       φ ld = some (.field i 1) → ValRep φ h t T w (.pair la ld m)
   | vec {w i cs tag ls m} : VecShape h t m w i ls.length cs → φ tag = some (.obj i) →
@@ -457,13 +467,12 @@ def GlobalsRep (φ : LocMap) (h : Array Slot) (t : Nat) (s : State) : Prop :=
     (∃ l, s.global x = some l ∧ φ l = some (.field i 1))
 
 /-- The map is injective, every place lies below `t`, no slot holds both a field place and a byte
-place, and the identity of each named standard procedure is the place of its code. -/
+place, and the identity of each standard procedure that has a code is the place of its code. -/
 structure MapOk (φ : LocMap) (t : Nat) : Prop where
   inj : φ.Inj
   below : ∀ l p i, φ l = some p → p.slot = some i → i < t
   sep : ∀ l l' i f k, φ l = some (.field i f) → φ l' ≠ some (.byte i k)
-  prims : ∀ n p, (n, p) ∈ Demos.Scheme.Semantics.primNames → ∃ c, PrimRep p c ∧
-    φ (Demos.Scheme.Semantics.primTag p) = some (.prim c)
+  prims : ∀ p c, PrimRep p c → φ (Demos.Scheme.Semantics.primTag p) = some (.prim c)
 
 /-! ## Kinds of words -/
 

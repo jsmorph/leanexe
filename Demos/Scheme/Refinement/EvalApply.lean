@@ -83,7 +83,11 @@ theorem prim_table : Demos.Scheme.Semantics.primNames.all (fun e => isFamily e.2
 theorem PrimRep.code {p : Prim} {c : UInt64} (hp : PrimRep p c) (hf : isFamily p = false) :
     c = primCodeOf p ∧ c < P_STRINGS ∧ primArity c = arityBounds p.arity ∧
       arityBelow p.arity = true ∧ cxrShort p = true ∧ codeApart p = true := by
-  obtain ⟨n, hn, hc, _⟩ := hp
+  rcases hp with ⟨n, hn, hc, _⟩ | hu
+  swap
+  · exfalso
+    simp only [unnamedCodes, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hu
+    rcases hu with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> exact absurd hf (by decide)
   have := List.all_eq_true.mp prim_table _ hn
   simp only [hf, Bool.false_or, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at this
   obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := this
@@ -272,11 +276,11 @@ theorem apply_apply (names : Array UInt64) (src : LeanExe.Bytes)
                               args := M.val
                               nargs := UInt64.ofNat ps.length
                               mode := APPLY }
-        have hxm : Ext m M' := hx.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        have hxm : Ext m M' := hx.congr rfl rfl rfl rfl rfl rfl rfl rfl
         have hpl1 : (UInt64.ofNat ps.length, true).1 = UInt64.ofNat ps.length := rfl
         refine stepEnd_ext hxm ⟨rfl, hx.val hT hf0, ?_, by simp, by simp; omega,
           by show KontRep _ _ _ T M.k k; rw [hsr]; exact hx.kont hT hk,
-          (hx.evalOk hT he).congr rfl rfl rfl rfl rfl rfl rfl⟩
+          (hx.evalOk hT he).congr rfl rfl rfl rfl rfl rfl rfl rfl⟩
           (by show M.top.toNat ≤ _; rw [htop, hcost]; omega)
         show ArgList φ M.heap M.top.toNat T M.val _
         rw [hhead, hlen']

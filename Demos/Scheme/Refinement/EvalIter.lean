@@ -64,7 +64,7 @@ theorem ret_map (names : Array UInt64) (src : LeanExe.Bytes)
   have hcost : stepCost pc (.ret v (.map f lists done :: k) s) =
       8 * (lists.length + done.length + 2) := rfl
   let m0 : Machine := { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind }
-  have hx0 : Ext m m0 := (Ext.refl hm he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  have hx0 : Ext m m0 := (Ext.refl hm he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl
   by_cases h1 : m.top < m.cap
   · have hxa := Ext.alloc hx0.inv hx0.live (m := m0) h1 (kind := mkKind K_PAIR 0 0) (by decide)
       m.val (m.heap[i]!).d 0 0
@@ -127,7 +127,7 @@ theorem ret_forEach (names : Array UInt64) (src : LeanExe.Bytes)
   rw [hstep, show Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
     (.ret v (.forEach f lists :: k) s) = Demos.Scheme.Semantics.forEachNext f lists k s from rfl]
   have hx0 : Ext m { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind } :=
-    (Ext.refl hm he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    (Ext.refl hm he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl
   have := mapNext_spec (pc := pc) (c := .ret v (.forEach f lists :: k) s) (done := [])
     false hT hx0 (hx0.evalOk hT he) (hx0.val hT hfv) (hx0.args hT hl) .nil (fun _ => rfl)
     (hx0.kont hT hk) (by show m.top.toNat + _ + 0 + 1 ≤ m.top.toNat + 8 * (lists.length + 2); omega)

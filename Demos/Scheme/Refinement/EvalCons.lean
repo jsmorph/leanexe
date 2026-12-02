@@ -43,7 +43,7 @@ theorem simple_cons {pc : Prim → List Val → State → Nat} {T : TopRel} {φ 
     have hk1 : (allocSlot m PAIRM (argY m) (argX m) 0 0).k = m.k := by rw [allocSlot_ok h1]
     generalize allocSlot m PAIRM (argY m) (argX m) 0 0 = m1 at hx1 ht1 hs1 hv1 hk1 ⊢
     obtain ⟨hg, he1, hr1⟩ := he.consAt hT hx1 ht1 hs1 hy hx
-    refine stepEnd_grow (hx1.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl) hg
+    refine stepEnd_grow (hx1.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
       ⟨rfl, by show ValRep _ _ _ T m1.val _; rw [hv1]; exact hr1,
         by show KontRep _ _ _ T m1.k k; rw [hk1]; exact Ext.kontG hT hx1 hg hk, he1.of_regs _ _⟩
       (by show m1.top.toNat ≤ _; omega)
@@ -134,7 +134,7 @@ theorem freshList_end {pc : Prim → List Val → State → Nat} {T : TopRel} {�
   · generalize reverseOnto m l NILV = M at hx hsr htop hfp hhead
     obtain ⟨φ', hg, he', hr'⟩ := he.ofFresh hT .nil xs hx (by rw [htop, hlen])
       (by rw [← hlen]; exact hfp) (fun j hj => Forall₂.get hcars j (by omega))
-    refine stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl) hg
+    refine stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
       ⟨rfl, by show ValRep _ _ _ T M.val _; rw [hhead, hlen]; exact hr',
         by show KontRep _ _ _ T M.k k; rw [hsr]; exact Ext.kontG hT hx hg hk, he'.of_regs _ _⟩
       (by show M.top.toNat ≤ _; omega)

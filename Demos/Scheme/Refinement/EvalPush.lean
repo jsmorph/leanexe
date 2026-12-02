@@ -16,16 +16,17 @@ open Demos.Scheme.Machine
 open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env State Loc
   SyntaxError Prim Config Fault RunError)
 
-/-- The invariants of evaluation depend on the arena, the allocation index, the status, and the
-output buffer. -/
+/-- The invariants of evaluation depend on the arena, the allocation index, the status, the
+output buffer, and the chain of symbols. -/
 theorem EvalOk.congr {φ : LocMap} {T : TopRel} {m m' : Machine} {s : State} (he : EvalOk φ T m s)
     (h1 : m'.heap = m.heap) (h2 : m'.cap = m.cap) (h3 : m'.top = m.top) (h4 : m'.out = m.out)
-    (h5 : m'.outLen = m.outLen) (h6 : m'.outCap = m.outCap) (h7 : m'.status = m.status) :
-    EvalOk φ T m' s := by
-  obtain ⟨hinv, hlive, hmap, hstore, hglob, hsyms, hwf⟩ := he
+    (h5 : m'.outLen = m.outLen) (h6 : m'.outCap = m.outCap) (h7 : m'.status = m.status)
+    (h8 : m'.syms = m.syms) : EvalOk φ T m' s := by
+  obtain ⟨hinv, hlive, hmap, hstore, hglob, hsyms, hwf, hchain, hfresh, hlinks⟩ := he
   exact ⟨hinv.of_eq h1 h2 h3 h4 h5 h6, by rw [h7]; exact hlive, by rw [h3]; exact hmap,
     by rw [h1, h3]; exact hstore, by rw [h1, h3]; exact hglob, by rw [h1, h3]; exact hsyms,
-    by rw [h1, h3]; exact hwf⟩
+    by rw [h1, h3]; exact hwf, by rw [h1, h3, h8]; exact hchain, by rw [h1, h3]; exact hfresh,
+    by rw [h1, h3]; exact hlinks⟩
 
 theorem MapOk.mono {φ : LocMap} {t t' : Nat} (hφ : MapOk φ t) (ht : t ≤ t') : MapOk φ t' :=
   ⟨hφ.inj, fun l p i e hp => by have := hφ.below l p i e hp; omega, hφ.sep, hφ.prims⟩
@@ -34,7 +35,7 @@ theorem MapOk.mono {φ : LocMap} {t t' : Nat} (hφ : MapOk φ t) (ht : t ≤ t')
 evaluation. -/
 theorem EvalOk.alloc0 {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT : T.Stable)
     (he : EvalOk φ T m s) (h : m.top < m.cap) (kind a b c d : UInt64)
-    (hks : kindByte kind ≠ K_SYMBOL) :
+    (hks : Plain (kindByte kind)) :
     EvalOk φ T (allocSlot m kind a b c d) s := by
   have hm := he.inv
   have htop := allocSlot_top hm h kind a b c d
@@ -42,8 +43,9 @@ theorem EvalOk.alloc0 {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT :
     fun i hi => allocSlot_get_lt hm _ _ _ _ _ hi
   have hsym := fun {i x}
       (hx : SymAt (allocSlot m kind a b c d).heap (m.top.toNat + 1) (ref i) i x) =>
-    symAt_alloc hm h hks he.symsWf hx
-  refine ⟨allocSlot_inv hm _ _ _ _ _, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    symAt_alloc hm h hks.1 he.symsWf hx
+  have hka := keep_alloc (fun _ => none) hm kind a b c d
+  refine ⟨allocSlot_inv hm _ _ _ _ _, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [allocSlot_ok h]; exact he.live
   · rw [htop]; exact he.map.mono (by omega)
   · rw [htop]
@@ -59,11 +61,19 @@ theorem EvalOk.alloc0 {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT :
     intro i hi hk
     have hne : i ≠ m.top.toNat := by
       rintro rfl
-      rw [allocSlot_get hm h, if_pos rfl] at hk; exact hks hk
+      rw [allocSlot_get hm h, if_pos rfl] at hk; exact hks.1 hk
     have hlt : i < m.top.toNat := by omega
     rw [hag i hlt] at hk
-    obtain ⟨x, hx⟩ := he.symsWf i hlt hk
-    exact ⟨x, hx.keep (keep_alloc (fun _ => none) hm kind a b c d) (by omega)⟩
+    obtain ⟨x, hx, hb⟩ := he.symsWf i hlt hk
+    exact ⟨x, hx.keep hka (by omega), hb⟩
+  · rw [htop, show (allocSlot m kind a b c d).syms = m.syms by rw [allocSlot_ok h]]
+    exact he.chain.keep hka (by omega) fun i h1 h2 => by
+      rw [show i = m.top.toNat by omega, allocSlot_get hm h, ite_eq_left rfl]; exact hks.1
+  · rw [htop]
+    exact he.fresh.grow hka (by omega) (List.prefix_refl _) rfl fun _ _ hn => hn
+  · rw [htop]
+    exact he.links.keep hka (by omega) fun i c h1 h2 => LinksTo.of_plain (by
+      rw [show i = m.top.toNat by omega, allocSlot_get hm h, ite_eq_left rfl]; exact hks)
 
 /-- The source location that a step of the evaluator takes from the kind word `kind` of a code
 node or a frame: its count, or `loc` when the count is 0. -/
@@ -112,7 +122,7 @@ theorem stepEnd_push {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
       exact henv.keep hka (fun _ _ e => e) (by omega)
     · show KontRep φ (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat T _ k'
       rw [htop]; exact hk _ hka hslot hlt
-    · exact hev.congr rfl rfl rfl rfl rfl rfl rfl
+    · exact hev.congr rfl rfl rfl rfl rfl rfl rfl rfl
     · show (allocSlot m (mkKind K_FRAME sub n) m.k b cc 0).top.toNat ≤ _
       rw [htop, hcost]; omega
   · have hf : pushFrameN m sub n b cc 0 =
