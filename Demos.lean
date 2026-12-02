@@ -269,6 +269,7 @@ public import Demos.Scheme.Refinement.StrChars
 public import Demos.Scheme.Refinement.StrEqual
 public import Demos.Scheme.Refinement.StrNumeral
 public import Demos.Scheme.Refinement.StrReads
+public import Demos.Scheme.Refinement.StrSymbols
 public import Demos.Scheme.Refinement.StrText
 public import Demos.Scheme.Refinement.StrVectors
 public import Demos.Scheme.Report
