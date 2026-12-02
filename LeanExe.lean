@@ -489,6 +489,7 @@ public import LeanExe.Requests.DelimitedSteps
 public import LeanExe.Requests.Reads
 public import LeanExe.Requests.Records
 public import LeanExe.Requests.Windows
+public import LeanExe.RV32.Boot
 public import LeanExe.RV32.Cost
 public import LeanExe.RV32.Div
 public import LeanExe.RV32.Encode
@@ -502,6 +503,7 @@ public import LeanExe.RV32.Isla.TraceDef
 public import LeanExe.RV32.Machine
 public import LeanExe.RV32.Proof.Access
 public import LeanExe.RV32.Proof.Area
+public import LeanExe.RV32.Proof.Boot
 public import LeanExe.RV32.Proof.Branch
 public import LeanExe.RV32.Proof.Call
 public import LeanExe.RV32.Proof.Constructs
