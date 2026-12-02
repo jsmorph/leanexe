@@ -112,7 +112,8 @@ set_option maxRecDepth 100000 in
 every state. -/
 theorem sltu_agrees (P : Platform) (δ : Nat → UInt32) (u : Unknown) (d n m : Fin 8) (s : State) :
     Agrees P δ (sys u) ["nextPC"] sltuT (rFields d n m) (.sltu d n m) s := by
-  rv_agrees sltuT s [rFields, sint128_toNat, Int.ofNat_lt, lt_toNat, flag, ofNat_zero32, ofNat_one32]
+  rv_agrees sltuT s [rFields, sint128_toNat, Int.ofNat_lt, lt_toNat, flag, ofNat_zero32,
+    ofNat_one32]
 
 #print axioms add_agrees
 #print axioms sub_agrees
