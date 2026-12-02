@@ -1,0 +1,865 @@
+module
+
+public import LeanExe.Area
+public import LeanExe.CallGraph
+public import LeanExe.RV32.Encode
+
+@[expose] public section
+
+/-!
+The code generator of the RV32IM back end: from the module that the verified compiler emits, the
+index of a step function, and the words of the step's initial state, a program of the model's
+instruction forms whose `main` calls the step forever and performs, after each call, the one
+register access that the step requests.  It follows the generator of the Cortex-M7 back end,
+`LeanExe/M7/Gen.lean`, definition by definition.  It covers the integer forms of the C path's
+subset, calls, the constructs, and the 64-bit loads and stores of linear memory and the accesses
+of globals, and it rejects floating point and every other form with a message.
+
+The model names x0 to x7.  x0 reads as 0, x1 holds the return address, x2 is SP, and x3 to x7
+serve as working registers: an operation loads its operands into x3:x4 and x5:x6, computes in x3
+to x7, and stores its result into the slot of its height.  The value at operand-stack height `h`
+lies in a frame slot of 8 bytes, its low word first.  An `i32` lies in a slot whose high word is
+0, so `extendUI32` emits nothing, `wrapI64` stores x0 into the high word, an `i32` operation
+computes on the low words and stores the low word alone, and a comparison stores x0 as its
+result's high word.  A constant's word of 0 is stored from x0.  A function's frame holds, from SP
+upward, an outgoing area of one slot for each parameter or result of the largest call in its
+body, the slots of the declared locals that the body names, one slot for each operand-stack height
+that the body reaches, and the slot of the return address.  A declared local that the body never
+names has no slot.  The parameters stay in the caller's outgoing area, parameter `i` at
+`SP + F + 8i` for a frame of `F` bytes, and the epilogue copies result `k` from the slot of height
+`k` to `SP + F + 8k`.  A call copies its arguments into the outgoing area, branches with
+`JAL x1`, and copies the results back.  Every offset from SP lies below 2,048, the reach of the
+signed 12-bit immediates of `LW`, `SW`, and `ADDI`, which the generator checks for each frame as
+`F + 8 * max p r ≤ 2048`.
+
+RISC-V has no flags.  An addition takes its carry from `SLTU` of the low sum and an addend, and a
+subtraction its borrow from `SLTU` of the low words.  A comparison computes `SLTU` or `SLT` of
+the high words, the equality of the high words as the difference's `SLTU` below the low words'
+`SLTU`, and the disjunction, so that no branch enters an operation's code.  A shift by a register
+shifts by its low 5 bits, so a 64-bit shift first selects with a mask of bit 5 of the amount the
+words that a shift by 32 moves, and then shifts by the low 5 bits, with the cross term computed as
+a shift by 1 and by `31 - n`, which is exact for `n = 0`.
+
+A conditional branch reaches ±4 KiB and `JAL` ±1 MiB.  The generator computes a construct's size
+before its body is emitted, and the distance to a construct's target or to a trap stub depends on
+the code around it, so every conditional branch whose target lies outside its own sequence is the
+branch of the opposite condition over `JAL x0`, two instructions that reach ±1 MiB, and the
+generator checks each `JAL`'s offset.  Only the skips within a fixed sequence, of a known short
+distance, are single conditional branches.
+
+The prologue computes SP less the frame's size and `divFrame` into x3, loads the stack's limit
+into x4, and branches to a trap stub when x3 lies below x4.  It then lowers SP and stores x1.  The
+16 bytes of `divFrame` are the room that `udivmod64`, which a function's divisions call, takes
+below the function's SP.  `divUI64` and `remUI64` test the divisor with `OR` and branch to a trap
+stub when it is 0, and otherwise call `udivmod64` at the address `Shared.udivmod`, which takes the
+dividend in x3:x4 and the divisor in x5:x6 and returns the quotient in x3:x4 and the remainder in
+x5:x6 (`LeanExe/RV32/Div.lean`).  Each trap stub is a `JAL x0` to itself.
+
+A program whose functions load, store, or access a global has an area at the address `header`,
+in the layout of `areaByte` of `LeanExe/Area.lean`: the size word, which holds the memory's size
+in bytes less 8, global `i` in the slot at `header + 8 * (i + 1)`, and from `header + 4096` the
+memory's bytes.  The module's memory satisfies `areaOk` for `areaPages` pages, its globals are at
+most 254 `i32`s and `i64`s, whose slots the 12-bit offsets from `header` reach, and the stack's
+limit lies at or above the area's end.  A load or a store of 8 bytes at an offset `off` of at
+most 2,040 loads the address's words into x3:x4 and the size word into x6, subtracts `off` from
+x6, and branches to the trap stub `trapBounds` when x4 is nonzero or x3 exceeds x6, the test of
+`a + off + 8 ≤ pages * 65536` on registers before any addition.  It then accesses the two words at
+`header + 4096 + a + off`.  An access of a global copies the two words of its slot.  Only a
+program with an area has the stub `trapBounds`, after the other three.
+
+Every form of the model is 32 bits wide, so the generator places code in units of one
+instruction, 4 bytes: `after a n` is the address `n` instructions after `a`, a function's list of
+instructions has exactly its size, and every function starts at the program's base plus a
+multiple of 4.  `instrSize` and `listSize` give a construct's size before its body is emitted.
+-/
+
+namespace LeanExe.RV32
+
+open Wasm
+open LeanExe.CallGraph
+
+abbrev GenM := Except String
+
+/-- `n` instructions of 4 bytes after `a`. -/
+def after (a : UInt32) (n : Nat) : UInt32 := a + 4 * UInt32.ofNat n
+
+/-- The return address register x1. -/
+def ra : Fin 8 := 1
+
+/-- The stack pointer x2. -/
+def sp : Fin 8 := 2
+
+/-- The type of a value that a slot holds: an `i32` or an `i64`. -/
+def intType : ValueType → Bool
+  | .i32 | .i64 => true
+  | _ => false
+
+/-- An offset from SP or from a base register, below 2048, as the 12-bit immediate of `LW`, `SW`,
+or `ADDI`. -/
+def imm (n : Nat) : GenM (Fin 4096) :=
+  if h : n < 2048 then pure ⟨n, by omega⟩ else throw s!"an offset of {n} bytes beyond 2047"
+
+/-- `SW rs2, imm(rs1)` with the 12-bit immediate `imm` split into the encoding's fields. -/
+def swImm (rs2 rs1 : Fin 8) (imm : Fin 4096) : Instr :=
+  .sw rs2 rs1 (field 128 (imm.val / 32)) (field 32 imm.val)
+
+/-- Loads the two words of the slot at offset `o` from SP into `lo` and `hi`. -/
+def ldPair (lo hi : Fin 8) (o : Nat) : GenM (List Instr) := do
+  return [.lw lo sp (← imm o), .lw hi sp (← imm (o + 4))]
+
+/-- Stores `lo` and `hi` into the two words of the slot at offset `o` from SP. -/
+def stPair (lo hi : Fin 8) (o : Nat) : GenM (List Instr) := do
+  return [swImm lo sp (← imm o), swImm hi sp (← imm (o + 4))]
+
+/-- Copies the slot at offset `s` from SP to the slot at offset `d` through x3 and x4. -/
+def copySlot (s d : Nat) : GenM (List Instr) := do
+  return (← ldPair 3 4 s) ++ (← stPair 3 4 d)
+
+/-- The upper 20 bits `hi` and the lower 12 bits `lo`, from -2048 to 2047, of the word `w`, below
+2^32: `w = hi * 4096 + lo` modulo 2^32, as `LUI` and `ADDI` build it. -/
+def splitWord (w : Nat) : Nat × Int :=
+  let lo : Int := if w % 4096 < 2048 then w % 4096 else (w % 4096 : Int) - 4096
+  (((w : Int) - lo).toNat / 4096 % 1048576, lo)
+
+/-- Sets register `d` to the word `w` with `LUI` and `ADDI`, two instructions for every word. -/
+def liWord (d : Fin 8) (w : Nat) : List Instr :=
+  [.lui d (field 1048576 (splitWord w).1), .addi d d (imm12 (splitWord w).2)]
+
+/-- The number of instructions that set a register to the word `w`: none for 0, which x0
+holds, one for a word that `ADDI` from x0 or `LUI` alone gives, and two otherwise. -/
+def wordSize (w : Nat) : Nat :=
+  if w = 0 then 0 else if (splitWord w).1 = 0 ∨ (splitWord w).2 = 0 then 1 else 2
+
+/-- Sets register `d` to the word `w`, below 2^32, in `wordSize w` instructions. -/
+def movConst (d : Fin 8) (w : Nat) : List Instr :=
+  if w = 0 then []
+  else if (splitWord w).1 = 0 then [.addi d 0 (imm12 (splitWord w).2)]
+  else if (splitWord w).2 = 0 then [.lui d (field 1048576 (splitWord w).1)]
+  else liWord d w
+
+/-- The register that holds the word `w` after `movConst d w`: x0 for 0 and `d` otherwise. -/
+def constReg (d : Fin 8) (w : Nat) : Fin 8 := if w = 0 then 0 else d
+
+/-- The number of instructions that set the two words of `v`. -/
+def constSize (v : UInt64) : Nat :=
+  wordSize (v.toNat % 4294967296) + wordSize (v.toNat / 4294967296)
+
+/-- Stores `v` into the slot at offset `o` from SP, its words built in x3 and x4. -/
+def constCode (v : UInt64) (o : Nat) : GenM (List Instr) := do
+  let lo := v.toNat % 4294967296
+  let hi := v.toNat / 4294967296
+  return movConst 3 lo ++ movConst 4 hi ++ (← stPair (constReg 3 lo) (constReg 4 hi) o)
+
+/-- The byte offset from `here` to `target` when it is even and lies in `[-2^bits, 2^bits)`. -/
+def offsetTo (bits : Nat) (here target : UInt32) : GenM Int := do
+  let d : Int := (target.toNat : Int) - (here.toNat : Int)
+  if d % 2 ≠ 0 ∨ d < -((2 ^ bits : Nat) : Int) ∨ ((2 ^ bits : Nat) : Int) ≤ d then
+    throw s!"a branch from {here} to {target} beyond {bits + 1} bits"
+  return d
+
+/-- `JAL rd` at `here` to `target`. -/
+def jalAt (rd : Fin 8) (here target : UInt32) : GenM Instr := do
+  return Instr.jalTo rd (← offsetTo 20 here target)
+
+/-- A branch at `here` to `target`, taken when the opposite of the condition of `inv` holds:
+`inv` with the offset 8, which skips the next instruction, and `JAL x0, target`. -/
+def bLong (inv : Fin 2 → Fin 64 → Fin 16 → Fin 2 → Instr) (here target : UInt32) :
+    GenM (List Instr) := do
+  return [Instr.bTo inv 8, ← jalAt 0 (after here 1) target]
+
+/-- The bytes of stack below a function's SP that `udivmod64` takes. -/
+def divFrame : Nat := 16
+
+/-- The number of pages of the memory that the area holds. -/
+def areaPages : Nat := 1
+
+/-- A function's frame: the numbers of its parameters, of the slots of its outgoing area, and of
+its operand-stack slots, and the indices of the declared locals that its body names, in order.
+Slots are 8 bytes each, from SP upward: the outgoing area, the named declared locals, the operand
+stack, and the return address. -/
+structure Frame where
+  params : Nat
+  out : Nat
+  named : List Nat
+  height : Nat
+
+/-- The frame's size in bytes, a multiple of 8. -/
+def Frame.size (fr : Frame) : Nat := 8 * (fr.out + fr.named.length + fr.height + 1)
+
+/-- The offset from SP of the slot of the return address. -/
+def Frame.lrOff (fr : Frame) : Nat := 8 * (fr.out + fr.named.length + fr.height)
+
+/-- The offset from SP of the slot of local `i`: a parameter in the caller's outgoing area, or a
+named declared local in the frame. -/
+def Frame.localOff (fr : Frame) (i : Nat) : Option Nat :=
+  if i < fr.params then some (fr.size + 8 * i)
+  else (fr.named.idxOf? i).map fun j => 8 * (fr.out + j)
+
+/-- The offset from SP of the slot of operand-stack height `h`. -/
+def Frame.opOff (fr : Frame) (h : Nat) : Option Nat :=
+  if h < fr.height then some (8 * (fr.out + fr.named.length + h)) else none
+
+/-- A construct that a branch can target: the target's address, the types of the values that a
+branch to it carries, the top first, and the height under those values at the target. -/
+structure Ctl where
+  target : UInt32
+  types : List ValueType
+  base : Nat
+
+/-- The number of values that a branch to `t` carries. -/
+def Ctl.arity (t : Ctl) : Nat := t.types.length
+
+/-- A table of the functions that calls may name: for each, its entry and the types of its
+parameters and of its results. -/
+abbrev Table := Nat → Option (UInt32 × List ValueType × List ValueType)
+
+/-- What the functions of a program with an area share besides what every program shares: the
+address of the trap stub for an access outside memory, the area's address, and the types of the
+module's globals. -/
+structure AreaShared where
+  trapBounds : UInt32
+  header : UInt32
+  globals : List ValueType
+
+/-- The address of the memory's byte 0 in the area at `header`, 4,096 bytes above it. -/
+def AreaShared.memory (A : AreaShared) : UInt32 := A.header + 4096
+
+/-- What the functions of a program share: the addresses of the trap stubs for `unreachable`, for
+a division by zero, and for a frame that would pass the stack's limit, the entry of `udivmod64`,
+the stack's limit, and, for a program with an area, what the accesses of the area share. -/
+structure Shared where
+  trapUnreachable : UInt32
+  trapDiv : UInt32
+  trapStack : UInt32
+  udivmod : UInt32
+  limit : UInt32
+  area : Option AreaShared
+
+/-- What the instructions of one function need: what the program's functions share, the
+function's frame, the types of its locals, parameters included, and the table of the functions
+that its calls may name. -/
+structure Env extends Shared where
+  frame : Frame
+  localTypes : List ValueType
+  callee : Table
+
+/-- The offset from SP of the slot of height `h`. -/
+def Env.op (E : Env) (h : Nat) : GenM Nat :=
+  match E.frame.opOff h with
+  | some o => pure o
+  | none => throw s!"height {h} beyond the frame's {E.frame.height} operand slots"
+
+/-- The offset from SP of the slot of local `i`. -/
+def Env.loc (E : Env) (i : Nat) : GenM Nat :=
+  match E.frame.localOff i with
+  | some o => pure o
+  | none => throw s!"local {i} without a slot"
+
+/-- The numbers of parameters and results of the functions of the table `callee`. -/
+def sigOf (callee : Table) (k : Nat) : Option (Nat × Nat) :=
+  (callee k).map fun c => (c.2.1.length, c.2.2.length)
+
+/-- The height of the innermost construct's base, under which its code must not pop. -/
+def curBase : List Ctl → Nat
+  | [] => 0
+  | t :: _ => t.base
+
+/-- The copy of a branch from the operand stack of types `σ`, top first, to `t`, placed at `a`,
+when the branch carries a value, and the `JAL x0`.  A construct carries at most one value, and the
+values that the branch carries must have the types of `t`. -/
+def branchTo (E : Env) (t : Ctl) (σ : List ValueType) (a : UInt32) : GenM (List Instr) := do
+  if σ.length < t.base + t.arity ∨ t.arity > 1 ∨ σ.take t.arity ≠ t.types then
+    throw "a branch with fewer values than its target takes, with more than one, or of other types"
+  let moves ← if t.arity = 1 then copySlot (← E.op (σ.length - 1)) (← E.op t.base)
+    else pure []
+  return moves ++ [← jalAt 0 (after a moves.length) t.target]
+
+/-- An operation on the two values on top: the loads of the lower into x3:x4 and of the top into
+x5:x6, the instructions `ops`, and the store of the pair `res` into the lower's slot, a value of
+type `t`. -/
+def genBin (E : Env) (ctl : List Ctl) (σ : List ValueType) (ops : List Instr)
+    (res : Fin 8 × Fin 8) (t : ValueType) : GenM (List Instr × Option (List ValueType)) := do
+  if σ.length < curBase ctl + 2 then throw s!"an operation at height {σ.length}"
+  let x ← E.op (σ.length - 2)
+  let y ← E.op (σ.length - 1)
+  return ((← ldPair 3 4 x) ++ (← ldPair 5 6 y) ++ ops ++ (← stPair res.1 res.2 x),
+    some (t :: σ.drop 2))
+
+/-- An operation on the low words of the two `i32`s on top: the loads into x3 and x5, the
+instructions `ops`, and the store of x3 into the lower's low word, whose high word stays 0. -/
+def genBin32 (E : Env) (ctl : List Ctl) (σ : List ValueType) (ops : List Instr) :
+    GenM (List Instr × Option (List ValueType)) := do
+  if σ.length < curBase ctl + 2 ∨ σ.take 2 ≠ [.i32, .i32] then
+    throw s!"an i32 operation at height {σ.length}"
+  let x ← E.op (σ.length - 2)
+  let y ← E.op (σ.length - 1)
+  return ([.lw 3 sp (← imm x), .lw 5 sp (← imm y)] ++ ops ++ [swImm 3 sp (← imm x)],
+    some (.i32 :: σ.drop 2))
+
+/-- A shift of the `i64` below the top by the low word of the top: the loads into x3:x4 and x5,
+the instructions `ops`, and the store of x3:x4. -/
+def genShift (E : Env) (ctl : List Ctl) (σ : List ValueType) (ops : List Instr) :
+    GenM (List Instr × Option (List ValueType)) := do
+  if σ.length < curBase ctl + 2 then throw s!"a shift at height {σ.length}"
+  let x ← E.op (σ.length - 2)
+  let y ← E.op (σ.length - 1)
+  return ((← ldPair 3 4 x) ++ [.lw 5 sp (← imm y)] ++ ops ++ (← stPair 3 4 x),
+    some (.i64 :: σ.drop 2))
+
+/-- The sum of x3:x4 and x5:x6 in x3:x4, with the carry of the low words in x7. -/
+def addOps : List Instr := [.add 3 3 5, .sltu 7 3 5, .add 4 4 6, .add 4 4 7]
+
+/-- x3:x4 less x5:x6 in x3:x4, with the borrow of the low words in x7. -/
+def subOps : List Instr := [.sltu 7 3 5, .sub 3 3 5, .sub 4 4 6, .sub 4 4 7]
+
+/-- The low 64 bits of the product of x3:x4 and x5:x6 in x3:x4: the high word of the low words'
+product, `MULHU`, plus the low words of the two cross products. -/
+def mulOps : List Instr :=
+  [.mulhu 7 3 5, .mul 6 3 6, .mul 4 4 5, .mul 3 3 5, .add 4 4 6, .add 4 4 7]
+
+/-- The equality of x3:x4 and x5:x6 as 1 or 0 in x3. -/
+def eqOps : List Instr := [.xor 3 3 5, .xor 4 4 6, .or 3 3 4, .sltiu 3 3 1]
+
+/-- The inequality of x3:x4 and x5:x6 as 1 or 0 in x3. -/
+def neOps : List Instr := [.xor 3 3 5, .xor 4 4 6, .or 3 3 4, .sltu 3 0 3]
+
+/-- Whether x3:x4 lies below x5:x6, as 1 or 0 in x3: the high words compared by `hi`, `SLTU` or
+`SLT`, or equal high words and low words below.  x7 holds the low words' comparison, and the
+difference of the high words lies below it exactly when it is 1 and the difference is 0. -/
+def ltOps (hi : Fin 8 → Fin 8 → Fin 8 → Instr) : List Instr :=
+  [.sltu 7 3 5, hi 3 4 6, .sub 4 4 6, .sltu 4 4 7, .or 3 3 4]
+
+/-- Whether x5:x6 lies below x3:x4, as 1 or 0 in x3, with the high words compared by `hi`. -/
+def gtOps (hi : Fin 8 → Fin 8 → Fin 8 → Instr) : List Instr :=
+  [.sltu 7 5 3, hi 3 6 4, .sub 4 6 4, .sltu 4 4 7, .or 3 3 4]
+
+/-- The negation of the 1 or 0 in x3. -/
+def notOps : List Instr := [.xori 3 3 1]
+
+/-- The mask of bit 5 of the amount in x5, all ones when it is set and 0 otherwise, in x6. -/
+def maskOps : List Instr := [.slli 6 5 26, .srai 6 6 31]
+
+/-- x3:x4 shifted left by x5 mod 64.  With the mask of bit 5 in x6, x4 takes x3 and x3 takes 0 when
+the bit is set, which shifts by 32, and then the pair shifts by the low 5 bits `n`: the high word
+takes the high word shifted by `n` and the low word shifted right by 1 and then by `31 - n`, which
+`XORI` with 31 gives in the low 5 bits. -/
+def shlOps : List Instr :=
+  maskOps ++ [.xor 7 4 3, .and 7 7 6, .xor 4 4 7, .xori 6 6 (imm12 (-1)), .and 3 3 6,
+    .sll 4 4 5, .srli 6 3 1, .xori 7 5 (imm12 31), .srl 6 6 7, .or 4 4 6, .sll 3 3 5]
+
+/-- x3:x4 shifted right by x5 mod 64, the mirror image of `shlOps`. -/
+def shrOps : List Instr :=
+  maskOps ++ [.xor 7 3 4, .and 7 7 6, .xor 3 3 7, .xori 6 6 (imm12 (-1)), .and 4 4 6,
+    .srl 3 3 5, .slli 6 4 1, .xori 7 5 (imm12 31), .sll 6 6 7, .or 3 3 6, .srl 4 4 5]
+
+/-- x3:x4 shifted right arithmetically by x5 mod 64: as `shrOps`, with the high word's sign, the
+high word shifted arithmetically by 31, in place of 0 when bit 5 is set, and `SRA` of the high
+word. -/
+def sarOps : List Instr :=
+  maskOps ++ [.xor 7 3 4, .and 7 7 6, .xor 3 3 7, .srai 7 4 31, .xor 7 7 4, .and 7 7 6,
+    .xor 4 4 7, .srl 3 3 5, .slli 6 4 1, .xori 7 5 (imm12 31), .sll 6 6 7, .or 3 3 6, .sra 4 4 5]
+
+/-- A division of the `i64` below the top by the top, placed at `a`: the loads of the dividend into
+x3:x4 and of the divisor into x5:x6, the test of the divisor and the branch to `trapDiv` when it is
+0, the call of `udivmod64`, and the store of the pair `res`, x3:x4 for the quotient or x5:x6 for
+the remainder. -/
+def genDiv (E : Env) (ctl : List Ctl) (σ : List ValueType) (a : UInt32) (res : Fin 8 × Fin 8) :
+    GenM (List Instr × Option (List ValueType)) := do
+  if σ.length < curBase ctl + 2 then throw s!"a division at height {σ.length}"
+  let x ← E.op (σ.length - 2)
+  let y ← E.op (σ.length - 1)
+  return ((← ldPair 3 4 x) ++ (← ldPair 5 6 y) ++ [.or 7 5 6] ++
+    (← bLong (.bne 7 0) (after a 5) E.trapDiv) ++ [← jalAt ra (after a 7) E.udivmod] ++
+    (← stPair res.1 res.2 x), some (.i64 :: σ.drop 2))
+
+/-- The test of an access of 8 bytes at the offset `off`, at most 2,040, from the address in the
+slot at offset `x` from SP, placed at `a`, in the area `A`: the loads of the address into x3:x4
+and of the size word into x6, the subtraction of `off` from x6, the branches to `trapBounds` when
+x4 is nonzero or x3 exceeds x6, and x5 set to the memory's base plus x3. -/
+def boundsCode (A : AreaShared) (x off : Nat) (a : UInt32) : GenM (List Instr) := do
+  return (← ldPair 3 4 x) ++ liWord 5 A.header.toNat ++
+    [.lw 6 5 0, .addi 6 6 (imm12 (-(off : Int)))] ++
+    (← bLong (.beq 4 0) (after a 6) A.trapBounds) ++
+    (← bLong (.bgeu 6 3) (after a 8) A.trapBounds) ++ liWord 5 A.memory.toNat ++ [.add 5 5 3]
+
+mutual
+/-- The number of instructions of `ins` at height `h`, under constructs whose branches carry `ar`
+values, the innermost first, for calls of functions whose numbers of parameters and results `sig`
+gives, and the height after it, or `none` when the code after it is unreachable. -/
+def instrSize (sig : Nat → Option (Nat × Nat)) (ar : List Nat) (h : Nat) :
+    Instruction → Nat × Option Nat
+  | .localGet _ => (4, some (h + 1))
+  | .localSet _ => (4, some (h - 1))
+  | .localTee _ => (4, some h)
+  | .constI64 v => (constSize v + 2, some (h + 1))
+  | .const v => (constSize v.toUInt64 + 2, some (h + 1))
+  | .eqI64 | .neI64 => (10, some (h - 1))
+  | .eq => (5, some (h - 1))
+  | .ltUI64 | .ltSI64 => (11, some (h - 1))
+  | .leUI64 | .geUI64 | .leSI64 => (12, some (h - 1))
+  | .eqzI64 => (6, some h)
+  | .eqz => (3, some h)
+  | .addI64 | .subI64 => (10, some (h - 1))
+  | .andI64 | .orI64 | .xorI64 => (8, some (h - 1))
+  | .mulI64 => (12, some (h - 1))
+  | .and => (4, some (h - 1))
+  | .shlI64 | .shrUI64 => (18, some (h - 1))
+  | .shrSI64 => (20, some (h - 1))
+  | .wrapI64 => (1, some h)
+  | .extendUI32 => (0, some h)
+  | .divUI64 | .remUI64 => (10, some (h - 1))
+  | .load64 _ => (17, some h)
+  | .store64 _ => (17, some (h - 2))
+  | .globalGet _ => (6, some (h + 1))
+  | .globalSet _ => (6, some (h - 1))
+  | .unreachable => (1, none)
+  | .br n => (4 * ar[n]?.getD 0 + 1, none)
+  | .br_if n => (if ar[n]?.getD 0 = 0 then 3 else 4 * ar[n]?.getD 0 + 3, some (h - 1))
+  | .ret => (4 * ar.getLast?.getD 0 + 1, none)
+  | .block _ ra body _ _ => ((listSize sig (ra :: ar) h body).1, some (h + ra))
+  | .loop _ ra body _ _ => ((listSize sig (0 :: ar) h body).1, some (h + ra))
+  | .iff _ ra thn els _ _ =>
+      ((listSize sig (ra :: ar) (h - 1) thn).1 + (listSize sig (ra :: ar) (h - 1) els).1 + 4,
+        some (h - 1 + ra))
+  | .call k =>
+      match sig k with
+      | some (p, r) => (4 * p + 1 + 4 * r, some (h - p + r))
+      | none => (0, none)
+  | _ => (0, none)
+
+/-- The number of instructions of `is` at height `h` and the height after them, or `none` when
+their end is unreachable. -/
+def listSize (sig : Nat → Option (Nat × Nat)) (ar : List Nat) (h : Nat) :
+    List Instruction → Nat × Option Nat
+  | [] => (0, some h)
+  | i :: rest =>
+      match (instrSize sig ar h i).2 with
+      | none => ((instrSize sig ar h i).1, none)
+      | some h' => ((instrSize sig ar h i).1 + (listSize sig ar h' rest).1,
+          (listSize sig ar h' rest).2)
+end
+
+mutual
+/-- The instructions of `ins` placed at `a`, on the operand stack of types `σ`, top first, under
+the constructs `ctl`, and the types after it, or `none` when the code after it is unreachable. -/
+def genInstr (E : Env) (ctl : List Ctl) (σ : List ValueType) (a : UInt32) :
+    Instruction → GenM (List Instr × Option (List ValueType))
+  | .localGet i => do
+      match E.localTypes[i]? with
+      | some t => return (← copySlot (← E.loc i) (← E.op σ.length), some (t :: σ))
+      | none => throw s!"local {i} of {E.localTypes.length}"
+  | .localSet i => do
+      if σ.length < curBase ctl + 1 ∨ σ.head? ≠ E.localTypes[i]? then
+        throw s!"local.set {i} at height {σ.length}"
+      return (← copySlot (← E.op (σ.length - 1)) (← E.loc i), some σ.tail)
+  | .localTee i => do
+      if σ.length < curBase ctl + 1 ∨ σ.head? ≠ E.localTypes[i]? then
+        throw s!"local.tee {i} at height {σ.length}"
+      return (← copySlot (← E.op (σ.length - 1)) (← E.loc i), some σ)
+  | .constI64 v => do return (← constCode v (← E.op σ.length), some (.i64 :: σ))
+  | .const v => do return (← constCode v.toUInt64 (← E.op σ.length), some (.i32 :: σ))
+  | .eqI64 => genBin E ctl σ eqOps (3, 0) .i32
+  | .neI64 => genBin E ctl σ neOps (3, 0) .i32
+  | .eq => genBin32 E ctl σ [.xor 3 3 5, .sltiu 3 3 1]
+  | .ltUI64 => genBin E ctl σ (ltOps .sltu) (3, 0) .i32
+  | .leUI64 => genBin E ctl σ (gtOps .sltu ++ notOps) (3, 0) .i32
+  | .geUI64 => genBin E ctl σ (ltOps .sltu ++ notOps) (3, 0) .i32
+  | .ltSI64 => genBin E ctl σ (ltOps .slt) (3, 0) .i32
+  | .leSI64 => genBin E ctl σ (gtOps .slt ++ notOps) (3, 0) .i32
+  | .eqzI64 => do
+      if σ.length < curBase ctl + 1 then throw s!"eqz at height {σ.length}"
+      let x ← E.op (σ.length - 1)
+      return ((← ldPair 3 4 x) ++ [.or 3 3 4, .sltiu 3 3 1] ++ (← stPair 3 0 x),
+        some (.i32 :: σ.tail))
+  | .eqz => do
+      if σ.length < curBase ctl + 1 ∨ σ.head? ≠ some .i32 then
+        throw s!"eqz at height {σ.length}"
+      let x ← imm (← E.op (σ.length - 1))
+      return ([.lw 3 sp x, .sltiu 3 3 1, swImm 3 sp x], some (.i32 :: σ.tail))
+  | .addI64 => genBin E ctl σ addOps (3, 4) .i64
+  | .subI64 => genBin E ctl σ subOps (3, 4) .i64
+  | .mulI64 => genBin E ctl σ mulOps (3, 4) .i64
+  | .andI64 => genBin E ctl σ [.and 3 3 5, .and 4 4 6] (3, 4) .i64
+  | .and => genBin32 E ctl σ [.and 3 3 5]
+  | .orI64 => genBin E ctl σ [.or 3 3 5, .or 4 4 6] (3, 4) .i64
+  | .xorI64 => genBin E ctl σ [.xor 3 3 5, .xor 4 4 6] (3, 4) .i64
+  | .shlI64 => genShift E ctl σ shlOps
+  | .shrUI64 => genShift E ctl σ shrOps
+  | .shrSI64 => genShift E ctl σ sarOps
+  | .wrapI64 => do
+      if σ.length < curBase ctl + 1 then throw s!"wrap at height {σ.length}"
+      return ([swImm 0 sp (← imm ((← E.op (σ.length - 1)) + 4))], some (.i32 :: σ.tail))
+  | .extendUI32 => do
+      if σ.length < curBase ctl + 1 ∨ σ.head? ≠ some .i32 then
+        throw s!"extend at height {σ.length}"
+      return ([], some (.i64 :: σ.tail))
+  | .divUI64 => genDiv E ctl σ a (3, 4)
+  | .remUI64 => genDiv E ctl σ a (5, 6)
+  | .load64 off => do
+      match E.area with
+      | none => throw "a load in a program without an area"
+      | some A =>
+          if σ.length < curBase ctl + 1 ∨ ¬ (σ.head? = some .i32 ∨ σ.head? = some .i64) then
+            throw s!"a load at height {σ.length}"
+          if 2040 < off.toNat then throw s!"a load at offset {off}"
+          let x ← E.op (σ.length - 1)
+          return ((← boundsCode A x off.toNat a) ++
+            [.lw 3 5 (← imm off.toNat), .lw 4 5 (← imm (off.toNat + 4))] ++
+            (← stPair 3 4 x), some (.i64 :: σ.tail))
+  | .store64 off => do
+      match E.area with
+      | none => throw "a store in a program without an area"
+      | some A =>
+          if σ.length < curBase ctl + 2 ∨ σ.head? ≠ some .i64 ∨
+              ¬ (σ[1]? = some .i32 ∨ σ[1]? = some .i64) then
+            throw s!"a store at height {σ.length}"
+          if 2040 < off.toNat then throw s!"a store at offset {off}"
+          let x ← E.op (σ.length - 2)
+          let y ← E.op (σ.length - 1)
+          return ((← boundsCode A x off.toNat a) ++ (← ldPair 3 4 y) ++
+            [swImm 3 5 (← imm off.toNat), swImm 4 5 (← imm (off.toNat + 4))], some (σ.drop 2))
+  | .globalGet i => do
+      match E.area with
+      | none => throw s!"global {i} in a program without an area"
+      | some A =>
+          match A.globals[i]? with
+          | some t =>
+              return (liWord 5 A.header.toNat ++ [.lw 3 5 (← imm (8 * (i + 1))),
+                .lw 4 5 (← imm (8 * (i + 1) + 4))] ++ (← stPair 3 4 (← E.op σ.length)),
+                some (t :: σ))
+          | none => throw s!"global {i} of {A.globals.length}"
+  | .globalSet i => do
+      match E.area with
+      | none => throw s!"global {i} in a program without an area"
+      | some A =>
+          if σ.length < curBase ctl + 1 ∨ σ.head? ≠ A.globals[i]? then
+            throw s!"global.set {i} at height {σ.length}"
+          return ((← ldPair 3 4 (← E.op (σ.length - 1))) ++ liWord 5 A.header.toNat ++
+            [swImm 3 5 (← imm (8 * (i + 1))), swImm 4 5 (← imm (8 * (i + 1) + 4))],
+            some σ.tail)
+  | .unreachable => do return ([← jalAt 0 a E.trapUnreachable], none)
+  | .br n => do
+      match ctl[n]? with
+      | some t => return (← branchTo E t σ a, none)
+      | none => throw s!"br {n} under {ctl.length} constructs"
+  | .br_if n => do
+      if σ.length < curBase ctl + 1 ∨ σ.head? ≠ some .i32 then
+        throw s!"br_if at height {σ.length}"
+      match ctl[n]? with
+      | some t =>
+          let c ← imm (← E.op (σ.length - 1))
+          if t.arity = 0 then
+            return (.lw 3 sp c :: (← bLong (.beq 3 0) (after a 1) t.target), some σ.tail)
+          return ([.lw 3 sp c, Instr.bTo (.beq 3 0) (4 * (4 * t.arity + 2))] ++
+            (← branchTo E t σ.tail (after a 2)), some σ.tail)
+      | none => throw s!"br_if {n} under {ctl.length} constructs"
+  | .ret => do
+      match ctl.getLast? with
+      | some t => return (← branchTo E t σ a, none)
+      | none => throw "ret outside a function"
+  | .block pa ra body _ rts => do
+      if pa ≠ 0 ∨ ra > 1 ∨ rts.length ≠ ra then
+        throw "a block with parameters, more than one result, or results without their types"
+      let n := (listSize (sigOf E.callee) (ra :: ctl.map (·.arity)) σ.length body).1
+      let inner := { target := after a n, types := rts.reverse, base := σ.length } :: ctl
+      let (code, fin) ← genList E inner σ a body
+      if fin.any (· ≠ rts.reverse ++ σ) then throw "a block that ends with other types"
+      return (code, some (rts.reverse ++ σ))
+  | .loop pa ra body _ rts => do
+      if pa ≠ 0 ∨ ra > 1 ∨ rts.length ≠ ra then
+        throw "a loop with parameters, more than one result, or results without their types"
+      let inner := { target := a, types := [], base := σ.length } :: ctl
+      let (code, fin) ← genList E inner σ a body
+      if fin.any (· ≠ rts.reverse ++ σ) then throw "a loop that ends with other types"
+      return (code, some (rts.reverse ++ σ))
+  | .iff pa ra thn els _ rts => do
+      if pa ≠ 0 ∨ ra > 1 ∨ rts.length ≠ ra ∨ σ.length < curBase ctl + 1 ∨
+          σ.head? ≠ some .i32 then
+        throw "an if with parameters, more than one result, results without types, or no condition"
+      let c ← imm (← E.op (σ.length - 1))
+      let ar := ra :: ctl.map (·.arity)
+      let aB := after a (3 + (listSize (sigOf E.callee) ar (σ.length - 1) thn).1)
+      let aElse := after aB 1
+      let aEnd := after aElse (listSize (sigOf E.callee) ar (σ.length - 1) els).1
+      let inner := { target := aEnd, types := rts.reverse, base := σ.length - 1 } :: ctl
+      let (ti, ta) ← genList E inner σ.tail (after a 3) thn
+      let (ei, ea) ← genList E inner σ.tail aElse els
+      if ta.any (· ≠ rts.reverse ++ σ.tail) ∨ ea.any (· ≠ rts.reverse ++ σ.tail) then
+        throw "an if whose branches end with other types"
+      return (.lw 3 sp c :: (← bLong (.bne 3 0) (after a 1) aElse) ++ ti ++
+        [← jalAt 0 aB aEnd] ++ ei, some (rts.reverse ++ σ.tail))
+  | .call k => do
+      match E.callee k with
+      | none => throw s!"a call of function {k}, which the program lacks"
+      | some (target, ps, rs) =>
+          let h := σ.length
+          let p := ps.length
+          if h < curBase ctl + p ∨ E.frame.out < max p rs.length ∨ σ.take p ≠ ps.reverse then
+            throw s!"a call of function {k} at height {h}"
+          let args ← (List.range p).mapM fun i => do copySlot (← E.op (h - p + i)) (8 * i)
+          let res ← (List.range rs.length).mapM fun j => do
+            copySlot (8 * j) (← E.op (h - p + j))
+          return (args.flatten ++ [← jalAt ra (after a (4 * p)) target] ++ res.flatten,
+            some (rs.reverse ++ σ.drop p))
+  | i => throw s!"the form {repr i} lies outside the generator's forms"
+
+/-- The instructions of `is` placed at `a`, on the operand stack of types `σ` under the
+constructs `ctl`, and the types after them, or `none` when their end is unreachable. -/
+def genList (E : Env) (ctl : List Ctl) (σ : List ValueType) (a : UInt32) :
+    List Instruction → GenM (List Instr × Option (List ValueType))
+  | [] => return ([], some σ)
+  | i :: rest => do
+      let (c1, fin) ← genInstr E ctl σ a i
+      match fin with
+      | none => return (c1, none)
+      | some σ' =>
+          let (c2, fin') ← genList E ctl σ' (after a c1.length) rest
+          return (c1 ++ c2, fin')
+end
+
+/-- The height after `ins` at height `h`, or `none` when the code after it is unreachable, as
+`instrSize` gives it. -/
+def heightAfter (sig : Nat → Option (Nat × Nat)) (h : Nat) : Instruction → Option Nat
+  | .block _ ra _ _ _ | .loop _ ra _ _ _ => some (h + ra)
+  | .iff _ ra _ _ _ _ => some (h - 1 + ra)
+  | i => (instrSize sig [] h i).2
+
+mutual
+/-- The largest operand-stack height that `ins` reaches from height `h`. -/
+def instrPeak (sig : Nat → Option (Nat × Nat)) (h : Nat) : Instruction → Nat
+  | .block _ _ body _ _ | .loop _ _ body _ _ => listPeak sig h body
+  | .iff _ _ thn els _ _ => max h (max (listPeak sig (h - 1) thn) (listPeak sig (h - 1) els))
+  | i => max h ((heightAfter sig h i).getD h)
+
+/-- The largest operand-stack height that `is` reaches from height `h`. -/
+def listPeak (sig : Nat → Option (Nat × Nat)) (h : Nat) : List Instruction → Nat
+  | [] => h
+  | i :: rest =>
+      match heightAfter sig h i with
+      | none => instrPeak sig h i
+      | some h' => max (instrPeak sig h i) (listPeak sig h' rest)
+end
+
+mutual
+/-- The locals that `ins` names. -/
+def instrLocals : Instruction → List Nat
+  | .localGet i | .localSet i | .localTee i => [i]
+  | .block _ _ body _ _ | .loop _ _ body _ _ => listLocals body
+  | .iff _ _ thn els _ _ => listLocals thn ++ listLocals els
+  | _ => []
+
+/-- The locals that the instructions `is` name. -/
+def listLocals : List Instruction → List Nat
+  | [] => []
+  | i :: rest => instrLocals i ++ listLocals rest
+end
+
+mutual
+/-- Whether `ins` accesses the area: a load, a store, or an access of a global, also in the body
+of a construct. -/
+def instrArea : Instruction → Bool
+  | .load64 _ | .store64 _ | .globalGet _ | .globalSet _ => true
+  | .block _ _ body _ _ | .loop _ _ body _ _ => listArea body
+  | .iff _ _ thn els _ _ => listArea thn || listArea els
+  | _ => false
+
+/-- Whether one of the instructions `is` accesses the area. -/
+def listArea : List Instruction → Bool
+  | [] => false
+  | i :: rest => instrArea i || listArea rest
+end
+
+/-- The number whose bit `i` is set for each `i` of `is`. -/
+def bitsOf (is : List Nat) : Nat := is.foldl (fun acc i => acc ||| 1 <<< i) 0
+
+/-- The frame of the function `f`, whose calls name functions whose numbers of parameters and
+results `sig` gives.  The locals that the body names are the set bits of one number, so the
+kernel's evaluation of the generator tests each declared local with a shift and a mask. -/
+def frameOf (sig : Nat → Option (Nat × Nat)) (f : Function) : Frame :=
+  let p := f.params.length
+  let names := bitsOf (listLocals f.body)
+  { params := p
+    out := (callsIn f.body).foldl (fun acc k => max acc ((sig k).elim 0 fun (q, r) => max q r)) 0
+    named := (List.range f.locals.length).filterMap fun j =>
+      if names.testBit (p + j) then some (p + j) else none
+    height := max f.results.length (listPeak sig 0 f.body) }
+
+/-- The number of instructions that clear the slots of the named declared locals of `fr`, two
+stores of x0 for each. -/
+def clearSize (fr : Frame) : Nat := 2 * fr.named.length
+
+/-- The number of instructions of the prologue. -/
+def prologueSize : Nat := 7
+
+/-- The number of instructions of the epilogue of a function with `r` results. -/
+def epilogueSize (r : Nat) : Nat := 4 * r + 3
+
+/-- The number of instructions of the function `f`, whose calls name functions whose numbers of
+parameters and results `sig` gives. -/
+def functionSize (sig : Nat → Option (Nat × Nat)) (f : Function) : Nat :=
+  prologueSize + clearSize (frameOf sig f) + (listSize sig [f.results.length] 0 f.body).1 +
+    epilogueSize f.results.length
+
+/-- The instructions of the function `f` placed at `entry`.  The prologue sets x3 to SP less the
+frame's size and `divFrame`, compares it with the stack's limit in x4, and branches to `trapStack`
+when it lies below; it then lowers SP and stores x1.  The clearing of the named declared locals and
+the body follow, then the epilogue, which copies the results to the caller's outgoing area,
+reloads x1, raises SP, and returns with `JALR x0, 0(x1)`.  Its calls name the functions of
+`callee`. -/
+def genFunction (callee : Table) (S : Shared) (entry : UInt32) (f : Function) :
+    GenM (List Instr) := do
+  let p := f.params.length
+  let r := f.results.length
+  let fr := frameOf (sigOf callee) f
+  let types := f.params ++ f.locals
+  if !(f.params ++ f.results).all intType then
+    throw "a parameter or result that is neither an i32 nor an i64"
+  if !fr.named.all fun i => (types[i]?.map intType).getD false then
+    throw "a named local that is neither an i32 nor an i64"
+  let F := fr.size
+  if 2048 < F + divFrame ∨ 2048 < F + 8 * max p r then
+    throw s!"a frame of {F} bytes whose offsets reach {F + 8 * max p r - 4}"
+  let E : Env := { toShared := S, frame := fr, localTypes := types, callee := callee }
+  let prologue := [.addi 3 sp (imm12 (-((F + divFrame : Nat) : Int)))] ++
+    liWord 4 S.limit.toNat ++ (← bLong (.bgeu 3 4) (after entry 3) S.trapStack) ++
+    [.addi sp sp (imm12 (-(F : Int))), swImm ra sp (← imm fr.lrOff)]
+  let clear ← fr.named.mapM fun i => do stPair 0 0 (← E.loc i)
+  let bodyA := after entry (prologueSize + clearSize fr)
+  let epilogueA := after bodyA (listSize (sigOf callee) [r] 0 f.body).1
+  let (body, fin) ←
+    genList E [{ target := epilogueA, types := f.results.reverse, base := 0 }] [] bodyA f.body
+  if fin.any (· ≠ f.results.reverse) then throw "a function body that ends with other types"
+  let results ← (List.range r).mapM fun k => do copySlot (← E.op k) (F + 8 * k)
+  return prologue ++ clear.flatten ++ body ++ results.flatten ++
+    [.lw ra sp (← imm fr.lrOff), .addi sp sp (imm12 F), .jalr 0 ra 0]
+
+/-- The number of instructions of `main`'s start for the initial state `s0`: the frame, the
+state's words, and the last value. -/
+def mainStart (s0 : List UInt64) : Nat := 1 + (s0.map fun w => constSize w + 2).sum + 2
+
+/-- The number of instructions of `main` for the initial state `s0`. -/
+def mainSize (s0 : List UInt64) : Nat := mainStart s0 + 17
+
+/-- `main` placed at `a` for the step at `step` from the state of the words `s0`, with the device
+window from `dev`.  It lowers SP by the outgoing area of the step's `n + 1` parameters and results,
+for the `n` words of `s0`, and stores the state's words into slots 0 to `n - 1` and 0 into slot
+`n`.  Each window calls the step with `JAL x1`, which leaves the new state in slots 0 to `n - 1`
+and the request `q` in slot `n`, and performs the request: the address
+`dev + 4 * ((q >> 32) & 65535)`, which `SLLI` by 16 and `SRLI` by 14 of the high word give, and
+bit 63 set, the high word below 0 as a signed number, for a write of the low word, after which
+slot `n` holds 0, or clear for a read, whose value slot `n` then holds, zero-extended.  The loop's
+head lies at `mainStart s0` instructions. -/
+def genMain (a step dev : UInt32) (s0 : List UInt64) : GenM (List Instr) := do
+  let n := s0.length
+  let area ← imm (8 * (n + 1))
+  let q ← imm (8 * n)
+  let qh ← imm (8 * n + 4)
+  let words ← s0.zipIdx.mapM fun (w, i) => constCode w (8 * i)
+  let start := [.addi sp sp (imm12 (-(area.val : Int)))] ++ words.flatten ++
+    [swImm 0 sp q, swImm 0 sp qh]
+  let head := after a start.length
+  let rd := after head 8
+  let wr := after rd 4
+  let window := [← jalAt ra head step, .lw 4 sp qh, .slli 5 4 16, .srli 5 5 14] ++
+    liWord 6 dev.toNat ++ [.add 6 6 5, Instr.bTo (.blt 4 0) 20]
+  let read := [.lw 3 6 0, swImm 3 sp q, swImm 0 sp qh, ← jalAt 0 (after rd 3) head]
+  let write := [.lw 3 sp q, swImm 3 6 0, swImm 0 sp q, swImm 0 sp qh,
+    ← jalAt 0 (after wr 4) head]
+  return start ++ window ++ read ++ write
+
+/-- The entries of the functions of `fs`, laid out one after another from `a`, with the types of
+their parameters and results, by index. -/
+def entriesFrom (sig : Nat → Option (Nat × Nat)) :
+    UInt32 → List (Nat × Function) → List (Nat × UInt32 × List ValueType × List ValueType)
+  | _, [] => []
+  | a, (j, f) :: rest =>
+      (j, a, f.params, f.results) :: entriesFrom sig (after a (functionSize sig f)) rest
+
+/-- The address after the functions of `fs`, laid out one after another from `a`. -/
+def endOf (sig : Nat → Option (Nat × Nat)) : UInt32 → List (Nat × Function) → UInt32
+  | a, [] => a
+  | a, (_, f) :: rest => endOf sig (after a (functionSize sig f)) rest
+
+/-- The table of the functions of `entries` that `targets` names. -/
+def tableOf (targets : List Nat)
+    (entries : List (Nat × UInt32 × List ValueType × List ValueType)) : Table :=
+  fun j => if j ∈ targets then (entries.find? (·.1 = j)).map (·.2) else none
+
+/-- The instructions of the functions of `fs`, one after another from `a`, each checked against
+its size. -/
+def genFunctions (callee : Table) (S : Shared) :
+    UInt32 → List (Nat × Function) → GenM (List Instr)
+  | _, [] => pure []
+  | a, (j, f) :: rest => do
+      let is ← genFunction callee S a f
+      let n := functionSize (sigOf callee) f
+      if is.length ≠ n then
+        throw s!"function {j}: {is.length} instructions against a size of {n}"
+      return is ++ (← genFunctions callee S (after a n) rest)
+
+/-- Whether one of the functions `fs` accesses the area. -/
+def fnsArea (fs : List (Nat × Function)) : Bool := fs.any fun x => listArea x.2.body
+
+/-- The types of the globals of `m` when one of the functions `fs` accesses the area at `header`,
+or `none` when none does.  With an area, the memory of `m` has 32-bit addresses and from 1 to
+`areaPages` pages, the globals are at most 254 `i32`s and `i64`s, and the stack's limit `limit`
+lies at or above the area's end. -/
+def areaOf (m : Module) (fs : List (Nat × Function)) (header limit : UInt32) :
+    GenM (Option (List ValueType)) := do
+  if !fnsArea fs then return none
+  if !areaOk m areaPages then throw s!"a memory that an area of {areaPages} pages does not hold"
+  let gts ← match globalTypesOf m with
+    | some gts =>
+        if 254 < gts.length then throw "more than 254 globals"
+        else if gts.all intType then pure gts
+        else throw "a global that is neither an i32 nor an i64"
+    | none => throw "a global that is not a number"
+  if header.toNat % 4 ≠ 0 ∨ limit.toNat < header.toNat + areaSize areaPages then
+    throw s!"an area at {header} that is not aligned or that passes the stack's limit {limit}"
+  return some gts
+
+/-- The number of trap stubs of a program with an area, when `area` holds its globals' types, or
+without one. -/
+def stubCount (area : Option (List ValueType)) : Nat := if area.isSome then 4 else 3
+
+/-- The trap stubs, each a `JAL x0` to itself. -/
+def trapStubs (area : Option (List ValueType)) : List Instr :=
+  List.replicate (stubCount area) (Instr.jalTo 0 0)
+
+/-- The addresses that the functions of a program share, from the end `traps` of the functions,
+with the area at `header`, the stack's limit `limit`, for a program with an area, when `area`
+holds its globals' types, or without one: the trap stubs and `udivmod64` after them. -/
+def progShared (traps header limit : UInt32) (area : Option (List ValueType)) : Shared :=
+  { trapUnreachable := traps, trapDiv := after traps 1, trapStack := after traps 2,
+    udivmod := after traps (stubCount area), limit,
+    area := area.map fun gts => { trapBounds := after traps 3, header, globals := gts } }
+
+/-- The program that runs function `k` of `m` as a step from the state of the words `s0`, placed
+at `base`, with the stack's limit `limit`, the device window from `dev`, the area at `header` for a
+program with one, and the code `div` of `udivmod64`: `main`, the functions that calls reach from
+function `k`, `k` first, the trap stubs of `unreachable`, of a division by zero, of the stack, and,
+with an area, of an access outside memory, each a `JAL x0` to itself, and `div`.  Function `k`
+takes and returns `s0.length + 1` values of type `i64`. -/
+def genProgram (m : Module) (k : Nat) (s0 : List UInt64) (base limit dev header : UInt32)
+    (div : List Instr) : GenM (List Instr) := do
+  let fs ← (reachFrom m k).mapM (funcOf m)
+  let targets := callTargets m k
+  let sig := sigIn targets fs
+  let first := after base (mainSize s0)
+  let entries := entriesFrom sig first fs
+  let callee := tableOf targets entries
+  let traps := endOf sig first fs
+  let entry ← match (entries.find? (·.1 = k)).map (·.2) with
+    | some (e, ps, rs) =>
+        let w := List.replicate (s0.length + 1) ValueType.i64
+        if ps = w ∧ rs = w then pure e
+        else throw s!"function {k} does not take and return {s0.length + 1} i64s"
+    | none => throw s!"no function {k}"
+  let main ← genMain base entry dev s0
+  if main.length ≠ mainSize s0 then
+    throw s!"main: {main.length} instructions against {mainSize s0}"
+  let area ← areaOf m fs header limit
+  let fns ← genFunctions callee (progShared traps header limit area) first fs
+  return main ++ fns ++ trapStubs area ++ div
+
+end LeanExe.RV32
