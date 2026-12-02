@@ -145,18 +145,6 @@ theorem run_ops {s : State} {ops rest : List Instr} (h : ops.all Instr.opForm = 
   obtain ⟨r, p, k⟩ := steps_slots (P := P) (σ := σ) (slotsOk_ops (P := P) (x2 := s.sp) h) c1
   exact ⟨r.reach, c2.at_eq p.symm, p, k, (slotRun_ops h s).1⟩
 
-/-- `movConst d w` placed at the program counter, for a nonzero `w`, sets `d`, one of x3 to x7, to
-`w`, and keeps the memory, the other registers, and what `Keeps` names. -/
-theorem run_movConst {s : State} {d : Fin 8} {w : Nat} {rest : List Instr} (hd : 3 ≤ d.val)
-    (hw : w < 4294967296) (h0 : w ≠ 0) (hc : CodeAt code s.pc (movConst d w ++ rest)) :
-    ∃ t, Reach P σ code s t ∧ CodeAt code t.pc rest ∧
-      t.pc = s.pc + UInt32.ofNat (4 * (movConst d w).length) ∧
-      Keeps s t ∧ t.mem = s.mem ∧ t.x d = UInt32.ofNat w ∧ ∀ e, e ≠ d → t.x e = s.x e := by
-  obtain ⟨r, c, p, k, m⟩ := run_ops (P := P) (σ := σ) (movConst_ops d (by omega) w) hc
-  obtain ⟨hx, he⟩ := slotRun_movConst (P := P) (σ := σ) d (by omega) hw s
-  rw [show constReg d w = d by simp [constReg, h0]] at hx
-  exact ⟨_, r, c, p, k, m, hx, he⟩
-
 /-! ## The clearing loop -/
 
 theorem add_four_back (a : UInt32) : a + 4 + 4 + UInt32.ofInt (-8) = a := by
@@ -373,8 +361,8 @@ theorem run_storeWords {header : UInt32} (hal : header % 4 = 0) :
         rw [UInt32.ofNat_toNat] at b1
         have hw0' : w.toNat ≠ 0 := fun h => hw0 (UInt32.toNat_inj.mp h)
         obtain ⟨u2, r2, c2, p2, k2, m2, w2, x2⟩ :=
-          run_movConst (P := P) (σ := σ) (d := 7) (by decide) (toNat_lt32 w) hw0' c1
-        rw [UInt32.ofNat_toNat] at w2
+          run_movConst (P := P) (σ := σ) (d := 7) (by decide) (toNat_lt32 w) c1
+        rw [show constReg 7 w.toNat = 7 by simp [constReg, hw0'], UInt32.ofNat_toNat] at w2
         have hb2 : u2.x 5 = header + UInt32.ofNat (2048 * (i / 512)) := by
           rw [x2 5 (by decide), b1]
         have hoff : sext 12 (field 4096 (4 * (i % 512))).val = UInt32.ofNat (4 * (i % 512)) := by
