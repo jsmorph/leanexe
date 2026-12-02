@@ -84,8 +84,8 @@ def Below (b : Nat) (fr : Frame) (h0 : Nat) (s t : State) : Prop :=
 /-- The machine holds Talos's store `st` in the area at `area`, below the stack's limit `lim`: the
 memory's size less 8 in the word at `area`, global `i`, of the type `gts[i]`, in the slot at
 `area + 8 (i + 1)`, and byte `j` of the memory at `area + 4096 + j` for every `j` below `cap` pages.
-The memory's cap is `cap` pages, below 65536, and it holds at least 1 page, and the globals are at
-most 254, whose slots the 12-bit offsets from `area` reach. -/
+The memory's cap is `cap` pages, below 65536, and it holds at least 1 page, the globals are at most
+254, whose slots the 12-bit offsets from `area` reach, and `area` is a multiple of 4. -/
 structure StoreRel (P : Platform) (area lim : UInt32) (cap : Nat) (gts : List ValueType)
     {α : Type} (st : Store α) (s : State) : Prop where
   caps : st.memoryCaps = [cap]
@@ -100,6 +100,7 @@ structure StoreRel (P : Platform) (area lim : UInt32) (cap : Nat) (gts : List Va
   bytes : ∀ j < cap * 65536, s.mem (area + UInt32.ofNat (4096 + j)) = st.mem.bytes j
   ram : ∀ j < areaSize cap, Ram P (area + UInt32.ofNat j)
   below : area.toNat + areaSize cap ≤ lim.toNat
+  aligned : area % 4 = 0
 
 /-! ## Lemmas -/
 

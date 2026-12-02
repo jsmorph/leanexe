@@ -500,6 +500,7 @@ public import LeanExe.RV32.Isla.Profile
 public import LeanExe.RV32.Isla.Trace
 public import LeanExe.RV32.Isla.TraceDef
 public import LeanExe.RV32.Machine
+public import LeanExe.RV32.Proof.Area
 public import LeanExe.RV32.Proof.Branch
 public import LeanExe.RV32.Proof.Constructs
 public import LeanExe.RV32.Proof.Control

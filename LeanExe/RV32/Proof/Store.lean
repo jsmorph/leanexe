@@ -25,7 +25,7 @@ theorem StoreRel.congr {P : Platform} {area lim : UInt32} {cap : Nat} {gts : Lis
   have hgl := h.types.length
   have hg := h.glen
   refine ⟨h.caps, h.cap_lt, h.glen, h.pages, ?_, h.types, fun i hi => ?_, fun j hj => ?_, h.ram,
-    h.below⟩
+    h.below, h.aligned⟩
   · rw [load32_congr (m := s.mem) (m' := t.mem) fun k hk' => hk k (by unfold areaSize; omega)]
     exact h.size
   · rw [load32_congr (m := s.mem) (m' := t.mem) fun k hk' => by
