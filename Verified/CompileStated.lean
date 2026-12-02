@@ -11,7 +11,9 @@ the theorems that the kernel checks by evaluation, such as `p.rest_ok` and `p.fu
 `p.module` and checks them on `compileWithStated` of the same program, through
 `compileWith_eq_stated`.  The kernel caches nothing from one declaration to the next, so every
 such check of `compileWith` that reached the functions' types, the entries, the exports, or a
-callee's signature evaluated the body of every function again. -/
+callee's signature evaluated the body of every function again.  The stated lists of functions,
+types, entries, and exports put each element in front of an accumulator, so that the kernel reaches
+any element of a program of `n` functions in `n` steps. -/
 
 namespace Verified
 
@@ -45,91 +47,144 @@ theorem TailFunc.function_eq_with (func : TailFunc S) (typeIdx : Nat)
     (pool : Bytes.LiteralPool) : func.function typeIdx pool = func.functionWith func.depth typeIdx pool :=
   rfl
 
+/-- `Prog.functions` with the stated flags, followed by `acc`.  Each step puts a function in front
+of the accumulator, so the kernel reaches any function of a program of `n` in `n` steps, where the
+form `rest.functions ++ [f]` takes it through `n` nested appends for each function before it. -/
+def Prog.functionsStatedOnto (pool : Bytes.LiteralPool) :
+    {S : List Sig} → Prog S → List Wasm.Function → List Wasm.Function
+  | _, .nil, acc => acc
+  | _, .cons (S := S) f _ depth _ rest, acc =>
+    rest.functionsStatedOnto pool (bodyFunction f.modes f.body depth (2 + S.length) pool :: acc)
+  | _, .consRec (S := S) f rest, acc =>
+    rest.functionsStatedOnto pool (f.function (2 + S.length) pool :: acc)
+  | _, .consTail (S := S) f _ depth _ rest, acc =>
+    rest.functionsStatedOnto pool (f.functionWith depth (2 + S.length) pool :: acc)
+
 /-- `Prog.functions` with the stated flags. -/
-def Prog.functionsStated (pool : Bytes.LiteralPool) :
-    {S : List Sig} → Prog S → List Wasm.Function
-  | _, .nil => []
-  | _, .cons (S := S) f _ depth _ rest =>
-    rest.functionsStated pool ++ [bodyFunction f.modes f.body depth (2 + S.length) pool]
-  | _, .consRec (S := S) f rest => rest.functionsStated pool ++ [f.function (2 + S.length) pool]
-  | _, .consTail (S := S) f _ depth _ rest =>
-    rest.functionsStated pool ++ [f.functionWith depth (2 + S.length) pool]
+def Prog.functionsStated (pool : Bytes.LiteralPool) (prog : Prog S) : List Wasm.Function :=
+  prog.functionsStatedOnto pool []
+
+/-- `Prog.types` with the stated flags, followed by `acc`, as `Prog.functionsStatedOnto`. -/
+def Prog.typesStatedOnto : {S : List Sig} → Prog S → List FuncType → List FuncType
+  | _, .nil, acc => acc
+  | _, .cons f _ depth _ rest, acc =>
+    rest.typesStatedOnto ({ params := codeParams f.params depth, results := f.result.types } :: acc)
+  | _, .consRec f rest, acc => rest.typesStatedOnto (f.type :: acc)
+  | _, .consTail f _ depth _ rest, acc =>
+    rest.typesStatedOnto ({ params := codeParams f.params depth, results := f.result.types } :: acc)
 
 /-- `Prog.types` with the stated flags. -/
-def Prog.typesStated : {S : List Sig} → Prog S → List FuncType
-  | _, .nil => []
-  | _, .cons f _ depth _ rest =>
-    rest.typesStated ++ [{ params := codeParams f.params depth, results := f.result.types }]
-  | _, .consRec f rest => rest.typesStated ++ [f.type]
-  | _, .consTail f _ depth _ rest =>
-    rest.typesStated ++ [{ params := codeParams f.params depth, results := f.result.types }]
+def Prog.typesStated (prog : Prog S) : List FuncType :=
+  prog.typesStatedOnto []
+
+/-- `Prog.depthFuns` with the stated flags, followed by `acc`, as `Prog.functionsStatedOnto`. -/
+def Prog.depthFunsStatedOnto :
+    {S : List Sig} → Prog S → List (Nat × List Ty × Ty) → List (Nat × List Ty × Ty)
+  | _, .nil, acc => acc
+  | _, .cons (S := S) f _ depth _ rest, acc =>
+    rest.depthFunsStatedOnto (if depth then (2 + S.length, f.params, f.result) :: acc else acc)
+  | _, .consRec (S := S) f rest, acc =>
+    rest.depthFunsStatedOnto ((2 + S.length, f.params, f.result) :: acc)
+  | _, .consTail (S := S) f _ depth _ rest, acc =>
+    rest.depthFunsStatedOnto (if depth then (2 + S.length, f.params, f.result) :: acc else acc)
 
 /-- `Prog.depthFuns` with the stated flags. -/
-def Prog.depthFunsStated : {S : List Sig} → Prog S → List (Nat × List Ty × Ty)
-  | _, .nil => []
-  | _, .cons (S := S) f _ depth _ rest =>
-    rest.depthFunsStated ++ (if depth then [(2 + S.length, f.params, f.result)] else [])
-  | _, .consRec (S := S) f rest => rest.depthFunsStated ++ [(2 + S.length, f.params, f.result)]
-  | _, .consTail (S := S) f _ depth _ rest =>
-    rest.depthFunsStated ++ (if depth then [(2 + S.length, f.params, f.result)] else [])
+def Prog.depthFunsStated (prog : Prog S) : List (Nat × List Ty × Ty) :=
+  prog.depthFunsStatedOnto []
+
+/-- `Prog.exports n` with the stated flags, followed by `acc`, where `d` is the number of the
+program's functions whose code takes the call depth.  An export's index counts the entries before
+its function's own as `d` less the entries from that function on, so that no step counts the
+entries of the program's rest again, as `rest.depthFuns.length` in `Prog.exports` does. -/
+def Prog.exportsStatedOnto (n : Nat) : {S : List Sig} → Prog S → Nat → List Export → List Export
+  | _, .nil, _, acc => acc
+  | _, .cons (S := S) f _ depth _ rest, d, acc =>
+    rest.exportsStatedOnto n (if depth then d - 1 else d)
+      ({ name := f.name, funcIdx := if depth then 2 + n + (d - 1) else 2 + S.length } :: acc)
+  | _, .consRec f rest, d, acc =>
+    rest.exportsStatedOnto n (d - 1) ({ name := f.name, funcIdx := 2 + n + (d - 1) } :: acc)
+  | _, .consTail (S := S) f _ depth _ rest, d, acc =>
+    rest.exportsStatedOnto n (if depth then d - 1 else d)
+      ({ name := f.name, funcIdx := if depth then 2 + n + (d - 1) else 2 + S.length } :: acc)
 
 /-- `Prog.exports` with the stated flags. -/
-def Prog.exportsStated (n : Nat) : {S : List Sig} → Prog S → List Export
-  | _, .nil => []
-  | _, .cons (S := S) f _ depth _ rest => rest.exportsStated n ++
-    [{ name := f.name
-       funcIdx := if depth then 2 + n + rest.depthFunsStated.length else 2 + S.length }]
-  | _, .consRec f rest => rest.exportsStated n ++
-    [{ name := f.name, funcIdx := 2 + n + rest.depthFunsStated.length }]
-  | _, .consTail (S := S) f _ depth _ rest => rest.exportsStated n ++
-    [{ name := f.name
-       funcIdx := if depth then 2 + n + rest.depthFunsStated.length else 2 + S.length }]
+def Prog.exportsStated (n : Nat) (prog : Prog S) : List Export :=
+  prog.exportsStatedOnto n prog.depthFunsStated.length []
 
-theorem Prog.depthFuns_eq_stated : {S : List Sig} → (prog : Prog S) →
-    prog.depthFuns = prog.depthFunsStated
-  | _, .nil => rfl
-  | _, .cons _ _ _ h rest => by
-    rw [Prog.depthFuns, Prog.depthFunsStated, (Func.flags_of_sig_eq h).2, rest.depthFuns_eq_stated]
-  | _, .consRec _ rest => by
-    rw [Prog.depthFuns, Prog.depthFunsStated, rest.depthFuns_eq_stated]
-  | _, .consTail _ _ _ h rest => by
-    rw [Prog.depthFuns, Prog.depthFunsStated, (TailFunc.flags_of_sig_eq h).2,
-      rest.depthFuns_eq_stated]
+theorem Prog.depthFuns_append_eq_onto : {S : List Sig} → (prog : Prog S) →
+    (acc : List (Nat × List Ty × Ty)) → prog.depthFuns ++ acc = prog.depthFunsStatedOnto acc
+  | _, .nil, _ => rfl
+  | _, .cons _ _ depth h rest, acc => by
+    rw [Prog.depthFuns, Prog.depthFunsStatedOnto, (Func.flags_of_sig_eq h).2, List.append_assoc,
+      ← rest.depthFuns_append_eq_onto]
+    cases depth <;> rfl
+  | _, .consRec _ rest, acc => by
+    rw [Prog.depthFuns, Prog.depthFunsStatedOnto, List.append_assoc, List.singleton_append,
+      rest.depthFuns_append_eq_onto]
+  | _, .consTail _ _ depth h rest, acc => by
+    rw [Prog.depthFuns, Prog.depthFunsStatedOnto, (TailFunc.flags_of_sig_eq h).2,
+      List.append_assoc, ← rest.depthFuns_append_eq_onto]
+    cases depth <;> rfl
 
-theorem Prog.functions_eq_stated (pool : Bytes.LiteralPool) : {S : List Sig} → (prog : Prog S) →
-    prog.functions (pool := pool) = prog.functionsStated pool
-  | _, .nil => rfl
-  | _, .cons _ _ _ h rest => by
-    rw [Prog.functions, Prog.functionsStated, Func.function, (Func.flags_of_sig_eq h).2,
-      rest.functions_eq_stated pool]
-  | _, .consRec _ rest => by
-    rw [Prog.functions, Prog.functionsStated, rest.functions_eq_stated pool]
-  | _, .consTail _ _ _ h rest => by
-    rw [Prog.functions, Prog.functionsStated, TailFunc.function_eq_with,
-      (TailFunc.flags_of_sig_eq h).2, rest.functions_eq_stated pool]
+theorem Prog.depthFuns_eq_stated {S : List Sig} (prog : Prog S) :
+    prog.depthFuns = prog.depthFunsStated := by
+  rw [Prog.depthFunsStated, ← prog.depthFuns_append_eq_onto [], List.append_nil]
 
-theorem Prog.types_eq_stated : {S : List Sig} → (prog : Prog S) →
-    prog.types = prog.typesStated
-  | _, .nil => rfl
-  | _, .cons _ _ _ h rest => by
-    rw [Prog.types, Prog.typesStated, Func.type, (Func.flags_of_sig_eq h).2, rest.types_eq_stated]
-  | _, .consRec _ rest => by
-    rw [Prog.types, Prog.typesStated, rest.types_eq_stated]
-  | _, .consTail _ _ _ h rest => by
-    rw [Prog.types, Prog.typesStated, TailFunc.type, (TailFunc.flags_of_sig_eq h).2,
-      rest.types_eq_stated]
+theorem Prog.functions_append_eq_onto (pool : Bytes.LiteralPool) : {S : List Sig} →
+    (prog : Prog S) → (acc : List Wasm.Function) →
+    prog.functions (pool := pool) ++ acc = prog.functionsStatedOnto pool acc
+  | _, .nil, _ => rfl
+  | _, .cons _ _ _ h rest, acc => by
+    rw [Prog.functions, Prog.functionsStatedOnto, Func.function, (Func.flags_of_sig_eq h).2,
+      List.append_assoc, List.singleton_append, rest.functions_append_eq_onto pool]
+  | _, .consRec _ rest, acc => by
+    rw [Prog.functions, Prog.functionsStatedOnto, List.append_assoc, List.singleton_append,
+      rest.functions_append_eq_onto pool]
+  | _, .consTail _ _ _ h rest, acc => by
+    rw [Prog.functions, Prog.functionsStatedOnto, TailFunc.function_eq_with,
+      (TailFunc.flags_of_sig_eq h).2, List.append_assoc, List.singleton_append,
+      rest.functions_append_eq_onto pool]
 
-theorem Prog.exports_eq_stated (n : Nat) : {S : List Sig} → (prog : Prog S) →
-    prog.exports n = prog.exportsStated n
-  | _, .nil => rfl
-  | _, .cons _ _ _ h rest => by
-    rw [Prog.exports, Prog.exportsStated, (Func.flags_of_sig_eq h).2, rest.depthFuns_eq_stated,
-      rest.exports_eq_stated n]
-  | _, .consRec _ rest => by
-    rw [Prog.exports, Prog.exportsStated, rest.depthFuns_eq_stated, rest.exports_eq_stated n]
-  | _, .consTail _ _ _ h rest => by
-    rw [Prog.exports, Prog.exportsStated, (TailFunc.flags_of_sig_eq h).2,
-      rest.depthFuns_eq_stated, rest.exports_eq_stated n]
+theorem Prog.functions_eq_stated (pool : Bytes.LiteralPool) {S : List Sig} (prog : Prog S) :
+    prog.functions (pool := pool) = prog.functionsStated pool := by
+  rw [Prog.functionsStated, ← prog.functions_append_eq_onto pool [], List.append_nil]
+
+theorem Prog.types_append_eq_onto : {S : List Sig} → (prog : Prog S) → (acc : List FuncType) →
+    prog.types ++ acc = prog.typesStatedOnto acc
+  | _, .nil, _ => rfl
+  | _, .cons _ _ _ h rest, acc => by
+    rw [Prog.types, Prog.typesStatedOnto, Func.type, (Func.flags_of_sig_eq h).2,
+      List.append_assoc, List.singleton_append, rest.types_append_eq_onto]
+  | _, .consRec _ rest, acc => by
+    rw [Prog.types, Prog.typesStatedOnto, List.append_assoc, List.singleton_append,
+      rest.types_append_eq_onto]
+  | _, .consTail _ _ _ h rest, acc => by
+    rw [Prog.types, Prog.typesStatedOnto, TailFunc.type, (TailFunc.flags_of_sig_eq h).2,
+      List.append_assoc, List.singleton_append, rest.types_append_eq_onto]
+
+theorem Prog.types_eq_stated {S : List Sig} (prog : Prog S) : prog.types = prog.typesStated := by
+  rw [Prog.typesStated, ← prog.types_append_eq_onto [], List.append_nil]
+
+theorem Prog.exports_append_eq_onto (n : Nat) : {S : List Sig} → (prog : Prog S) →
+    (acc : List Export) → prog.exports n ++ acc = prog.exportsStatedOnto n prog.depthFuns.length acc
+  | _, .nil, _ => rfl
+  | _, .cons _ _ depth h rest, acc => by
+    rw [Prog.exports, Prog.depthFuns, Prog.exportsStatedOnto, (Func.flags_of_sig_eq h).2,
+      List.append_assoc, List.singleton_append]
+    cases depth <;> simp [rest.exports_append_eq_onto n]
+  | _, .consRec _ rest, acc => by
+    rw [Prog.exports, Prog.depthFuns, Prog.exportsStatedOnto, List.append_assoc,
+      List.singleton_append]
+    simp [rest.exports_append_eq_onto n]
+  | _, .consTail _ _ depth h rest, acc => by
+    rw [Prog.exports, Prog.depthFuns, Prog.exportsStatedOnto, (TailFunc.flags_of_sig_eq h).2,
+      List.append_assoc, List.singleton_append]
+    cases depth <;> simp [rest.exports_append_eq_onto n]
+
+theorem Prog.exports_eq_stated (n : Nat) {S : List Sig} (prog : Prog S) :
+    prog.exports n = prog.exportsStated n := by
+  rw [Prog.exportsStated, ← prog.depthFuns_eq_stated, ← prog.exports_append_eq_onto n [],
+    List.append_nil]
 
 /-- `compileWith` with the stated flags of the program's functions. -/
 def compileWithStated (prog : Prog S) (tables : List (Array UInt64))

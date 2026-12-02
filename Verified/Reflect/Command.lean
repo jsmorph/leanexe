@@ -161,10 +161,24 @@ meta def selectProof (names? : Option Lean.Expr) (proof : Lean.Expr) : MetaM Lea
     | _ => throwError "verified_compile: no theorem carries {ty} to the selected exports"
   mkAppM transfer #[names, proof]
 
+/-- `h` with `Prog.depthFuns prog` in its type replaced by `Prog.depthFunsStated prog`
+(`Prog.depthFuns_eq_stated`), and `h` itself when its type holds no `Prog.depthFuns`.  A wrapper's
+theorem states its index as `2 + S.length + prog.depthFuns.length + j`, and the kernel compared
+that index with the claim's numeral by computing the flag `depth` from the body of every function
+of the program. -/
+meta def statedIndex (h : Lean.Expr) : MetaM Lean.Expr := do
+  let ty ← instantiateMVars (← inferType h)
+  let some df := ty.find? (·.isAppOfArity ``Prog.depthFuns 2) | return h
+  let stated := mkAppN (Lean.mkConst ``Prog.depthFunsStated) df.getAppArgs
+  let motive ← withLocalDeclD `l (← inferType df) fun l =>
+    mkLambdaFVars #[l] (ty.replace fun e => if e == df then some l else none)
+  let cast ← mkEqNDRec motive h (← mkAppM ``Prog.depthFuns_eq_stated #[df.appArg!])
+  mkExpectedTypeHint cast (ty.replace fun e => if e == df then some stated else none)
+
 meta def addStaticTheorem (base name : Name) (funsVal h : Lean.Expr) (r : Reflected)
     (index : Nat) (tables? : Option Lean.Expr := none) (names? : Option Lean.Expr := none) :
     MetaM Unit := do
-  let h ← mkAppM ``ImplementsStatic.lean #[h]
+  let h ← statedIndex (← mkAppM ``ImplementsStatic.lean #[h])
   let simple := Name.mkSimple r.name.getString!
   let proof ← selectProof names? (← staticProof (base ++ `funs) funsVal h (← leanFun r) r
     (base ++ simple ++ `argsAgree) (base ++ simple ++ `resultAgree))
@@ -335,6 +349,10 @@ meta def fvarStx {m : Type → Type} [Monad m] [MonadQuotation m] : Nat → m Te
 
 structure ProgramReflection where
   sigs : List Sig := []
+  /-- The term of `sigs`.  Each definition extends it by one `List.cons`, so that the terms of all
+  the program's declarations share it: a new list literal for each definition gave each term its
+  own copy of every earlier signature. -/
+  sigsExpr : Lean.Expr := listExpr (Lean.mkConst ``Sig) []
   prog : Lean.Expr := Lean.mkConst ``Prog.nil
   funs : Lean.Expr := Lean.mkConst ``Funs.nil
   meaning : Lean.Expr := Lean.mkConst ``Prog.Meaning.nil
@@ -389,7 +407,7 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
   let mut tableNames := state.tableNames
   let start ← IO.monoMsNow
   trace[Verified.reflect] "reflect {name}, {(← getRemainingHeartbeats) / 1000} heartbeats remaining"
-  let sigsExpr := listExpr (Lean.mkConst ``Sig) (sigs.map sigExpr)
+  let sigsExpr := state.sigsExpr
   let fbase := base ++ Name.mkSimple name.getString!
   -- A wrapper passes constant tables to a listed function; it is no function of the
   -- program, and the module exports it after the entries.
@@ -402,12 +420,12 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
         idxs := idxs.push tableNames.size
         tableNames := tableNames.push t
     wraps := wraps.push (← reflectWrapper fbase name callee tnames, callee, idxs.toList)
-    return ← closeReflection { sigs, prog, funs, meaning, out, callees, wraps, tableNames }
+    return ← closeReflection { sigs, sigsExpr, prog, funs, meaning, out, callees, wraps, tableNames }
   let f := Lean.mkConst (fbase ++ `func)
   -- `getUnfoldEqnFor?` also returns the unfolding equation of a definition that is not
   -- recursive when an imported module has generated it, so recursion is tested first.
   let eqn? ← if ← isRecursiveDefinition name then getUnfoldEqnFor? name else pure none
-  let r ← match eqn? with
+  let (r, sigE, kind) ← match eqn? with
     | none =>
       let r ← reflectDefinition fbase name sigsExpr funs prog callees
       if r.depth then checkPositions name (mkApp2 (mkConst ``Func.body) sigsExpr f)
@@ -418,7 +436,7 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
       funs := mkAppN (Lean.mkConst ``Funs.cons) #[sigsExpr, sig,
         mkAppN (Lean.mkConst ``Func.denote) #[sigsExpr, f, funs], funs]
       prog := mkAppN (Lean.mkConst ``Prog.cons) #[sigsExpr, f, a, d, hs, prog]
-      pure r
+      pure (r, sig, ``Func)
     | some eqName =>
       if verified.tailLoops.get (← getOptions) && (← isTailDefinition name eqName) then
         let r ← reflectTailSource fbase name eqName sigsExpr funs prog callees
@@ -436,7 +454,7 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
             Lean.mkConst (fbase ++ `fixed)]
         funs := mkAppN (Lean.mkConst ``Funs.cons) #[sigsExpr, sig, M, funs]
         prog := mkAppN (Lean.mkConst ``Prog.consTail) #[sigsExpr, f, a, d, hs, prog]
-        pure r
+        pure (r, sig, ``TailFunc)
       else
         let r ← reflectRecursive fbase name eqName sigsExpr funs prog meaning callees
         checkPositions name (mkApp2 (mkConst ``RecFunc.body) sigsExpr f)
@@ -446,22 +464,32 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
           #[sigsExpr, f, prog, funs, M, meaning, Lean.mkConst (fbase ++ `fixed)]
         funs := mkAppN (Lean.mkConst ``Funs.cons) #[sigsExpr, sig, M, funs]
         prog := mkAppN (Lean.mkConst ``Prog.consRec) #[sigsExpr, f, prog]
-        pure r
+        pure (r, sig, ``RecFunc)
   let sig : Sig := ⟨r.params, r.result, r.aborts, r.modes, r.depth⟩
   sigs := sig :: sigs
+  let sigsExpr := mkApp3 (Lean.mkConst ``List.cons [Level.zero]) (Lean.mkConst ``Sig) sigE sigsExpr
   -- The kernel checks a chain of `Prog.cons` node by node in every declaration that holds it, so
   -- the chain is named prefix by prefix and each later term holds a constant, whose type the
   -- kernel takes as declared.
   let prefixName := base ++ Name.mkSimple s!"prefix_{sigs.length - 1}"
-  addDefinition prefixName
-    (mkApp (Lean.mkConst ``Prog) (listExpr (Lean.mkConst ``Sig) (sigs.map sigExpr))) prog
+  addDefinition prefixName (mkApp (Lean.mkConst ``Prog) sigsExpr) prog
   prog := Lean.mkConst prefixName
+  -- The flags of the new prefix as a literal, for the evaluations of the definitions after it
+  -- (`flagsFor`), from those of the prefix before it.
+  let prevFlags ← flagsFor state.sigsExpr state.prog
+  let ps ← evalBoolList m!"the parameter flags of {name}"
+    (← mkAppM (kind ++ `paidParams) #[f, prevFlags])
+  let pr ← evalBool m!"whether the result of {name} is paid"
+    (← mkAppM (kind ++ `paidResult) #[f, prevFlags])
+  let literal := mkAppN (Lean.mkConst ``Flags.cons) #[state.sigsExpr, sigE, toExpr ps, toExpr pr,
+    if prevFlags.isAppOf ``Flags.cons then prevFlags else Lean.mkConst ``Flags.nil]
+  modifyEnv fun env => flagsLiterals.modifyState env (·.insert prefixName literal)
   let some bound := r.bound? | throwError "verified_compile: the bound of {name}"
   callees := { name := name, sig := sig, denoteEq := r.meaningEq, bound } :: callees
   out := out.push r
   trace[Verified.reflect] "reflected {name} in {(← IO.monoMsNow) - start} ms, \
     {(← getRemainingHeartbeats) / 1000} heartbeats remaining"
-  closeReflection { sigs, prog, funs, meaning, out, callees, wraps, tableNames }
+  closeReflection { sigs, sigsExpr, prog, funs, meaning, out, callees, wraps, tableNames }
 
 structure MaterializedProgram where
   base : Name
@@ -470,14 +498,13 @@ structure MaterializedProgram where
 meta def materializeProgram (base : Name) (state : ProgramReflection)
     (poolOverride? : Option Lean.Expr := none) (minPages : Nat := 16)
     (exports? : Option Lean.Expr := none) : TermElabM MaterializedProgram := do
-  let sigs := state.sigs
   let prog := state.prog
   let funs := state.funs
   let meaning := state.meaning
   let out := state.out
   let wraps := state.wraps
   let tableNames := state.tableNames
-  let sigsExpr := listExpr (Lean.mkConst ``Sig) (sigs.map sigExpr)
+  let sigsExpr := state.sigsExpr
   addDefinition (base ++ `program) (mkApp (Lean.mkConst ``Prog) sigsExpr) prog
   addDefinition (base ++ `funs) (mkApp (Lean.mkConst ``Funs) sigsExpr) funs
   addTheorem (base ++ `meaning)
@@ -960,7 +987,7 @@ meta def elabVerifiedCompile : CommandElab
       liftTermElabM do
         let h ← Term.elabTerm (← `(Verified.ImplementsTables.lean $hStx)) none
         Term.synthesizeSyntheticMVarsNoPostponing
-        let h ← instantiateMVars h
+        let h ← statedIndex (← instantiateMVars h)
         let F ← leanFun r
         let proof ← selectProof names? (← wrapperProof (base ++ `funs) funsVal h F r
           (base ++ simple ++ `argsAgree) (base ++ simple ++ `resultAgree))
@@ -980,7 +1007,7 @@ meta def elabVerifiedCompile : CommandElab
             $progId $funsId $meaningId $tablesId $wrappersId
             (j := $(Lean.quote j)) rfl (hNoLiterals := $noLiterals)))) none
         Term.synthesizeSyntheticMVarsNoPostponing
-        let h ← instantiateMVars h
+        let h ← statedIndex (← instantiateMVars h)
         let proof ← selectProof names? (← wrapperProof (base ++ `funs) funsVal h (← leanFun r) r
           (base ++ simple ++ `argsAgree) (base ++ simple ++ `resultAgree)
           ``ImplementsTablesAligned.transferAgree)
@@ -1009,7 +1036,7 @@ meta def elabVerifiedCompile : CommandElab
                 (j := $(Lean.quote j)) rfl rfl rfl (hNoLiterals := $noLiterals))
           let h0 ← Term.elabTerm h0Stx none
           Term.synthesizeSyntheticMVarsNoPostponing
-          let h0 ← instantiateMVars h0
+          let h0 ← statedIndex (← instantiateMVars h0)
           let h0Ty ← instantiateMVars (← inferType h0)
           let #[_, _, ia, _, _, _, _, _, _, _, post] := h0Ty.getAppArgs
             | throwError "verified_compile: the wrapper's bounded theorem {h0Ty}"
@@ -1126,7 +1153,7 @@ meta def elabVerifiedCompile : CommandElab
         logWarning m!"verified_compile: the module is outside the subset of the translator to C: \
           {reason}"
     | none =>
-        let infos := (List.range nb).map (LeanExe.Native.callInfo capNat evaluated)
+        let infos := LeanExe.Native.callInfos capNat evaluated
         liftCoreM <| addLiteral (base ++ `translation_infos) (toTypeExpr (List (Option (List Nat))))
           (toExpr infos)
         let infosId := mkIdent (base ++ `translation_infos)
@@ -1153,20 +1180,20 @@ meta def elabVerifiedCompile : CommandElab
           theorem $inSubsetId : LeanExe.Native.InSubset $moduleId :=
             LeanExe.Native.inSubset_of_parts $moduleDecide $moduleDecide $countId
               fun k hk => ($partsId k hk).1))
-        -- The translation to C.  The native translator gives the list of the functions that it
-        -- contains, which follows from the parts; each function's theorem then follows from the
+        -- The translation to C.  The list of the functions that it contains follows from the
+        -- parts (`LeanExe.Native.funcsOfParts`); each function's theorem then follows from the
         -- function's theorem and its membership in that list.
-        match LeanExe.Native.translate capNat evaluated with
+        match LeanExe.Native.funcsOfParts capNat evaluated infos with
         | none =>
             logWarning m!"verified_compile: the module does not translate to C with \
               {capNat} pages"
-        | some t =>
+        | some funcs =>
             let funcsId := mkIdent (target.getId ++ `translation_funcs)
             let translationId := mkIdent (target.getId ++ `translation)
             let eqId := mkIdent (target.getId ++ `translation_eq)
             elabCommand (← `(set_option maxRecDepth 100000 in
               theorem $funcsId : (LeanExe.Native.translate $capTerm $moduleId).map
-                  LeanExe.Native.Translation.funcs = some $(Lean.quote t.funcs) :=
+                  LeanExe.Native.Translation.funcs = some $(Lean.quote funcs) :=
                 LeanExe.Native.translate_funcs_of_parts (infos := $infosId) $inSubsetId
                   $moduleDecide $moduleDecide $countId (by decide +kernel)
                   (fun k hk => ($partsId k hk).2) (by decide +kernel) (by decide +kernel)))
@@ -1178,7 +1205,7 @@ meta def elabVerifiedCompile : CommandElab
               (Option.some_get _).symm))
             elabCommand (← `(attribute [irreducible] $translationId:ident))
             for (simple, index, kind) in natives do
-              unless t.funcs.contains index do continue
+              unless funcs.contains index do continue
               let implId := mkIdent (base ++ simple ++ `implements)
               let nativeId := mkIdent (target.getId ++ simple ++ `native)
               let hk ← `(LeanExe.Native.translate_mem_funcs $eqId $funcsId (by decide))
@@ -1202,13 +1229,12 @@ meta def elabVerifiedCompile : CommandElab
         -- flag as above, and each function's theorem for it from `p.f.implements` and
         -- `p.f.aligned`.  A program with byte literals has no aligned theorems.
         if verified_compile.alignedNative.get (← getOptions) && !hasLiterals then
-          match LeanExe.Native.translate capNat evaluated true with
+          let infosA := LeanExe.Native.callInfos capNat evaluated true
+          match LeanExe.Native.funcsOfParts capNat evaluated infosA with
           | none =>
               logWarning m!"verified_compile: the module does not translate to C without the \
                 test of alignment with {capNat} pages"
-          | some t =>
-              let infosA := (List.range nb).map fun k =>
-                LeanExe.Native.callInfo capNat evaluated k true
+          | some funcs =>
               let infosAId ← if infosA == infos then pure infosId else do
                 liftCoreM <| addLiteral (base ++ `translationAligned_infos)
                   (toTypeExpr (List (Option (List Nat)))) (toExpr infosA)
@@ -1237,7 +1263,7 @@ meta def elabVerifiedCompile : CommandElab
               let eqAId := mkIdent (target.getId ++ `translationAligned_eq)
               elabCommand (← `(set_option maxRecDepth 100000 in
                 theorem $funcsAId : (LeanExe.Native.translate $capTerm $moduleId
-                    true).map LeanExe.Native.Translation.funcs = some $(Lean.quote t.funcs) :=
+                    true).map LeanExe.Native.Translation.funcs = some $(Lean.quote funcs) :=
                   LeanExe.Native.translate_funcs_of_parts (infos := $infosAId) $inSubsetId
                     $moduleDecide $moduleDecide $countId (by decide +kernel)
                     $partsAId (by decide +kernel) (by decide +kernel)))
@@ -1250,7 +1276,7 @@ meta def elabVerifiedCompile : CommandElab
                 (Option.some_get _).symm))
               elabCommand (← `(attribute [irreducible] $translationAId:ident))
               for (simple, index, kind) in natives do
-                unless t.funcs.contains index do continue
+                unless funcs.contains index do continue
                 let implId := mkIdent (base ++ simple ++ `implements)
                 let alignedId := mkIdent (base ++ simple ++ `aligned)
                 let nativeId := mkIdent (target.getId ++ simple ++ `nativeAligned)
