@@ -84,6 +84,28 @@ theorem natOfBytes_words : ∀ (ws : List UInt32) (k : Nat) (hk : k < ws.length)
       simp only [Nat.reducePow]
       omega
 
+/-- The bytes of words form the number whose base-2^32 digits are the words. -/
+theorem natOfBytes_flatMap_wordBytes : ∀ ws : List UInt32,
+    natOfBytes (ws.flatMap wordBytes) = digitsVal 4294967296 (ws.map UInt32.toNat)
+  | [] => rfl
+  | w :: ws => by
+      rw [List.flatMap_cons, natOfBytes_append, natOfBytes_wordBytes,
+        show (wordBytes w).length = 4 from rfl, natOfBytes_flatMap_wordBytes ws, List.map_cons,
+        digitsVal]
+
+theorem imageBytes_eq (is : List Instr) : imageBytes is = (is.map encode).flatMap wordBytes := by
+  simp only [imageBytes, List.flatMap_map]
+
+/-- The bytes of instructions form the number whose base-2^32 digits are the instructions'
+words, which `pairVal` computes in rounds. -/
+theorem natOfBytes_imageBytes (is : List Instr) :
+    natOfBytes (imageBytes is) = pairVal 64 4294967296 (is.map encodeNat) := by
+  rw [imageBytes_eq, natOfBytes_flatMap_wordBytes, pairVal_eq, List.map_map]
+  congr 1
+  apply List.map_congr_left
+  intro i _
+  exact toNat_encode i
+
 /-- A code map that holds the bytes of a file holds the words whose bytes the file holds, each at
 its address. -/
 theorem code_of_file {ws : List UInt32} {n len : Nat} {org : UInt32}
