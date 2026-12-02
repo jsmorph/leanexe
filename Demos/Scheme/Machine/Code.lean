@@ -23,8 +23,9 @@ top-level variable is its symbol.
 
 The environment of a call holds the fixed variables from the first, then the rest variable, then
 the environment of the closure, so the position of the `i`-th fixed variable is `i` within the
-body.  The count of a node of a call, an `if`, a `set!`, or a definition holds the source location
-of its form. -/
+body.  The count of the node of a call, a `lambda`, an `if`, a `set!`, or a definition holds the
+source location of its form, and so does the count of the `C_LAMBDA` node that holds a `begin`'s
+body while the expander expands it, which the `begin`'s code does not keep. -/
 
 namespace Demos.Scheme.Machine
 
