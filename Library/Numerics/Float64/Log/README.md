@@ -73,7 +73,7 @@ The theorems are in [the logarithm theorem module](LogTheorem.lean), [the main p
 | `log_bytes_accuracy` | `Log.compiled.module` encodes to bytes that decode to it, exports function 5 as `log`, starts in a `Ready` store, and every call from a `Ready` store returns the bits of `Log.log x`, within one step for finite `x` with positive value, and leaves a `Ready` store.  The statement covers every call in a sequence of calls to `log`. |
 | `LogFile.log_file`, `log_file_decode` | `build/verified/log.wasm` holds `encode Log.compiled.module` and decodes to the module of `log_bytes_accuracy`. |
 
-Each declaration of these modules has a `#print axioms` line, and each reports `[propext, Classical.choice, Quot.sound]`.  `tests/verified/run.sh` builds `Library.Numerics.Float64.Log.LogTheorem`, checks `LogFile.lean` against the `log.wasm` that it writes earlier in the same run, and fails unless both file theorems report exactly the three permitted axioms.  Its run passes that check and prints the permitted report for every declaration of `LogMain` and `LogTheorem`.
+Each declaration of these modules has a `#print axioms` line, and each reports `[propext, Classical.choice, Quot.sound]`.  `make file-log` writes `log.wasm`, checks `LogFile.lean` against it, and fails unless both file theorems report only the three permitted axioms.
 
 The Bessel proofs use the modules `LogNearMain` and `LogNearAll`.  `LogNearMain.core_near`, `normal_near`, and `subnormal_near` state the main path's error as a distance: the result is finite and within `u |log x| + 2^-59` of `log x`.  `LogNearAll.log_near` extends this to every finite `x` with positive value, with the bound `(6/5) u |log x| + 2^-59`.  These theorems report only the three permitted axioms.
 
@@ -81,7 +81,7 @@ The Bessel proofs use the modules `LogNearMain` and `LogNearAll`.  `LogNearMain.
 
 ### Modules
 
-The proof's own modules, in `Library/Numerics/Float64/Log/`, import the implementation, `LogFile` contains the file theorems, and the proof reuses `ExpReductionBounds` for `ln 2`.  The table lists them by stage, in dependency order within each stage.  [The library aggregate](../../../../Library.lean) imports `LogTheorem` indirectly through `Log2Theorem`, and `tests/verified/run.sh` builds `Library.Numerics.Float64.Log.LogTheorem` before it checks the file theorem.
+The proof's own modules, in `Library/Numerics/Float64/Log/`, import the implementation, `LogFile` contains the file theorems, and the proof reuses `ExpReductionBounds` for `ln 2`.  The table lists them by stage, in dependency order within each stage.  [The library aggregate](../../../../Library.lean) imports `LogTheorem` indirectly through `Log2Theorem`.
 
 | Stage | Modules | Content |
 |---|---|---|
@@ -134,7 +134,7 @@ The proof divides the main path into a lemma of real arithmetic, `target_close`,
 
 [The accuracy check](../../../../tests/TestSupport/Numerics/LogAccuracy.lean) compares `Log.log` natively with the double nearest to `log x` computed by [the integer reference](../../../../tests/TestSupport/Numerics/Reference.lean), and it fails at the first result more than one step away.  It first checks every table entry against its center.  Its 340,076 arguments are 100,001 evenly spaced values from 0 to 20, 100,001 from 0.9 to 1.1, 100,000 hashed positive values over all exponents, 40,000 doubles on both sides of 1 at hashed distances of up to `2^36` units, the five doubles at and around each of 11 boundaries of the paths, the binades, and the subnormals, nine special and negative values, and the ten inputs of `WorstCases.log`.  Those ten are the double-precision inputs that give the largest known `log` errors in Tables 4 to 11 of Gladman, Innocente, Mather, Ozaki, and Zimmermann's report [11], whose Table 3 lists 0.520 units for GNU libc 2.44, Musl, and the Arm Performance Library and 0.946 for FreeBSD 15.1.
 
-In a run of `tests/verified/run.sh`, all 340,076 results lie within one step of the reference, and 234 of them differ from it, so the largest measured distance equals the proved bound.  The C library of the test run lies within one step at the same arguments, with 233 results unequal to the reference.  The reference's docstrings state its truncation errors, below `2^-230` relative, and no theorem proves them.  Such an error can change the reference only for an exact value within that distance of a midpoint between two doubles, where the reference may name the other double beside the midpoint.
+In a run of the accuracy check, all 340,076 results lie within one step of the reference, and 234 of them differ from it, so the largest measured distance equals the proved bound.  The C library of the test run lies within one step at the same arguments, with 233 results unequal to the reference.  The reference's docstrings state its truncation errors, below `2^-230` relative, and no theorem proves them.  Such an error can change the reference only for an exact value within that distance of a midpoint between two doubles, where the reference may name the other double beside the midpoint.
 
 ## Limits
 

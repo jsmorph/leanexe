@@ -34,20 +34,19 @@ error relative to the exact length.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.ScaledHypot.Compiled
+lake build Examples.ScaledHypot.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.ScaledHypot.Compiled Examples.ScaledHypot.compiled.module build/verified/scaledHypot.wasm
 build/tools/leanexe-wasmtime-host call build/verified/scaledHypot.wasm scaledHypot f64 \
   f64:4613937818241073152 f64:4616189618054758400 f64:4617315517961601024
-tests/verified/run.sh --cases scaledHypot
-tests/native/verified.sh --module scaledHypot
+make file-scaledHypot cases-scaledHypot
+make native-verified-scaledHypot
 ```
 
 The first commands build the verified compilation and its theorems, write the module, and call it in
 the Wasmtime host, with the setup of [the repository README](../../README.md#commands).  The
-arguments are 3.0, 4.0, and 5.0, and the call prints 4607182418800017408, the bits of 1.0.  [The
-verified driver](../../tests/verified/run.sh) runs the inputs of [`Cases.lean`](Cases.lean), with
+arguments are 3.0, 4.0, and 5.0, and the call prints 4607182418800017408, the bits of 1.0.  `make cases` runs the inputs of [`Cases.lean`](Cases.lean), with
 special values, arbitrary bit patterns, and a zero scale, in Wasmtime against native Lean, and [the
 native driver](../../tests/native/verified.sh) runs them on the module's translation to C, compiled
 with CompCert.  The cases state that a call allocates no block.

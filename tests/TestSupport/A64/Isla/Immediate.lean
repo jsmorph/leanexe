@@ -14,7 +14,7 @@ Theorems of `Agrees` for the immediate and move forms of `LeanExe/A64/Machine.le
 `tcg` and `kvm` with the arguments `tcr`, and each holds for every value of every field of its
 opcode, register 31 included, and for every state.  The two traces of each form are equal, so the
 theorem under `kvm` follows from the theorem under `tcg` as in `Register.lean`, and
-`tests/isla/theorems.sh` elaborates the module and prints the axioms of its theorems.
+`make isla` elaborates the module and prints the axioms of its theorems.
 
 Each proof follows `addReg_tcg`: `isla_fwd` takes every path of the trace to its outcome, and the
 backward direction builds one path for each case of register 31 among the register fields.
@@ -24,7 +24,7 @@ the zero register elsewhere.  `MOVZ` and `MOVK` shift the immediate by `concat h
 their proofs take the four values of `hw` in turn, which leaves numbers for the shifts and masks.
 Each TCG proof runs inside `without_info`, as in `Register.lean`.  The command-line driver keeps
 every command's info tree to the end of the file, and with the info trees of the walks the
-elaboration under `tests/isla/theorems.sh` reached a resident set of 8,576 MiB and the script's
+elaboration under `make isla` reached a resident set of 8,576 MiB and the script's
 `MemoryHigh` of 8 GiB, against 5,262 MiB without them.
 
 The trace of `LSR` computes `UBFM` with the shift as `immr` and 63 as `imms`, through a rotation,

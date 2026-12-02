@@ -47,21 +47,19 @@ words.  [The journal](journal.md) records the run.
 tools/verified-request-check runningMax
 build/tools/leanexe-wasmtime-host call build/verified-request/runningMax/runningMax.wasm compute \
   array-u64 array-u64:3,1,4,1,5,9,2,6
-tests/verified/run.sh --cases runningMax
-tests/native/verified.sh --module runningMax
+make file-runningMax cases-runningMax
+make native-verified-runningMax
 ```
 
 `tools/verified-request-check runningMax` checks the hashes of the reviewed specification and
 samples, writes the statement of `compute_callSpec`, requires the theorem to prove it with the three
-axioms, and runs the 21 samples in Wasmtime and, with CompCert's `ccomp` and `clightgen`, in the
-module's translation to C.  It prints the theorem line, the module, `samples: 21 passed, 0
-failed`, and `native samples: 21 passed, 0 failed`.  The call prints `[3, 3, 4, 4, 5, 9, 9, 9]`.
-[The verified driver](../../tests/verified/run.sh) runs the samples of [the verified
+axioms, and runs the 21 samples in Wasmtime and in the module's translation to C, which needs
+CompCert's `ccomp` and `clightgen`.  It exits with status 0 when every check passes.  The call
+prints `[3, 3, 4, 4, 5, 9, 9, 9]`.  `make cases-runningMax` runs the samples of [the verified
 cases](../../Verified/Examples/Cases.lean) in Wasmtime against `expected` and requires two blocks to
-stay allocated after each call, the input and the result.  [The native
-driver](../../tests/native/verified.sh) runs the same cases on the module's translation to C,
-compiled with CompCert, which takes `ccomp`, `clightgen`, and the runtime directory as its header
-describes.
+stay allocated after each call, the input and the result.  `make native-verified` runs the same
+cases on the module's translation to C, which [the native driver](../../tests/native/verified.sh)
+compiles with CompCert's `ccomp`, `clightgen`, and run-time library, as its header describes.
 
 ## Related examples
 

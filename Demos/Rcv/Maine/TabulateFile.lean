@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! The file theorems of `build/verified/rcvMaine.wasm`, which `tests/verified/run.sh` checks after
+/-! The file theorems of `build/verified/rcvMaine.wasm`, which `make file-theorems` checks after
 it writes the file: the file holds `encode compiled.module`, and it decodes to the module of
 `compiled.bytes`, whose exports `Demos/Rcv/Maine/TabulateCall.lean` describes. -/
 

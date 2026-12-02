@@ -7,7 +7,7 @@ public import TestSupport.M7.ShaLoop
 /-!
 The kernel's check of the image of the SHA-256 step `shaUsart3Tick` for the NUCLEO-F767ZI with the
 initialization `initOvrdis`, which `m7-windows sha-ovrdis-board` writes, `sha-ovrdis.bin`, and the
-theorems over that file.  `tests/baremetal/m7-board.sh check sha-ovrdis` elaborates this file in
+theorems over that file.  `make m7-board-sha-ovrdis` elaborates this file in
 the directory of the image, so that `file_nat%` and `file_size%` read it, and no build target
 includes it.  The image differs from `sha.bin` in its initialization, which writes `OVRDIS` to
 `USART_CR3` before the write of `USART_CR1` that sets UE, and in the addresses that follow it.

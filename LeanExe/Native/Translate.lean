@@ -590,6 +590,106 @@ def callArgs (base : Nat) : List VT → List expr
   | [] => []
   | t :: ts => tmp base t :: callArgs (base + 1) ts
 
+/-- The runs of equal types in `t` repeated `k` times and then `rest`, after the runs `acc` in
+reverse order. -/
+def runsFrom : List VT → VT → Nat → List (VT × Nat) → List (VT × Nat)
+  | [], t, k, acc => ((t, k) :: acc).reverse
+  | u :: rest, t, k, acc =>
+      if u = t then runsFrom rest t (k + 1) acc else runsFrom rest u 1 ((t, k) :: acc)
+
+/-- The runs of equal types in a list, each a type and its count. -/
+def runsOf : List VT → List (VT × Nat)
+  | [] => []
+  | t :: rest => runsFrom rest t 1 []
+
+/-- The `i`-th type of the list whose runs are `rs`. -/
+def runsGet : List (VT × Nat) → Nat → Option VT
+  | [], _ => none
+  | (t, k) :: rest, i => if i < k then some t else runsGet rest (i - k)
+
+/-- The type of local `i`, `c.locals[i]?` (`localTy_eq`).  The checks of `verified_compile`
+evaluate the translation of each function in the kernel, where `c.locals[i]?` takes `i` steps for
+each access to a local.  The kernel computes the runs of `c.locals` once per function, and
+`runsGet` takes one step per run. -/
+def localTy (c : FCtx) (i : Nat) : Option VT := runsGet (runsOf c.locals) i
+
+/-- The list of the runs `rs`. -/
+def runsList (rs : List (VT × Nat)) : List VT := rs.flatMap fun (t, k) => List.replicate k t
+
+theorem runsGet_eq (rs : List (VT × Nat)) (i : Nat) : runsGet rs i = (runsList rs)[i]? := by
+  induction rs generalizing i with
+  | nil => rfl
+  | cons r rest ih =>
+    obtain ⟨t, k⟩ := r
+    simp only [runsGet, runsList, List.flatMap_cons]
+    by_cases h : i < k
+    · simp [h, List.getElem?_append_left]
+    · rw [List.getElem?_append_right (by simpa using h), List.length_replicate, ite_eq_right h, ih]
+      rfl
+
+theorem runsList_runsFrom (l : List VT) (t : VT) (k : Nat) (acc : List (VT × Nat)) :
+    runsList (runsFrom l t k acc) = runsList acc.reverse ++ List.replicate k t ++ l := by
+  induction l generalizing t k acc with
+  | nil => simp [runsFrom, runsList]
+  | cons u rest ih =>
+    simp only [runsFrom]
+    split
+    · rename_i h
+      subst h
+      rw [ih, List.replicate_succ', List.append_assoc, List.append_assoc, List.append_assoc,
+        List.singleton_append]
+    · rw [ih]
+      simp [runsList, List.append_assoc]
+
+@[simp] theorem localTy_eq (c : FCtx) (i : Nat) : localTy c i = c.locals[i]? := by
+  rw [localTy, runsGet_eq]
+  cases h : c.locals with
+  | nil => rfl
+  | cons t rest => rw [runsOf, runsList_runsFrom]; simp [runsList]
+
+/-- `localTy` in compiled code, where nothing keeps the runs of `c.locals` from one call to the next:
+the lookup in the list. -/
+def localTyList (c : FCtx) (i : Nat) : Option VT := c.locals[i]?
+
+@[csimp] theorem localTy_eq_list : @localTy = @localTyList := by
+  funext c i
+  exact localTy_eq c i
+
+/-- `σ` without its top `n` types, by matching `σ`, or `none` when `σ` has fewer than `n`. -/
+def dropMatch : Nat → List VT → Option (List VT)
+  | 0, σ => some σ
+  | _ + 1, [] => none
+  | n + 1, _ :: σ => dropMatch n σ
+
+/-- `pops L σ n` (`popsMatch_eq`), whose stack is a tail of `σ` itself.  The kernel evaluates
+`trInstr` lazily, and `some (σ.drop n)` leaves the `drop` unevaluated in the next instruction's
+stack, so that each later instruction evaluated the `drop` of every instruction before it. -/
+def popsMatch (L : List Label) (σ : List VT) (n : Nat) : Option (List VT) :=
+  if curBase L + n ≤ σ.length then dropMatch n σ else none
+
+/-- `some (r.toList ++ σ)` (`pushSome_eq`), the stack after a construct with the result `r`, with
+the match on `r` made when the kernel evaluates the option, for the reason of `popsMatch`. -/
+def pushSome (r : Option VT) (σ : List VT) : Option (List VT) :=
+  match r with
+  | some t => some (t :: σ)
+  | none => some σ
+
+theorem dropMatch_eq : ∀ (n : Nat) (σ : List VT), n ≤ σ.length → dropMatch n σ = some (σ.drop n)
+  | 0, _, _ => rfl
+  | _ + 1, [], h => by simp at h
+  | n + 1, _ :: σ, h => dropMatch_eq n σ (by simpa using h)
+
+@[simp] theorem popsMatch_eq (L : List Label) (σ : List VT) (n : Nat) :
+    popsMatch L σ n = pops L σ n := by
+  unfold popsMatch pops
+  split
+  · rw [dropMatch_eq n σ (by omega)]
+  · rfl
+
+@[simp] theorem pushSome_eq (r : Option VT) (σ : List VT) :
+    pushSome r σ = some (r.toList ++ σ) := by
+  cases r <;> rfl
+
 mutual
 
 /-- The statement of `inst` from the stack `σ` with `n` call sites so far, the stack after it
@@ -599,17 +699,17 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
   let h := σ.length
   match inst with
   | .localGet i => do
-      let t ← c.locals[i]?
+      let t ← localTy c i
       pure (.Sset (slotId h t) (.Etempvar (localId i) t.ty), some (t :: σ), n)
   | .localSet i => do
-      let t ← c.locals[i]?
-      let σ' ← pops L σ 1
+      let t ← localTy c i
+      let σ' ← popsMatch L σ 1
       if σ.head? = some t then
         pure (.Sset (localId i) (tmp (h - 1) t), some σ', n)
       else none
   | .localTee i => do
-      let t ← c.locals[i]?
-      let _ ← pops L σ 1
+      let t ← localTy c i
+      let _ ← popsMatch L σ 1
       if σ.head? = some t then
         pure (.Sset (localId i) (tmp (h - 1) t), some σ, n)
       else none
@@ -618,7 +718,7 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
         some (.Sset (slotId h .i64) (.Evar (globalId i) tulong), some (.i64 :: σ), n)
       else none
   | .globalSet i => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if i < c.nglobals ∧ σ.head? = some .i64 then
         pure (.Sassign (.Evar (globalId i) tulong) (tmp (h - 1) .i64), some σ', n)
       else none
@@ -626,13 +726,13 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
   | .constI64 k => some (.Sset (slotId h .i64) (.Econst_long k tulong), some (.i64 :: σ), n)
   | .addI64 | .subI64 | .mulI64 | .andI64 | .orI64 | .xorI64 => do
       let op ← i64Op inst
-      let σ' ← pops L σ 2
+      let σ' ← popsMatch L σ 2
       if σ.take 2 = [.i64, .i64] then
         pure (.Sset (slotId (h - 2) .i64) (.Ebinop op (tmp (h - 2) .i64) (tmp (h - 1) .i64) tulong),
           some (.i64 :: σ'), n)
       else none
   | .shlI64 | .shrUI64 => do
-      let σ' ← pops L σ 2
+      let σ' ← popsMatch L σ 2
       let op : binary_operation := if inst matches .shlI64 then .Oshl else .Oshr
       if σ.take 2 = [.i64, .i64] then
         pure (.Sset (slotId (h - 2) .i64)
@@ -641,7 +741,7 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
           some (.i64 :: σ'), n)
       else none
   | .divUI64 | .remUI64 => do
-      let σ' ← pops L σ 2
+      let σ' ← popsMatch L σ 2
       let op : binary_operation := if inst matches .divUI64 then .Odiv else .Omod
       if σ.take 2 = [.i64, .i64] then
         pure (.Ssequence
@@ -653,14 +753,14 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
       else none
   | .eqI64 | .neI64 | .ltUI64 | .leUI64 | .geUI64 => do
       let op ← i64Cmp inst
-      let σ' ← pops L σ 2
+      let σ' ← popsMatch L σ 2
       if σ.take 2 = [.i64, .i64] then
         pure (.Sset (slotId (h - 2) .i32)
             (.Ecast (.Ebinop op (tmp (h - 2) .i64) (tmp (h - 1) .i64) tint) tuint),
           some (.i32 :: σ'), n)
       else none
   | .ltSI64 | .leSI64 => do
-      let σ' ← pops L σ 2
+      let σ' ← popsMatch L σ 2
       let op : binary_operation := if inst matches .ltSI64 then .Olt else .Ole
       if σ.take 2 = [.i64, .i64] then
         pure (.Sset (slotId (h - 2) .i32)
@@ -669,7 +769,7 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
           some (.i32 :: σ'), n)
       else none
   | .shrSI64 => do
-      let σ' ← pops L σ 2
+      let σ' ← popsMatch L σ 2
       if σ.take 2 = [.i64, .i64] then
         pure (.Sset (slotId (h - 2) .i64)
             (.Ecast (.Ebinop .Oshr (.Ecast (tmp (h - 2) .i64) tlong)
@@ -677,45 +777,45 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
           some (.i64 :: σ'), n)
       else none
   | .eqzI64 => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .i64 then
         pure (.Sset (slotId (h - 1) .i32)
             (.Ecast (.Ebinop .Oeq (tmp (h - 1) .i64) (.Econst_long 0 tulong) tint) tuint),
           some (.i32 :: σ'), n)
       else none
   | .eq => do
-      let σ' ← pops L σ 2
+      let σ' ← popsMatch L σ 2
       if σ.take 2 = [.i32, .i32] then
         pure (.Sset (slotId (h - 2) .i32)
             (.Ecast (.Ebinop .Oeq (tmp (h - 2) .i32) (tmp (h - 1) .i32) tint) tuint),
           some (.i32 :: σ'), n)
       else none
   | .eqz => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .i32 then
         pure (.Sset (slotId (h - 1) .i32)
             (.Ecast (.Ebinop .Oeq (tmp (h - 1) .i32) (cint 0) tint) tuint),
           some (.i32 :: σ'), n)
       else none
   | .and => do
-      let σ' ← pops L σ 2
+      let σ' ← popsMatch L σ 2
       if σ.take 2 = [.i32, .i32] then
         pure (.Sset (slotId (h - 2) .i32)
             (.Ebinop .Oand (tmp (h - 2) .i32) (tmp (h - 1) .i32) tuint),
           some (.i32 :: σ'), n)
       else none
   | .wrapI64 => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .i64 then
         pure (.Sset (slotId (h - 1) .i32) (.Ecast (tmp (h - 1) .i64) tuint), some (.i32 :: σ'), n)
       else none
   | .extendUI32 => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .i32 then
         pure (.Sset (slotId (h - 1) .i64) (.Ecast (tmp (h - 1) .i32) tulong), some (.i64 :: σ'), n)
       else none
   | .load64 off => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .i32 then
         let t := slotId (h - 1) .i64
         pure (.Ssequence (addrStmt t (tmp (h - 1) .i32) off)
@@ -725,7 +825,7 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
           some (.i64 :: σ'), n)
       else none
   | .store64 off => do
-      let σ' ← pops L σ 2
+      let σ' ← popsMatch L σ 2
       if σ.take 2 = [.i64, .i32] then
         let t := slotId (h - 2) .i64
         let v := tmp (h - 1) .i64
@@ -736,7 +836,7 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
           some σ', n)
       else none
   | .load8U off => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .i32 then
         let t := slotId (h - 1) .i64
         pure (.Ssequence (addrStmt t (tmp (h - 1) .i32) off)
@@ -745,7 +845,7 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
           some (.i32 :: σ'), n)
       else none
   | .store8 off => do
-      let σ' ← pops L σ 2
+      let σ' ← popsMatch L σ 2
       if σ.take 2 = [.i32, .i32] then
         let t := slotId (h - 2) .i64
         pure (.Ssequence (addrStmt t (tmp (h - 2) .i32) off)
@@ -755,7 +855,7 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
       else none
   | .memorySize => some (.Sset (slotId h .i32) pagesVar, some (.i32 :: σ), n)
   | .memoryGrow => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .i32 then
         let t := slotId (h - 1) .i64
         let r := slotId (h - 1) .i32
@@ -771,7 +871,7 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
   | .f64Const v => some (f64ConstStmt h v, some (.f64 :: σ), n)
   | .f64Add | .f64Sub | .f64Mul | .f64Div => do
       let op ← f64Op inst
-      let σ' ← pops L σ 2
+      let σ' ← popsMatch L σ 2
       if σ.take 2 = [.f64, .f64] then
         pure (.Ssequence
             (.Sset (slotId (h - 2) .f64) (.Ebinop op (tmp (h - 2) .f64) (tmp (h - 1) .f64) tdouble))
@@ -779,7 +879,7 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
           some (.f64 :: σ'), n)
       else none
   | .f64Sqrt => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .f64 then
         pure (.Ssequence
             (.Ssequence (.Scall (some (callId n)) sqrtVar [tmp (h - 1) .f64])
@@ -789,44 +889,44 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
       else none
   | .f64Eq | .f64Lt | .f64Le => do
       let op ← f64Cmp inst
-      let σ' ← pops L σ 2
+      let σ' ← popsMatch L σ 2
       if σ.take 2 = [.f64, .f64] then
         pure (.Sset (slotId (h - 2) .i32)
             (.Ecast (.Ebinop op (tmp (h - 2) .f64) (tmp (h - 1) .f64) tint) tuint),
           some (.i32 :: σ'), n)
       else none
   | .f64Abs => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .f64 then
         pure (.Sset (slotId (h - 1) .f64) (.Eunop .Oabsfloat (tmp (h - 1) .f64) tdouble),
           some (.f64 :: σ'), n)
       else none
   | .f64ConvertI64U => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .i64 then
         pure (.Sset (slotId (h - 1) .f64) (.Ecast (tmp (h - 1) .i64) tdouble), some (.f64 :: σ'), n)
       else none
   | .f64ReinterpretI64 => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .i64 then
         pure (punStore (tmp (h - 1) .i64) (h - 1), some (.f64 :: σ'), n)
       else none
   | .i64ReinterpretF64 => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .f64 then
         pure (.Ssequence (.Sassign (punAt tdouble) (tmp (h - 1) .f64))
             (.Sset (slotId (h - 1) .i64) (punAt tulong)),
           some (.i64 :: σ'), n)
       else none
   | .i64TruncSatF64U => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .f64 then
         pure (truncSatStmt (h - 1), some (.i64 :: σ'), n)
       else none
   | .f32Const v => some (f32ConstStmt h v, some (.f32 :: σ), n)
   | .f32Add | .f32Sub | .f32Mul | .f32Div => do
       let op ← f32Op inst
-      let σ' ← pops L σ 2
+      let σ' ← popsMatch L σ 2
       if σ.take 2 = [.f32, .f32] then
         pure (.Ssequence
             (.Sset (slotId (h - 2) .f32) (.Ebinop op (tmp (h - 2) .f32) (tmp (h - 1) .f32) tfloat))
@@ -834,50 +934,50 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
           some (.f32 :: σ'), n)
       else none
   | .f32Sqrt => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .f32 then pure (sqrt32Stmt (h - 1) n, some (.f32 :: σ'), n + 1)
       else none
   | .f32Nearest => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .f32 then pure (nearest32Stmt (h - 1), some (.f32 :: σ'), n)
       else none
   | .f32Eq | .f32Lt | .f32Le => do
       let op ← f32Cmp inst
-      let σ' ← pops L σ 2
+      let σ' ← popsMatch L σ 2
       if σ.take 2 = [.f32, .f32] then
         pure (.Sset (slotId (h - 2) .i32)
             (.Ecast (.Ebinop op (tmp (h - 2) .f32) (tmp (h - 1) .f32) tint) tuint),
           some (.i32 :: σ'), n)
       else none
   | .f32Abs => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .f32 then pure (abs32Stmt (h - 1), some (.f32 :: σ'), n)
       else none
   | .f32ConvertI64U => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .i64 then
         pure (.Sset (slotId (h - 1) .f32) (.Ecast (tmp (h - 1) .i64) tfloat), some (.f32 :: σ'), n)
       else none
   | .f32ConvertI32S => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .i32 then
         pure (.Sset (slotId (h - 1) .f32) (.Ecast (.Ecast (tmp (h - 1) .i32) tint) tfloat),
           some (.f32 :: σ'), n)
       else none
   | .f32ReinterpretI32 => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .i32 then pure (punStore32 (tmp (h - 1) .i32) (h - 1), some (.f32 :: σ'), n)
       else none
   | .i32ReinterpretF32 => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .f32 then pure (punBits32 (h - 1) (h - 1), some (.i32 :: σ'), n)
       else none
   | .i64TruncSatF32U => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .f32 then pure (truncSat32UStmt (h - 1), some (.i64 :: σ'), n)
       else none
   | .i32TruncSatF32S => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .f32 then pure (truncSat32SStmt (h - 1), some (.i32 :: σ'), n)
       else none
   | .unreachable => some (trapStmt trapUnreachable c.result, none, n)
@@ -885,7 +985,7 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
       let s ← brStmt L σ k
       pure (s, none, n)
   | .br_if k => do
-      let σ' ← pops L σ 1
+      let σ' ← popsMatch L σ 1
       if σ.head? = some .i32 then
         let s ← brStmt L σ' k
         pure (.Sifthenelse (tmp (h - 1) .i32) s .Sskip, some σ', n)
@@ -903,7 +1003,7 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
           else none
   | .call k => do
       let (ps, rs) ← (c.sigs[k]?).join
-      let σ' ← pops L σ ps.length
+      let σ' ← popsMatch L σ ps.length
       if σ.take ps.length = ps.reverse then
         let callee : expr := .Evar (funId k) (funType ps rs)
         let args := callArgs (h - ps.length) ps
@@ -919,7 +1019,7 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
             pure (.Ssequence
                 (.Ssequence (.Scall none callee args) (seqList (resLoads rs 0 (h - ps.length))))
                 (callCheck c.result),
-              some (rs.reverse ++ σ'), n)
+              some (rs.reverseAux σ'), n)
       else none
   | .block pa ra body pts rts => do
       if blockTypeOk pa ra pts rts then
@@ -927,7 +1027,7 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
         let parent ← L.head?
         let L' := { isLoop := false, base := h, result := r : Label } :: L
         let (s, n') ← trProg c L' σ (r.toList ++ σ) n body
-        pure (.Ssequence (wrapLoop s) (dispatch parent), some (r.toList ++ σ), n')
+        pure (.Ssequence (wrapLoop s) (dispatch parent), pushSome r σ, n')
       else none
   | .loop pa ra body pts rts => do
       if blockTypeOk pa ra pts rts then
@@ -935,19 +1035,19 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
         let parent ← L.head?
         let L' := { isLoop := true, base := h, result := none : Label } :: L
         let (s, n') ← trProg c L' σ (r.toList ++ σ) n body
-        pure (.Ssequence (wrapLoop s) (dispatch parent), some (r.toList ++ σ), n')
+        pure (.Ssequence (wrapLoop s) (dispatch parent), pushSome r σ, n')
       else none
   | .iff pa ra thn els pts rts => do
       if blockTypeOk pa ra pts rts then
         let r ← (rts.head?).mapM VT.ofValueType
         let parent ← L.head?
-        let σ' ← pops L σ 1
+        let σ' ← popsMatch L σ 1
         if σ.head? = some .i32 then
           let L' := { isLoop := false, base := h - 1, result := r : Label } :: L
           let (s1, n1) ← trProg c L' σ' (r.toList ++ σ') n thn
           let (s2, n2) ← trProg c L' σ' (r.toList ++ σ') n1 els
           pure (.Ssequence (wrapLoop (.Sifthenelse (tmp (h - 1) .i32) s1 s2)) (dispatch parent),
-            some (r.toList ++ σ'), n2)
+            pushSome r σ', n2)
         else none
       else none
   | _ => none
@@ -1130,7 +1230,7 @@ def byteStore (cap : Nat) (a : Nat) (b : UInt8) : statement :=
 /-- The stores that write the bytes `bs` from the address `a`: a word store where `a` is a
 multiple of 8 and eight bytes remain, and a byte store otherwise.  The recursion is structural
 on the bytes, so that the kernel evaluates the stores of a module's data, as the checks of
-`clightn/check.sh` require. -/
+`clightn/check.py` require. -/
 def initStores (cap : Nat) : Nat → List UInt8 → List statement
   | a, b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest' =>
       if a % 8 = 0 then

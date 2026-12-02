@@ -10,7 +10,7 @@ public import LeanExe.A64.Isla.TraceElab
 The theorem of `Agrees` for `DSB SY` of `LeanExe/M7/Machine.lean`, from the trace of `tests/isla/m7`
 under the profile `sys` of `LeanExe/M7/Isla/Profile.lean`.  It holds for every machine whose
 program counter plus 4 is below 2^32, every platform, and every sequence of device values.
-`tests/isla/m7-theorems.sh` elaborates the module and prints the axioms of its theorem.
+`make m7-isla` elaborates the module and prints the axioms of its theorem.
 
 The opcode of `DSB SY` matches the decode clause of B T3 with the condition 1110, which writes
 `__currentCond` and sends the opcode to another encoding through an SEE exception, so the trace

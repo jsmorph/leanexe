@@ -8,7 +8,7 @@ public import LeanExe.M7.Proof.Parts
 
 /-!
 The kernel's check of the code of the gateway for USART3 that `m7-windows image gateway-usart3`
-writes, in parts.  `tests/baremetal/m7-image.sh` elaborates this file in the directory of that file,
+writes, in parts.  `make m7-image` elaborates this file in the directory of that file,
 so `file_nat%` and `file_size%` read it, and no build target includes it.  The check of the whole
 file as one declaration does not fit 16 GiB, so each part has a declaration of its own: `main`,
 the step `gwTickUsart3`, `gwTickWith`, two groups of the other functions that calls reach from the

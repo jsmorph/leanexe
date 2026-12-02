@@ -1,0 +1,30 @@
+prestat granted native 1
+prestat granted qemu-aarch64 1
+prestat closed native 1
+prestat closed qemu-aarch64 1
+prestat file native 1
+prestat file qemu-aarch64 1
+prestat stdin-closed native 67 0
+prestat stdin-closed qemu-aarch64 67 0
+prestat strace-stdin-closed 67 openat(0x3, PATH, 0x84000, 0) 0 execve openat exit_group exit_group(67)
+prestat strace 0 openat(0x3, PATH, 0x84000, 0) 1 closed
+prestat openat:error=EPERM 67 0 execve openat exit_group exit_group(67)
+prestat openat:error=EACCES 67 0 execve openat exit_group exit_group(67)
+prestat openat:retval=3 67 0 execve openat exit_group exit_group(67)
+prestat close:retval=5 67 0 execve openat close exit_group exit_group(67)
+prestat close:error=EIO 0
+numbers granted native 1
+numbers granted qemu-aarch64 1
+numbers closed native 1
+numbers closed qemu-aarch64 1
+numbers file native 1
+numbers file qemu-aarch64 1
+numbers stdin-closed native 67 0
+numbers stdin-closed qemu-aarch64 67 0
+numbers strace-stdin-closed 67 openat(0x3, PATH, 0x84000, 0) 0 execve openat exit_group exit_group(67)
+numbers strace 0 openat(0x3, PATH, 0x84000, 0) 1 closed
+numbers openat:error=EPERM 67 0 execve openat exit_group exit_group(67)
+numbers openat:error=EACCES 67 0 execve openat exit_group exit_group(67)
+numbers openat:retval=3 67 0 execve openat exit_group exit_group(67)
+numbers close:retval=5 67 0 execve openat close exit_group exit_group(67)
+numbers close:error=EIO 0

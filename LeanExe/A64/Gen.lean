@@ -11,7 +11,7 @@ public import LeanExe.CallGraph
 The code generator of the AArch64 back end: from a function of a module of the verified
 compiler and its arguments, a bare-metal program of the model's instruction forms whose `main`
 calls the function, writes its result to the UART, and returns 0 to the startup code of
-`tools/baremetal/start.S`.  It covers the Wasm forms of GCD's loop, the integer comparisons and
+`baremetal/start.S`.  It covers the Wasm forms of GCD's loop, the integer comparisons and
 operations of the C path's subset, calls, globals, the 64-bit loads and stores of linear memory,
 the f64 forms that the verified compiler emits: constants, the reinterpretations,
 `f64ConvertI64U`, `i64TruncSatF64U`, `f64Add`, `f64Sub`, `f64Mul`, `f64Div`, `f64Sqrt`, `f64Abs`,

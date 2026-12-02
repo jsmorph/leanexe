@@ -5,7 +5,7 @@ public import TestSupport.Host
 
 @[expose] public section
 
-/-! Cases of the geolocation module for `tests/verified/run.sh --cases geolocation`: an emitter on
+/-! Cases of the geolocation module for `make file-geolocation cases-geolocation`: an emitter on
 the ellipsoid seen by four receivers at medium altitude with time differences, frequency
 differences, and both, receiver intervals, an emitter on an aircraft, the whole Earth as region,
 a region without the emitter, a region at the pole, the levels and the cap, receivers in the TEME

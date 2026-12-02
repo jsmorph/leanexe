@@ -1,277 +1,77 @@
-#!/bin/sh
-set -eu
-set -f
-if ! command -v wasm-tools > /dev/null 2>&1; then
-  printf 'wasm-tools is not on the search path\n' >&2
-  exit 1
-fi
-
-root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-cd "$root"
-fixtures="$root/tests/wasi/host"
-out="$root/build/wasi/host"
-host="$root/build/tools/leanexe-wasmtime-host"
-bytes="$root/build/wasi/bytes.wasm"
-mkdir -p "$out"
-
-if [ ! -x "$host" ]; then
-  printf 'Missing native host: %s\n' "$host" >&2
-  exit 1
-fi
-if [ "$root/tools/wasmtime-host.c" -nt "$host" ]; then
-  printf 'Native host is older than tools/wasmtime-host.c; rebuild it with tools/build-wasmtime-host.sh\n' >&2
-  exit 1
-fi
-if [ ! -f "$bytes" ]; then
-  printf 'Missing pure byte module: %s\n' "$bytes" >&2
-  exit 1
-fi
-
-while IFS= read -r module; do
-  wasm-tools parse "$fixtures/$module.wat" -o "$out/$module.wasm"
-  wasm-tools validate "$out/$module.wasm"
-done <"$fixtures/modules.txt"
-
-case_count=0
-
-begin_case() {
-  case_name=$1
-  case_dir="$out/$case_name"
-  mkdir -p "$case_dir"
-  guest_stdout="$case_dir/guest.stdout"
-  guest_stderr="$case_dir/guest.stderr"
-  control="$case_dir/control"
-  host_stdout="$case_dir/host.stdout"
-  host_stderr="$case_dir/host.stderr"
-  : >"$guest_stdout"
-  : >"$guest_stderr"
-  : >"$control"
-}
-
-run_host() {
-  expected_status=$1
-  shift
-  case $expected_status in
-    ''|*[!0-9]*)
-      printf '%s: expected status is not a decimal number: %s\n' "$case_name" "$expected_status" >&2
-      exit 1 ;;
-  esac
-  observed_status=0
-  timeout 30s "$host" "$@" >"$host_stdout" 2>"$host_stderr" || observed_status=$?
-  if [ "$observed_status" -ne "$expected_status" ]; then
-    printf '%s: expected process status %s, observed %s\n' \
-      "$case_name" "$expected_status" "$observed_status" >&2
-    cat "$host_stderr" >&2
-    printf 'Captures: %s\n' "$case_dir" >&2
-    exit 1
-  fi
-  case_count=$((case_count + 1))
-}
-
-compare_file() {
-  if ! cmp "$1" "$2"; then
-    printf '%s: expected %s, observed %s\n' "$case_name" "$1" "$2" >&2
-    cat "$host_stderr" >&2
-    exit 1
-  fi
-}
-
-check_case() {
-  compare_file "$fixtures/$1" "$control"
-  compare_file "$fixtures/$2" "$guest_stdout"
-  compare_file "$fixtures/$3" "$guest_stderr"
-  compare_file "$fixtures/$4" "$host_stdout"
-  if [ "$5" = empty ]; then
-    compare_file "$fixtures/empty.bin" "$host_stderr"
-  elif [ ! -s "$host_stderr" ]; then
-    printf '%s: expected a host diagnostic in %s\n' "$case_name" "$host_stderr" >&2
-    exit 1
-  fi
-}
-
-begin_case call-binary
-run_host 0 --wasi --stdin-file "$fixtures/input.bin" --stdout-file "$guest_stdout" \
-  --stderr-file "$guest_stderr" --control-file "$control" \
-  call "$out/streams.wasm" echo slots:5
-check_case echo.control input.bin empty.bin empty.bin empty
-
-begin_case call-stats
-run_host 0 --wasi --stdin-file "$fixtures/input.bin" --stdout-file "$guest_stdout" \
-  --stderr-file "$guest_stderr" --control-file "$control" \
-  call-stats "$out/streams.wasm" echo slots:5
-check_case echo-stats.control input.bin empty.bin empty.bin empty
-
-begin_case stderr-binary
-run_host 0 --wasi --stdin-file "$fixtures/empty.bin" --stdout-file "$guest_stdout" \
-  --stderr-file "$guest_stderr" --control-file "$control" \
-  call "$out/streams.wasm" stderr slots:2
-check_case stderr.control empty.bin stderr.bin empty.bin empty
-
-begin_case eof
-run_host 0 --wasi --stdin-file "$fixtures/empty.bin" --stdout-file "$guest_stdout" \
-  --stderr-file "$guest_stderr" --control-file "$control" \
-  call "$out/streams.wasm" echo slots:5
-check_case eof.control empty.bin empty.bin empty.bin empty
-
-begin_case zero-transfers
-run_host 0 --wasi --stdin-file "$fixtures/input.bin" --stdout-file "$guest_stdout" \
-  --stderr-file "$guest_stderr" --control-file "$control" \
-  call "$out/streams.wasm" zero slots:4
-check_case zero.control empty.bin empty.bin empty.bin empty
-
-begin_case script
-run_host 0 --wasi --stdin-file "$fixtures/input.bin" --stdout-file "$guest_stdout" \
-  --stderr-file "$guest_stderr" --control-file "$control" \
-  script "$out/streams.wasm" <"$fixtures/script.txt"
-check_case script.control input.bin empty.bin empty.bin empty
-
-begin_case session
-run_host 0 --wasi --stdin-file "$fixtures/session-input.bin" --stdout-file "$guest_stdout" \
-  --stderr-file "$guest_stderr" --control-file "$control" \
-  session "$out/streams.wasm" <"$fixtures/session.txt"
-check_case session.control session-input.bin stderr.bin empty.bin empty
-
-begin_case default-control
-run_host 0 --wasi --stdin-file "$fixtures/input.bin" --stdout-file "$guest_stdout" \
-  --stderr-file "$guest_stderr" call-stats "$out/streams.wasm" echo slots:5
-check_case empty.bin input.bin empty.bin echo-stats.control empty
-
-begin_case inherited-guest-stdout
-run_host 0 --wasi --stdin-file "$fixtures/input.bin" --stderr-file "$guest_stderr" \
-  --control-file "$control" call "$out/streams.wasm" echo slots:5
-check_case echo.control empty.bin empty.bin input.bin empty
-
-begin_case run-return
-run_host 0 --stdin-file "$fixtures/input.bin" --stdout-file "$guest_stdout" \
-  --stderr-file "$guest_stderr" --control-file "$control" run "$out/streams.wasm"
-check_case return.control input.bin stderr.bin empty.bin empty
-
-begin_case run-inherited-stdio
-run_host 0 run "$out/streams.wasm" <"$fixtures/input.bin"
-compare_file "$fixtures/input.bin" "$host_stdout"
-compare_file "$fixtures/stderr.bin" "$host_stderr"
-compare_file "$fixtures/empty.bin" "$control"
-
-begin_case session-exit
-run_host 0 --wasi --stdin-file "$fixtures/empty.bin" --stdout-file "$guest_stdout" \
-  --stderr-file "$guest_stderr" --control-file "$control" \
-  session "$out/lifecycle.wasm" <"$fixtures/session-exit.txt"
-check_case session-exit.control before.bin empty.bin empty.bin empty
-
-begin_case session-reject
-run_host 1 --wasi --stdin-file "$fixtures/empty.bin" --stdout-file "$guest_stdout" \
-  --stderr-file "$guest_stderr" --control-file "$control" \
-  session "$out/lifecycle.wasm" <"$fixtures/session-reject.txt"
-check_case session-reject.control before.bin empty.bin empty.bin diagnostic
-
-begin_case script-exit
-run_host 0 --wasi --stdin-file "$fixtures/empty.bin" --stdout-file "$guest_stdout" \
-  --stderr-file "$guest_stderr" --control-file "$control" \
-  script "$out/lifecycle.wasm" <"$fixtures/script-exit.txt"
-check_case exit-0.control empty.bin empty.bin empty.bin empty
-
-begin_case script-reject
-run_host 1 --wasi --stdin-file "$fixtures/empty.bin" --stdout-file "$guest_stdout" \
-  --stderr-file "$guest_stderr" --control-file "$control" \
-  script "$out/lifecycle.wasm" <"$fixtures/script-reject.txt"
-check_case error.control empty.bin empty.bin empty.bin diagnostic
-
-begin_case session-trap
-run_host 2 --wasi --stdin-file "$fixtures/empty.bin" --stdout-file "$guest_stdout" \
-  --stderr-file "$guest_stderr" --control-file "$control" \
-  session "$out/lifecycle.wasm" <"$fixtures/session-trap.txt"
-check_case session-trap.control before.bin empty.bin empty.bin diagnostic
-
-begin_case engine-error
-run_host 1 --wasi --stdin-file "$fixtures/empty.bin" --stdout-file "$guest_stdout" \
-  --stderr-file "$guest_stderr" --control-file "$control" \
-  call "$out/lifecycle.wasm" exit slots:0
-check_case error.control empty.bin empty.bin empty.bin diagnostic
-
-tab=$(printf '\t')
-while IFS="$tab" read -r name scalar_count final_argument; do
-  begin_case "$name"
-  set --
-  index=0
-  while [ "$index" -lt "$scalar_count" ]; do
-    set -- "$@" i64:0
-    index=$((index + 1))
-  done
-  if [ "$final_argument" != _ ]; then set -- "$@" "$final_argument"; fi
-  run_host 1 call "$bytes" identity bytes "$@"
-  check_case empty.bin empty.bin empty.bin empty.bin diagnostic
-  compare_file "$fixtures/argument-limit.err" "$host_stderr"
-done <"$fixtures/argument-limits.tsv"
-
-for command in write-u64 write-bytes; do
-  begin_case "$command-overflow"
-  run_host 1 script "$bytes" <"$fixtures/$command-overflow.txt"
-  check_case empty.bin empty.bin empty.bin empty.bin diagnostic
-  compare_file "$fixtures/pointer-overflow.err" "$host_stderr"
-done
-
-while IFS="$tab" read -r module request process_status diagnostic; do
-  begin_case "run-$module-$request"
-  run_host "$process_status" --stdin-file "$fixtures/empty.bin" \
-    --stdout-file "$guest_stdout" --stderr-file "$guest_stderr" \
-    --control-file "$control" run "$out/$module.wasm"
-  check_case "$module.control" empty.bin empty.bin empty.bin "$diagnostic"
-done <"$fixtures/exits.tsv"
-
-for stream in stdin stdout stderr; do
-  begin_case "missing-$stream-file"
-  missing_path="$case_dir/missing/stream"
-  stdin_path="$fixtures/empty.bin"
-  stdout_path="$guest_stdout"
-  stderr_path="$guest_stderr"
-  case "$stream" in
-    stdin) stdin_path=$missing_path ;;
-    stdout) stdout_path=$missing_path ;;
-    stderr) stderr_path=$missing_path ;;
-  esac
-  run_host 1 --wasi --stdin-file "$stdin_path" --stdout-file "$stdout_path" \
-    --stderr-file "$stderr_path" --control-file "$control" \
-    call "$out/streams.wasm" echo slots:5
-  check_case error.control empty.bin empty.bin empty.bin diagnostic
-  case "$(cat "$host_stderr")" in
-    *"$missing_path"*) ;;
-    *) printf '%s: diagnostic omits the failed path\n' "$case_name" >&2; exit 1 ;;
-  esac
-done
-
-begin_case missing-control-file
-missing_path="$case_dir/missing/control"
-run_host 1 --wasi --stdin-file "$fixtures/empty.bin" --stdout-file "$guest_stdout" \
-  --stderr-file "$guest_stderr" --control-file "$missing_path" \
-  call "$out/streams.wasm" echo slots:5
-check_case empty.bin empty.bin empty.bin empty.bin diagnostic
-case "$(cat "$host_stderr")" in
-  *"$missing_path"*) ;;
-  *) printf '%s: diagnostic omits the failed path\n' "$case_name" >&2; exit 1 ;;
-esac
-
-begin_case missing-session-guest-input
-run_host 1 --wasi --stdout-file "$guest_stdout" --stderr-file "$guest_stderr" \
-  --control-file "$control" session "$out/streams.wasm" <"$fixtures/session.txt"
-check_case empty.bin empty.bin empty.bin empty.bin diagnostic
-
-begin_case missing-output-isolation
-run_host 1 --wasi --stdin-file "$fixtures/input.bin" --stderr-file "$guest_stderr" \
-  call "$out/streams.wasm" echo slots:5
-check_case empty.bin empty.bin empty.bin empty.bin diagnostic
-
-native_count=$case_count
-pure_count=0
-while IFS="$tab" read -r export_name kind arguments expected allocations releases; do
-  begin_case "pure-$pure_count-$export_name"
-  if [ "$expected" = _ ]; then expected=; fi
-  if [ "$arguments" = _ ]; then set --; else set -- $arguments; fi
-  run_host 0 call-stats "$bytes" "$export_name" "$kind" "$@"
-  printf '%s\nstats %s %s\n' "$expected" "$allocations" "$releases" >"$case_dir/expected"
-  compare_file "$case_dir/expected" "$host_stdout"
-  compare_file "$fixtures/empty.bin" "$host_stderr"
-  pure_count=$((pure_count + 1))
-done <"$root/tests/wasi/bytes.tsv"
-
-printf 'WASI native host tests passed: %s cases\n' "$native_count"
-printf 'Pure CLI compatibility tests passed: %s byte cases\n' "$pure_count"
+#!/usr/bin/env bash
+# The Wasmtime host's command line, build/tools/leanexe-wasmtime-host, on the modules of
+# tests/wasi/host, written in WAT and validated by wasm-tools, on the verified compiler's WASI
+# modules below, which tools/Emit.lean writes, and on build/wasi/bytes.wasm, which make wasi-bytes
+# writes.  Each line NAME STATUS CONTROL STDOUT STDERR HOSTOUT DIAGNOSTIC INPUT ARGS of
+# tests/wasi/host/cases.txt runs the host with ARGS, in which D/ names the case's directory and F/
+# the directory tests/wasi, of the fixtures, and with INPUT, or nothing for -, on its standard
+# input.  The host must end with STATUS, the control record and the guest's standard output and
+# standard error must be the fixtures CONTROL, STDOUT, and STDERR, and the host's standard output
+# HOSTOUT.  The host's standard error must be empty for DIAGNOSTIC empty, hold a diagnostic without
+# "unreachable" for diagnostic, hold "unreachable" for unreachable, name the path for D/PATH, and be
+# the fixture otherwise.  The cases cover the host's streams, exits, sessions, and argument
+# decoding, the generated code of Verified/Examples/WasiCodegen.lean (codegen-), the reflected
+# commands of Verified/Wasi/ReflectCommandCases.lean (reflection-), and the call depth and the
+# retained state of WasiDepth and WasiRetain (acceptance-).  A call with more arguments than the
+# host takes, as argument-limits.tsv lists them, must end with 1 and the diagnostic of
+# argument-limit.err.
+# Needs wasm-tools.
+set -euo pipefail
+f=tests/wasi
+out=build/wasi/host
+host=build/tools/leanexe-wasmtime-host
+mkdir -p $out
+while read -r module; do
+  wasm-tools parse $f/host/$module.wat -o $out/$module.wasm
+  wasm-tools validate $out/$module.wasm
+done <$f/host/modules.txt
+while read -r module constant name; do
+  lake env lean -j1 --run tools/Emit.lean $module $constant $out/$name.wasm </dev/null
+  wasm-tools validate $out/$name.wasm
+done <<'EOF'
+Verified.Examples.WasiCodegen Verified.Examples.WasiCodegen.callable callable
+Verified.Examples.WasiCodegen Verified.Examples.WasiCodegen.returnedCommand returned
+Verified.Examples.WasiCodegen Verified.Examples.WasiCodegen.exitedCommand exited
+Verified.Wasi.ReflectCommandCases Verified.Wasi.ReflectCommandCases.callable.module reflect-callable
+Verified.Wasi.ReflectCommandCases Verified.Wasi.ReflectCommandCases.command.module reflect-command
+Verified.Examples.WasiDepth Verified.Examples.WasiDepth.compiled.module depth
+Verified.Examples.WasiRetain Verified.Examples.WasiRetain.compiled.module retain
+EOF
+{
+  while read -r name status control stdout stderr hostout diag input args; do
+    d=$out/$name
+    mkdir -p $d
+    : >$d/control
+    : >$d/stdout
+    : >$d/stderr
+    args=${args//D\//$d/}
+    args=${args//F\//$f/}
+    diag=${diag/#D\//$d/}
+    in=/dev/null
+    [ $input = - ] || in=$f/$input
+    s=0
+    $host $args <$in >$d/host.out 2>$d/host.err || s=$?
+    for x in $control:control $stdout:stdout $stderr:stderr $hostout:host.out; do
+      cmp $f/${x%:*} $d/${x#*:} >&2
+    done
+    case $diag in
+      empty | diagnostic | unreachable)
+        got=empty
+        [ ! -s $d/host.err ] || got=diagnostic
+        grep -q unreachable $d/host.err && got=unreachable ;;
+      $d/*) got=$(grep -qF $diag $d/host.err && echo $diag || echo none) ;;
+      *) cmp $f/$diag $d/host.err >&2; got=$diag ;;
+    esac
+    echo $name $s $status $got $diag
+  done <$f/host/cases.txt
+  while IFS=$'\t' read -r name count final; do
+    d=$out/$name
+    mkdir -p $d
+    s=0
+    $host call build/wasi/bytes.wasm identity bytes $(yes i64:0 | head -n $count) $([ $final = _ ] || echo $final) \
+      </dev/null >$d/host.out 2>$d/host.err || s=$?
+    cmp /dev/null $d/host.out >&2
+    cmp $f/host/argument-limit.err $d/host.err >&2
+    echo $name $s 1 limit limit
+  done <$f/host/argument-limits.tsv
+} | awk '$2 != $3 || $4 != $5' | diff /dev/null -

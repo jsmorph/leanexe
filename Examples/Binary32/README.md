@@ -48,40 +48,39 @@ device model adds to the trusted base.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Binary32.Compiled
+lake build Examples.Binary32.Compiled
 mkdir -p build/verified build/wgsl
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Binary32.Compiled Examples.Binary32.compiled.module build/verified/binary32.wasm
 build/tools/leanexe-wasmtime-host call build/verified/binary32.wasm axpy32 f32 \
   f32:1073741824 f32:1077936128 f32:1065353216
-tools/leanrun --timeout 10m lake env lean --run tools/EmitWgsl.lean \
+lake env lean --run tools/EmitWgsl.lean \
   Examples.Binary32.Compiled Examples.Binary32.verifiedCondMix32Kernel \
   build/wgsl/verifiedCondMix32.wgsl
-tests/verified/run.sh --cases binary32
-tests/native/verified.sh --module binary32
-tests/wgsl/run.sh --verified
-tests/wgsl/run.sh
+make file-binary32 cases-binary32
+make native-verified-binary32
+make wgsl
 ```
 
 The first commands build the verified compilation and its theorems, write the module, call it in the
 Wasmtime host, and print one kernel, with the setup of [the repository
 README](../../README.md#commands).  The call computes `2 * 3 + 1` from the binary32 bits of 2, 3,
-and 1 and prints 1088421888, the bits of 7.0.  [The verified driver](../../tests/verified/run.sh)
+and 1 and prints 1088421888, the bits of 7.0.  `make cases-binary32`
 runs, in Wasmtime with the allocation counters, 388 cases of `axpy32`, `hypot32`, `ratio32`,
 `piecewise32`, `scale32`, `axpyArray32`, and `matVec32` and 56 cases of `condMix32`, with the inputs
-of [`Cases.lean`](Cases.lean).  [The native driver](../../tests/native/verified.sh) runs them on the
-module's translation to C, compiled with CompCert.
+of [`Cases.lean`](Cases.lean).  `make native-verified` runs them on the module's translation to C,
+which [the native driver](../../tests/native/verified.sh) compiles with CompCert.
 
-`tests/wgsl/run.sh --verified` writes the verified kernels and the cases of
-[`VerifiedGpuCases.lean`](VerifiedGpuCases.lean), which use the same inputs, and runs them on the
-SwiftShader and llvmpipe Vulkan drivers through `leanexe-webgpu-host`, which
-[`tools/build-webgpu-host.sh`](../../tools/build-webgpu-host.sh) builds.  Without an option,
-`tests/wgsl/run.sh` writes the verified kernels under the names `scale`, `axpyArray`, `matVec`, and
-`condMix` and runs them on the cases of [`tests/wgsl/Cases.lean`](../../tests/wgsl/Cases.lean).
-The kernel page of `uv run tests/web/serve.py` loads these kernels and runs the cases on a
-browser's WebGPU.  [`tests/ptx/run.sh`](../../tests/ptx/run.sh) emits the PTX kernels, compiles
-them with `ptxas`, and runs the cases of [`VerifiedPtxCases.lean`](VerifiedPtxCases.lean), which
-use the same inputs, on an NVIDIA GPU.
+`make wgsl` runs [`tests/wgsl/emit.sh`](../../tests/wgsl/emit.sh), which writes the verified
+kernels under their own names and under the names `scale`, `axpyArray`, `matVec`, and `condMix`,
+with, among others, the cases of [`VerifiedGpuCases.lean`](VerifiedGpuCases.lean), which use the
+same inputs, and of [`tests/wgsl/Cases.lean`](../../tests/wgsl/Cases.lean).  It then runs
+[`tests/wgsl/run.sh`](../../tests/wgsl/run.sh), which runs the cases on the SwiftShader and
+llvmpipe Vulkan drivers through `leanexe-webgpu-host`, which `make
+build/tools/leanexe-webgpu-host` builds.  The kernel page of `uv run tests/web/serve.py` loads
+these kernels and runs the cases on a browser's WebGPU.  [`tests/ptx/run.sh`](../../tests/ptx/run.sh)
+emits the PTX kernels, compiles them with `ptxas`, and runs the cases of
+[`VerifiedPtxCases.lean`](VerifiedPtxCases.lean), which use the same inputs, on an NVIDIA GPU.
 
 ## Related examples
 

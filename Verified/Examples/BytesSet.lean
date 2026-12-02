@@ -4,8 +4,8 @@ public import Verified.Reflect.Command
 
 @[expose] public section
 
-/-! Updates of a buffer with `LeanExe.Bytes.set`, which `tests/wasi/run.sh` and
-`tests/native/bytes.sh` run with the cases of `tests/wasi/bytes-set.tsv`.  `setByte` takes its
+/-! Updates of a buffer with `LeanExe.Bytes.set`, which `make wasi-bytes` and
+`make native-bytes` run with the cases of `tests/wasi/bytes-set.tsv`.  `setByte` takes its
 buffer as owned, and the update writes into the buffer's block.  `setTwice` updates its buffer and
 then the owned result of that update.  `fillFrom` updates each byte of its buffer in a loop whose
 state is the buffer.  `setKept` reads its buffer after the update, so the update writes into a

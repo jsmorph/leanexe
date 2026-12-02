@@ -12,7 +12,7 @@ UART's data register `0x09000000` or flag register `0x09000018`, for every value
 `tests/isla/kvm`, and `tests/isla/sme` with the arguments `memory`, under the profiles `tcg`,
 `kvm`, and `sme`.  The three traces differ in the exception entry of the alignment fault, which
 writes more fields of `PSTATE` under `kvm` and `sme`, and in `sme` reads `PSTATE.SM` there alone,
-so each profile has its own proof.  `tests/isla/theorems.sh` elaborates the module and prints the
+so each profile has its own proof.  `make isla` elaborates the module and prints the
 axioms of its theorems.
 
 A theorem states as premises, in the model's terms, the constraints that the trace's `assume`

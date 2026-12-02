@@ -14,7 +14,7 @@
 GPT2LMHeadModel in float64.
 
 Run with `uv run tests/gpt/gpt2_compare.py [path/to/gpt.wasm]`.  Without a path the module
-is the verified compiler's build/verified/gpt.wasm, which tests/verified/run.sh writes.  The
+is the verified compiler's build/verified/gpt.wasm, which `make emit-gpt` writes.  The
 script downloads the pinned openai-community/gpt2 checkpoint, widens its float32 parameters to
 float64, and writes the arrays `forward` takes to build/gpt2-124m/, one file of little-endian
 words per array, with `c_attn` split into its `q`, `k`, and `v` columns and each of the sixteen

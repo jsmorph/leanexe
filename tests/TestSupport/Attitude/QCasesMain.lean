@@ -4,7 +4,7 @@ public import TestSupport.Attitude.QCases
 
 @[expose] public section
 
-/-! The cases of the module `qmethod` alone, for `tests/verified/run.sh --cases qmethod`.  With
+/-! The cases of the module `qmethod` alone, which `make case-lines` collects.  With
 the argument `--bits`, it prints the lines that `tests/attitude/qreference.py` reads. -/
 
 def main (args : List String) : IO Unit :=

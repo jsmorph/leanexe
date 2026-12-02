@@ -183,10 +183,10 @@ intervals are a few rounding steps wide.
 ## Theorems
 
 Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and
-`Quot.sound`, which [the axiom audit](../../tests/conjunction/Axioms.lean) reports.  The real
-value of a float is the real number that it represents.
-[The verified compiler manual](../../docs/verified-manual.md#the-implements-and-trapfree-theorems)
-defines the terms of the generated theorems.
+`Quot.sound`, which `make axioms` checks.  The real value of a float is the real number that it
+represents.  [The verified compiler
+manual](../../docs/verified-manual.md#the-implements-and-trapfree-theorems) defines the terms of the
+generated theorems.
 
 | Theorem | File | Hypotheses | Conclusion |
 |---|---|---|---|
@@ -225,14 +225,13 @@ intervals of the inputs, and `pcMessage_enclosure` is `pcTail_sound` for the set
 
 ## Tests
 
-`tests/verified/run.sh --cases conjunction` writes the module, validates it, compares `pc`,
-`assess`, `pcMessage`, and `assessMessage` with native Lean on
-[the generated cases](../../tests/TestSupport/Conjunction/Cases.lean), runs the axiom audit, and
-checks the file theorems.  The cases hold 16 valid inputs and 13 rejected ones of `pc`, each with
-five panel counts and five thresholds, and 7 valid and 12 rejected inputs of the message form,
-each with four panel counts and three thresholds.
+`make file-conjunction cases-conjunction` writes the module, validates it, compares `pc`, `assess`,
+`pcMessage`, and `assessMessage` with native Lean on [the generated
+cases](../../tests/TestSupport/Conjunction/Cases.lean) and checks the file theorems.  The cases hold
+16 valid inputs and 13 rejected ones of `pc`, each with five panel counts and five thresholds, and 7
+valid and 12 rejected inputs of the message form, each with four panel counts and three thresholds.
 
-[`tests/conjunction/run.sh`](../../tests/conjunction/run.sh) runs the containment test.
+`make conjunction` runs the containment test.
 [The reference](../../tests/conjunction/reference.py) integrates the density over the disk in
 polar coordinates with `mpmath` at 50 digits, independently of the reduction to one dimension,
 and requires the value to lie in the interval.  The inputs hold isotropic and elongated
@@ -267,8 +266,10 @@ conditional mean is 0 on every panel, keeps its interval bit for bit.
 
 ![The intervals of the containment test at 16, 256, and 4,096 panels for each of the 16 inputs, each drawn as a bar from the relative error of its lower endpoint to that of its upper endpoint, and every bar crossing or touching the reference value at 0](containment.svg)
 
+`.lake/build/bin/verified-cases-conjunction --bits | uv run tests/conjunction/reference.py /dev/stdin >build/conjunction/reference.txt`
+writes the report of the containment test, and
 `uv run tests/conjunction/figure.py build/conjunction/reference.txt Demos/Conjunction/containment.svg`
-draws the figure from the report that `tests/conjunction/run.sh` writes, and it exits with status 1
+draws the figure from it.  It exits with status 1
 when a result is rejected or a reference value lies outside its interval.  Each bar runs from
 `(lo - ref)/ref` to `(hi - ref)/ref`, which the script computes as exact fractions of the report's
 decimals, so a bar that crosses or touches 0 is an interval that contains the reference value.
@@ -283,19 +284,19 @@ lower endpoints at 16 and 256 panels, 0 and `1.7e-12`, give ends at and near `-1
 ends at 0, since the report prints the reference value to 17 digits as 1.0, equal to the upper
 endpoint.
 
-The same driver checks the message form.  [The message check](../../tests/conjunction/message.py)
-projects the states and covariances onto the encounter plane with `mpmath` at 50 digits, with
-`3 × 3` matrices for the RTN frames, the rotations, and the projection, and requires each
-quantity to lie in its interval of `encounterAt` and the polar reference of the projected
-encounter to lie in the interval of `pcMessage`.  Its inputs hold a crossing and a head-on
-encounter in low orbit, a slow encounter in geostationary orbit with standard deviations of up to
-6.9 km in the plane, an inclined encounter with correlated covariances, misses of about 12 and 30
-standard deviations, and a probability near 1, and 12 inputs that must be rejected: a position at
-the origin, a velocity along the position, equal velocities, a relative position along the
-relative velocity, equal positions, negative variances, zero covariances, a NaN, an infinite
-variance, and a radius of 0, -1, and infinity.  All 21 runs of the 7 valid inputs contain the
-reference and their projection, and all 36 runs of the rejected inputs return status 1.  The
-projection's intervals are `4e-15` to `1.4e-12` of their values wide, and the interval of `m2`,
+`make conjunction` also checks the message form.  [The message
+check](../../tests/conjunction/message.py) projects the states and covariances onto the encounter
+plane with `mpmath` at 50 digits, with `3 × 3` matrices for the RTN frames, the rotations, and the
+projection, and requires each quantity to lie in its interval of `encounterAt` and the polar
+reference of the projected encounter to lie in the interval of `pcMessage`.  Its inputs hold a
+crossing and a head-on encounter in low orbit, a slow encounter in geostationary orbit with standard
+deviations of up to 6.9 km in the plane, an inclined encounter with correlated covariances, misses
+of about 12 and 30 standard deviations, and a probability near 1, and 12 inputs that must be
+rejected: a position at the origin, a velocity along the position, equal velocities, a relative
+position along the relative velocity, equal positions, negative variances, zero covariances, a NaN,
+an infinite variance, and a radius of 0, -1, and infinity.  All 21 runs of the 7 valid inputs
+contain the reference and their projection, and all 36 runs of the rejected inputs return status 1.
+The projection's intervals are `4e-15` to `1.4e-12` of their values wide, and the interval of `m2`,
 whose value is 0, at most `7e-12` m.
 
 | Message input | `m1` (m) | `c11, c12, c22` (m²) | Reference | Width at 16 panels | At 256 | At 4,096 |
@@ -416,8 +417,7 @@ place.
 
 `Model.RadiusIn P q lo hi` states that `0 ≤ lo ≤ hi`, that exactly one `R ≥ 0` has `P R = q`, and
 that this `R` lies in `[lo, hi]`.  Every theorem in the table depends only on the axioms
-`propext`, `Classical.choice`, and `Quot.sound`, which
-[the axiom audit](../../tests/conjunction/AccuracyAxioms.lean) reports.
+`propext`, `Classical.choice`, and `Quot.sound`, which `make axioms` checks.
 
 | Theorem | File | Hypotheses | Conclusion |
 |---|---|---|---|
@@ -448,14 +448,14 @@ two radii, and its continuity from `Model.pc_eq` and Mathlib's continuity of par
 
 ### Tests of the radius program
 
-`tests/verified/run.sh --cases accuracy` writes the module, validates it, compares
-`circularError` and `linearError` with native Lean on [the generated cases](../../tests/TestSupport/Conjunction/AccuracyCases.lean),
-runs the axiom audit, and checks the file theorems.  The 237 cases hold the circular inputs at
-`p` of 0.9 and 0.99 with 16 and 256 panels and 0 and 20 halvings, the linear inputs with 0, 10,
-and 64 halvings, unfinished inputs, and an input for each rejection condition, and the module
-agrees with native Lean on every one, bit for bit.
+`make file-accuracy cases-accuracy` writes the module, validates it, compares `circularError` and
+`linearError` with native Lean on [the generated
+cases](../../tests/TestSupport/Conjunction/AccuracyCases.lean), and checks the file theorems.  The
+237 cases hold the circular inputs at `p` of 0.9 and 0.99 with 16 and 256 panels and 0 and 20
+halvings, the linear inputs with 0, 10, and 64 halvings, unfinished inputs, and an input for each
+rejection condition, and the module agrees with native Lean on every one, bit for bit.
 
-[`tests/conjunction/accuracy.sh`](../../tests/conjunction/accuracy.sh) runs the containment test.
+`make conjunction-accuracy` runs the containment test.
 [The reference](../../tests/conjunction/accuracy.py) computes each radius with `mpmath` at 40
 digits, independently of the program's method.  The probability of the disk is an integral over
 the angle of the radial integral along each ray, which has a closed form in `exp` and `erf`, by
@@ -549,7 +549,7 @@ the search of `circularError` with `pcAdaptive` in place of `pc`.
 ### Theorems of the adaptive program
 
 Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and
-`Quot.sound`, which [the axiom audit](../../tests/conjunction/AdaptiveAxioms.lean) reports.
+`Quot.sound`, which `make axioms` checks.
 
 | Theorem | File | Hypotheses | Conclusion |
 |---|---|---|---|
@@ -576,32 +576,31 @@ programs.
 
 ### Tests of the adaptive program
 
-`tests/verified/run.sh --cases adaptive` writes the module, validates it, compares `pcAdaptive` and
-`circularErrorAdaptive` with native Lean on
-[the generated cases](../../tests/TestSupport/Conjunction/AdaptiveCases.lean), runs the axiom
-audit, and checks the file theorems.  The 388 cases hold the inputs of the module test of `pc`, an
-input with a first variance of `1e-28`, and one whose panels overflow, with 15 to 1,048,577
-panels, the inputs of the radius tests and biases of 10, 100, and 1,000 standard deviations at `p`
-of 0.9 and 0.99 with 16 and 256 panels, the rejected inputs of the radius program, and unfinished
-inputs, and the module agrees with native Lean on every one, bit for bit.
+`make file-adaptive cases-adaptive` writes the module, validates it, compares `pcAdaptive` and
+`circularErrorAdaptive` with native Lean on [the generated
+cases](../../tests/TestSupport/Conjunction/AdaptiveCases.lean), and checks the file theorems.  The
+388 cases hold the inputs of the module test of `pc`, an input with a first variance of `1e-28`, and
+one whose panels overflow, with 15 to 1,048,577 panels, the inputs of the radius tests and biases of
+10, 100, and 1,000 standard deviations at `p` of 0.9 and 0.99 with 16 and 256 panels, the rejected
+inputs of the radius program, and unfinished inputs, and the module agrees with native Lean on every
+one, bit for bit.
 
-[`tests/conjunction/accuracy.sh`](../../tests/conjunction/accuracy.sh) runs the containment test of
-both radius programs, and [the oracle](../../tests/conjunction/accuracy.py) checks each result of
-`pcAdaptive` against the polar integral of the containment test of `pc` and each result of
-`circularErrorAdaptive` against the reference radius.  All 52 results of `pcAdaptive` on the 13
-inputs of the containment test of `pc`, with 16, 100, 256, and 4,096 panels, contain the
-reference.  For the disk of 1,000 standard deviations the interval is `1.4e-3` wide at 4,096
-panels, against `0.39` with equal panels, and without a bias at 4,096 panels it is 12 percent
-narrower than with equal panels.  For a first variance of `1e-28`, which a polar quadrature cannot
-resolve, the 4 results contain the probabilities of a strip and a rectangle between which the
-probability lies; at 4,096 panels the interval is `[0, 24.8]` around 0.683, a floor that the
-panels accepted for their length set.  The 17 inputs that must be rejected, among them one whose
-panels overflow and 0, 15, and 1,048,577 panels, return status 1.  All 745 results of
-`circularErrorAdaptive` pass: 350 accepted results, the 18 inputs of the radius tests and 7 inputs
-with biases of 10 to 1,000 standard deviations at the five probabilities and up to three panel
-counts, contain the reference; of 375 results with 32, 64, and 128 panels, 216 contain the
-reference and 159 have status 2; 3 unfinished inputs return status 2; and 17 rejected inputs
-return status 1.
+`make conjunction-accuracy` runs the containment test of both radius programs, and [the
+oracle](../../tests/conjunction/accuracy.py) checks each result of `pcAdaptive` against the polar
+integral of the containment test of `pc` and each result of `circularErrorAdaptive` against the
+reference radius.  All 52 results of `pcAdaptive` on the 13 inputs of the containment test of `pc`,
+with 16, 100, 256, and 4,096 panels, contain the reference.  For the disk of 1,000 standard
+deviations the interval is `1.4e-3` wide at 4,096 panels, against `0.39` with equal panels, and
+without a bias at 4,096 panels it is 12 percent narrower than with equal panels.  For a first
+variance of `1e-28`, which a polar quadrature cannot resolve, the 4 results contain the
+probabilities of a strip and a rectangle between which the probability lies; at 4,096 panels the
+interval is `[0, 24.8]` around 0.683, a floor that the panels accepted for their length set.  The 17
+inputs that must be rejected, among them one whose panels overflow and 0, 15, and 1,048,577 panels,
+return status 1.  All 745 results of `circularErrorAdaptive` pass: 350 accepted results, the 18
+inputs of the radius tests and 7 inputs with biases of 10 to 1,000 standard deviations at the five
+probabilities and up to three panel counts, contain the reference; of 375 results with 32, 64, and
+128 panels, 216 contain the reference and 159 have status 2; 3 unfinished inputs return status 2;
+and 17 rejected inputs return status 1.
 
 The test records each radius interval's width relative to the reference radius.  With 30
 halvings, the relative width times `n` lies in the following ranges, over 256, 4,096, and 65,536
@@ -623,10 +622,10 @@ the smallest to the bias of 3 standard deviations and the elongated covariance `
 With 4,096 panels at `p = 0.99`, `circularError` returns status 2 for the biases of 100 and 1,000
 standard deviations, so the sweep below compares the two methods on the far inputs.
 
-`tests/conjunction/accuracy.sh --sweep` finds, for each input and probability, the least panel
-count of `16, 32, …, 1,048,576` at which each search returns status 0 with 30 halvings, and the
-least at which it also returns an interval at most a hundredth of its lower endpoint wide, and it
-checks the results there.  Each cell gives the two counts for `circularError`, then for
+`make conjunction-sweep` finds, for each input and probability, the least panel count of
+`16, 32, …, 1,048,576` at which each search returns status 0 with 30 halvings, and the least at
+which it also returns an interval at most a hundredth of its lower endpoint wide, and it checks the
+results there.  Each cell gives the two counts for `circularError`, then for
 `circularErrorAdaptive`.
 
 | Input | `p = 1e-6` | 0.5 | 0.9 | 0.95 | 0.99 |
@@ -672,18 +671,17 @@ the value at the panel's midpoint with a bound on the derivative.
 
 ## Published cases
 
-[`tests/conjunction/benchmark.sh`](../../tests/conjunction/benchmark.sh) compares `pc` and
-`pcAdaptive` with published values of the probability on public cases whose inputs are complete.
-[The cases](../../tests/conjunction/published.py) hold each input and value as its source prints
-it.  For a case given as two states and two covariances in an inertial frame,
-[the test](../../tests/conjunction/benchmark.py) projects them onto the encounter plane at 50
-digits: the plane's normal is the relative velocity, the first axis follows the part of the
-relative position perpendicular to it, the mean is that part's length along the first axis, and
-the plane covariance is the sum of the two position covariances projected on the plane's axes.
-Each input is then rounded to the nearest double, and native Lean evaluates `pc` at 4,096, 65,536,
-and 1,048,576 panels and `pcAdaptive` at 4,096 and 65,536.  The reference value of each case is
-the polar integral of [the containment test's reference](../../tests/conjunction/reference.py) at
-50 digits for the doubles, which agrees with the one-dimensional form, integrated separately at 50
+`make conjunction-benchmark` compares `pc` and `pcAdaptive` with published values of the probability
+on public cases whose inputs are complete.  [The cases](../../tests/conjunction/published.py) hold
+each input and value as its source prints it.  For a case given as two states and two covariances in
+an inertial frame, [the test](../../tests/conjunction/benchmark.py) projects them onto the encounter
+plane at 50 digits: the plane's normal is the relative velocity, the first axis follows the part of
+the relative position perpendicular to it, the mean is that part's length along the first axis, and
+the plane covariance is the sum of the two position covariances projected on the plane's axes.  Each
+input is then rounded to the nearest double, and native Lean evaluates `pc` at 4,096, 65,536, and
+1,048,576 panels and `pcAdaptive` at 4,096 and 65,536.  The reference value of each case is the
+polar integral of [the containment test's reference](../../tests/conjunction/reference.py) at 50
+digits for the doubles, which agrees with the one-dimensional form, integrated separately at 50
 digits, to a relative `1.1e-29` or better on every case.
 
 | Source | Terms | Inputs | Published values and tolerance |
@@ -732,15 +730,14 @@ minutes, most of it at 1,048,576 panels, and the reference integrals nearly all 
 
 ### Unit tests of NASA's CARA Analysis Tools
 
-[`tests/conjunction/cara.sh`](../../tests/conjunction/cara.sh) compares `pc` and `pcAdaptive` with
-the two-dimensional unit tests of NASA's CARA Analysis Tools,
-https://github.com/nasa/CARA_Analysis_Tools, at commit
-`43f0160f94d76a91805d86521c3e8fa0d09ecd68`.  The tools are under the NASA Open Source Agreement
-1.3, whose section 3A requires any redistributed part of the software to remain under that
-agreement with a copy of it, so the repository holds none of their numbers.
-[The script](../../tests/conjunction/cara.py) holds the commit and the path, size, and SHA-256 of
-each file it reads.  It downloads the files into `build/conjunction/cara`, fails on a file whose
-size or digest differs, and reads the inputs and CARA's expected values from them.
+`make conjunction-cara` compares `pc` and `pcAdaptive` with the two-dimensional unit tests of NASA's
+CARA Analysis Tools, https://github.com/nasa/CARA_Analysis_Tools, at commit
+`43f0160f94d76a91805d86521c3e8fa0d09ecd68`.  The tools are under the NASA Open Source Agreement 1.3,
+whose section 3A requires any redistributed part of the software to remain under that agreement with
+a copy of it, so the repository holds none of their numbers.  [The
+script](../../tests/conjunction/cara.py) holds the commit and the path, size, and SHA-256 of each
+file it reads.  It downloads the files into `build/conjunction/cara`, fails on a file whose size or
+digest differs, and reads the inputs and CARA's expected values from them.
 
 | File | Contents used |
 |---|---|

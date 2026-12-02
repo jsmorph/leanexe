@@ -133,15 +133,15 @@ A change of its own retires an entry that is wrong beyond repair, whose code is 
 [`Check.lean`](Check.lean) imports the modules that the entries list and reports these problems: a listed declaration or example that does not exist or that the entry's own modules do not import; a qualified name in a README's code spans that is no declaration, module, or namespace of the imported environment and no file at the repository's root, unless the entry's `unimported` lists it; a file of `unimported` that does not exist, or a name of it that an imported module declares; and an entry whose directory name differs from its `id`.  It stops with an error at a listed module that does not exist, an entry without a `README.md`, or an `entry.json` that does not parse.  [The template](TEMPLATE.md) states which code spans the check reads.  It needs the listed modules built, which the first step of the full check does.  Run the build and the check from the repository root:
 
 ```sh
-tools/leanrun --timeout 12h lake build LeanExe Examples Demos Verified Library TestSupport \
+lake build LeanExe Examples Demos Verified Library TestSupport \
   native-verified native-bare verified-cases native-module-cases
-tools/leanrun --timeout 10m lake env lean --run VKB/Check.lean VKB/entries
+lake env lean --run VKB/Check.lean VKB/entries
 ```
 
 With `--changed`, the same program prints a report instead and exits with status 0: for each entry, the repository's files that hold the declarations it names, in `entry.json` or in its README, and the files of its `unimported`, which differ in the working tree from the last commit that changed the entry.  The report points a reviewer at guidance that may have gone stale, and it needs `git` and the same build:
 
 ```sh
-tools/leanrun --timeout 10m lake env lean --run VKB/Check.lean --changed VKB/entries
+lake env lean --run VKB/Check.lean --changed VKB/entries
 ```
 
 The check does not catch these defects, which the rules of [admission and growth](#admission-and-growth) leave to the changes that cause them:

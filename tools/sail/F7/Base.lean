@@ -4,7 +4,7 @@ import Interpreter.Wasm.Float
 /-!
 The definitions and lemmas that the proofs of the floating-point equations share, over Sail's Lean
 translation of the Armv9.4-A model (`translate.sh` with `fp-slice.isail`, `--lean-real-numbers`,
-edited by `fix-output.sh`): lemmas that run the translation's monad, the state hypothesis `Hyp`,
+edited by `fix-output.py`): lemmas that run the translation's monad, the state hypothesis `Hyp`,
 the fields of FPCR 0x02000000, the comparisons of the enumerations, the tactic `sail_simp`, the
 unpacking of a binary64 word, the processing of NaNs, and the two loops of FPRoundBase__1.
 

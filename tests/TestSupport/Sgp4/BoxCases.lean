@@ -6,7 +6,7 @@ public import TestSupport.Sgp4.Cases
 @[expose] public section
 
 /-! Cases of the enclosing SGP4 module.  `cases` prints the module cases of `sgp4BoxAround` for
-`tests/verified/run.sh`.  `boxes` reads lines of the bit patterns `n e incl node argp m bstar t`
+`tests/verified/cases.py`.  `boxes` reads lines of the bit patterns `n e incl node argp m bstar t`
 and prints the status and the bit patterns of the twelve endpoints that `sgp4BoxAround` returns,
 for `tests/sgp4/reference.py`.  `lines` reads groups of three lines, the two lines of an element
 set and the bit pattern of a time, and prints the result of `Tle.propagate` at the interval

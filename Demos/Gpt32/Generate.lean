@@ -5,7 +5,7 @@ public import Demos.Gpt32.Driver
 @[expose] public section
 
 /-!
-`tools/leanrun --timeout 30m lake env lean --run Demos/Gpt32/Generate.lean TARGET HOST WEIGHTS KERNELS SCORES NH F CHUNK VOCAB LAYERS N ID...`
+`lake env lean --run Demos/Gpt32/Generate.lean TARGET HOST WEIGHTS KERNELS SCORES NH F CHUNK VOCAB LAYERS N ID...`
 generates `N` tokens after the prompt `ID...` with the weights of the directory `WEIGHTS` on the
 session of `HOST`, with the kernels of `TARGET`, `wgsl` or `ptx`, which it writes to the directory
 `KERNELS`.  It appends the scores of each step to the file `SCORES` as little-endian binary32

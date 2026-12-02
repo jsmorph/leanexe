@@ -37,20 +37,20 @@ declaration order, and that instance is part of what the theorems state.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Bools.Compiled
+lake build Examples.Bools.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Bools.Compiled Examples.Bools.compiled.module build/verified/bools.wasm
 build/tools/leanexe-wasmtime-host call build/verified/bools.wasm anyEqual i64 i64:10 i64:3
 build/tools/leanexe-wasmtime-host call build/verified/bools.wasm mark list:i64,i64 i64:0
-tests/verified/run.sh --cases bools
-tests/native/verified.sh --module bools
+make file-bools cases-bools
+make native-verified-bools
 ```
 
 The first commands build the verified compilation and its theorems, write the module, and call it in
 the Wasmtime host, with the setup of [the repository README](../../README.md#commands).  `anyEqual
 10 3` prints 1, since 3 is below 10, and `mark 0` prints 1 and 0 on two lines, the flag and the
-value.  [The verified driver](../../tests/verified/run.sh) runs the inputs of
+value.  `make cases` runs the inputs of
 [`Cases.lean`](Cases.lean) in Wasmtime against native Lean, and [the native
 driver](../../tests/native/verified.sh) runs them on the module's translation to C, compiled with
 CompCert.  The cases state that no call allocates a block.

@@ -20,7 +20,7 @@ def gpuArg (arg : Arg) : String :=
 
 def ptxArg (arg : Arg) : String := s!"u64:{words arg.ptxBuffer.toList}"
 
-/-- The case formats: `tests/verified/run.sh` for `gpt32.wasm`, `tests/wgsl/run.sh` for the WGSL
+/-- The case formats: `tests/verified/cases.py` for `gpt32.wasm`, `tests/wgsl/run.sh` for the WGSL
 kernels, and `tests/ptx/run.sh` for the PTX kernels. -/
 inductive Format where
   | wasm

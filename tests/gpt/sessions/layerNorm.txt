@@ -1,0 +1,20 @@
+alloc 1 40
+write-u64 1 0 4
+alloc 2 40
+write-u64 2 0 4
+alloc 3 40
+write-u64 3 0 4
+arg-ptr 1
+arg-ptr 2
+arg-ptr 3
+arg-f64 4532020583610935537
+call layerNorm 1
+arg-u64 result:0
+call release 0
+arg-ptr 1
+call release 0
+arg-ptr 2
+call release 0
+arg-ptr 3
+call release 0
+stats

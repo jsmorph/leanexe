@@ -7,7 +7,7 @@ public meta import LeanExe.Native.ClightN.ToExpr
 @[expose] public section
 
 /-!
-What the instances of `clightn/check.sh` share: decidable equality of the copy's syntax, so that
+What the instances of `clightn/check.py` share: decidable equality of the copy's syntax, so that
 the kernel compares a program it computes with the definitions of a Coq file, the copy's syntax
 as terms (`Lean.ToExpr`), so that a tactic states a program as a literal, the renaming from a
 whole program to the file's program, and the theorems that carry a whole program's theorem in the

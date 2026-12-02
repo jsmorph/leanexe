@@ -76,11 +76,20 @@ partial def scalarCodeProof (m code : Lean.Expr) (callees : Nat → Option Lean.
   return some (← mkExpectedTypeHint uniform (← mkAppM ``Wasm.CodeUniform #[m, code]),
     ← mkExpectedTypeHint safe (← mkAppM ``Wasm.CodeNoReturnCall #[m, code]))
 
+/-- The proof of `Wasm.EntryUniform m index` from the code of the module's function `index`, or
+`none` when an instruction of the code has no lemma.  With `stated? = some (m', h)`, for
+`h : m = m'`, the kernel evaluates the lookup of the function in `m'`: `verified_compile` passes
+`p.moduleStated` and `p.module_eq_stated`. -/
 def scalarEntryProof (m : Lean.Expr) (index : Nat)
-    (callees : Nat → Option Lean.Expr) : MetaM (Option Lean.Expr) := do
-  let functions ← mkAppM ``Wasm.Module.funcs #[m]
-  let lookup ← mkAppM ``GetElem?.getElem? #[functions, mkNatLit index]
-  let someFunction ← kernelWhnf lookup
+    (callees : Nat → Option Lean.Expr) (stated? : Option (Lean.Expr × Lean.Expr) := none) :
+    MetaM (Option Lean.Expr) := do
+  let lookupIn (module : Lean.Expr) : MetaM Lean.Expr := do
+    mkAppM ``GetElem?.getElem? #[← mkAppM ``Wasm.Module.funcs #[module], mkNatLit index]
+  let lookup ← lookupIn m
+  let evaluated ← match stated? with
+    | some (stated, _) => lookupIn stated
+    | none => pure lookup
+  let someFunction ← kernelWhnf evaluated
   let (``Option.some, #[_, function]) := someFunction.getAppFnArgs
     | throwError "verified_compile: missing scalar function {index}: {someFunction}"
   let body ← mkAppM ``Wasm.Function.body #[function]
@@ -88,7 +97,14 @@ def scalarEntryProof (m : Lean.Expr) (index : Nat)
   let imports ← mkAppM ``Wasm.Module.imports #[m]
   let emptyImports := listExpr (Lean.mkConst ``Wasm.ImportDecl) []
   let hImports ← mkExpectedTypeHint (← mkEqRefl emptyImports) (← mkEq imports emptyImports)
-  let hLookup ← mkExpectedTypeHint (← mkEqRefl someFunction) (← mkEq lookup someFunction)
+  let hEvaluated ← mkExpectedTypeHint (← mkEqRefl someFunction) (← mkEq evaluated someFunction)
+  let hLookup ← match stated? with
+    | some (_, h) => do
+      let motive ← withLocalDeclD `x (Lean.mkConst ``Wasm.Module) fun x => do
+        mkLambdaFVars #[x] (← lookupIn x)
+      mkExpectedTypeHint (← mkEqTrans (← mkCongrArg motive h) hEvaluated)
+        (← mkEq lookup someFunction)
+    | none => pure hEvaluated
   return some (← mkAppM ``Wasm.EntryUniform.of_code #[hImports, hLookup, uniform, safe])
 
 def addScalarProof (base : Name) (r : Reflected) (index : Nat)
@@ -97,7 +113,9 @@ def addScalarProof (base : Name) (r : Reflected) (index : Nat)
       (match r.result with | .elem _ => true | _ => false) do return none
   trace[Verified.reflect] "store proof {r.name}"
   let m := Lean.mkConst (base ++ `module)
-  let some proof ← scalarEntryProof m index callees | return none
+  let some proof ← scalarEntryProof m index callees
+    (some (Lean.mkConst (base ++ `moduleStated), Lean.mkConst (base ++ `module_eq_stated)))
+    | return none
   let name := base ++ Name.mkSimple r.name.getString!
   let claim ← mkAppM ``Wasm.EntryUniform #[m, mkNatLit index]
   addTheorem (name ++ `uniform) claim proof

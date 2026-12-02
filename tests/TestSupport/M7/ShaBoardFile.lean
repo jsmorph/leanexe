@@ -7,7 +7,7 @@ public import TestSupport.M7.ShaLoop
 /-!
 The kernel's check of the image of the SHA-256 step `shaUsart3Tick` for the NUCLEO-F767ZI that
 `m7-windows sha-board` writes, `sha.bin`, and the theorems over that file.
-`tests/baremetal/m7-board.sh check sha` elaborates this file in the directory of the image, so that
+`make m7-board-sha` elaborates this file in the directory of the image, so that
 `file_nat%` and `file_size%` read it, and no build target includes it.  The kernel evaluates
 `bootProgram` on the layout `areaBoot` of the step's module, whose setup holds the nonzero words of
 the area's prefix as immediates, among them the round constants, and on the module, the index 13,

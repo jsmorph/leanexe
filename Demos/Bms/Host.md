@@ -173,14 +173,14 @@ uv run tests/baremetal/uart_bms.py list
 uv run tests/baremetal/uart_bms.py qemu build/bms/qemu build/bms/qemu.trace \
   qemu-system-arm -M mps2-an500 -display none -monitor none -kernel IMAGE
 uv run tests/baremetal/uart_bms.py device --reset-command CMD --reopen /dev/ttyACM0 build/bms/board
-tools/leanrun --timeout 30m lake build bms-replay
-tools/leanrun --timeout 30m lake env .lake/build/bin/bms-replay build/bms/mirror
+lake build bms-replay
+lake env .lake/build/bin/bms-replay build/bms/mirror
 uv run tests/baremetal/bms_proto.py gen 1 100000 build/bms/gen-1
-tools/leanrun --timeout 30m lake env .lake/build/bin/bms-replay build/bms/gen-1
+lake env .lake/build/bin/bms-replay build/bms/gen-1
 uv run tests/baremetal/bms_proto.py cover build/bms/gen-1
 ```
 
-The QEMU and board commands need an image of [the BMS step](README.md#images-and-board-theorems), running from reset with no byte received, which `m7-qemu.sh bms` and `m7-board.sh nrst bms` and `emulate bms` arrange.  `--seed` sets the noise generator's seed, and `--scenario`, repeated, selects scenarios in the order given.  Each run prints one line for each scenario and a summary with the number of records, the answers that equal the replay, the timeouts, the bytes discarded, the longest exchange without a channel fault, the smallest margin by which a lease outlasted its renewal, the longest delay from a lease's end to a release, and the longest delay of a sampling or a first byte.  `cover` accepts the logs of any run, and each of its lines gives a count and the case it counts.
+The QEMU and board commands need an image of [the BMS step](README.md#images-and-board-theorems), running from reset with no byte received, which `make m7-qemu-bms` and the command `nrst` of `tests/baremetal/m7-board.sh` arrange.  `--seed` sets the noise generator's seed, and `--scenario`, repeated, selects scenarios in the order given.  Each run prints one line for each scenario and a summary with the number of records, the answers that equal the replay, the timeouts, the bytes discarded, the longest exchange without a channel fault, the smallest margin by which a lease outlasted its renewal, the longest delay from a lease's end to a release, and the longest delay of a sampling or a first byte.  `cover` accepts the logs of any run, and each of its lines gives a count and the case it counts.
 
 ## References
 

@@ -15,7 +15,7 @@ The module runs as an export in a WebAssembly host and on [the recount page](../
 | The module's export `tabulate` | `tabulate_callSpec`, [`TabulateCall.lean`](TabulateCall.lean) | Function 64 returns without a trap an owned buffer that holds `Demos.Rcv.Maine.reportFile` of its argument's bytes, leaves a ready store, and raises the allocator's `top` by at most `compiled.tabulate.bound b` | A ready store, a borrowed buffer `b`, and room in the memory cap for `top` to rise by `compiled.tabulate.bound b` |
 | The bound | `tabulate_bound`, [`TabulateBound.lean`](TabulateBound.lean) | `compiled.tabulate.bound b ≤ 80 L + 33,958,029` for a file of `L` bytes | `L < 2^32`, which every buffer in a store meets |
 | The export `count` | `count_callSpec`, [`TabulateCall.lean`](TabulateCall.lean) | Function 22 returns without a trap an owned array that holds `Demos.Rcv.Maine.countArray` of its argument, the count's result words, and raises `top` by at most `compiled.count.bound ws`, which `count_bound` closes at 486,624 bytes | A ready store, a borrowed word array `ws`, and room for the bound |
-| The emitted file | `Demos.Rcv.Maine.TabulateFile.rcvMaine_file` and `rcvMaine_file_decode`, [`TabulateFile.lean`](TabulateFile.lean) | `build/verified/rcvMaine.wasm` holds `encode compiled.module` and decodes to `compiled.module` | The file as it was when `tests/verified/run.sh` checked the theorem |
+| The emitted file | `Demos.Rcv.Maine.TabulateFile.rcvMaine_file` and `rcvMaine_file_decode`, [`TabulateFile.lean`](TabulateFile.lean) | `build/verified/rcvMaine.wasm` holds `encode compiled.module` and decodes to `compiled.module` | The file as it was when `make file-rcvMaine` checked the theorem |
 | The WASI process | `Demos.Rcv.Maine.Process.initial_terminates`, [`ProcessCompiledCorrect.lean`](ProcessCompiledCorrect.lean) | `_start`, from the module's initial store, exits with status 0 after writing exactly the bytes of the Maine `reportFile` of the input | An input of at most 50,000,000 bytes, StreamFold's host assumptions, a Talos host that satisfies `hostSpec`, and a host that accepts the exit status 0 |
 | | `Demos.Rcv.Maine.Process.initial_exits_long`, [`ProcessCompiledCorrect.lean`](ProcessCompiledCorrect.lean) | `_start` exits with status 22 after writing nothing | An input of more than 50,000,000 bytes, the same host assumptions, and a host that accepts the exit status 22 |
 | | `Demos.Rcv.Maine.Process.terminates_bytes`, [`ProcessCompiledCorrect.lean`](ProcessCompiledCorrect.lean) | One byte sequence encodes the process's module, decodes to it, and is a valid binary, and the module satisfies both theorems above | None |
@@ -51,17 +51,17 @@ The theorems depend on the items of [the trusted base](../../../docs/trusted-bas
 
 ## Running the module
 
-The commands below build the module, the WASI process, the C executable, and native Lean's executables `rcv-maine` and `rcv-maine-process` from the repository root, with the tools that [the Oakland module's commands](../README.md#running-the-tabulator) need.  The compilations of `Tabulate.lean` and `ProcessWasi.lean` reach 5.7 and 8.8 GiB of resident memory, above `tools/leanrun`'s default limit, so the build command raises the limit, and [the build costs](#running-times-and-build-costs) give their times.  `Tabulate.lean` imports the programs alone, so a change of a proof does not compile the module again.
+The commands below build the module, the WASI process, the C executable, and native Lean's executables `rcv-maine` and `rcv-maine-process` from the repository root, with the tools that [the Oakland module's commands](../README.md#running-the-tabulator) need.  The compilations of `Tabulate.lean` and `ProcessWasi.lean` reach 5.7 and 8.8 GiB of resident memory, and [the build costs](#running-times-and-build-costs) give their times.  `Tabulate.lean` imports the programs alone, so a change of a proof does not compile the module again.
 
 ```sh
-tools/leanrun --timeout 90m --memory-high 12G lake build Demos.Rcv.Maine.ProcessAxioms rcv-maine rcv-maine-process
+lake build Demos.Rcv.Maine.ProcessAxioms rcv-maine rcv-maine-process
 mkdir -p build/verified build/rcv/maine
-tools/leanrun --timeout 20m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Demos.Rcv.Maine.Tabulate Demos.Rcv.Maine.TabulateProgram.compiled.module build/verified/rcvMaine.wasm
-tools/leanrun --timeout 20m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Demos.Rcv.Maine.ProcessModule Demos.Rcv.Maine.Process.module build/rcv/maine/process.wasm
 wasm-tools validate build/rcv/maine/process.wasm
-tests/rcv/native.sh maine
+make rcv-maine-native
 ```
 
 `uv run python -I tests/rcv/maine/fetch.py` verifies the Secretary of State's files in `tmp/rcv-maine-data` and downloads those that are missing, and since www.maine.gov answers the script with HTTP 403, a person saves a missing file from a browser at its manifest path.  `uv run python -I tests/rcv/maine/check.py` then writes the canonical files of the corpus under `tmp/rcv-maine-data/canonical`, as [the Maine corpus](../../../tests/rcv/maine/README.md) describes.  The converter writes the canonical file `FILE` of one contest, and each other form of the table reads `FILE` and writes its report.
@@ -145,7 +145,7 @@ Both processes use the Oakland process's proofs.  The Oakland process's invarian
 
 ### The C translation
 
-`tests/rcv/native.sh maine` builds `build/rcv/maine/native/rcv-maine-c` as `tests/rcv/native.sh` builds the Oakland module's `rcv-tabulate-c`, which [the Oakland module's C section](../README.md#the-c-translation) describes, with the Oakland module's [`tabulate.c`](../tabulate.c) compiled with `PROGRAM` defined as `"rcv-maine-c"`.  The option `(cap := 11520)` of `Tabulate.lean`, the Oakland module's cap, gives the translation 11,520 pages of `lx_mem`, 754,974,720 bytes, and leaves the module's bytes as they are.  `tabulate_native_size` of [`TabulateBound.lean`](TabulateBound.lean) states that the C function returns the Maine report of a file of at most `L` bytes when `top + 80 L + 33,958,029` is at most the size of `lx_mem`, and `tabulate_native_8800000` states it for every file of at most 8,800,000 bytes from a heap whose `top` is at most 16,777,216 bytes, which covers the corpus's largest file, of 8,262,002 bytes.
+`make rcv-maine-native` builds `build/rcv/maine/native/rcv-maine-c` as `make rcv-native` builds the Oakland module's `rcv-tabulate-c`, which [the Oakland module's C section](../README.md#the-c-translation) describes, with the Oakland module's [`tabulate.c`](../tabulate.c) compiled with `PROGRAM` defined as `"rcv-maine-c"`.  The option `(cap := 11520)` of `Tabulate.lean`, the Oakland module's cap, gives the translation 11,520 pages of `lx_mem`, 754,974,720 bytes, and leaves the module's bytes as they are.  `tabulate_native_size` of [`TabulateBound.lean`](TabulateBound.lean) states that the C function returns the Maine report of a file of at most `L` bytes when `top + 80 L + 33,958,029` is at most the size of `lx_mem`, and `tabulate_native_8800000` states it for every file of at most 8,800,000 bytes from a heap whose `top` is at most 16,777,216 bytes, which covers the corpus's largest file, of 8,262,002 bytes.
 
 ### The AArch64 image
 
@@ -165,7 +165,7 @@ Both processes use the Oakland process's proofs.  The Oakland process's invarian
 
 ```sh
 uv run tests/rcv/maine/edges.py
-tools/leanrun --timeout 40m lake build rcv-maine
+lake build rcv-maine
 .lake/build/bin/rcv-maine check tmp/rcv-maine-edges/*.rcv
 .lake/build/bin/rcv-maine pairs
 .lake/build/bin/rcv-maine random 1 3000 5 4 12
@@ -181,7 +181,7 @@ The runs reject false variants of the statements.  The initial test's part of T1
 
 ```sh
 uv run tests/rcv/maine/edges.py
-tools/leanrun --timeout 60m lake build rcv-maine-properties
+lake build rcv-maine-properties
 .lake/build/bin/rcv-maine-properties t15
 .lake/build/bin/rcv-maine-properties edges tmp/rcv-maine-edges/*.words
 .lake/build/bin/rcv-maine-properties random 1 10000 5 5 30
@@ -197,7 +197,7 @@ The reference's Maine mode, which an agent wrote from the requirements without t
 ```sh
 uv run tests/rcv/maine/edges.py
 uv run python -I tests/rcv/maine/check.py
-tools/leanrun --timeout 40m lake build rcv-maine
+lake build rcv-maine
 .lake/build/bin/rcv-maine compare tmp/rcv-maine-edges/*.rcv tmp/rcv-maine-data/canonical/*.rcv
 .lake/build/bin/rcv-maine compare-words tmp/rcv-maine-edges/*.words tmp/rcv-maine-data/canonical/*.words
 ```
@@ -224,8 +224,8 @@ tmp/rcv-maine-data/canonical: 6 files, 6 well-formed, 0 malformed, 6 word arrays
 [`tests/rcv/page.mjs`](../../../tests/rcv/page.mjs) with `--count maine` runs the page's calling code under Node on canonical files, with the page's bound, and requires each report to equal the reference's Maine report.  The executable `rcv-maine-bound` of [`MaineBoundMain.lean`](../../../tests/TestSupport/Rcv/MaineBoundMain.lean) prints each file's `compiled.tabulate.bound` in native Lean, and with `--bounds` the script requires the page's bound to be at least that value.  On the 669 edge files and the six contests of the corpus, the reports equal the reference's.  The page's bound is at least the generated bound on all 669 edge files, and the largest generated bound is 3,550,360 bytes, for the file `max-size` of 2,496 bytes, whose bound on the page is 34,157,709 bytes.  For the corpus, `tabulate_bound` proves the page's bound at least the generated bound, and native Lean's evaluation of the generated bound had not finished the corpus's two largest files, of 5,604,408 and 8,262,002 bytes, after 44 minutes.  The script prints the module's SHA-256 and then the lines below.
 
 ```sh
-tools/leanrun --timeout 60m lake build rcv-maine-bound
-tools/leanrun --timeout 60m sh -c \
+lake build rcv-maine-bound
+sh -c \
   '.lake/build/bin/rcv-maine-bound tmp/rcv-maine-edges/*.rcv > tmp/rcv-maine-bounds.txt'
 node tests/rcv/page.mjs --count maine --bounds tmp/rcv-maine-bounds.txt tmp/rcv-maine-edges \
   tmp/rcv-maine-data/canonical
@@ -239,12 +239,12 @@ tmp/rcv-maine-data/canonical: 6 files, 6 well-formed, 0 malformed, largest bound
 
 ### The verified compiler's tests
 
-In the verified compiler's tests the module is `rcvMaine`: [the module registry](../../../tests/verified/modules.txt) lists its compilation, and [the case generator](../../../tests/TestSupport/Rcv/MaineCases.lean) gives its cases, which the executable `verified-cases-rcv-maine` prints alone and `verified-cases` prints with those of every other module.  `tests/verified/run.sh --cases rcvMaine` writes `build/verified/rcvMaine.wasm`, validates it with `wasm-tools`, and compares 143 cases between the Wasmtime host and `Demos.Rcv.Maine.countArray` and `Demos.Rcv.Maine.reportFile` in native Lean.  The cases hold the contest words and the canonical files of the contests, the other arrays, and the random contests of the Oakland module's cases, the requirements' two Maine examples, the 17-ballot example cut after each of its lines, and the Oakland example's edits that each break one line.  `lake env lean` on [`TabulateFile.lean`](TabulateFile.lean) checks the file theorems against the file that `run.sh` wrote, and `tests/native/verified.sh --module rcvMaine` runs the same cases on the module's translation to C, as [the Oakland module's tests](../README.md#the-verified-compilers-tests) describe.
+In the verified compiler's tests the module is `rcvMaine`: [the module registry](../../../tests/verified/modules.txt) lists its compilation, and [the case generator](../../../tests/TestSupport/Rcv/MaineCases.lean) gives its cases, which `verified-cases` prints with those of every other module.  `make file-rcvMaine cases-rcvMaine` writes `build/verified/rcvMaine.wasm`, validates it with `wasm-tools`, and compares 143 cases between the Wasmtime host and `Demos.Rcv.Maine.countArray` and `Demos.Rcv.Maine.reportFile` in native Lean.  The cases hold the contest words and the canonical files of the contests, the other arrays, and the random contests of the Oakland module's cases, the requirements' two Maine examples, the 17-ballot example cut after each of its lines, and the Oakland example's edits that each break one line.  `lake env lean` on [`TabulateFile.lean`](TabulateFile.lean) checks the file theorems against the file that `make file-rcvMaine` wrote, and `make native-verified-rcvMaine` runs the same cases on the module's translation to C, as [the Oakland module's tests](../README.md#the-verified-compilers-tests) describe.  Before these make targets existed, `tests/verified/run.sh` and `tests/native/verified.sh --module NAME` ran the same checks and printed the lines of the second block below.
 
 ```sh
-tests/verified/run.sh --cases rcvMaine
-tools/leanrun --timeout 10m lake env lean Demos/Rcv/Maine/TabulateFile.lean
-tests/native/verified.sh --module rcvMaine
+make file-rcvMaine cases-rcvMaine
+lake env lean Demos/Rcv/Maine/TabulateFile.lean
+make native-verified-rcvMaine
 ```
 
 ```
@@ -261,7 +261,7 @@ native verified: passed 143 failed 0
 `MODULE=maine tests/baremetal/a64-rcv.sh` runs the image as [the Oakland module's runs](../README.md#the-aarch64-images-runs) describe, and it requires each report to equal that of `rcv-maine-c`, which must equal the Maine WASI process's.  The runs took a quota of two cores on an AArch64 host while other jobs ran there, and every report equals the reference's.
 
 ```sh
-MODULE=maine tests/baremetal/a64-rcv.sh --check tmp/rcv-maine-data/canonical tmp/rcv-maine-edges
+MODULE=maine tests/baremetal/a64-rcv.sh tmp/rcv-maine-data/canonical tmp/rcv-maine-edges
 MODULE=maine ACCEL=kvm tests/baremetal/a64-rcv.sh tmp/rcv-maine-data/canonical tmp/rcv-maine-edges
 ```
 
@@ -278,7 +278,7 @@ The input takes 13.8 µs per byte over the corpus under TCG and 15.2 under KVM. 
 
 On the corpus's largest file, the 2024 contest of 8,262,002 bytes, the process's module in the Wasmtime 44 host takes 0.09 s with the input from a file (`--stdin-file`) and 0.17 s from a pipe, with a peak resident memory of 50 MiB.  The native process `rcv-maine-process` takes 0.32 s from a file and 0.30 s from a pipe, with a peak of 115 MiB, and the C executable `rcv-maine-c` takes 0.11 s, with a peak of 36 MiB.  An input of 50,000,000 zero bytes gives the error report of 285 bytes with status 0, in 0.09 s from a file and 0.70 s from a pipe, and one more byte gives status 22 with nothing written, from a file, from a pipe, and in the native process.  Each time is the median of three runs on an AArch64 host, under a CPU quota of two processors while other jobs ran there.
 
-The table gives the time and the peak resident memory of `lake env lean` on the module's three largest compilations, with their imports built, under `tools/leanrun --cpus 2 --threads 2 --memory-high 12G` on the same host.  `Tabulate.lean` runs `verified_compile` on the module, `ProcessWasi.lean` runs `verified_compile_wasi` on the module's functions and the process's, and `ProcessModule.lean` composes the command module and checks its validity and encoding.  `lake build` compiles independent files at the same time, so the build command of [Running the module](#running-the-module) gives the runner a limit of 12 GiB, above the largest peak.
+The table gives the time and the peak resident memory of `lake env lean` on the module's three largest compilations, with their imports built, under `tools/leanrun --cpus 2 --threads 2 --memory-high 12G` on the same host.  `Tabulate.lean` runs `verified_compile` on the module, `ProcessWasi.lean` runs `verified_compile_wasi` on the module's functions and the process's, and `ProcessModule.lean` composes the command module and checks its validity and encoding.
 
 | File | Time (s) | Peak memory (GiB) |
 |---|---|---|

@@ -6,7 +6,7 @@ import all Init.Data.Nat.Fold
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/tailcore.wasm`: the file holds
+/-! Checked after `make emit-tailcore` writes `build/verified/tailcore.wasm`: the file holds
 `encode TailCore.module`, and it decodes to `TailCore.module`, which has no bytes theorem. -/
 
 namespace Verified.Examples.TailCoreFile

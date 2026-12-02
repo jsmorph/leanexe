@@ -1,0 +1,29 @@
+alloc 1 88
+write-u64 1 0 10
+alloc 2 56
+write-u64 2 0 6
+alloc 3 24
+write-u64 3 0 2
+alloc 4 24
+write-u64 4 0 2
+arg-ptr 1
+arg-ptr 2
+arg-ptr 3
+arg-ptr 4
+arg-u64 2
+arg-u64 2
+arg-u64 1
+arg-u64 3
+arg-f64 4532020583610935537
+call scores 1
+arg-u64 result:0
+call release 0
+arg-ptr 1
+call release 0
+arg-ptr 2
+call release 0
+arg-ptr 3
+call release 0
+arg-ptr 4
+call release 0
+stats

@@ -16,7 +16,7 @@ so that the check elaborates them at once.  The rest of this text describes the 
 modules.  Each theorem holds for every value of every register field, register 31 included, and
 every state.  The two traces of a form differ in their reads of `FeatureImpl`, `HCR_EL2`,
 `PSTATE.nRW`, `CPTR_EL2`, and `CPTR_EL3`, so each profile has its own proof.
-`tests/isla/theorems.sh` elaborates the module and prints the axioms of its theorems.
+`make isla` elaborates the module and prints the axioms of its theorems.
 
 `FMOV Xd, Dn` writes a general register and has one outcome, and its theorem states `Agrees`.  Every
 other form writes a D register through `V_set`, whose CONSTRAINED UNPREDICTABLE choice to zero or

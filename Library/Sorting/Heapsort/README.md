@@ -37,12 +37,12 @@ In the proof of `heapsort_sorted_perm`, each pass of the second phase moves the 
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Sorting.Heapsort.Compiled
-tests/verified/run.sh --cases heapsort
-tests/native/verified.sh --module heapsort
+lake build Library.Sorting.Heapsort.Compiled
+make file-heapsort cases-heapsort
+make native-verified-heapsort
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `sortInputs` in [the case inputs](../../../tests/TestSupport/Modules/Heapsort.lean): the empty array, one and two elements, sorted and reversed arrays, repeated words, the words 0, `2^63 - 1`, `2^63`, and `2^64 - 1`, the arrays `[2^64 - 1, 2^64 - 2, 1, 0]` and `[3, 1, 3, 1, 3, 1, 2]`, arbitrary words of every length from 1 to 40, arrays of 100, 255, 256, and 1,000 elements, and arrays of 300 elements in increasing order, of one repeated word, and of only 0 and `2^64 - 1`.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each array with `expected`.  [The verified driver](../../../tests/verified/run.sh) runs the cases in Wasmtime, checks that the module allocates nothing beyond the host's input array and keeps one block, and checks the file theorems, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `sortInputs` in [the case inputs](../../../tests/TestSupport/Modules/Heapsort.lean): the empty array, one and two elements, sorted and reversed arrays, repeated words, the words 0, `2^63 - 1`, `2^63`, and `2^64 - 1`, the arrays `[2^64 - 1, 2^64 - 2, 1, 0]` and `[3, 1, 3, 1, 3, 1, 2]`, arbitrary words of every length from 1 to 40, arrays of 100, 255, 256, and 1,000 elements, and arrays of 300 elements in increasing order, of one repeated word, and of only 0 and `2^64 - 1`.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each array with `expected`.  `make cases-heapsort` runs the cases in Wasmtime and checks that the module allocates nothing beyond the host's input array and keeps one block, `make file-heapsort` checks the file theorems, and `make native-verified-heapsort` runs the cases on the module's translation to C, compiled with CompCert.
 
 ## References
 

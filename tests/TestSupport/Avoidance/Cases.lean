@@ -5,7 +5,7 @@ public import TestSupport.Host
 
 @[expose] public section
 
-/-! Cases of the avoidance module for `tests/verified/run.sh --cases avoidance`: the inputs of the
+/-! Cases of the avoidance module for `make file-avoidance cases-avoidance`: the inputs of the
 oracle `tests/avoidance/oracle.py` with at most 200 values, other than those with tightened
 thresholds, each at its panel count and split budget and at 64 panels with no split, and the
 intervals of its test of `pcBox`.  The values are given by their bit patterns. -/

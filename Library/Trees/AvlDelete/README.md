@@ -31,12 +31,12 @@
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Trees.AvlDelete.Compiled
-tests/verified/run.sh --cases avlDelete
-tests/native/verified.sh --module avlDelete
+lake build Library.Trees.AvlDelete.Compiled
+make file-avlDelete cases-avlDelete
+make native-verified-avlDelete
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `deleteInputs` in [the case inputs](../../../tests/TestSupport/Modules/AvlDelete.lean): the trees of the insertion's cases, twelve balanced trees, which with them hold every case of a shrunk subtree at every location and depth, and six trees whose factors do not match their heights or whose keys repeat.  Each tree of at most 40 nodes takes each of its keys and the words next to them, a larger tree its first, middle, and last keys, and every tree the words 0, 1, `2^63 - 1`, `2^63`, and `2^64 - 1`.  [The verified driver](../../../tests/verified/run.sh) runs the cases in Wasmtime, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `deleteInputs` in [the case inputs](../../../tests/TestSupport/Modules/AvlDelete.lean): the trees of the insertion's cases, twelve balanced trees, which with them hold every case of a shrunk subtree at every location and depth, and six trees whose factors do not match their heights or whose keys repeat.  Each tree of at most 40 nodes takes each of its keys and the words next to them, a larger tree its first, middle, and last keys, and every tree the words 0, 1, `2^63 - 1`, `2^63`, and `2^64 - 1`.  `make cases-avlDelete` runs the cases in Wasmtime, and `make native-verified-avlDelete` runs them on the module's translation to C, compiled with CompCert.
 
 ## References
 

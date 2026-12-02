@@ -34,20 +34,19 @@ width of 0 gives an infinite or NaN quotient, which the conversion maps to 2^64 
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Bucket.Compiled
+lake build Examples.Bucket.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Bucket.Compiled Examples.Bucket.compiled.module build/verified/bucket.wasm
 build/tools/leanexe-wasmtime-host call build/verified/bucket.wasm bucket i64 \
   f64:4612811918334230528 f64:0 f64:4607182418800017408
-tests/verified/run.sh --cases bucket
-tests/native/verified.sh --module bucket
+make file-bucket cases-bucket
+make native-verified-bucket
 ```
 
 The first commands build the verified compilation and its theorems, write the module, and call it in
 the Wasmtime host, with the setup of [the repository README](../../README.md#commands).  The
-arguments are 2.5, 0.0, and 1.0, and the call prints 2.  [The verified
-driver](../../tests/verified/run.sh) runs the inputs of [`Cases.lean`](Cases.lean), including
+arguments are 2.5, 0.0, and 1.0, and the call prints 2.  `make cases` runs the inputs of [`Cases.lean`](Cases.lean), including
 negative values, NaN, a zero width, and quotients near and beyond 2^64, in Wasmtime against native
 Lean, and [the native driver](../../tests/native/verified.sh) runs them on the module's translation
 to C, compiled with CompCert.  The cases state that a call allocates no block.

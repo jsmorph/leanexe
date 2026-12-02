@@ -6,7 +6,7 @@ public import LeanExe.A64.Encode
 
 /-!
 The GNU assembler's syntax for the loads `LDR Wt` and `LDRB` of the AArch64 model of
-`LeanExe/A64/Machine.lean`, and their samples, which `tests/baremetal/a64-encode.sh` assembles
+`LeanExe/A64/Machine.lean`, and their samples, which `make a64-encode` assembles
 with `as`.  The samples set `Rt` to 0, 9, 30, and 31, `Rn` to 0, 8, 30, and 31, and the immediate
 field to 0, 1, 6, and 4095, so that register 31 takes each role, as `WZR` for `Rt` and `SP` for
 `Rn`, and the immediate takes its limits.

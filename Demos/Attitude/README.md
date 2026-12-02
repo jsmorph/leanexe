@@ -71,7 +71,7 @@ The program encloses each observation's term as `k K(b, r)` with `k = a/(|b| |r|
 
 ## Theorems
 
-Every theorem in the two tables depends only on the axioms `propext`, `Classical.choice`, and `Quot.sound`, which the axiom audits of [TRIAD](../../tests/attitude/Axioms.lean) and of [the q-method](../../tests/attitude/QAxioms.lean) and the file checks confirm.  `vec3 x y z` is the real vector of three floats, and `b1`, `b2`, `r1`, and `r2` stand for the real vectors of TRIAD's inputs.
+Every theorem in the two tables depends only on the axioms `propext`, `Classical.choice`, and `Quot.sound`, which `make axioms` and the file checks confirm.  `vec3 x y z` is the real vector of three floats, and `b1`, `b2`, `r1`, and `r2` stand for the real vectors of TRIAD's inputs.
 
 ### Theorems of TRIAD
 
@@ -120,15 +120,14 @@ The theorems concern rigid rotations and directions without parallax or aberrati
 The commands run from the repository root, with the tools of [the repository's commands](../../README.md#commands).
 
 ```sh
-tools/leanrun --timeout 60m lake build Demos.Attitude.Knowledge Demos.Attitude.Verified
-tools/leanrun --timeout 90m lake build Demos.Attitude.QCall
-tests/verified/run.sh --cases attitude
-tests/verified/run.sh --cases qmethod
-tests/attitude/run.sh
-tests/attitude/qrun.sh
+lake build Demos.Attitude.Knowledge Demos.Attitude.Verified
+lake build Demos.Attitude.QCall
+make file-attitude cases-attitude
+make file-qmethod cases-qmethod
+make attitude attitude-q
 ```
 
-`tests/verified/run.sh --cases attitude` writes and validates `build/verified/attitude.wasm`, compares the module with native Lean on the generated cases, runs [the axiom audit](../../tests/attitude/Axioms.lean), and checks [the file theorems](File.lean), and `--cases qmethod` does the same for `build/verified/qmethod.wasm` with [the q-method's audit](../../tests/attitude/QAxioms.lean) and [file theorems](QFile.lean).  `tests/attitude/run.sh` and `tests/attitude/qrun.sh` print the results of native Lean and check them with [TRIAD's reference](../../tests/attitude/reference.py) and [the q-method's reference](../../tests/attitude/qreference.py).
+`make file-attitude cases-attitude` writes and validates `build/verified/attitude.wasm`, compares the module with native Lean on the generated cases, and checks [the file theorems](File.lean), and `make file-qmethod cases-qmethod` does the same for `build/verified/qmethod.wasm` with the q-method's [file theorems](QFile.lean).  `make axioms` checks the axioms of both programs' theorems.  `make attitude` and `make attitude-q` write the results of native Lean and check them with [TRIAD's reference](../../tests/attitude/reference.py) and [the q-method's reference](../../tests/attitude/qreference.py).
 
 ## Tests
 

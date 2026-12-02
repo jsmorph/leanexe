@@ -6,7 +6,7 @@ public import TestSupport.Host
 @[expose] public section
 
 /-! Cases of the passive-safety module.  `cases` prints the module cases of `check` for
-`tests/verified/run.sh`, and `bits` prints, for each case, its name, its expected status and
+`tests/verified/cases.py`, and `bits` prints, for each case, its name, its expected status and
 scenario, the bit patterns of its input, its fuel, the bit pattern of its accuracy, and its
 result, which `tests/passivesafety/reference.py` checks against numerical integration.  Lengths
 are in meters, times in seconds, and velocities in meters per second.  The cases from `formation`

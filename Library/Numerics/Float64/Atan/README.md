@@ -83,9 +83,9 @@ The theorems are in [the `atan` theorem](AtanTheorem.lean), [its exceptional val
 | `AtanBytes.atan_module_accuracy` | Conjunction of the byte theorems. |
 | `AtanFile.atan_file`, `atan_file_decode` | `build/verified/atan.wasm` holds `encode Atan.compiled.module`, and the file decodes to the module of `atan_module_accuracy`. |
 
-`atan_file_decode` uses the bytes of `atan_module_accuracy`, so its axiom report covers both byte theorems, which `tests/verified/run.sh` requires because it reads only the reports of the file module.
+`atan_file_decode` uses the bytes of `atan_module_accuracy`, so its axiom report covers both byte theorems, which `make file-atan` requires because it reads only the reports of the file module.
 
-`tests/verified/run.sh` builds `Library.Numerics.Float64.Atan.AtanBytes` and checks `AtanFile.lean` against the `atan.wasm` that it writes earlier in the same run.  Its run passes that check and prints `[propext, Classical.choice, Quot.sound]` for `atan_within_one`, `atan2_within_two`, the `atan` exceptional values, and every declaration of `AtanBytes`.  `AtanBytes` does not import `AtanTwoSpecial`, which [the library aggregate](../../../../Library.lean) includes, so `lake build Verified Library` checks the `atan2` exceptional values, and that build prints the same three axioms for them.
+`make file-atan` writes `atan.wasm` and checks `AtanFile.lean` against it.  The `#print axioms` lines of `atan_within_one`, `atan2_within_two`, the `atan` exceptional values, and every declaration of `AtanBytes` print `[propext, Classical.choice, Quot.sound]`.  `AtanBytes` does not import `AtanTwoSpecial`, which [the library aggregate](../../../../Library.lean) includes, so `lake build Verified Library` checks the `atan2` exceptional values, and that build prints the same three axioms for them.
 
 ## Proof
 

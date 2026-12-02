@@ -32,12 +32,12 @@
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Graphs.UnionFind.Compiled
-tests/verified/run.sh --cases unionFind
-tests/native/verified.sh --module unionFind
+lake build Library.Graphs.UnionFind.Compiled
+make file-unionFind cases-unionFind
+make native-verified-unionFind
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `classInputs` in [the case inputs](../../../tests/TestSupport/Modules/UnionFind.lean): every list of at most two pairs over the elements 0 to 4 with `n = 4`, small inputs with `n = 0` and `n = 1`, arrays of different lengths, the elements `2^32`, `2^63`, and `2^64 - 1` paired with elements other than 0, random pairs over 100 and 1,000 elements with some out of range, and chains and stars of 10,000 elements.  `leastLabels` computes each expected result by a search of the graph of the pairs, independently of the program.  [The verified driver](../../../tests/verified/run.sh) runs the cases in Wasmtime, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `classInputs` in [the case inputs](../../../tests/TestSupport/Modules/UnionFind.lean): every list of at most two pairs over the elements 0 to 4 with `n = 4`, small inputs with `n = 0` and `n = 1`, arrays of different lengths, the elements `2^32`, `2^63`, and `2^64 - 1` paired with elements other than 0, random pairs over 100 and 1,000 elements with some out of range, and chains and stars of 10,000 elements.  `leastLabels` computes each expected result by a search of the graph of the pairs, independently of the program.  `make cases-unionFind` runs the cases in Wasmtime, and `make native-verified-unionFind` runs them on the module's translation to C, compiled with CompCert.
 
 ## References
 

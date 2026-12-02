@@ -14,8 +14,8 @@ use `UInt64`, and word arithmetic wraps modulo `2^64`.  Each linked family has L
 | [Word operations](Word/Program.lean) | `scaled` multiplies every word by a scalar. |
 | [Maximum segment sum](MaxSegmentSum/README.md) | `mss` returns the greatest sum of a run of consecutive elements, 0 for the empty run, by Kadane's algorithm.  Its master theorem `mss_master` states the sum over ℤ when the absolute values of the elements sum to less than `2^63`. |
 
-`removeAll` searches and shifts repeatedly, taking quadratic time.  `tests/verified/run.sh` also
-runs cases of the verified compiler's examples on these modules, as
-`tests/verified/library-cases.txt` maps them.  [The search proof](Search/Proof.lean),
+`removeAll` searches and shifts repeatedly, taking quadratic time.  `make cases` also runs cases
+of the verified compiler's examples on these modules, as `tests/verified/library-cases.txt` maps
+them.  [The search proof](Search/Proof.lean),
 `firstZero_cases`, gives the first-zero prefix property that [the removal example's
 proof](../../Examples/RemoveZero/Proof.lean) uses.

@@ -55,7 +55,7 @@ The theorems relate the words to physical statements through premises about a co
 
 ### Calling the module from JavaScript
 
-The calling convention is that of the Wasmtime host in `tools/wasmtime-host.c`.  An array argument is a block from `alloc`: the length at offset 0 and the words at offsets 8, 16, and onward, little-endian.  The export takes the block's address as an `i64`, which JavaScript passes as a `BigInt`, and returns its tuple as a JavaScript array of `BigInt` values.  The caller releases the argument block after the call, since the call theorems state that a call borrows its arguments and moves no object.  The function `call` below ran in Node 26 against the module of `fix/linerating-azimuth`, instantiated from its bytes with `WebAssembly.instantiate`, and returned `[0n, 778n, 900n]`, the worked example's rating of 778 A until 900 s.
+The calling convention is that of the Wasmtime host in `hosts/wasmtime-host.c`.  An array argument is a block from `alloc`: the length at offset 0 and the words at offsets 8, 16, and onward, little-endian.  The export takes the block's address as an `i64`, which JavaScript passes as a `BigInt`, and returns its tuple as a JavaScript array of `BigInt` values.  The caller releases the argument block after the call, since the call theorems state that a call borrows its arguments and moves no object.  The function `call` below ran in Node 26 against the module of `fix/linerating-azimuth`, instantiated from its bytes with `WebAssembly.instantiate`, and returned `[0n, 778n, 900n]`, the worked example's rating of 778 A until 900 s.
 
 ```js
 const { instance } = await WebAssembly.instantiateStreaming(fetch(moduleUrl));
@@ -122,7 +122,7 @@ The branch `fix/linerating-grid` proves the WSCC table from the grid's reactance
 
 ### Procedure for each change
 
-Each change to a program follows the existing procedure of the demo.  The implementation edits the specification, the program, and the proofs; builds them with `tools/leanrun`; adds examples by `decide +kernel`, with `import all Init.Data.Nat.Fold` in example modules; and extends `tests/linerating/Axioms.lean`, whose every theorem must depend only on `propext`, `Classical.choice`, and `Quot.sound`.  A change of the compilation's function list changes the function indices of the exports, which `Module.lean` states, so the export theorems need new indices.  The implementation then updates `ieee738.py` and `linerating.py` to the new layouts, runs `uv run tests/linerating/linerating.py cases --random 500` until the module agrees with the mirror on every case, and updates the README and the journal.
+Each change to a program follows the existing procedure of the demo.  The implementation edits the specification, the program, and the proofs; builds them with `lake build`; adds examples by `decide +kernel`, with `import all Init.Data.Nat.Fold` in example modules; and extends `make axioms`, whose every theorem must depend only on `propext`, `Classical.choice`, and `Quot.sound`.  A change of the compilation's function list changes the function indices of the exports, which `Module.lean` states, so the export theorems need new indices.  The implementation then updates `ieee738.py` and `linerating.py` to the new layouts, runs `uv run tests/linerating/linerating.py cases --random 500` until the module agrees with the mirror on every case, and updates the README and the journal.
 
 ## Simulation
 
@@ -352,4 +352,4 @@ The mockup's console board shows 7–8 above its new rating for a minute after 1
 
 ## Repository rules
 
-The repository's `CLAUDE.md` governs prose, code, and commits, and `AGENTS.md` governs Lean builds and checks.  Every Lean command runs through `tools/leanrun`, and the user authorized `LEANRUN_LOCAL=1` in the cloud environment of this work, which has no systemd user bus, and a new environment needs the user's authorization again.  Python runs with `uv run` and a PEP 723 block, the user approves any new dependency, and critical design decisions, including those of [Open decisions](#open-decisions), go to the user before the work that depends on them.  The user asked for frequent commits and pushes to the branch `linerating-demo` and for no build artifacts of any kind in the repository.
+The repository's `CLAUDE.md` governs prose, code, and commits, and `AGENTS.md` governs Lean builds and checks.  Python runs with `uv run` and a PEP 723 block, the user approves any new dependency, and critical design decisions, including those of [Open decisions](#open-decisions), go to the user before the work that depends on them.  The user asked for frequent commits and pushes to the branch `linerating-demo` and for no build artifacts of any kind in the repository.

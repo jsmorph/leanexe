@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Prints what a change affects: the changed modules of this package, the modules that import them
 // directly or through other modules, the targets that build all of these but the modules that
-// read emitted files, the names whose `tests/verified/run.sh --cases` run is affected, the other
-// affected Lean files, which their scripts elaborate, and the other checks that the changed files
-// call for.
+// read emitted files, the names whose `make file-NAME cases-NAME` is affected, the other affected
+// Lean files, which their scripts or make targets elaborate, and the other checks that the changed
+// files call for.
 // Usage: tools/affected [BASE [HEAD] | BASE..HEAD]
 // Without arguments the change runs from the merge base of origin/main and HEAD to the working
 // tree, with BASE alone from BASE to the working tree, and with HEAD from BASE to HEAD.
@@ -136,7 +136,7 @@ const affectedExecutables = [...executables].filter(([, root]) => affected.has(r
 // The modules that the libraries and executables build.  Of the others, a module that reads an
 // emitted file during elaboration, with the elaborators of LeanExe/FileNat.lean and
 // LeanExe/Pipeline/FileBytes.lean, is no build target: its script elaborates it beside the files,
-// as tests/verified/run.sh does the file theorems and tests/baremetal/a64-images.sh the image
+// as make file-NAME does the file theorems and tests/baremetal/a64-images.sh the image
 // theorems.  Such a module is listed with the other affected Lean files, and its imports are
 // targets in its place.
 const built = new Set();
@@ -160,9 +160,10 @@ for (const m of candidates) {
 }
 const targets = [...[...candidates].filter(m => !imported.has(m)), ...affectedExecutables];
 
-// The names of tests/verified/run.sh whose written module or own case executable is affected.  The
-// other names take their cases from verified-cases, as the run without --cases does, and that
-// executable's import closure holds most case modules.
+// The names of tests/verified/modules.txt whose written module or whose program in
+// tests/verified/case-generators.txt is affected.
+// The other names take their cases from verified-cases, whose import closure holds most case
+// modules.
 const registry = f => (present.has(f) ? lines(read(f)).map(line => line.split(':')) : []);
 const generators = new Map(registry('tests/verified/case-generators.txt'));
 const cases = registry('tests/verified/modules.txt')
@@ -171,9 +172,10 @@ const cases = registry('tests/verified/modules.txt')
   .map(([, , name]) => name);
 const shared = affected.has(executables.get('verified-cases'));
 
-// The checks of the changed files and the drivers that name a changed file other than a Markdown
+// The checks of the changed files, and the drivers that name a changed file other than a Markdown
 // file, an affected Lean file, module, or executable.  A driver is a script under tests/, tools/,
-// rocq/, or clightn/ other than this one.
+// rocq/, or clightn/ other than this one, or a rule of the Makefile, named by its target or, for a
+// static pattern rule, its target pattern.
 const checks = new Map();
 const add = (check, reason) => {
   if (!checks.has(check)) checks.set(check, new Set());
@@ -181,21 +183,31 @@ const add = (check, reason) => {
 };
 const layout = /\.lean$|^tests\/verified\/(modules|numerics|library-cases)\.txt$|^index\.md$/;
 for (const f of [...changed, ...deleted]) {
-  if (layout.test(f)) add('tools/source-layout', f);
-  if (/\.md$/i.test(f) || deleted.has(f)) add('tools/check-doc-links.mjs', f);
-  if (f.startsWith('VKB/')) {
-    add('tools/leanrun --timeout 10m lake env lean --run VKB/Check.lean VKB/entries', f);
-  }
+  if (layout.test(f)) add('make layout', f);
+  if (/\.md$/i.test(f) || deleted.has(f)) add('make doc-links', f);
+  if (f.startsWith('VKB/')) add('make vkb', f);
 }
-for (const f of configuration) add('a build of every target', f);
+for (const f of configuration) add('make build', f);
 // A module name without a dot, such as Demos, names a directory as often as a module.
 const named = new Set([...changed, ...deleted].filter(f => !/\.md$/i.test(f)));
 for (const name of [...affectedFiles, ...affectedModules.filter(m => m.includes('.')),
   ...affectedModules.map(sourceOf), ...affectedExecutables]) named.add(name);
 const drivers = files.filter(f => /^(tests|tools|rocq|clightn)\//.test(f) &&
-  f !== 'tools/affected' && (/\.(sh|py|mjs)$/.test(f) || /^tools\/[^./]+$/.test(f)));
-for (const driver of drivers) {
-  const text = read(driver);
+  f !== 'tools/affected' && (/\.(sh|py|mjs)$/.test(f) || /^tools\/[^./]+$/.test(f)))
+  .map(f => [f, read(f)]);
+let rule;
+for (const line of present.has('Makefile') ? read('Makefile').split('\n') : []) {
+  const head = line.match(/^\$\([A-Z0-9_]+:%=([^)]+)\):/) ?? line.match(/^([^\s#$.][^:=]*):(?!=)/);
+  if (head) {
+    rule = [`make ${head[1].trim()}`, line];
+    drivers.push(rule);
+  } else if (rule && line.startsWith('\t')) {
+    rule[1] += `\n${line}`;
+  } else {
+    rule = undefined;
+  }
+}
+for (const [driver, text] of drivers) {
   // Each path in the text, and, for a path that starts at a variable, a slash, or a dot, each of
   // its suffixes after a slash, such as tests/x.sh of $root/tests/x.sh.  A path relative to the
   // repository, such as Demos/Gpt32/Verified.lean, names only itself.
@@ -229,9 +241,9 @@ section('changed modules', changedModules);
 section('deleted modules', deletedModules);
 section('affected modules', affectedModules);
 section('build targets', targets.length ? [targets.join(' ')] : []);
-section('tests/verified/run.sh --cases', cases);
-console.log(`verified-cases, the case executable of the run without --cases and of the names ` +
-  `without their own: ${shared ? 'affected' : 'not affected'}`);
+section('make file-NAME cases-NAME', cases);
+console.log(`verified-cases, the case executable of make cases and of the names without their own: ` +
+  `${shared ? 'affected' : 'not affected'}`);
 section('other affected Lean files', [...affectedFiles, ...[...scripted].map(sourceOf)].sort());
 section('other checks', [...checks].sort(([a], [b]) => a.localeCompare(b))
   .map(([check, reasons]) => {

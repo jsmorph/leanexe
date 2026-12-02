@@ -34,21 +34,20 @@ none of which occurs in this program.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Axpy.Compiled
+lake build Examples.Axpy.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Axpy.Compiled Examples.Axpy.compiled.module build/verified/axpy.wasm
 build/tools/leanexe-wasmtime-host call build/verified/axpy.wasm axpy f64 \
   f64:4611686018427387904 f64:4613937818241073152 f64:4607182418800017408
-tests/verified/run.sh --cases axpy
-tests/native/verified.sh --module axpy
+make file-axpy cases-axpy
+make native-verified-axpy
 ```
 
 The first commands build the verified compilation and its theorems, write the module, and call it in
 the Wasmtime host, with the setup of [the repository README](../../README.md#commands).  The host
 takes and prints floats as bit patterns in decimal: the arguments are 2.0, 3.0, and 1.0, and the
-call prints 4619567317775286272, the bits of 7.0.  [The verified
-driver](../../tests/verified/run.sh) runs the inputs of [`Cases.lean`](Cases.lean), with special
+call prints 4619567317775286272, the bits of 7.0.  `make cases` runs the inputs of [`Cases.lean`](Cases.lean), with special
 values among the arguments, in Wasmtime against native Lean, and [the native
 driver](../../tests/native/verified.sh) runs them on the module's translation to C, compiled with
 CompCert.  The cases state that a call allocates no block.

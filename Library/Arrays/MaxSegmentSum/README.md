@@ -31,7 +31,7 @@ theorem mss_master :
         (((xs.toList.map Int64.toInt).inits.map List.tails).flatten.map List.sum).foldr max 0)
 ```
 
-The export `mss`, called from a ready store on an array of `Int64` values whose absolute values sum to less than `2^63`, returns without a trap a value whose integer is the maximum segment sum of the values read as integers.  It follows from the compiler's theorem without a trap, `compiled.mss.trapFree`, and `mss_toInt`.  [The file theorems](File.lean) check that `build/verified/libmss.wasm`, which `tests/verified/run.sh` writes, holds the module's bytes.
+The export `mss`, called from a ready store on an array of `Int64` values whose absolute values sum to less than `2^63`, returns without a trap a value whose integer is the maximum segment sum of the values read as integers.  It follows from the compiler's theorem without a trap, `compiled.mss.trapFree`, and `mss_toInt`.  [The file theorems](File.lean) check that `build/verified/libmss.wasm`, which `make emit` writes, holds the module's bytes.
 
 ## The AArch64 Image
 
@@ -60,7 +60,7 @@ Suppose memory holds the bytes of `mss.img` at a base `B` that is a multiple of 
 
 ## Tests
 
-`tests/verified/run.sh` runs the export `mss` of `libmss.wasm` on arrays from `TestSupport.LibraryCases` and compares each result with native Lean's.  `tests/baremetal/a64-uart.sh` writes `mss.img`, has the kernel check its theorems, and runs the Image under QEMU on the messages of `TestSupport.A64.Mss.messages`: no words, one word, two words, the list above, 50 pseudo-random words in `[−2^20, 2^20)`, 100 pseudo-random words of any value, the words `2^62`, `−1`, and `2^62 − 2`, whose absolute values sum to `2^63 − 1`, the largest word, the least word above `−2^63`, 30 negative words, and 13 bytes.  It also runs the lengths 8,800,001 and `2^64 − 1`, above the limit, and a break on the line.  The UART's bytes must equal those that native Lean computes.  The 53 module cases pass in Wasmtime.  Under TCG the kernel's check of the five Image theorems passes, and so does every run: each of the 11 messages from a file and from a pipe in pieces, the two lengths above the limit with the status 64, and the break with the status 65.  The Image has not run under KVM.
+`make cases-libmss` runs the export `mss` of `libmss.wasm` on arrays from `TestSupport.LibraryCases` and compares each result with native Lean's.  `tests/baremetal/a64-uart.sh` writes `mss.img`, has the kernel check its theorems, and runs the Image under QEMU on the messages of `TestSupport.A64.Mss.messages`: no words, one word, two words, the list above, 50 pseudo-random words in `[−2^20, 2^20)`, 100 pseudo-random words of any value, the words `2^62`, `−1`, and `2^62 − 2`, whose absolute values sum to `2^63 − 1`, the largest word, the least word above `−2^63`, 30 negative words, and 13 bytes.  It also runs the lengths 8,800,001 and `2^64 − 1`, above the limit, and a break on the line.  The UART's bytes must equal those that native Lean computes.  The 53 module cases pass in Wasmtime.  Under TCG the kernel's check of the five Image theorems passes, and so does every run: each of the 11 messages from a file and from a pipe in pieces, the two lengths above the limit with the status 64, and the break with the status 65.  The Image has not run under KVM.
 
 ## Limits
 

@@ -5,7 +5,7 @@ public import TestSupport.Host
 
 @[expose] public section
 
-/-! Cases of the screening module for `tests/verified/run.sh --cases screening`: two crossing
+/-! Cases of the screening module for `make file-screening cases-screening`: two crossing
 circular orbits, pairs that each filter excludes, a pair at the cap, invalid inputs, and pairs of
 low orbits whose elements a linear congruential generator draws. -/
 

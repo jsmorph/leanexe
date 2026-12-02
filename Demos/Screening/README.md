@@ -76,7 +76,7 @@ status   0  isolation complete            path verdict  0  not run
 
 ## Theorems
 
-Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and `Quot.sound`, which [the axiom audit](../../tests/screening/Axioms.lean) reports.  The real value of a float is the real number that it represents, and for an input `xs`, `orbitIn xs 1` and `orbitIn xs 8` are the orbits of the real values of the elements, `separation xs t` is the distance of their positions at `t`, `threshold xs` is `D + P`, and `Returned out t` states that `t` lies between the ends of interval `j` of the output for some `j` with `7 + 3j` below the output's size.  `valid xs` is the input check of the interface.
+Every theorem in the table depends only on the axioms `propext`, `Classical.choice`, and `Quot.sound`, which `make axioms` checks.  The real value of a float is the real number that it represents, and for an input `xs`, `orbitIn xs 1` and `orbitIn xs 8` are the orbits of the real values of the elements, `separation xs t` is the distance of their positions at `t`, `threshold xs` is `D + P`, and `Returned out t` states that `t` lies between the ends of interval `j` of the output for some `j` with `7 + 3j` below the output's size.  `valid xs` is the input check of the interface.
 
 | Code | Theorem | File | Statement |
 |---|---|---|---|
@@ -98,7 +98,7 @@ The searches share one loop lemma, `loop_cover` of [`Cover.lean`](Cover.lean): a
 
 ## Tests
 
-`tests/verified/run.sh --cases screening` writes the module, validates it, compares `screen` with native Lean on [the module cases](../../tests/TestSupport/Screening/Cases.lean), runs the axiom audit, and checks the file theorems.  The cases hold two crossing circular orbits, pairs that each filter excludes, a pair at the cap, an eccentric orbit, invalid inputs, and 12 pairs of low orbits from a linear congruential generator.  All 23 cases agree with native Lean bit for bit, and the 27 theorems of the audit report only the three permitted axioms.
+`make file-screening cases-screening` writes the module, validates it, compares `screen` with native Lean on [the module cases](../../tests/TestSupport/Screening/Cases.lean), and checks the file theorems.  The cases hold two crossing circular orbits, pairs that each filter excludes, a pair at the cap, an eccentric orbit, invalid inputs, and 12 pairs of low orbits from a linear congruential generator.  All 23 cases agree with native Lean bit for bit, and the 27 theorems of the former audit `tests/screening/Axioms.lean` reported only the three permitted axioms.
 
 [The oracle](../../tests/screening/oracle.py) checks the module against dense sampling of the two-body model, written apart from the program.  It propagates both orbits with its own solver of Kepler's equation, in binary64 at a step of `5 · 10⁻⁴` minutes with both ends of the window sampled and in mpmath at 30 digits to refine each sampled minimum, and it finds the least distance between the two paths from a grid of eccentric anomalies refined by golden-section search.  [The requirements](requirements.md#tests) list its checks: every sampled time and refined minimum below `T` in a returned interval, every certain interval with a time within `T`, every exclusion with a separation and a path distance above `T`, and outcomes that the method must reach where the margins exceed rounding by far.  [The harness](../../tests/screening/screen.mjs) calls the module under Node in a fresh instance for each case.
 

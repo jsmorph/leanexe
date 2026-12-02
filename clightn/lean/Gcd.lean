@@ -4,7 +4,7 @@ import LeanExe.Native.ClightN.Read
 import ClightNGcd.GcdSpec
 
 /-!
-The statement `gcd_terminates` of the instance that `clightn/check.sh` writes for the bare-metal
+The statement `gcd_terminates` of the instance that `clightn/check.py` writes for the bare-metal
 program of `gcd 1071 462`: N's program judgment holds of the definitions and `main` of
 `clightgen`'s file with one volatile store to `lx_out` of each byte of the result and the result
 0.  `bare_n` carries the copy's theorem `loopCompiled.gcd.program`, whose entry cannot abort, to

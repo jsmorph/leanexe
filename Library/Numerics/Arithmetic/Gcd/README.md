@@ -38,27 +38,26 @@ a separate definition with its own theorems.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Numerics.Arithmetic.Gcd.Compiled
+lake build Library.Numerics.Arithmetic.Gcd.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Library.Numerics.Arithmetic.Gcd.Compiled Library.Numerics.Arithmetic.Gcd.compiled.module \
   build/verified/gcd.wasm
 build/tools/leanexe-wasmtime-host call build/verified/gcd.wasm gcd i64 i64:60 i64:42
-tests/verified/run.sh --cases gcd
-tests/native/verified.sh --module gcd
+make file-gcd cases-gcd
+make native-verified-gcd
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the
 Wasmtime host, and run the tests, with the setup of [the repository
-README](../../../../README.md#commands).  The call prints 6.  [The verified
-driver](../../../../tests/verified/run.sh) runs 49 pairs in Wasmtime against `expected` and checks
-that no call allocates.  The pairs, `gcdPairs` of [the GCD case
-inputs](../../../../tests/TestSupport/Modules/Gcd.lean), include `(0, 0)`, `(5, 0)`, and `(1, 2^64 −
-1)`, and [the verified library cases](../../../../tests/TestSupport/LibraryCases.lean) print each
-with its expected result.  [The native driver](../../../../tests/native/verified.sh) runs them on
-the module's translation to C, compiled with CompCert.  Without `--cases`, the verified driver also
-checks the file module against the file it wrote, and it fails unless `gcd_file` and
-`gcd_file_decode` report only `propext`, `Classical.choice`, and `Quot.sound`.
+README](../../../../README.md#commands).  The call prints 6.  `make cases-gcd` runs 49 pairs in
+Wasmtime against `expected` and checks that no call allocates.  The pairs, `gcdPairs` of [the GCD
+case inputs](../../../../tests/TestSupport/Modules/Gcd.lean), include `(0, 0)`, `(5, 0)`, and
+`(1, 2^64 − 1)`, and [the verified library cases](../../../../tests/TestSupport/LibraryCases.lean)
+print each with its expected result.  `make native-verified-gcd` runs them on the module's
+translation to C, compiled with CompCert.  `make file-gcd` checks the file module against the file
+that it writes, and it fails unless `gcd_file` and `gcd_file_decode` report only `propext`,
+`Classical.choice`, and `Quot.sound`.
 
 ## Related examples
 

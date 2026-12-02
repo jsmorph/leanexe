@@ -99,17 +99,17 @@ reconstructed solver on the 192 grid.
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Demos.Euler.VerifiedCall Demos.Euler.SpeedCounterexample \
+lake build Demos.Euler.VerifiedCall Demos.Euler.SpeedCounterexample \
   Demos.Euler.Hyperbolic Demos.Euler.Reference.Boundary Demos.Euler.Reference.Update \
   Demos.Euler.ReconstructionAccuracy Demos.Euler.Equations.ReconstructionCounterexample
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Demos.Euler.Verified Demos.Euler.Verified.compiled.module build/verified/euler.wasm
-tools/leanrun --timeout 10m lake env lean Demos/Euler/File.lean
+lake env lean Demos/Euler/File.lean
 build/tools/leanexe-wasmtime-host call build/verified/euler.wasm solve array-u64 i64:2
 uv run tools/euler-run.py build/verified/euler.wasm first 192 build/euler/first-192
-tools/leanrun --timeout 60m lake build euler-native
-tests/verified/run.sh --cases euler
+lake build euler-native
+make file-euler module-cases
 ```
 
 The commands build the proofs, write the module, check its file theorems, run a 2 × 2 solve and a
@@ -122,18 +122,17 @@ grid size twice, the four densities, and the four pressures.
 count, and records the runtime and the peak resident size.  `euler-native N FILE` runs the
 first-order solver as native Lean, and `euler-native N FILE TRIALS` the reconstructed solver.
 
-`tests/verified/run.sh --cases euler` builds, writes, and validates the module, and it runs
-[`tests/modules/run.sh`](../../tests/modules/run.sh) with `--module euler`, which compares 3,096
-cases of [`Cases.lean`](Cases.lean), from single flux evaluations to whole solves on small grids,
-between the Wasmtime host and native Lean.  `tests/native/verified.sh --module euler` runs the same
-cases on the module's translation to C compiled with CompCert.
-`tests/baremetal/verified.sh --module euler` runs them under QEMU without an operating system and
-checks the stack of each call against its bound.  The AArch64 back end without C compiles entry 28
-on a grid of 4 by 4 cells to an arm64 Image whose theorem, `euler` of
-[the Euler Image theorem](../../tests/TestSupport/A64/ImageFilesEuler.lean), states that in the
-model of the boot machine the Image writes the encoding of `Buffered.solve 4` to the UART, with the
-floating-point instructions' meanings taken from Talos's IEEE 754 functions, as
-[the AArch64 document](../../docs/a64-bare-metal.md#floating-point) describes.
+`make file-euler` writes and validates the module and checks its file theorems, and `make
+module-cases` compares 3,096 cases of [`Cases.lean`](Cases.lean), from single flux evaluations to
+whole solves on small grids, between the Wasmtime host and native Lean, together with the cases of
+the sums module.  `make native-verified` runs the same cases on the module's translation to C
+compiled with CompCert.  `make baremetal-verified-euler` runs them under QEMU without an operating
+system and checks the stack of each case's call against its bound.  The AArch64 back end without C
+compiles entry 28 on a grid of 4 by 4 cells to an arm64 Image whose theorem, `euler` of [the Euler
+Image theorem](../../tests/TestSupport/A64/ImageFilesEuler.lean), states that in the model of the
+boot machine the Image writes the encoding of `Buffered.solve 4` to the UART, with the
+floating-point instructions' meanings taken from Talos's IEEE 754 functions, as [the AArch64
+document](../../docs/a64-bare-metal.md#floating-point) describes.
 
 ## Related examples
 

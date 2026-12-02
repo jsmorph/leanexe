@@ -1,0 +1,13 @@
+none wasi-exit 0 0 0 48 1
+one-1 wasi-exit 0 1 5 48 1
+one-2 wasi-exit 0 1 5 48 1
+one-3 wasi-exit 0 1 5 48 1
+one-4 wasi-exit 0 1 5 48 1
+four wasi-exit 0 4 12 48 1
+long wasi-exit 0 2 4102 48 1
+inputs wasi-exit 0
+records wasi-exit 0
+nested wasi-exit 0
+prestat wasi-exit 0
+records 272 0 1 3 3 4 1 4 4294967301
+environ wasi-exit 0 wasi-exit 0

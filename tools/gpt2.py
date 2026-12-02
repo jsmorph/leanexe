@@ -7,7 +7,7 @@
 
 Usage: `uv run tools/gpt2.py --output-tokens 32 --prompt "It was a dark and stormy night"`,
 with `--top-k 40` to sample, and `--temperature` and `--seed` to control the sampling.  The
-module is the verified compiler's build/verified/gpt.wasm, which tests/verified/run.sh writes,
+module is the verified compiler's build/verified/gpt.wasm, which `make emit-gpt` writes,
 unless `--wasm` names another.
 
 The program tokenizes the prompt with the pinned `openai-community/gpt2` tokenizer, runs
@@ -156,12 +156,12 @@ def main():
     if args.top_k is not None and state is None:
         state = int.from_bytes(os.urandom(8), 'little')
         print(f'seed {state}', file=sys.stderr)
-    for path, how in [(HOST, 'tools/build-wasmtime-host.sh'),
+    for path, how in [(HOST, 'make build/tools/leanexe-wasmtime-host'),
                       (WEIGHTS / 'revision', 'uv run tests/gpt/gpt2_compare.py')]:
         if not path.exists():
             raise SystemExit(f'gpt2: missing {path.relative_to(ROOT)}; create it with {how}')
     if not args.wasm.exists():
-        raise SystemExit(f'gpt2: missing {args.wasm}; tests/verified/run.sh --cases gpt writes '
+        raise SystemExit(f'gpt2: missing {args.wasm}; make file-gpt cases-gpt writes '
                          'build/verified/gpt.wasm')
     if (WEIGHTS / 'revision').read_text() != REVISION:
         raise SystemExit('gpt2: build/gpt2-124m holds another revision; '

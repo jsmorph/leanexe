@@ -90,10 +90,10 @@ word of 0.8, and `4 + 2n²` words.  It writes the words to `words.u64le`, and th
 peak resident size, and the SHA-256 of the words to `summary.json`.
 
 ```sh
-tools/build-wasmtime-host.sh
-tools/leanrun --timeout 60m lake build Demos.Euler.VerifiedCall
+make build/tools/leanexe-wasmtime-host
+lake build Demos.Euler.VerifiedCall
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Demos.Euler.Verified Demos.Euler.Verified.compiled.module build/verified/euler.wasm
 uv run tools/euler-run.py build/verified/euler.wasm first 192 build/euler/first-192
 uv run tools/euler-run.py build/verified/euler.wasm first 800 build/euler/first-800

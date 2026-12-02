@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/tailconditions.wasm`: the file
+/-! Checked after `make emit-tailconditions` writes `build/verified/tailconditions.wasm`: the file
 holds `encode TailConditions.compiled.module`, and it decodes to the module of
 `TailConditions.compiled.bytes`. -/
 

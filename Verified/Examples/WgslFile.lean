@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/wgsl.wasm`: the file holds
+/-! Checked after `make emit-wgsl` writes `build/verified/wgsl.wasm`: the file holds
 `encode Wgsl.compiled.module`, and it decodes to the module of `Wgsl.compiled.bytes`. -/
 
 namespace Verified.Examples.WgslFile

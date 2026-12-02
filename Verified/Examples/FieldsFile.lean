@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/fields.wasm`: the file holds
+/-! Checked after `make emit-fields` writes `build/verified/fields.wasm`: the file holds
 `encode Fields.compiled.module`, and it decodes to the module of `Fields.compiled.bytes`. -/
 
 namespace Verified.Examples.FieldsFile

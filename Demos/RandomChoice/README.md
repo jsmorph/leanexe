@@ -176,10 +176,10 @@ so the budget does not depend on N or K, and the statement bounds the whole body
 
 ## The native executable writes the picks of the first K accepted words
 
-`genWasiElf` writes the command's AArch64 Linux executable of 69,632 bytes from the module, with
-the shim's stubs for the stream functions, `args_sizes_get`, `args_get`, and `random_get`, and a
-linear memory of 4,096 pages.  `tests/linux/a64-wasi.sh` writes it as `choice.elf` and elaborates
-the theorems of the file beside it, and the demo's driver writes it from the same module with the
+`genWasiElf` writes the command's AArch64 Linux executable of 69,632 bytes from the module, with the
+shim's stubs for the stream functions, `args_sizes_get`, `args_get`, and `random_get`, and a linear
+memory of 4,096 pages.  `tests/linux/a64-wasi.sh` writes it as `choice.elf` and elaborates the
+theorems of the file beside it, and `make random-choice` writes it from the same module with the
 same commands as `build/random-choice/command.elf` and runs it.  The theorems of the next table lie
 in [the executable's theorems](../../tests/TestSupport/A64/ImageFilesRandomChoice.lean), [the
 footprints](Native.lean), and [the corollary under the shim](NativeChoices.lean).
@@ -260,102 +260,96 @@ reasons over its events.
 ## Building, running, and testing
 
 ```sh
-tests/random-choice/run.sh
+make random-choice
 build/tools/leanexe-wasmtime-host --arg choose --arg 6 --arg 10 run build/random-choice/command.wasm
 build/tools/leanexe-wasmtime-host --random-bytes build/random-choice/fixed/largest.bytes \
   --arg choose --arg 18446744073709551615 --arg 4 run build/random-choice/command.wasm
 build/random-choice/command.elf 6 10
 qemu-aarch64 build/random-choice/command.elf 6 10
-tests/linux/a64-wasi.sh
-tests/verified/run.sh --cases randomChoice
-tests/native/verified.sh --module randomChoice
-tests/baremetal/verified.sh --module randomChoice
+make linux-a64-wasi
+make file-randomChoice cases-randomChoice
+make native-verified-randomChoice
+make baremetal-verified-randomChoice
 ```
 
-[The demo's driver](../../tests/random-choice/run.sh) checks the hashes of the reviewed
-specifications and samples, builds the demo's modules, elaborates [the theorem
-statements](../../tests/random-choice/Axioms.lean), which requires that each theorem use only the
-three axioms, emits and validates the command's module, and writes its executable with
-`a64-wasi wasm`, which fails when `genWasiElf` rejects the module.  It then runs the command in the
-Wasmtime host, on the host's processor, which must be AArch64 Linux, and under `qemu-aarch64`.
-`RUNNERS` selects among the three, and `BUILD=no` runs the module and the executable that an
-earlier run wrote, without Lean.  In each runner, the runs with no argument, with N alone, with N
-or K of 0, and with letters, a sign, or a 20-digit value of at least 2^64 in either place write
-nothing and exit with status 2.  The runs of `choose N K` for N of 1, 6, `2^63 + 1`, at which
-`2^63 - 1` words of `2^64` are rejected, and `2^64 - 1`, with K up to 1,000,000, for `007 3`, and
-for `6 5 extra` exit with status 0 and write K lines, each a decimal value without a leading zero
-in [1, N].  The run with N of 6 and K of 1,000,000 writes each of the six values, the run with N of
-1 and K of 1,000,000 writes only the value 1, and a run with standard output `/dev/full` exits with
-status 51, `nospc`.  Natively and under QEMU, a run of `choose 6 1000` whose standard output appends
-to a file of 500 bytes under a file size limit of 512 bytes, with `SIGXFSZ` ignored, exits with
-status 22, `fbig`, and leaves the file at 512 bytes, the last 12 of them digits and newlines.  None
-of these runs writes to stderr.  These runs draw their random bytes from the operating system, so
-they check the values only for their range.
+`make random-choice` checks the hashes of the reviewed specifications and samples, elaborates [the
+theorem statements](../../tests/random-choice/Axioms.lean), which requires that each theorem use
+only the three axioms, emits and validates the command's module, and writes its executable with
+`a64-wasi wasm`, which fails when `genWasiElf` rejects the module.
+[`tests/demos.py`](../../tests/demos.py) then runs the command in the Wasmtime host, on the host's
+processor, which must be AArch64 Linux, and under `qemu-aarch64`.  In each runner, the runs with no
+argument, with N alone, with N or K of 0, and with letters, a sign, or a 20-digit value of at least
+2^64 in either place write nothing and exit with status 2.  The runs of `choose N K` for N of 1, 6,
+`2^63 + 1`, at which `2^63 - 1` words of `2^64` are rejected, and `2^64 - 1`, with K up to
+1,000,000, for `007 3`, and for `6 5 extra` exit with status 0 and write K lines, each a decimal
+value without a leading zero in [1, N].  The run with N of 6 and K of 1,000,000 writes each of the
+six values, the run with N of 1 and K of 1,000,000 writes only the value 1, and a run with standard
+output `/dev/full` exits with status 51, `nospc`.  Natively and under QEMU, a run of `choose 6 1000`
+whose standard output appends to a file of 500 bytes under a file size limit of 512 bytes, with
+`SIGXFSZ` ignored, exits with status 22, `fbig`, and leaves the file at 512 bytes, the last 12 of
+them digits and newlines.  None of these runs writes to stderr.  These runs draw their random bytes
+from the operating system, so they check the values only for their range.
 
-In the Wasmtime host, the driver also runs the module with `--random-bytes FILE`, under which each
-call of `random_get` takes the next bytes of FILE and returns errno 29, `io`, when fewer bytes
+In the Wasmtime host, `tests/demos.py` also runs the module with `--random-bytes FILE`, under which
+each call of `random_get` takes the next bytes of FILE and returns errno 29, `io`, when fewer bytes
 remain than it asks for.  [The expected outputs](../../tests/random-choice/Expected.lean) evaluate
 `parseSpec`, `passPicks`, `passText`, `passes`, and `capStatus`, with the passes that `Rounds`
 states, on each case's arguments and bytes, and check the clauses of `Meets` for status 0 and for
-the cap.  Each run must write that output byte for byte and exit with that status, and `BUILD=no`
-takes the expected outputs from an earlier run.  Each pass draws 4,096 bytes.  The cases are
-`6 10`, whose first words are 0 to 3, which N of 6 rejects, and words near `2^64`;
-`9223372036854775809 300`, N of `2^63 + 1`, which rejects the words below `2^63 - 1`, with words at
-that bound and two passes; `6148914691236517206 50`, N of `⌊2^64 / 3⌋ + 1`, which rejects the words
-below `N - 2`, with words at that bound and at N and 2N; `18446744073709551615 4`, whose values
-include 1 and `2^64 - 1`; `1 600`, two passes of 512 and 88 values; `1000 2000`, four passes of
-bytes of a fixed generator; `6 1` with three passes of zero bytes, which reach the cap with status
-77 and write nothing; `6 200` with four passes of three accepted words each, which write 12 values
-and reach the cap; `6 1000` with one pass and 100 more bytes, which writes the first pass's values
-and exits with status 29; `6 1` with no bytes, status 29; and `0 5` with no bytes, a refusal with
-status 2.
+the cap.  Each run must write that output byte for byte and exit with that status.  Each pass draws
+4,096 bytes.  The cases are `6 10`, whose first words are 0 to 3, which N of 6 rejects, and words
+near `2^64`; `9223372036854775809 300`, N of `2^63 + 1`, which rejects the words below `2^63 - 1`,
+with words at that bound and two passes; `6148914691236517206 50`, N of `⌊2^64 / 3⌋ + 1`, which
+rejects the words below `N - 2`, with words at that bound and at N and 2N; `18446744073709551615 4`,
+whose values include 1 and `2^64 - 1`; `1 600`, two passes of 512 and 88 values; `1000 2000`, four
+passes of bytes of a fixed generator; `6 1` with three passes of zero bytes, which reach the cap
+with status 77 and write nothing; `6 200` with four passes of three accepted words each, which write
+12 values and reach the cap; `6 1000` with one pass and 100 more bytes, which writes the first
+pass's values and exits with status 29; `6 1` with no bytes, status 29; and `0 5` with no bytes, a
+refusal with status 2.
 
-Natively, the driver runs the executable under strace and reads every `getrandom` and `write` with
-its undecoded arguments.  The runs of `choose 6 1000` and `choose 18446744073709551615 100000` make
-only `getrandom`, `write`, and `exit_group` calls.  Each `getrandom` passes the address of the
+Natively, `tests/demos.py` runs the executable under strace and reads every `getrandom` and `write`
+with its undecoded arguments.  The runs of `choose 6 1000` and `choose 18446744073709551615 100000`
+make only `getrandom`, `write`, and `exit_group` calls.  Each `getrandom` passes the address of the
 first, 4,096 bytes, and flags 0 and returns 4,096, and each `write` is of descriptor 1, offers the
 bytes of its pass that the pass's earlier writes did not take, from the address of the run's first
-write plus the bytes that they took, and returns its count, so each pass makes one write.  The
-first run makes a `getrandom`, a write of 1,024 bytes, a `getrandom`, and a write of 976 bytes.
-Under the file size limit, the first write offers 1,024 bytes and returns 12, and the second passes
-the address plus 12, offers 1,012 bytes, and fails with `EFBIG`.  Three runs replace replies with
+write plus the bytes that they took, and returns its count, so each pass makes one write.  The first
+run makes a `getrandom`, a write of 1,024 bytes, a `getrandom`, and a write of 976 bytes.  Under the
+file size limit, the first write offers 1,024 bytes and returns 12, and the second passes the
+address plus 12, offers 1,012 bytes, and fails with `EFBIG`.  Three runs replace replies with
 strace's injection, which skips the call and leaves its buffer as it was.  When every `getrandom` of
 `choose 6 1000` returns 4,096, the draw buffer keeps its zero bytes, which N of 6 rejects, and the
 run reaches the cap: ten `getrandom` calls, the `passes` of K = 1,000, no write, and status 77.
 When the first `getrandom` of `choose 6 1000` returns 100, a short count, the shim asks for the
-other 3,996 bytes at the draw buffer's address plus 100, and Linux returns them.  The first 12
-words keep their zero bytes, which N of 6 rejects, so the first pass writes 500 lines, a second
-pass draws 4,096 bytes and writes the other 500, and the run exits with status 0.  When every
-`write` of `choose 6 1` returns 0, the run makes three writes of its line's 2 bytes, the passes of
-`writeAll`, and exits with status 78.  A run with `abc 5` makes only `exit_group`.  The driver
-prints `random choice axiom check passed for 34 theorems`, the module's size, 5,851 bytes, the
-executable's size, 69,632 bytes, and its SHA-256,
-ce3a19326ee50a73b738542c649d7675602b2e82a9d9683cebc1d116a270e52d, and
-`random choice: 83 runs passed`, with the elapsed time and the maximum resident set of the run with
-N of `2^64 - 1` and K of 1,000,000 in each runner.  No run of the driver gets a short count from
-Linux, and in a run outside the driver with a signal pending at each `getrandom`, Linux 7.0
+other 3,996 bytes at the draw buffer's address plus 100, and Linux returns them.  The first 12 words
+keep their zero bytes, which N of 6 rejects, so the first pass writes 500 lines, a second pass draws
+4,096 bytes and writes the other 500, and the run exits with status 0.  When every `write` of
+`choose 6 1` returns 0, the run makes three writes of its line's 2 bytes, the passes of `writeAll`,
+and exits with status 78.  A run with `abc 5` makes only `exit_group`.  A run of the demo's former
+driver, `tests/random-choice/run.sh`, checked the axioms of 34 theorems and passed 83 runs.  The
+module had 5,851 bytes, and the executable 69,632 bytes with the SHA-256
+ce3a19326ee50a73b738542c649d7675602b2e82a9d9683cebc1d116a270e52d.  No run of that driver got a short
+count from Linux, and in a run outside it with a signal pending at each `getrandom`, Linux 7.0
 returned all 4,096 bytes of each call of `choose 6 1000`.
 
 The second, fourth, and fifth commands run the module, the executable, and the executable under
-QEMU's user-mode emulator with N of 6 and K of 10, after the driver has written them.  Each writes
-ten lines, each a value from 1 to 6 in decimal, and exits with status 0.  The third command runs the
-module on the bytes of the case `18446744073709551615 4` and writes `1`, `2`,
-`18446744073709551615`, and `9223372036854775808`.  In one run of the driver on the AArch64 test
-host, the run with N of `2^64 - 1` and K of 1,000,000, whose output holds 20.4 MB, took 0.28
+QEMU's user-mode emulator with N of 6 and K of 10, after `make random-choice` has written them.
+Each writes ten lines, each a value from 1 to 6 in decimal, and exits with status 0.  The third
+command runs the module on the bytes of the case `18446744073709551615 4` and writes `1`, `2`,
+`18446744073709551615`, and `9223372036854775808`.  In one run of the former driver on the AArch64
+test host, the run with N of `2^64 - 1` and K of 1,000,000, whose output holds 20.4 MB, took 0.28
 seconds with a maximum resident set of 13,888 KiB in the Wasmtime host, 1.58 seconds with 1,452 KiB
 natively, and 2.93 seconds with 9,036 KiB under QEMU.  The native run's resident set lies far below
 the output's size, since each pass writes its lines from the one output buffer.
 
 `tests/linux/a64-wasi.sh` writes the executable from the module that `tools/Emit.lean` emits and
 elaborates [the executable's theorems](../../tests/TestSupport/A64/ImageFilesRandomChoice.lean)
-beside it, which requires the three axioms of each.  [The verified
-driver](../../tests/verified/run.sh) runs the 159 samples of [the verified
-cases](../../Verified/Examples/Cases.lean), those of the pure core and of `putPicks`, in Wasmtime
-against the specifications, and it checks [the file theorems](File.lean), which state that the
-file that it writes holds the module.  [The native driver](../../tests/native/verified.sh) runs the
-same cases on the module's translation to C, compiled with CompCert, and [the bare-metal
-driver](../../tests/baremetal/verified.sh) runs them on that translation under QEMU without an
-operating system.  Each driver requires every case to pass.
+beside it, which requires the three axioms of each.  `make cases-randomChoice` runs the 159 samples
+of [the verified cases](../../Verified/Examples/Cases.lean), those of the pure core and of
+`putPicks`, in Wasmtime against the specifications, and `make file-randomChoice` checks [the file
+theorems](File.lean), which state that the file that it writes holds the module.
+`make native-verified-randomChoice` runs the same cases on the module's translation to C, compiled
+with CompCert, and `make baremetal-verified-randomChoice` runs them on that translation under QEMU
+without an operating system.  Each requires every case to pass.
 
 ## Related examples
 

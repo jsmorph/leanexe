@@ -6,7 +6,7 @@ public import TestSupport.M7.NucleoLoop
 
 /-!
 The kernel's check of the image of the echo of `usart3Tick` for the NUCLEO-F767ZI that
-`m7-windows board` writes, `echo.bin`, and the theorems over that file.  `tests/baremetal/m7-board.sh`
+`m7-windows board` writes, `echo.bin`, and the theorems over that file.  `make m7-board-echo`
 elaborates this file in the directory of the image, so that `file_nat%` and `file_size%` read it,
 and no build target includes it.  The kernel evaluates `bootProgram` on `usart3Tick`'s module and
 index and the initial state 3, with the board's layout and initialization, and checks that the

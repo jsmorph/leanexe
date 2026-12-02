@@ -27,6 +27,18 @@ def callInfo (cap : Nat) (m : Module) (k : Nat) (alignedAccess : Bool := false) 
   ((fdefsOf cap m alignedAccess)[k]?.join).map fun f =>
     (callees f.fn_body).filterMap fun id => if id % 4 = 3 then some (id / 4) else none
 
+/-- The `callInfo` of each function of `m`.  Compiled code evaluates `callInfo cap m k` by
+translating every function of `m` (`fdefsOf`) and reading the `k`-th, so the `callInfo` of each of
+`n` functions in turn translates `n * n` functions, and this list translates `n`. -/
+def callInfos (cap : Nat) (m : Module) (alignedAccess : Bool := false) : List (Option (List Nat)) :=
+  (fdefsOf cap m alignedAccess).map fun f? => f?.map fun f =>
+    (callees f.fn_body).filterMap fun id => if id % 4 = 3 then some (id / 4) else none
+
+theorem callInfos_getElem? (cap : Nat) (m : Module) (k : Nat) (al : Bool) :
+    (callInfos cap m al)[k]?.join = callInfo cap m k al := by
+  simp only [callInfos, callInfo, List.getElem?_map]
+  cases (fdefsOf cap m al)[k]? <;> rfl
+
 /-- `includedOf` from the `callInfo` of each function. -/
 def includedFrom (infos : List (Option (List Nat))) : List Nat :=
   closeUnderCalls (fun k => (infos[k]?.join).getD []) (infos.length + 1)
@@ -42,6 +54,16 @@ def memoryOk (cap : Nat) (m : Module) : Bool :=
   match m.memory with
   | some decl => decide (decl.pagesMin.toNat ≤ cap ∧ cap ≤ 65535)
   | none => false
+
+/-- `some (includedFrom infos)` when the guards of `translate` after its test of the subset hold,
+and `none` otherwise, from `infos`, the `callInfo` of each function: the memory fits `cap`, every
+global translates, and the included functions call only included functions.  From these guards,
+`translate_funcs_of_parts` proves that `includedFrom infos` lists the translation's functions.
+`translate` evaluates the same guards through `callsOf`, which translates every function again for
+each function. -/
+def funcsOfParts (cap : Nat) (m : Module) (infos : List (Option (List Nat))) : Option (List Nat) :=
+  let L := includedFrom infos
+  if memoryOk cap m && (m.globals.mapM globalDef).isSome && closedFrom infos L then some L else none
 
 theorem inSubset_of_parts {m : Module} {n : Nat} (hs : shapeViolation m = none)
     (hm : memoryViolation m.memory = none) (hn : m.funcs.length = n)

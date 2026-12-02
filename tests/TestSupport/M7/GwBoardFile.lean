@@ -8,7 +8,7 @@ public import LeanExe.M7.Proof.Parts
 /-!
 The kernel's check of the image of the gateway of `gwTickUsart3` for the NUCLEO-F767ZI that
 `m7-windows gateway-board` writes, `gateway.bin`, in parts, and the theorems over that file.
-`tests/baremetal/m7-board.sh check gateway` elaborates this file in the directory of the image, so
+`make m7-board-gateway` elaborates this file in the directory of the image, so
 that `file_nat%` and `file_size%` read it, and no build target includes it.  The check of the
 whole image as one declaration does not fit 16 GiB, so each part has a declaration of its own:
 the vector table, the self-loop, and the board's initialization, then `main`, the step

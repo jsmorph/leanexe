@@ -61,7 +61,7 @@ The theorems are in [the base-2 logarithm theorem module](Log2Theorem.lean), [th
 | `log2_bytes_accuracy` | `Log2.compiled.module` encodes to bytes that decode to it, exports function 5 as `log2`, starts in a `Ready` store, and every call from a `Ready` store returns the bits of `Log2.log2 x`, within one step of `Real.logb 2` for finite `x` with positive value, and leaves a `Ready` store.  The statement covers every call in a sequence of calls to `log2`. |
 | `Log2File.log2_file`, `log2_file_decode` | `build/verified/log2.wasm` holds `encode Log2.compiled.module` and decodes to the module of `log2_bytes_accuracy`. |
 
-Every theorem in the table has a `#print axioms` line.  `log2_bytes_accuracy` reports only the three permitted axioms.  `tests/verified/run.sh` builds `Library.Numerics.Float64.Log2.Log2Theorem`, checks `Log2File.lean` against the `log2.wasm` that it writes earlier in the same run, and fails unless both file theorems report exactly the three permitted axioms.  Its run passes that check and prints the permitted report for every theorem in the table.
+Every theorem in the table has a `#print axioms` line.  `log2_bytes_accuracy` reports only the three permitted axioms.  `make file-log2` writes `log2.wasm`, checks `Log2File.lean` against it, and fails unless both file theorems report only the three permitted axioms.  The report of every theorem in the table names only the permitted axioms.
 
 ## Proof
 

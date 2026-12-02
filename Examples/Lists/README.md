@@ -34,21 +34,21 @@ which `compiled.listRange.bound_eq` states as a loop cost of 64 bytes at each st
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Examples.Lists.Compiled
+lake build Examples.Lists.Compiled
 mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
+lake env lean --run tools/Emit.lean \
   Examples.Lists.Compiled Examples.Lists.compiled.module build/verified/exampleLists.wasm
 build/tools/leanexe-wasmtime-host call build/verified/exampleLists.wasm listRange chain-u64 i64:4
 build/tools/leanexe-wasmtime-host call-stats build/verified/exampleLists.wasm sumRange i64 i64:100
-tests/verified/run.sh --cases exampleLists
-tests/native/verified.sh --module exampleLists
+make file-exampleLists cases-exampleLists
+make native-verified-exampleLists
 ```
 
 The commands build the verified compilation and its theorems, write the module, call it in the
 Wasmtime host, and run the tests, with the setup of [the repository
 README](../../README.md#commands).  The first call prints `[0, 1, 2, 3]`, which the host reads by
 traversing the records and checking each header, and the second prints 4950 and `stats 100 100`, the
-allocation and free counters.  [The verified driver](../../tests/verified/run.sh) runs the inputs of
+allocation and free counters.  `make cases` runs the inputs of
 [`Cases.lean`](Cases.lean) in Wasmtime against native Lean, and [the native
 driver](../../tests/native/verified.sh) runs them on the module's translation to C, compiled with
 CompCert.  The cases state that the host's cells stay allocated after `listSum`, that `listRange n`

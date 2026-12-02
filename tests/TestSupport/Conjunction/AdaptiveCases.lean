@@ -7,7 +7,7 @@ public import TestSupport.Conjunction.Cases
 @[expose] public section
 
 /-! Cases of the module `adaptive`.  `cases` prints the module cases of `pcAdaptive` and
-`circularErrorAdaptive` for `tests/verified/run.sh`.  `bits` prints the lines that
+`circularErrorAdaptive` for `tests/verified/cases.py`.  `bits` prints the lines that
 `tests/conjunction/accuracy.py` checks: `probability m1 m2 c11 c12 c22 r n status lo hi` for
 `pcAdaptive`, with the tag `probability-thin` for an input whose reference is a bracket and
 `probability-rejected` for an input that must be rejected, and `adaptive m1 m2 c11 c12 c22 p n k

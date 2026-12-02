@@ -1,0 +1,11 @@
+alloc 1 72
+write-u64 1 0 8
+arg-ptr 1
+arg-u64 2
+arg-u64 2
+call softmaxRows 1
+arg-u64 result:0
+call release 0
+arg-ptr 1
+call release 0
+stats

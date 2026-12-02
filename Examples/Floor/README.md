@@ -25,4 +25,4 @@
 
 ## Cases
 
-[The cases](Cases.lean) give the operands: the extremes of `Int64`, the values near 0, and values of both signs and parities.  [The `Int64` cases](../../Verified/Examples/SignedCases.lean) compare the exports with native Lean on every pair of them and of arbitrary words, and `clamp` with five upper bounds for each pair, through `tests/verified/run.sh --cases floor`.
+[The cases](Cases.lean) give the operands: the extremes of `Int64`, the values near 0, and values of both signs and parities.  [The `Int64` cases](../../Verified/Examples/SignedCases.lean) compare the exports with native Lean on every pair of them and of arbitrary words, and `clamp` with five upper bounds for each pair, through `make file-floor cases-floor`.

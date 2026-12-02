@@ -5,7 +5,7 @@ public import LeanExe.Pipeline.FileBytes
 
 @[expose] public section
 
-/-! Checked after `tests/verified/run.sh` writes `build/verified/arrays.wasm`: the file holds
+/-! Checked after `make emit-arrays` writes `build/verified/arrays.wasm`: the file holds
 `encode Arrays.compiled.module`, and it decodes to the module of `Arrays.compiled.bytes`. -/
 
 namespace Verified.Examples.ArraysFile

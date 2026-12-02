@@ -7,7 +7,7 @@ public import TestSupport.M7.Windows
 
 /-!
 The kernel's check of the code of the echo for USART3 that `m7-windows image echo-usart3` writes.
-`tests/baremetal/m7-image.sh` elaborates this file in the directory of that file, so `file_nat%`
+`make m7-image` elaborates this file in the directory of that file, so `file_nat%`
 and `file_size%` read it, and no build target includes it.  The kernel evaluates `genProgram` on
 `usart3Tick`'s module and index, the initial state 3, the code's base, the stack's limit, the
 device window, and the code of `udivmod64`, and checks that the file's bytes are those of the

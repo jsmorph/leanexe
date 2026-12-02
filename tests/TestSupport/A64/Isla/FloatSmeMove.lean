@@ -17,7 +17,7 @@ branches on `PSTATE.SM` in `IsMerging` and in the vector length of `V_set`, and,
 mode, on the FA64 bits of `SMCR_EL1` and `SMCR_EL2` in `IsFullA64Enabled`.  Each theorem states that
 every branch ends in `exec`'s state, so the model's meaning of the form holds for either value of
 `PSTATE.SM` and of those bits.  The backward lemma splits on them besides the fields.
-`tests/isla/theorems.sh` elaborates the module and prints the axioms of its theorems.
+`make isla` elaborates the module and prints the axioms of its theorems.
 -/
 
 namespace TestSupport.A64.Isla

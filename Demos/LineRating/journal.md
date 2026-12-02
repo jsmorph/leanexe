@@ -83,7 +83,7 @@ Git merged the demo into main, at Lean v4.36.0 with the module system, without a
 
 `Demos/LineRating/Rate.lean` and `Demos/LineRating/NetworkCheck.lean` now use `LeanExe.Dialect.loop_induction` and `LeanExe.Dialect.loop_and_iff` through `public import LeanExe.Dialect.Lemmas`, and their copies `loop_inv` and `loop_all` are gone.  The import adds all of `Mathlib.Tactic` to the two modules' environments, which the repository builds in any case, since `LeanExe` imports `LeanExe.Dialect.Lemmas`.  Elaborated alone with `lake env lean`, twice each, `Rate.lean` took 4.5 and 5.2 s with the import and 3.6 and 6.1 s with the copies, and `NetworkCheck.lean` 17.3 and 18.0 s against 15.2 and 20.6 s.  The difference in time lies within the spread between runs, and the import raised each process's peak from 1.43 to 1.87 GiB.
 
-The module joins the verified registries: `tests/verified/modules.txt` for the emission, `tests/verified/numerics.txt` for the file theorems, and `tests/verified/no-cases.txt`, since `tests/linerating/linerating.py cases` runs its cases against the Python mirror.  `tests/verified/run.sh` runs the axiom audit of `tests/linerating/Axioms.lean`, and with `--cases linerating` it also checks the file theorems and ends.  The README's commands no longer set `LEANRUN_LOCAL=1`, and its mirror commands `rate`, `short`, and `check`, which gave too few words and so printed the status `length`, now give every word.  The proposal for the VKB became the entry [kernel evaluation of a loop in a module](../../VKB/entries/module-hidden-definitions/README.md), and `VKB/Check.lean` passed with it in 11 s at 10.3 GiB and rejected a copy of the entries in which one of its names did not resolve.
+The module joins the verified registries: `tests/verified/modules.txt` for the emission, `tests/verified/numerics.txt` for the file theorems, and `tests/verified/no-cases.txt`, since `tests/linerating/linerating.py cases` runs its cases against the Python mirror.  `make axioms` runs the axiom check of `make axioms`, and with `--cases linerating` it also checks the file theorems and ends.  The README's commands no longer set `LEANRUN_LOCAL=1`, and its mirror commands `rate`, `short`, and `check`, which gave too few words and so printed the status `length`, now give every word.  The proposal for the VKB became the entry [kernel evaluation of a loop in a module](../../VKB/entries/module-hidden-definitions/README.md), and `VKB/Check.lean` passed with it in 11 s at 10.3 GiB and rejected a copy of the entries in which one of its names did not resolve.
 
 `tools/Emit.lean` wrote `build/verified/linerating.wasm`, 7,617 bytes, in 4.0 s with a peak of 6.1 GiB, and the file theorems checked in 3.6 s at 2.5 GiB.  The translation to C and the bare-metal build of the module cover its 24 functions and exports, and the Clight that `clightgen` reads back matched the translation.  `tests/native/verified.sh` and `tests/baremetal/verified.sh` run no case of the module, whose cases the Python driver holds, so each fails when `--module linerating` selects the module alone, and passes in the full check's groups, whose other modules have cases.
 
@@ -98,7 +98,7 @@ The table gives the checks as the full check runs them, each in a systemd user s
 | `linerating.py cases --random 500` | `linerating/cases` | 38.5 s | 0.58 | 1 | 22 MB |
 | The README's other commands of `linerating.py` and `ieee738.py` | `linerating/commands` | 0.8 s | 0.93 | 1 | 17 MB |
 | `figure.py` and the comparison with `rating.svg`, at two CPUs | `linerating/figure` | 41.4 s | 0.74 | 2 | 19 MB |
-| `tests/verified/run.sh --cases linerating` | none | 16.2 s | 0.99 | 1 | 6.1 GiB |
+| `make file-linerating cases-linerating` | none | 16.2 s | 0.99 | 1 | 6.1 GiB |
 
 `cases` compared 1,565 cases with the mirror, 546 for `rate`, 508 for `short`, and 511 for `check`, with no difference.  `figure.py` draws the figure of the README from the module's `rate` at every 1 cm/s of the wind bound for three snapshots, 1,803 calls of the Wasmtime host, and requires each result to equal the mirror's.  It writes the same bytes on each run, which the item `linerating/figure` requires of the committed file.
 
@@ -119,15 +119,15 @@ The table's growth from 25 words to hundreds broke three elaborations with "maxi
 | 17 of the examples, 51 entries | 1.9 s | |
 | `Demos.LineRating.Theorems`, 182 entries (51 entries) | 7.5 s (1.5 s) | |
 | `Demos.LineRating.Verified`, 182 entries (51 entries) | 48 s (42 s) | |
-| `tests/linerating/Axioms.lean` | 3.7 s | 4.6 GiB |
+| `make axioms` | 3.7 s | 4.6 GiB |
 | `tools/Emit.lean`, 12,353 bytes | 3.6 s | 6.4 GiB |
 | `Demos/LineRating/File.lean` | 3.3 s | 2.8 GiB |
-| `tests/verified/run.sh --cases linerating` | 15 s | 6.4 GiB |
+| `make file-linerating cases-linerating` | 15 s | 6.4 GiB |
 | `linerating.py cases --random 500` | 33 s | 21 MB |
 
 `cases` compared 1,697 cases with the mirror, 674 for `rate`, 512 for `short`, and 511 for `check`, and 1,039 least attack angles with a scan over every tenth of a degree of the interval, with no difference.  The module holds one azimuth, so the azimuths at 0°, near 90°, and near 180° enter only the scan and the examples of `attack` on hand-made words.  The finer speed steps changed the figure's curves between the old speeds, and `figure.py` drew `rating.svg` again.
 
-The direction branch then merged `fix/linerating-grid` at 4f87b3784, which adds the WSCC grid and its export `checkWscc`.  Git reported conflicts in `Module.lean`, `Verified.lean`, the README, `ieee738.py`, `linerating.py`, and `tests/items.py`, all from parallel edits of the same lines.  The compilation's list now ends in `checkWscc`, after `attack` moved the entries, so the exports are functions 22 to 25 and `linerating_exports` has four conjuncts.  `checkWscc_call`, which locates the third table, also reached "maximum recursion depth has been reached" at the default limit, as a separate test of the theorem showed, and it raises `maxRecDepth` as `check_call` does.  The test line's table lies at 4,096, the test grid's at 8,552, and the WSCC grid's at 8,704.  `network_wscc_safe` gives the six WSCC lines the test line's profile, so its cooling premises use the azimuth of 77° for each line, which the README's section on limits states.  `tests/items.py` counts the `checkWscc` cases with the others.  After the merge the build of the demo's modules took 42 s at 3 threads with a peak of 2.8 GiB, `tests/verified/run.sh --no-cache --cases linerating` passed in 13 s, and `cases --random 500` compared 2,209 cases with the mirror, 674 for `rate`, 512 for `short`, 511 for `check`, and 512 for `checkWscc`, and 1,039 least attack angles with the scan, with no difference.
+The direction branch then merged `fix/linerating-grid` at 4f87b3784, which adds the WSCC grid and its export `checkWscc`.  Git reported conflicts in `Module.lean`, `Verified.lean`, the README, `ieee738.py`, `linerating.py`, and `tests/items.py`, all from parallel edits of the same lines.  The compilation's list now ends in `checkWscc`, after `attack` moved the entries, so the exports are functions 22 to 25 and `linerating_exports` has four conjuncts.  `checkWscc_call`, which locates the third table, also reached "maximum recursion depth has been reached" at the default limit, as a separate test of the theorem showed, and it raises `maxRecDepth` as `check_call` does.  The test line's table lies at 4,096, the test grid's at 8,552, and the WSCC grid's at 8,704.  `network_wscc_safe` gives the six WSCC lines the test line's profile, so its cooling premises use the azimuth of 77° for each line, which the README's section on limits states.  `tests/items.py` counts the `checkWscc` cases with the others.  After the merge the build of the demo's modules took 42 s at 3 threads with a peak of 2.8 GiB, `make file-linerating cases-linerating` passed in 13 s, and `cases --random 500` compared 2,209 cases with the mirror, 674 for `rate`, 512 for `short`, 511 for `check`, and 512 for `checkWscc`, and 1,039 least attack angles with the scan, with no difference.
 
 ## Per-line azimuths
 
@@ -137,7 +137,7 @@ The smaller choices followed the same procedure of a recommendation, a review, a
 
 An independent reviewer received the request, the choices, and the statements without the proofs.  It found no error in a statement, matched every example's result with its own version of the program, and found the azimuths of `line_azimuths` equal to the map's bearings rounded to whole degrees.  It asked that `network_safe` go to the user: the instruction to keep one profile for the test grid admits the form that adds the premise that every snapshot names line 4 and states the premises under `lineProfile 4`, and the implemented form, under the profile that each snapshot names, implies that form by rewriting.  The implemented form stays, as the stronger statement, and the report names the alternative.  The review's other findings were applied: docstrings that named one test line or the profile's number of lines, the statement of `example_lines`, examples of the index check's position and of `short`'s `line`, examples of lines 0, 3, and 5, a docstring of `profileOf` for an index past the lines, and `Demos.LineRating.Words.profileOf_eq` with `lineProfile_eq`, which state that the lines' profiles differ in the azimuth alone.
 
-The proofs built at the first attempt: the generic theorems changed by the line index in their statements and by `lineAzimuth_eq`, which gives the azimuth's word index without overflow from the bounds of `LineValid` and `InputValid`, and `lowWind_of` states over a variable table what `line_low_wind` needs, as the VKB entry on explicit arguments before dependent proofs advises.  The build of the demo's modules with the compilation took 42 s at 8 threads with a peak of 2.8 GiB, the examples module 23 s, `tests/verified/run.sh --no-cache --cases linerating` passed in 13 s with a peak of 6.4 GiB, and the VKB check passed in 8 s at 10.2 GiB.  `cases --random 500` compared 2,936 cases with the mirror, 1,392 for `rate`, 521 for `short`, 511 for `check`, and 512 for `checkWscc`, and 1,039 least attack angles with the scan, with no difference, in 60 s.  The emitted module has 13,414 bytes, the test lines' table lies at 4,096, the test grid's at 8,600, and the WSCC grid's at 8,752, and the console's presets gave their listed results in Node 26.
+The proofs built at the first attempt: the generic theorems changed by the line index in their statements and by `lineAzimuth_eq`, which gives the azimuth's word index without overflow from the bounds of `LineValid` and `InputValid`, and `lowWind_of` states over a variable table what `line_low_wind` needs, as the VKB entry on explicit arguments before dependent proofs advises.  The build of the demo's modules with the compilation took 42 s at 8 threads with a peak of 2.8 GiB, the examples module 23 s, `make file-linerating cases-linerating` passed in 13 s with a peak of 6.4 GiB, and the VKB check passed in 8 s at 10.2 GiB.  `cases --random 500` compared 2,936 cases with the mirror, 1,392 for `rate`, 521 for `short`, 511 for `check`, and 512 for `checkWscc`, and 1,039 least attack angles with the scan, with no difference, in 60 s.  The emitted module has 13,414 bytes, the test lines' table lies at 4,096, the test grid's at 8,600, and the WSCC grid's at 8,752, and the console's presets gave their listed results in Node 26.
 
 ## Generator ramps
 
@@ -153,7 +153,7 @@ Birch's maximum of 450 MW in the console's design could not pass the check under
 | `Demos.LineRating.NetworkRamp` with its proofs | 1.5 s | |
 | `Demos.LineRating.NetworkRampExamples`, three kernel examples | 0.6 s | |
 | Build of the ramp modules and the `Demos` root on the azimuth branch, 6 threads | 33 s | 3.4 GiB |
-| `tests/verified/run.sh --no-cache --cases linerating`, 6 threads | 52 s | 6.2 GiB |
+| `make file-linerating cases-linerating`, 6 threads | 52 s | 6.2 GiB |
 
 ## Combined assessment
 
@@ -178,7 +178,7 @@ Two proof steps cost a build each.  A `show` or `rfl` that compared a projection
 | `Demos.LineRating.AssessTheorems` | 3.9 s | |
 | `Demos.LineRating.AssessExamples`, three kernel examples | 9.3 s | 2.2 GiB |
 | Build of the `Demos` root and the module theorems | 13 s | 3.4 GiB |
-| `tests/verified/run.sh --no-cache --cases linerating`, 10 threads | 14 s | 6.2 GiB |
+| `make file-linerating cases-linerating`, 10 threads | 14 s | 6.2 GiB |
 | `linerating.py cases --random 500` | 79 s | 20 MB |
 
 `cases` compared 3,459 cases with the mirror, 523 of them for `assess`, with no difference, and the module file is 16,855 bytes.

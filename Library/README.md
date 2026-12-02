@@ -39,7 +39,7 @@ The Forms column gives the union of the codes that [the algorithm index](../inde
 
 Each family's `Program` module defines its native functions.  `Library.Native` imports every `Program` module of the library.  `tools/source-layout` fails when a `Program` module is missing from `Library.Native` or reaches a module of `Verified` through its imports.
 
-`Compiled`, or `Verified` in the LCG, Park–Miller, and xorshift families, runs `verified_compile` and holds the module with its generated execution, allocation, and trap-free theorems, and with its native theorems when the module translates to C.  `File`, or a module whose name contains `File`, states the file theorems of the module that `tests/verified/run.sh` writes to `build/verified/`.  `Proof` and the larger families' named theorem modules state mathematical properties.  `Library` imports the implementations and the main proof targets.  [The examples](../Examples) and [the application demos](../Demos/README.md) import library functions and compile them among their own functions, with their own cases.  Execution tests and reference calculators use [test support](../tests/TestSupport).
+`Compiled`, or `Verified` in the LCG, Park–Miller, and xorshift families, runs `verified_compile` and holds the module with its generated execution, allocation, and trap-free theorems, and with its native theorems when the module translates to C.  `File`, or a module whose name contains `File`, states the file theorems of the module that `make emit` writes to `build/verified/`.  `Proof` and the larger families' named theorem modules state mathematical properties.  `Library` imports the implementations and the main proof targets.  [The examples](../Examples) and [the application demos](../Demos/README.md) import library functions and compile them among their own functions, with their own cases.  Execution tests and reference calculators use [test support](../tests/TestSupport).
 
 ## Proof scope
 
@@ -50,10 +50,9 @@ The theorems that `verified_compile` generates state that the module computes it
 ## Builds and tests
 
 ```sh
-tools/source-layout
-tools/check-doc-links.mjs
-tools/leanrun --timeout 30m lake build Library.Native
-tools/leanrun --timeout 30m lake build Library.Sorting.Insertion.Compiled
+make layout doc-links
+lake build Library.Native
+lake build Library.Sorting.Insertion.Compiled
 ```
 
-The static checks cover import rules, registry paths, and local documentation links.  `Library.Native` builds the native definitions.  [The full check](../docs/verified-manual.md#the-full-check) gives the complete library build and its resource settings.  The [cold-cache procedure](../docs/verified-manual.md#memory-heavy-numerical-proofs) builds the memory-heavy proofs one at a time before the parallel build of the aggregate.  `tests/verified/run.sh` reads the module registries, emits and validates the modules, compares their cases with native Lean, checks the file theorems, and runs the accuracy checks.  The full check also runs the GPU tests.
+The static checks cover import rules, registry paths, and local documentation links.  `Library.Native` builds the native definitions.  `make build` builds the complete library, and `make check` runs [the full check](../docs/verified-manual.md#the-full-check).  The [cold-cache procedure](../docs/verified-manual.md#memory-heavy-numerical-proofs) builds the memory-heavy proofs one at a time before the parallel build of the aggregate.  `make emit` writes and validates the registered modules, `make cases` compares their cases with native Lean, `make file-theorems` checks the file theorems, and `make accuracy` runs the accuracy checks.  The full check also runs the GPU tests.

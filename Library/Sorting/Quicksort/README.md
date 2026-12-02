@@ -36,12 +36,12 @@ Step Q9 sorts every array, so the proof of `quicksort_eq` needs only that steps 
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Sorting.Quicksort.Compiled
-tests/verified/run.sh --cases quicksort
-tests/native/verified.sh --module quicksort
+lake build Library.Sorting.Quicksort.Compiled
+make file-quicksort cases-quicksort
+make native-verified-quicksort
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `quicksortInputs` in [the case inputs](../../../tests/TestSupport/Modules/Quicksort.lean): the inputs of straight insertion and heapsort, arrays of 10 and 11 words, first words above and below every other word, which run the scans to the ends of the subfile, and long arrays in increasing, decreasing, and organ-pipe order, of few values, of one word, and of arbitrary words, up to 10,000 words.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each array with `expected`.  [The verified driver](../../../tests/verified/run.sh) runs the cases in Wasmtime and checks the module's allocations, and [the native driver](../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../README.md#commands).  The cases come from `quicksortInputs` in [the case inputs](../../../tests/TestSupport/Modules/Quicksort.lean): the inputs of straight insertion and heapsort, arrays of 10 and 11 words, first words above and below every other word, which run the scans to the ends of the subfile, and long arrays in increasing, decreasing, and organ-pipe order, of few values, of one word, and of arbitrary words, up to 10,000 words.  [The verified library cases](../../../tests/TestSupport/LibraryCases.lean) print each array with `expected`.  `make cases-quicksort` runs the cases in Wasmtime and checks the module's allocations, and `make native-verified-quicksort` runs them on the module's translation to C, compiled with CompCert.
 
 ## References
 

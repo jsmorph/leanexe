@@ -13,7 +13,7 @@ Theorems of `Agrees` for the branch forms of `LeanExe/A64/Machine.lean`, `B`, `B
 profiles `tcg` and `kvm` with the group `branch`, which leaves `TCR_EL1` undefined.  Each theorem
 holds for every value of every field of its opcode, register 31 included, and every state.  The
 two traces of a form differ, since the FEAT_PAuth of `kvm` adds the tests of TBID0 and TBID1, so
-each form has a proof under each profile.  `tests/isla/theorems.sh` elaborates the module and
+each form has a proof under each profile.  `make isla` elaborates the module and
 prints the axioms of its theorems.
 
 `AArch64.BranchAddr` tests bit 55 of a branch's target and TBI0 or TBI1 of `TCR_EL1`, and under

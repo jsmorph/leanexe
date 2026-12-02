@@ -90,11 +90,11 @@ flowchart TB
 
   subgraph RUN["Runs on"]
     direction LR
-    LNX["Linux on AArch64 and x86-64<br/>executable linked with<br/>tools/native-host.c"]
+    LNX["Linux on AArch64 and x86-64<br/>executable linked with<br/>hosts/native-host.c"]
     QEMU["QEMU virt, AArch64,<br/>TCG and KVM<br/>ELF image with startup code,<br/>or arm64 Image"]
-    NUC["STM32F767ZI microcontroller,<br/>an Arm Cortex-M7, on ST's<br/>NUCLEO-F767ZI development board;<br/>QEMU mps2-an500; and Renode:<br/>images of the C programs,<br/>or the back end's images from reset"]
+    NUC["STM32F767ZI microcontroller,<br/>an Arm Cortex-M7, on ST's<br/>NUCLEO-F767ZI development board,<br/>and QEMU mps2-an500:<br/>images of the C programs,<br/>or the back end's images from reset"]
     WT["Wasmtime<br/>leanexe-wasmtime-host,<br/>WASI Preview 1"]
-    JS["Browsers and Node.js<br/>GPT-2 pages,<br/>gpt32-wasm-host.mjs"]
+    JS["Browsers and Node.js<br/>GPT-2 pages,<br/>tests/gpt32/wasm-host.mjs"]
     VK["wgpu-native on Vulkan<br/>SwiftShader, llvmpipe<br/>leanexe-webgpu-host"]
     WEBGPU["Browser WebGPU"]
     NV["NVIDIA GB10, CUDA driver API<br/>leanexe-cuda-host runs the cubin,<br/>or the .ptx text through<br/>the driver's compiler"]

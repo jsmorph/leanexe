@@ -31,12 +31,12 @@ Each pass of `oddGcd` that subtracts replaces the larger odd number `L` by at mo
 ## Building, running, and testing
 
 ```sh
-tools/leanrun --timeout 60m lake build Library.Numerics.Arithmetic.BinaryGcd.Compiled
-tests/verified/run.sh --cases binaryGcd
-tests/native/verified.sh --module binaryGcd
+lake build Library.Numerics.Arithmetic.BinaryGcd.Compiled
+make file-binaryGcd cases-binaryGcd
+make native-verified-binaryGcd
 ```
 
-The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../../README.md#commands).  The cases come from `gcdInputs` in [the case inputs](../../../../tests/TestSupport/Modules/BinaryGcd.lean): zeros, ones, `2^64 - 1`, powers of 2 and their neighbors, pairs with a common power of 2, equal pairs, consecutive Fibonacci numbers, and arbitrary words, some shifted left to share factors of 2, each pair in both orders.  [The verified library cases](../../../../tests/TestSupport/LibraryCases.lean) print each pair with `expected`.  [The verified driver](../../../../tests/verified/run.sh) runs the cases in Wasmtime, checks that no call allocates, and checks the file theorems, and [the native driver](../../../../tests/native/verified.sh) runs them on the module's translation to C, compiled with CompCert.
+The commands build the verified compilation and its theorems and run the module's cases, with the setup of [the repository README](../../../../README.md#commands).  The cases come from `gcdInputs` in [the case inputs](../../../../tests/TestSupport/Modules/BinaryGcd.lean): zeros, ones, `2^64 - 1`, powers of 2 and their neighbors, pairs with a common power of 2, equal pairs, consecutive Fibonacci numbers, and arbitrary words, some shifted left to share factors of 2, each pair in both orders.  [The verified library cases](../../../../tests/TestSupport/LibraryCases.lean) print each pair with `expected`.  `make cases-binaryGcd` runs the cases in Wasmtime and checks that no call allocates, `make file-binaryGcd` checks the file theorems, and `make native-verified-binaryGcd` runs the cases on the module's translation to C, compiled with CompCert.
 
 ## References
 

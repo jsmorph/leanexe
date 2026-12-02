@@ -1,0 +1,9 @@
+alloc 1 40
+write-u64 1 0 4
+arg-ptr 1
+call softmax 1
+arg-u64 result:0
+call release 0
+arg-ptr 1
+call release 0
+stats
