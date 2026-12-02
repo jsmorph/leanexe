@@ -114,7 +114,7 @@ def directFileOk (g : GenM (List Instr)) (n len : Nat) : Bool :=
 /-- The echo's instructions: the step `esp32Tick`, function 5 of `esp32Compiled.module`, from the
 state 3. -/
 def echoProgram : GenM (List Instr) :=
-  bootProgram boot esp32Compiled.module 5 [3] stackLimit devBase 0
+  bootProgram boot esp32Compiled.module 5 [3] stackLimit devBase 0 0
 
 /-- The bytes of the echo's image. -/
 def echoImage : GenM (List UInt8) := do

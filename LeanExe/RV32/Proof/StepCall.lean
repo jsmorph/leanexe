@@ -34,13 +34,14 @@ program's bias, a bound `need` of the stack of each call whose value for `k` is 
 the area at `header` exactly when `usesArea m k` holds, with the module's globals and 32-bit
 addresses, and the step's `FunSim` from its entry after `main` at every fuel. -/
 def StepSim (P : Platform) (σ : Nat → UInt32) (code : UInt32 → Option UInt32) (m : Module)
-    (k : Nat) (s0 : List UInt64) (base limit header : UInt32) : Prop :=
+    (k : Nat) (s0 : List UInt64) (base limit header : UInt32) (pages : Nat) : Prop :=
   ∃ (f : Function) (S : Shared) (need : Nat → Nat), m.funcs[k]? = some f ∧ S.limit = limit ∧
     S.bias = biasOf m k s0 ∧ f.params = List.replicate (s0.length + 1) .i64 ∧
     f.results = List.replicate (s0.length + 1) .i64 ∧ need k = stackBound m k ∧
     (usesArea m k = false → S.area = none) ∧
     (usesArea m k = true → m.memIs64 = false ∧
-      ∃ A, S.area = some A ∧ A.header = header ∧ globalTypesOf m = some A.globals) ∧
+      ∃ A, S.area = some A ∧ A.header = header ∧ A.pages = pages ∧
+        globalTypesOf m = some A.globals) ∧
     ∀ g, FunSim P σ code m S need g k
       (after base (mainSize s0 (biasOf m k s0)), f.params, f.results)
 
@@ -48,13 +49,13 @@ def StepSim (P : Platform) (σ : Nat → UInt32) (code : UInt32 → Option UInt3
 `StepCallPremises`, in at most the steps that `costRun` gives for Talos's run of the step at some
 fuel. -/
 theorem step_call_steps_of {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
-    {base limit dev header : UInt32} {is : List Instr} {words : G → List UInt64}
+    {base limit dev header : UInt32} {pages : Nat} {is : List Instr} {words : G → List UInt64}
     {tick : G → UInt64 → G × UInt64} {J : Heap → Store Unit → Prop} {st : Store Unit}
     {heap : Heap} {s : G} {v : UInt64} {ms : State}
-    (hsim : StepSim P σ code m k s0 base limit header)
-    (hp : StepCallPremises P code m k s0 base limit dev header is words tick J st heap s v ms) :
+    (hsim : StepSim P σ code m k s0 base limit header pages)
+    (hp : StepCallPremises P code m k s0 base limit dev header pages is words tick J st heap s v ms) :
     ∃ (F : Nat) (ms' : State), Steps P σ code (costRun F m k st (stepArgs words s v) {}) ms ms' ∧
-      StepCallResult P m k s0 limit header words tick J st s v ms ms' := by
+      StepCallResult P m k s0 limit header pages words tick J st s v ms ms' := by
   obtain ⟨f, S, need, hk, hSl, hSb, hps, hrs, hneedk, hno, hyes, hsim⟩ := hsim
   have hlen := hp.len
   have hl1 : (words s ++ [v]).length = s0.length + 1 := by simp [hlen]
@@ -74,13 +75,13 @@ theorem step_call_steps_of {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
     cases hu : usesArea m k
     · rw [hno hu] at hA
       cases hA
-    · obtain ⟨-, A', hA', hhd, hgt⟩ := hyes hu
+    · obtain ⟨-, A', hA', hhd, hpg, hgt⟩ := hyes hu
       obtain ⟨gts, hgt', hsr'⟩ := hp.area hu
       rw [hA'] at hA
       cases hA
       rw [hgt] at hgt'
       cases hgt'
-      rw [hSl, hhd]
+      rw [hSl, hhd, hpg]
       exact hsr'
   have halS : S.area.isSome = true →
       m.memIs64 = false ∧ AlignedRun (N + Na) m k st (stepArgs words s v) {} := fun h => by
@@ -124,9 +125,9 @@ theorem step_call_steps_of {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
   · apply hargs' i
     rw [hvals, List.getElem?_map, List.getElem?_eq_getElem hi]
     rfl
-  · obtain ⟨-, A, hA, hhd, hgt⟩ := hyes hu
+  · obtain ⟨-, A, hA, hhd, hpg, hgt⟩ := hyes hu
     refine ⟨A.globals, hgt, ?_⟩
     have := hsr' A hA
-    rwa [hSl, hhd] at this
+    rwa [hSl, hhd, hpg] at this
 
 end LeanExe.RV32

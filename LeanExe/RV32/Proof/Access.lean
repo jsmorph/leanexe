@@ -251,14 +251,15 @@ theorem StoreRel.write {area lim : UInt32} {cap : Nat} {gts : List ValueType}
     · rw [hfar _ (by omega) (by omega), write64_outside _ _ _ (by rw [hyn]; omega)]
       exact h.bytes j hj
 
-/-- The size word's number, the memory's size in bytes less 8, for a memory of one page. -/
-theorem StoreRel.size_toNat {area lim : UInt32} {gts : List ValueType} {α : Type}
-    {st : Store α} {s : State} (h : StoreRel P area lim areaPages gts st s) :
+/-- The size word's number, the memory's size in bytes less 8, for a memory of at most `cap`
+pages, fewer than 65,536. -/
+theorem StoreRel.size_toNat {area lim : UInt32} {cap : Nat} {gts : List ValueType} {α : Type}
+    {st : Store α} {s : State} (h : StoreRel P area lim cap gts st s) :
     (load32 s.mem area).toNat = st.mem.pages * 65536 - 8 ∧ 1 ≤ st.mem.pages ∧
-      st.mem.pages ≤ 1 := by
+      st.mem.pages ≤ cap := by
   have hp := h.pages
-  have hp1 : st.mem.pages ≤ 1 := hp.2
-  refine ⟨?_, hp.1, hp1⟩
+  have hc := h.cap_lt
+  refine ⟨?_, hp.1, hp.2⟩
   rw [h.size, UInt32.toNat_ofNat']
   simp only [Nat.reducePow]
   omega
@@ -482,13 +483,13 @@ theorem load_outcome {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UInt
   obtain ⟨hk8, hklr, hlrs⟩ := E.frame.opAt_bounds hlt
   have hfit := hinv.frame.fits
   have hbA := hsrA.below
-  unfold areaSize areaPages at hbA
+  unfold areaSize at hbA
   have hlim := toNat_lt32 E.limit
   obtain ⟨c0, c1, o1, o2, -, -, -, -, -, -, -, -, rfl⟩ := gen_bounds hbs
   obtain ⟨cBL, cS⟩ := CodeAt.append.mp hcode
   obtain ⟨cB, cL⟩ := CodeAt.append.mp cBL
   have hwh : WordOk P A.header := by
-    simpa using hsrA.word (o := 0) (by decide) (by unfold areaSize areaPages; omega)
+    simpa using hsrA.word (o := 0) (by decide) (by unfold areaSize; omega)
   rw [← hpc] at cB
   obtain ⟨t, rt, pt, kt, mt, x5t⟩ := run_bounds (P := P) (σ := σ) cB rfl (by rw [hpc]; exact ha)
     c0 c1 (hinv.frame.word (by omega) (by omega)) (hinv.frame.word (by omega) (by omega)) hwh
@@ -503,8 +504,8 @@ theorem load_outcome {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UInt
       4096 + (lo.toNat + off.toNat) + 4 by omega]
   replace cL := cL.at_eq (b := t.pc) (by rw [pt, hpc]; addr_eq)
   obtain ⟨u, ru, pu, ku, mu, x3u, x4u⟩ := steps_lw34 (P := P) (σ := σ) h0 h1 cL
-    (by rw [hm0]; exact hsrA.word (by omega) (by unfold areaSize areaPages; omega))
-    (by rw [hm1]; exact hsrA.word (by omega) (by unfold areaSize areaPages; omega))
+    (by rw [hm0]; exact hsrA.word (by omega) (by unfold areaSize; omega))
+    (by rw [hm1]; exact hsrA.word (by omega) (by unfold areaSize; omega))
   obtain ⟨e0, e1⟩ := hsrA.load (y := lo.toNat + off.toNat) hin
   have hy : UInt32.ofNat (lo.toNat + off.toNat) = lo + off := by
     rw [UInt32.ofNat_add, UInt32.ofNat_toNat, UInt32.ofNat_toNat]
@@ -556,6 +557,7 @@ theorem sim_load64 (F : Nat) (off : UInt32) : InstrSim P σ code F (.load64 off)
         fun h v hv' => hinv.stack h v (by
           rw [hv, getElem?_reverse_cons (getElem?_reverse_lt hv')]; exact hv')
       obtain ⟨-, hp1, hp2⟩ := (hsr A hA).size_toNat
+      have hcl := (hsr A hA).cap_lt
       cases w
       case i32 x =>
         simp only [execOne.eq_def, hv]
@@ -617,13 +619,13 @@ theorem store_outcome {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UIn
   obtain ⟨hj8, hjlr, -⟩ := E.frame.opAt_bounds (k := σs.length - 2) (by omega)
   have hfit := hinv.frame.fits
   have hbA := hsrA.below
-  unfold areaSize areaPages at hbA
+  unfold areaSize at hbA
   have hlimN := toNat_lt32 E.limit
   obtain ⟨b0, b1, o1, o2, -, -, -, -, -, -, -, -, rfl⟩ := gen_bounds hbs
   obtain ⟨cBL, cS⟩ := CodeAt.append.mp hcode
   obtain ⟨cB, cL⟩ := CodeAt.append.mp cBL
   have hwh : WordOk P A.header := by
-    simpa using hsrA.word (o := 0) (by decide) (by unfold areaSize areaPages; omega)
+    simpa using hsrA.word (o := 0) (by decide) (by unfold areaSize; omega)
   rw [← hpc] at cB
   obtain ⟨t, rt, pt, kt, mt, x5t⟩ := run_bounds (P := P) (σ := σ) cB rfl (by rw [hpc]; exact ha)
     b0 b1 (hinv.frame.word (by omega) (by omega)) (hinv.frame.word (by omega) (by omega)) hwh
@@ -653,8 +655,8 @@ theorem store_outcome {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UIn
       4096 + (lo.toNat + off.toNat) + 4 by omega]
   replace cS := cS.at_eq (b := u.pc) (by rw [pu, pt, hpc]; addr_eq)
   obtain ⟨v, rv, pv, kv, mv⟩ := steps_sw34 (P := P) (σ := σ) h0 h1 cS
-    (by rw [hm0]; exact hsrA.word (by omega) (by unfold areaSize areaPages; omega))
-    (by rw [hm1]; exact hsrA.word (by omega) (by unfold areaSize areaPages; omega))
+    (by rw [hm0]; exact hsrA.word (by omega) (by unfold areaSize; omega))
+    (by rw [hm1]; exact hsrA.word (by omega) (by unfold areaSize; omega))
   have htop := hinv.stack (σs.length - 1) (.i64 val) (by
     rw [hv, List.reverse_cons, List.getElem?_append_right (by simp; omega), List.length_reverse]
     simp only [List.length_cons]
@@ -696,6 +698,7 @@ theorem sim_store64 (F : Nat) (off : UInt32) : InstrSim P σ code F (.store64 of
       have hali := alignedOne_store64 (hal (by rw [hA]; rfl)).2
       have hh := hinv.len
       obtain ⟨-, hp1, hp2⟩ := (hsr A hA).size_toNat
+      have hcl := (hsr A hA).cap_lt
       by_cases hshape : ∃ val w vs, sl.values = .i64 val :: w :: vs
       · obtain ⟨val, w, vs, hv⟩ := hshape
         have hvl : vs.length = σs.length - 2 := by rw [hv] at hh; simp at hh; omega

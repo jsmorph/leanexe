@@ -63,9 +63,10 @@ in x5:x6 (`LeanExe/RV32/Div.lean`).  Each trap stub is a `JAL x0` to itself.
 A program whose functions load, store, or access a global has an area at the address `header`,
 in the layout of `areaByte` of `LeanExe/Area.lean`: the size word, which holds the memory's size
 in bytes less 8, global `i` in the slot at `header + 8 * (i + 1)`, and from `header + 4096` the
-memory's bytes.  The module's memory satisfies `areaOk` for `areaPages` pages, its globals are at
-most 254 `i32`s and `i64`s, whose slots the 12-bit offsets from `header` reach, and the stack's
-limit lies at or above the area's end.  A load or a store of 8 bytes at an offset `off` of at
+memory's bytes.  The area holds a memory of `pages` pages, a parameter of the program, the module's
+memory satisfies `areaOk` for `pages` pages, its globals are at most 254 `i32`s and `i64`s, whose
+slots the 12-bit offsets from `header` reach, and the stack's limit lies at or above the area's
+end.  A load or a store of 8 bytes at an offset `off` of at
 most 2,040 loads the address's words into x3:x4 and the size word into x6, subtracts `off` from
 x6, and branches to the trap stub `trapBounds` when x4 is nonzero or x3 exceeds x6, the test of
 `a + off + 8 ≤ pages * 65536` on registers before any addition.  It then accesses the two words at
@@ -194,9 +195,6 @@ def bLong (inv : Fin 2 → Fin 64 → Fin 16 → Fin 2 → Instr) (here target :
 /-- The bytes of stack below a function's SP that `udivmod64` takes. -/
 def divFrame : Nat := 16
 
-/-- The number of pages of the memory that the area holds. -/
-def areaPages : Nat := 1
-
 /-- A function's frame: the numbers of its parameters, of the slots of its outgoing area, and of
 its operand-stack slots, and the indices of the declared locals that its body names, in order.
 Slots are 8 bytes each, from SP upward: the outgoing area, the named declared locals, the operand
@@ -238,11 +236,12 @@ parameters and of its results. -/
 abbrev Table := Nat → Option (UInt32 × List ValueType × List ValueType)
 
 /-- What the functions of a program with an area share besides what every program shares: the
-address of the trap stub for an access outside memory, the area's address, and the types of the
-module's globals. -/
+address of the trap stub for an access outside memory, the area's address, the number of pages of
+the memory that it holds, and the types of the module's globals. -/
 structure AreaShared where
   trapBounds : UInt32
   header : UInt32
+  pages : Nat
   globals : List ValueType
 
 /-- The address of the memory's byte 0 in the area at `header`, 4,096 bytes above it. -/
@@ -842,21 +841,21 @@ def genFunctions (callee : Table) (S : Shared) :
 /-- Whether one of the functions `fs` accesses the area. -/
 def fnsArea (fs : List (Nat × Function)) : Bool := fs.any fun x => listArea x.2.body
 
-/-- The types of the globals of `m` when one of the functions `fs` accesses the area at `header`,
-or `none` when none does.  With an area, the memory of `m` has 32-bit addresses and from 1 to
-`areaPages` pages, the globals are at most 254 `i32`s and `i64`s, and the stack's limit `limit`
-lies at or above the area's end. -/
-def areaOf (m : Module) (fs : List (Nat × Function)) (header limit : UInt32) :
-    GenM (Option (List ValueType)) := do
+/-- The types of the globals of `m` when one of the functions `fs` accesses the area of `pages`
+pages at `header`, or `none` when none does.  With an area, the memory of `m` has 32-bit addresses
+and from 1 to `pages` pages, the globals are at most 254 `i32`s and `i64`s, and the stack's limit
+`limit` lies at or above the area's end. -/
+def areaOf (m : Module) (fs : List (Nat × Function)) (header : UInt32) (pages : Nat)
+    (limit : UInt32) : GenM (Option (List ValueType)) := do
   if !fnsArea fs then return none
-  if !areaOk m areaPages then throw s!"a memory that an area of {areaPages} pages does not hold"
+  if !areaOk m pages then throw s!"a memory that an area of {pages} pages does not hold"
   let gts ← match globalTypesOf m with
     | some gts =>
         if 254 < gts.length then throw "more than 254 globals"
         else if gts.all intType then pure gts
         else throw "a global that is neither an i32 nor an i64"
     | none => throw "a global that is not a number"
-  if header.toNat % 4 ≠ 0 ∨ limit.toNat < header.toNat + areaSize areaPages then
+  if header.toNat % 4 ≠ 0 ∨ limit.toNat < header.toNat + areaSize pages then
     throw s!"an area at {header} that is not aligned or that passes the stack's limit {limit}"
   return some gts
 
@@ -869,13 +868,14 @@ def trapStubs (area : Option (List ValueType)) : List Instr :=
   List.replicate (stubCount area) (Instr.jalTo 0 0)
 
 /-- The addresses that the functions of a program share, from the end `traps` of the functions,
-with the area at `header`, the stack's limit `limit`, and the bias `b`, for a program with an area,
-when `area` holds its globals' types, or without one: the trap stubs and `udivmod64` after them. -/
-def progShared (traps header limit : UInt32) (b : Nat) (area : Option (List ValueType)) :
-    Shared :=
+with the area of `pages` pages at `header`, the stack's limit `limit`, and the bias `b`, for a
+program with an area, when `area` holds its globals' types, or without one: the trap stubs and
+`udivmod64` after them. -/
+def progShared (traps header : UInt32) (pages : Nat) (limit : UInt32) (b : Nat)
+    (area : Option (List ValueType)) : Shared :=
   { trapUnreachable := traps, trapDiv := after traps 1, trapStack := after traps 2,
     udivmod := after traps (stubCount area), limit, bias := b,
-    area := area.map fun gts => { trapBounds := after traps 3, header, globals := gts } }
+    area := area.map fun gts => { trapBounds := after traps 3, header, pages, globals := gts } }
 
 /-- The bias of x2 over the frame's base for the functions `fs`, whose calls name functions whose
 numbers of parameters and results `sig` gives, and `main`'s outgoing area of `n` slots: 0 when
@@ -893,13 +893,14 @@ def biasOf (m : Module) (k : Nat) (s0 : List UInt64) : Nat :=
   | .error _ => 0
 
 /-- The program that runs function `k` of `m` as a step from the state of the words `s0`, placed at
-`base`, with the stack's limit `limit`, the device window from `dev`, the area at `header` for a
-program with one, and the code `div b` of `udivmod64` for the program's bias `b`: `main`, the
+`base`, with the stack's limit `limit`, the device window from `dev`, the area of `pages` pages at
+`header` for a program with one, and the code `div b` of `udivmod64` for the program's bias `b`:
+`main`, the
 functions that calls reach from function `k`, `k` first, the trap stubs of `unreachable`, of a
 division by zero, of the stack, and, with an area, of an access outside memory, each a `JAL x0` to
 itself, and `div b`.  Function `k` takes and returns `s0.length + 1` values of type `i64`. -/
 def genProgram (m : Module) (k : Nat) (s0 : List UInt64) (base limit dev header : UInt32)
-    (div : Nat → List Instr) : GenM (List Instr) := do
+    (pages : Nat) (div : Nat → List Instr) : GenM (List Instr) := do
   let fs ← (reachFrom m k).mapM (funcOf m)
   let targets := callTargets m k
   let sig := sigIn targets fs
@@ -917,8 +918,8 @@ def genProgram (m : Module) (k : Nat) (s0 : List UInt64) (base limit dev header 
   let main ← genMain base entry dev b s0
   if main.length ≠ mainSize s0 b then
     throw s!"main: {main.length} instructions against {mainSize s0 b}"
-  let area ← areaOf m fs header limit
-  let fns ← genFunctions callee (progShared traps header limit b area) first fs
+  let area ← areaOf m fs header pages limit
+  let fns ← genFunctions callee (progShared traps header pages limit b area) first fs
   return main ++ fns ++ trapStubs area ++ div b
 
 end LeanExe.RV32

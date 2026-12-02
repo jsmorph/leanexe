@@ -50,10 +50,11 @@ theorem calls_ok {callee : Table} {S : Shared} {m : Module} (hm : m.imports = []
 from `k` have the covered forms: `StepSim`, the step's `FunSim` from its entry after `main` at
 every fuel, with the bound `stackBound m k` of its stack. -/
 theorem step_sim {m : Module} {k : Nat} {s0 : List UInt64} {base limit dev header : UInt32}
-    {is : List Instr} (hm : m.imports = [])
-    (hg : genProgram m k s0 base limit dev header udivmod64 = .ok is) (hcode : CodeAt code base is)
+    {pages : Nat} {is : List Instr} (hm : m.imports = [])
+    (hg : genProgram m k s0 base limit dev header pages udivmod64 = .ok is)
+    (hcode : CodeAt code base is)
     (hal : base.toNat % 4 = 0) (hcov : reachCovered m k = true) :
-    StepSim P σ code m k s0 base limit header := by
+    StepSim P σ code m k s0 base limit header pages := by
   obtain ⟨f, fs', area, sig, first, callee, S, hfs, hkf, hps, hrs, -, hsig, hfirst, hcallee, -,
     htab, hSl, hSb, hdiv, hmem, hents, hno, hyes⟩ := program_layout hg hcode hal
   let need : Nat → Nat :=
@@ -91,8 +92,8 @@ theorem step_sim {m : Module} {k : Nat} {s0 : List UInt64} {base limit dev heade
       stackBound m k
     unfold stackBound
     rw [hfs, hsig]
-  · obtain ⟨A, hA, hhd, hgt, h64, -⟩ := hyes h
-    exact ⟨h64, A, hA, hhd, hgt⟩
+  · obtain ⟨A, hA, hhd, hpg, hgt, h64, -⟩ := hyes h
+    exact ⟨h64, A, hA, hhd, hpg, hgt⟩
   · rw [← hfirst]
     exact fun_sim hm hkf (hcovj k (mem_reachFrom m k) f hkf) hgen hcd hev' hdiv (hcl g)
       (hneed k f hkf)
@@ -100,14 +101,14 @@ theorem step_sim {m : Module} {k : Nat} {s0 : List UInt64} {base limit dev heade
 /-- `step_call_steps`: the call of the step returns in at most the steps that `costRun` gives
 for Talos's run of the step at some fuel. -/
 theorem step_call_steps : StepCallStepsStatement P σ code := by
-  intro G m k s0 base limit dev header is words tick J st heap s v ms hp
+  intro G m k s0 base limit dev header pages is words tick J st heap s v ms hp
   exact step_call_steps_of (step_sim hp.imports hp.gen hp.placed hp.aligned hp.covered) hp
 
 /-- `step_call`: the call of the step returns. -/
 theorem step_call : StepCallStatement P σ code := by
-  intro G m k s0 base limit dev header is words tick J st heap s v ms hp
+  intro G m k s0 base limit dev header pages is words tick J st heap s v ms hp
   obtain ⟨_, ms', hr, hres⟩ :=
-    step_call_steps m k s0 base limit dev header is words tick J st heap s v ms hp
+    step_call_steps m k s0 base limit dev header pages is words tick J st heap s v ms hp
   exact ⟨ms', hr.reach, hres⟩
 
 end LeanExe.RV32

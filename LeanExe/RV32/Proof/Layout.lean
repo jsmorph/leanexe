@@ -45,17 +45,17 @@ theorem biasOf_eq {m : Module} {k : Nat} {s0 : List UInt64} {fs : List (Nat × F
   rw [hfs]
 
 theorem gen_program {m : Module} {k : Nat} {s0 : List UInt64} {base limit dev header : UInt32}
-    {div : Nat → List Instr} {is : List Instr}
-    (hg : genProgram m k s0 base limit dev header div = .ok is) :
+    {pages : Nat} {div : Nat → List Instr} {is : List Instr}
+    (hg : genProgram m k s0 base limit dev header pages div = .ok is) :
     ∃ fs sig b e main area fns, (reachFrom m k).mapM (funcOf m) = .ok fs ∧
       sig = sigIn (callTargets m k) fs ∧ b = progBias sig fs (s0.length + 1) ∧
       biasOf m k s0 = b ∧
       ((entriesFrom sig (after base (mainSize s0 b)) fs).find? (·.1 = k)).map (·.2) =
         some (e, List.replicate (s0.length + 1) .i64, List.replicate (s0.length + 1) .i64) ∧
       genMain base e dev b s0 = .ok main ∧ main.length = mainSize s0 b ∧
-      areaOf m fs header limit = .ok area ∧
+      areaOf m fs header pages limit = .ok area ∧
       genFunctions (tableOf (callTargets m k) (entriesFrom sig (after base (mainSize s0 b)) fs))
-        (progShared (endOf sig (after base (mainSize s0 b)) fs) header limit b area)
+        (progShared (endOf sig (after base (mainSize s0 b)) fs) header pages limit b area)
         (after base (mainSize s0 b)) fs = .ok fns ∧
       is = main ++ fns ++ trapStubs area ++ div b := by
   unfold genProgram at hg
@@ -90,20 +90,20 @@ address after `main`: the program is `main`, generated for that address, the fun
 calls reach from `k`, `k` first with `s0.length + 1` parameters and results of type `i64`, the
 trap stubs, and `div b` for the program's bias `b`. -/
 theorem gen_program_entry {m : Module} {k : Nat} {s0 : List UInt64}
-    {base limit dev header : UInt32} {div : Nat → List Instr} {is : List Instr}
-    (hg : genProgram m k s0 base limit dev header div = .ok is) :
+    {base limit dev header : UInt32} {pages : Nat} {div : Nat → List Instr} {is : List Instr}
+    (hg : genProgram m k s0 base limit dev header pages div = .ok is) :
     ∃ f fs' sig b, (reachFrom m k).mapM (funcOf m) = .ok ((k, f) :: fs') ∧
       m.funcs[k]? = some f ∧ f.params = List.replicate (s0.length + 1) .i64 ∧
       f.results = List.replicate (s0.length + 1) .i64 ∧
       sig = sigIn (callTargets m k) ((k, f) :: fs') ∧
       b = progBias sig ((k, f) :: fs') (s0.length + 1) ∧ biasOf m k s0 = b ∧
       ∃ main fns area, genMain base (after base (mainSize s0 b)) dev b s0 = .ok main ∧
-        main.length = mainSize s0 b ∧ areaOf m ((k, f) :: fs') header limit = .ok area ∧
+        main.length = mainSize s0 b ∧ areaOf m ((k, f) :: fs') header pages limit = .ok area ∧
         genFunctions
             (tableOf (callTargets m k)
               (entriesFrom sig (after base (mainSize s0 b)) ((k, f) :: fs')))
-            (progShared (endOf sig (after base (mainSize s0 b)) ((k, f) :: fs')) header limit b
-              area)
+            (progShared (endOf sig (after base (mainSize s0 b)) ((k, f) :: fs')) header pages limit
+              b area)
             (after base (mainSize s0 b)) ((k, f) :: fs') = .ok fns ∧
         is = main ++ fns ++ trapStubs area ++ div b := by
   obtain ⟨fs, sig, b, e, main, area, fns, hfs, hsig, hb, hbias, hen, hmain, hml, harea, hfns,
@@ -198,24 +198,24 @@ theorem gen_functions {callee : Table} {S : Shared} {sig : Nat → Option (Nat �
 /-! ## The area -/
 
 /-- A program whose functions do not access the area has none. -/
-theorem areaOf_none {m : Module} {fs : List (Nat × Function)} {header limit : UInt32}
-    (h : fnsArea fs = false) : areaOf m fs header limit = .ok none := by
+theorem areaOf_none {m : Module} {fs : List (Nat × Function)} {header : UInt32} {pages : Nat}
+    {limit : UInt32} (h : fnsArea fs = false) : areaOf m fs header pages limit = .ok none := by
   unfold areaOf
   rw [h]
   rfl
 
 /-- The area of a program whose functions access it: the module's globals, at most 254 `i32`s and
-`i64`s, a memory that `areaOk` accepts for `areaPages` pages, and the area at `header`, a multiple
+`i64`s, a memory that `areaOk` accepts for `pages` pages, and the area at `header`, a multiple
 of 4, with the stack's limit at or above its end. -/
-theorem areaOf_some {m : Module} {fs : List (Nat × Function)} {header limit : UInt32}
-    {area : Option (List ValueType)} (h : fnsArea fs = true)
-    (ha : areaOf m fs header limit = .ok area) :
-    ∃ gts, area = some gts ∧ globalTypesOf m = some gts ∧ areaOk m areaPages = true ∧
+theorem areaOf_some {m : Module} {fs : List (Nat × Function)} {header : UInt32} {pages : Nat}
+    {limit : UInt32} {area : Option (List ValueType)} (h : fnsArea fs = true)
+    (ha : areaOf m fs header pages limit = .ok area) :
+    ∃ gts, area = some gts ∧ globalTypesOf m = some gts ∧ areaOk m pages = true ∧
       gts.length ≤ 254 ∧ gts.all intType = true ∧ header.toNat % 4 = 0 ∧
-      header.toNat + areaSize areaPages ≤ limit.toNat := by
+      header.toNat + areaSize pages ≤ limit.toNat := by
   unfold areaOf at ha
   simp only [h, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at ha
-  by_cases hok : areaOk m areaPages = true
+  by_cases hok : areaOk m pages = true
   · simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at ha
     cases hg : globalTypesOf m with
     | none => simp [hg, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at ha
@@ -224,7 +224,7 @@ theorem areaOf_some {m : Module} {fs : List (Nat × Function)} {header limit : U
         · simp [hg, h254, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at ha
         · by_cases hint : gts.all intType = true
           · by_cases h1 : header.toNat % 4 = 0
-            · by_cases h2 : limit.toNat < header.toNat + areaSize areaPages
+            · by_cases h2 : limit.toNat < header.toNat + areaSize pages
               · simp [hg, h254, hint, h1, h2, throw, throwThe, MonadExceptOf.throw, bind,
                   Except.bind, pure, Except.pure] at ha
               · simp [hg, h254, hint, h1, h2, bind, Except.bind, pure, Except.pure] at ha
@@ -237,12 +237,13 @@ theorem areaOf_some {m : Module} {fs : List (Nat × Function)} {header limit : U
 
 /-- The area of the generator's program, by `usesArea`. -/
 theorem area_of_usesArea {m : Module} {k : Nat} {fs : List (Nat × Function)}
-    {header limit : UInt32} {area : Option (List ValueType)}
-    (hfs : (reachFrom m k).mapM (funcOf m) = .ok fs) (ha : areaOf m fs header limit = .ok area) :
+    {header : UInt32} {pages : Nat} {limit : UInt32} {area : Option (List ValueType)}
+    (hfs : (reachFrom m k).mapM (funcOf m) = .ok fs)
+    (ha : areaOf m fs header pages limit = .ok area) :
     (usesArea m k = false → area = none) ∧
       (usesArea m k = true → ∃ gts, area = some gts ∧ globalTypesOf m = some gts ∧
-        areaOk m areaPages = true ∧ gts.length ≤ 254 ∧ gts.all intType = true ∧
-        header.toNat % 4 = 0 ∧ header.toNat + areaSize areaPages ≤ limit.toNat) := by
+        areaOk m pages = true ∧ gts.length ≤ 254 ∧ gts.all intType = true ∧
+        header.toNat % 4 = 0 ∧ header.toNat + areaSize pages ≤ limit.toNat) := by
   unfold usesArea
   rw [hfs]
   refine ⟨fun h => ?_, fun h => areaOf_some h ha⟩
@@ -264,19 +265,19 @@ program has an area exactly when `usesArea m k` holds, at `header`, a multiple o
 module's globals, a memory with 32-bit addresses that `areaOk` accepts, and the stack's limit at
 or above the area's end. -/
 theorem program_layout {m : Module} {k : Nat} {s0 : List UInt64}
-    {base limit dev header : UInt32} {is : List Instr}
-    (hg : genProgram m k s0 base limit dev header udivmod64 = .ok is)
+    {base limit dev header : UInt32} {pages : Nat} {is : List Instr}
+    (hg : genProgram m k s0 base limit dev header pages udivmod64 = .ok is)
     (hcode : CodeAt code base is) (hal : base.toNat % 4 = 0) :
     ∃ (f : Function) (fs' : List (Nat × Function)) (area : Option (List ValueType))
       (sig : Nat → Option (Nat × Nat)) (first : UInt32) (callee : Table) (S : Shared),
       (reachFrom m k).mapM (funcOf m) = .ok ((k, f) :: fs') ∧ m.funcs[k]? = some f ∧
       f.params = List.replicate (s0.length + 1) .i64 ∧
       f.results = List.replicate (s0.length + 1) .i64 ∧
-      areaOf m ((k, f) :: fs') header limit = .ok area ∧
+      areaOf m ((k, f) :: fs') header pages limit = .ok area ∧
       sig = sigIn (callTargets m k) ((k, f) :: fs') ∧
       first = after base (mainSize s0 (biasOf m k s0)) ∧
       callee = tableOf (callTargets m k) (entriesFrom sig first ((k, f) :: fs')) ∧
-      S = progShared (endOf sig first ((k, f) :: fs')) header limit (biasOf m k s0) area ∧
+      S = progShared (endOf sig first ((k, f) :: fs')) header pages limit (biasOf m k s0) area ∧
       sigOf callee = sig ∧ S.limit = limit ∧ S.bias = biasOf m k s0 ∧ DivAt code S ∧
       (k, first, f.params, f.results) ∈ entriesFrom sig first ((k, f) :: fs') ∧
       (∀ x ∈ entriesFrom sig first ((k, f) :: fs'), ∃ f' fis, (x.1, f') ∈ (k, f) :: fs' ∧
@@ -284,9 +285,10 @@ theorem program_layout {m : Module} {k : Nat} {s0 : List UInt64}
         CodeAt code x.2.1 fis ∧ x.2.1.toNat % 4 = 0) ∧
       (usesArea m k = false → S.area = none) ∧
       (usesArea m k = true → ∃ A, S.area = some A ∧ A.header = header ∧
-        globalTypesOf m = some A.globals ∧ m.memIs64 = false ∧ areaOk m areaPages = true ∧
+        A.pages = pages ∧ globalTypesOf m = some A.globals ∧ m.memIs64 = false ∧
+        areaOk m pages = true ∧
         A.globals.length ≤ 254 ∧ A.globals.all intType = true ∧ header.toNat % 4 = 0 ∧
-        header.toNat + areaSize areaPages ≤ limit.toNat) := by
+        header.toNat + areaSize pages ≤ limit.toNat) := by
   obtain ⟨f, fs', sig, b, hfs, hkf, hps, hrs, hsig, hb, hbias, main, fns, area, hmain, hml, harea,
     hfns, rfl⟩ := gen_program_entry hg
   subst hbias
@@ -307,7 +309,7 @@ theorem program_layout {m : Module} {k : Nat} {s0 : List UInt64}
   obtain ⟨-, hcD⟩ := CodeAt.append.mp hc2
   rw [hfsz, length_trapStubs, ← after_eq, ← after_eq, ← hend] at hcD
   have hdiv : DivAt code
-      (progShared (endOf sig first ((k, f) :: fs')) header limit (biasOf m k s0) area) := by
+      (progShared (endOf sig first ((k, f) :: fs')) header pages limit (biasOf m k s0) area) := by
     refine ⟨hcD, ?_, ?_⟩
     · show (after (endOf sig first ((k, f) :: fs')) (stubCount area)).toNat % 4 = 0
       rw [hend]
@@ -319,6 +321,6 @@ theorem program_layout {m : Module} {k : Nat} {s0 : List UInt64}
     htab, rfl, rfl, hdiv, by rw [entriesFrom]; exact List.mem_cons_self, hents,
     fun h => by rw [hno h]; rfl, fun h => ?_⟩
   obtain ⟨gts, rfl, hgt, hok, hlen, hint, hhd, hlim⟩ := hyes h
-  exact ⟨_, rfl, rfl, hgt, memIs64_of_areaOk hok, hok, hlen, hint, hhd, hlim⟩
+  exact ⟨_, rfl, rfl, rfl, hgt, memIs64_of_areaOk hok, hok, hlen, hint, hhd, hlim⟩
 
 end LeanExe.RV32

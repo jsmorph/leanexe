@@ -29,7 +29,7 @@ verified_compile (pages := 1) (cap := 1) bmsSifiveCompiled := [readReq, writeReq
 
 /-- The BMS step's instructions from `bmsInit`. -/
 def program : GenM (List Instr) :=
-  bootProgram boot bmsSifiveCompiled.module 56 (bmsWords bmsInit) stackLimit devBase 0
+  bootProgram boot bmsSifiveCompiled.module 56 (bmsWords bmsInit) stackLimit devBase 0 0
 
 /-- The bytes of the BMS step's image. -/
 def image : GenM (List UInt8) := do return imageBytes (← program)

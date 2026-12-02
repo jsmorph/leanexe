@@ -179,7 +179,7 @@ structure Counts where
 /-- The run of `P`'s image for at most `limit` steps, or the first difference from native Lean. -/
 def runProg (P : Prog) (limit : Nat) : Except String Counts := do
   let s0 := P.words P.s0
-  let is ← bootProgram boot P.module P.k s0 stackLimit devBase 0
+  let is ← bootProgram boot P.module P.k s0 stackLimit devBase 0 0
   let mut code : Std.HashMap UInt32 Instr := {}
   for (i, k) in is.zipIdx do
     code := code.insert (boot.org + 4 * UInt32.ofNat k) i

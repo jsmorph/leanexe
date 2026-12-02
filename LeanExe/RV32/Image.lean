@@ -62,10 +62,11 @@ def Boot.base (B : Boot) : UInt32 := after B.org (2 + B.init.length)
 
 /-- The instructions of the image: the setting of SP, the initialization, and the program of step
 `k` of `m` from the state `s0`, placed at the base, with the stack's limit `limit`, the device
-window from `dev`, the area at `header` for a program with one, and the code of `udivmod64`. -/
+window from `dev`, the area of `pages` pages at `header` for a program with one, and the code of
+`udivmod64`. -/
 def bootProgram (B : Boot) (m : Wasm.Module) (k : Nat) (s0 : List UInt64)
-    (limit dev header : UInt32) : GenM (List Instr) := do
-  let prog ← genProgram m k s0 B.base limit dev header udivmod64
+    (limit dev header : UInt32) (pages : Nat) : GenM (List Instr) := do
+  let prog ← genProgram m k s0 B.base limit dev header pages udivmod64
   return B.start ++ B.init ++ prog
 
 /-- The address of the loop's head of `main` in the layout `B` for step `k` of `m` from the initial

@@ -60,7 +60,7 @@ def frame : Frame := { params := 0, out := 0, named := [], height := 2 }
 def shared (b : Nat) : Shared :=
   { trapUnreachable := trapsAt, trapDiv := trapsAt + 4, trapStack := trapsAt + 8,
     udivmod := udivAt b, limit := 0x80000000, bias := b,
-    area := some { trapBounds := trapsAt + 12, header, globals := globalTypes } }
+    area := some { trapBounds := trapsAt + 12, header, pages := 1, globals := globalTypes } }
 
 /-- What the code of a form needs, with the bias `b`. -/
 def env (b : Nat) : Env :=

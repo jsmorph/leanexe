@@ -22,7 +22,7 @@ verified_compile (pages := 1) (cap := 1) sgSifiveCompiled := [readReq, writeReq,
 
 /-- The signed step's instructions from `sgInit`. -/
 def program : GenM (List Instr) :=
-  bootProgram boot sgSifiveCompiled.module 4 (sgWords sgInit) stackLimit devBase 0
+  bootProgram boot sgSifiveCompiled.module 4 (sgWords sgInit) stackLimit devBase 0 0
 
 /-- The bytes of the signed step's image. -/
 def image : GenM (List UInt8) := do return imageBytes (← program)

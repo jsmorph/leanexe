@@ -372,7 +372,7 @@ theorem sim_globalSet (F i : Nat) : InstrSim P σ code F (.globalSet i) := by
       have hfit := hinv.frame.fits
       have hlim := hinv.frame.limit
       have hbelow := hsrA.below
-      unfold areaSize areaPages at hbelow
+      unfold areaSize at hbelow
       rw [← hpc] at hcode
       obtain ⟨c12, c3⟩ := CodeAt.append.mp hcode
       have hok : SlotsOk P ms.sp (ld2 E.bias 3 4 (E.frame.opAt (σs.length - 1)) ++

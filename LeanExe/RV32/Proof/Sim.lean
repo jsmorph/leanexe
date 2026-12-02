@@ -73,7 +73,7 @@ def DivAt (code : UInt32 → Option UInt32) (S : Shared) : Prop :=
 /-- For a program with an area, the machine holds Talos's store there as `StoreRel` states it,
 below the stack's limit, and for a program without one it states nothing. -/
 def StoreOk (S : Shared) {α : Type} (st : Store α) (s : State) : Prop :=
-  ∀ A, S.area = some A → StoreRel P A.header S.limit areaPages A.globals st s
+  ∀ A, S.area = some A → StoreRel P A.header S.limit A.pages A.globals st s
 
 /-- The bytes below the stack's limit `lim` keep in `t` their values in `s`. -/
 def KeepsBelow (lim : UInt32) (s t : State) : Prop :=

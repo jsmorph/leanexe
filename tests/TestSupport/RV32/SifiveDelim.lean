@@ -25,7 +25,7 @@ verified_compile (pages := 1) (cap := 1) dlSifiveCompiled := [readReq, writeReq,
 
 /-- The echo of records' instructions from `dlInit`. -/
 def program : GenM (List Instr) :=
-  bootProgram boot dlSifiveCompiled.module 22 (dlWords dlInit) stackLimit devBase 0
+  bootProgram boot dlSifiveCompiled.module 22 (dlWords dlInit) stackLimit devBase 0 0
 
 /-- The bytes of the echo of records' image. -/
 def image : GenM (List UInt8) := do return imageBytes (← program)

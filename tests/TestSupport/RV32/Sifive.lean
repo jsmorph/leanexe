@@ -69,7 +69,7 @@ def boot : Boot := { org := flash, sp := stackTop, init }
 /-- The echo's instructions: the step `sifiveTick`, function 5 of `sifiveCompiled.module`, from
 the state 3. -/
 def echoProgram : GenM (List Instr) :=
-  bootProgram boot sifiveCompiled.module 5 [3] stackLimit devBase 0
+  bootProgram boot sifiveCompiled.module 5 [3] stackLimit devBase 0 0
 
 /-- The bytes of the echo's image. -/
 def echoImage : GenM (List UInt8) := do
