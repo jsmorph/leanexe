@@ -347,14 +347,16 @@ theorem mapStart_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {�
         .nil (fun _ => rfl) (by rw [hsr]; exact hx.kont hT hk) (by simp; omega)
       exact this
   · have hst' : M_TYPE = M_TYPE := rfl
-    generalize reverseOnto m m.args NILV = M at hcap hst hag hr hfull
+    have hfM := reverseOnto_free hm.free m.args NILV
+    generalize reverseOnto m m.args NILV = M at hcap hst hag hr hfull hfM
     have hs0 : M.status ≠ 0 := by rw [hst]; decide
     by_cases hp : (!isProcedure M.heap (fa M.heap M.val)) = true
     · simp only [hp, ite_true]
       unfold runError; rw [fail_of_status hs0]
       exact stepEnd_space hag hst hr (by omega)
     · simp only [hp, Bool.false_eq_true, ite_false]
-      obtain ⟨hh, hs, hr'⟩ := mapNext_failed hs0 hfull (fa M.heap M.val) (fb M.heap M.val) NILV isMap
+      obtain ⟨hh, hs, hr'⟩ := mapNext_failed hfM hs0 hfull (fa M.heap M.val) (fb M.heap M.val) NILV
+        isMap
       exact stepEnd_space (fun x hx => by rw [hh]; exact hag x hx) (by rw [hs, hst])
         ⟨hr'.1.trans hr.1, hr'.2.1.trans hr.2.1, hr'.2.2.1.trans hr.2.2.1, hr'.2.2.2.trans hr.2.2.2⟩
         (by omega)

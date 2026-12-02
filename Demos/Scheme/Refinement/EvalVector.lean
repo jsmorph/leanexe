@@ -206,12 +206,13 @@ theorem chunks_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {lst : UInt64
         refine ⟨?_, H.set! (t + j) (chunkSlot m.heap is t N C j), T + 1, mkRef T, ?_, by omega,
           by simp [hHs], ?_, ?_, Or.inr (by omega)⟩
         · show (allocSlot _ _ _ _ _ _).val = _
-          rw [allocSlot_ok hlt']
+          rw [allocSlot_ok (m := { m with heap := H, top := T, val := V }) hm.free hlt']
           show mkRef T = _
           rw [mkRef_eq_ref (by omega : T.toNat < 2 ^ 61), hT, if_neg (show ¬ (j + 1 = 0) by omega)]
           congr 1
         · show allocSlot _ _ _ _ _ _ = _
-          rw [hcq, ← hN, w0, w1, w2, allocSlot_ok hlt']
+          rw [hcq, ← hN, w0, w1, w2,
+            allocSlot_ok (m := { m with heap := H, top := T, val := V }) hm.free hlt']
           show _ = { m with
                      heap := H.set! (t + j) (chunkSlot m.heap is t N C j)
                      top := T + 1
@@ -228,14 +229,16 @@ theorem chunks_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {lst : UInt64
             ({ m with heap := H, top := T, val := V } : Machine).cap := hge
         refine ⟨H, T, V, ?_, hag, by omega, by omega⟩
         show allocSlot _ _ _ _ _ _ = _
-        rw [allocSlot_full hge', fail_of_zero (m := { m with heap := H, top := T, val := V }) hl]
+        rw [allocSlot_full (m := { m with heap := H, top := T, val := V }) hm.free hge',
+          fail_of_zero (m := { m with heap := H, top := T, val := V }) hl]
         rfl
     · right
       simp only at hM
       subst hM
       refine ⟨H, T, V, ?_, hag, hlt, hle⟩
       show allocSlot (spaceOf m H T V) _ _ _ _ _ = _
-      rw [allocSlot_full (show ¬ (spaceOf m H T V).top < (spaceOf m H T V).cap from
+      rw [allocSlot_full (m := spaceOf m H T V) hm.free (show ¬ (spaceOf m H T V).top <
+        (spaceOf m H T V).cap from
         fun h => absurd (show T.toNat < m.cap.toNat from h) (by omega)),
         fail_of_status (show (spaceOf m H T V).status ≠ 0 from by show S_SPACE ≠ 0; decide)]
   have hfin := LeanExe.Dialect.loop_induction (n := (UInt64.ofNat is.length + 2) / 3)
@@ -279,14 +282,15 @@ theorem listToVector_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {lst : 
     rcases em (T.toNat < m.cap.toNat) with hlt2 | hge
     · have hlt' : ({ m with heap := H, top := T, val := V } : Machine).top <
           ({ m with heap := H, top := T, val := V } : Machine).cap := hlt2
-      rw [allocSlot_ok hlt'] at hM
+      rw [allocSlot_ok (m := { m with heap := H, top := T, val := V }) hm.free hlt'] at hM
       have hT1 : (T + 1).toNat = T.toNat + 1 := by
         rw [UInt64.toNat_add, show (1 : UInt64).toNat = 1 from rfl, Nat.mod_eq_of_lt (by omega)]
       have hsz : T.toNat < H.size := by rw [hHs, hsize]; omega
       rw [hM]
       refine Or.inl ⟨⟨⟨by simp [hHs, hsize], hcap, by show 1 ≤ (T + 1).toNat; omega,
           by show (T + 1).toNat ≤ max m.cap.toNat 1; omega, hm.out_size, hm.len_le,
-          hm.outCap_le⟩, hl, by show _ ≤ (T + 1).toNat; omega, ?_, ?_, ⟨rfl, rfl, rfl, rfl⟩⟩,
+          hm.outCap_le, hm.free⟩, hl, by show _ ≤ (T + 1).toNat; omega, ?_, ?_,
+          ⟨rfl, rfl, rfl, rfl⟩⟩,
         rfl, by show (T + 1).toNat = _; omega, ?_, ?_, ?_⟩
       · intro x hx; show (H.set! _ _)[x]! = _
         rw [set_get hsz, if_neg (by omega), hag x hx]
@@ -306,11 +310,13 @@ theorem listToVector_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {lst : 
         rw [set_get hsz, if_neg (by omega), hq q hq']
     · have hge' : ¬ ({ m with heap := H, top := T, val := V } : Machine).top <
           ({ m with heap := H, top := T, val := V } : Machine).cap := hge
-      rw [allocSlot_full hge', fail_of_zero (m := { m with heap := H, top := T, val := V }) hl] at hM
+      rw [allocSlot_full (m := { m with heap := H, top := T, val := V }) hm.free hge',
+        fail_of_zero (m := { m with heap := H, top := T, val := V }) hl] at hM
       rw [hM]
       exact Or.inr ⟨rfl, fun x hx => hag x hx, ⟨rfl, rfl, rfl, rfl⟩, by omega⟩
   · rw [hst] at hM
-    rw [allocSlot_full (show ¬ (spaceOf m H T V).top < (spaceOf m H T V).cap from
+    rw [allocSlot_full (m := spaceOf m H T V) hm.free (show ¬ (spaceOf m H T V).top <
+        (spaceOf m H T V).cap from
         fun h => absurd (show T.toNat < m.cap.toNat from h) (by omega)),
         fail_of_status (show (spaceOf m H T V).status ≠ 0 from by show S_SPACE ≠ 0; decide)] at hM
     rw [hM]

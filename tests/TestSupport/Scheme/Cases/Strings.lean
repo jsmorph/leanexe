@@ -140,7 +140,7 @@ list larger than the arena, and a string whose text fits the output buffer exact
 def resourceCases : List (String × UInt64 × UInt64 × UInt64 × List UInt8) :=
   [("(let ((a (list 1 2)) (b (list 1 2)))
   (set-cdr! (cdr a) a) (set-cdr! (cdr b) b) (equal? a b))",
-      4096, 64, 100000000, [5]),
+      4096, 64, 100000, [6]),
     ("(let ((a (list 1 2)) (b (list 1 2)))
   (set-cdr! (cdr a) a) (set-cdr! (cdr b) b) (equal? a b))",
       16777216, 64, 100000, [6]),

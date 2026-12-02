@@ -425,8 +425,8 @@ def returnStep (m : Machine) : Machine :=
     else if sub == E_SEQ then enterBody m s.b s.c
     else if sub == E_LSET then returnVal (setA m cell v) UNSPEC
     else if sub == E_GSET then
-      if global == UNBOUND then runError m M_UNBOUND s.b else returnVal (setB m s.b v) UNSPEC
-    else if sub == E_GDEF then returnVal (setB m s.b v) UNSPEC
+      if global == UNBOUND then runError m M_UNBOUND s.b else returnVal (setGlobal m s.b v) UNSPEC
+    else if sub == E_GDEF then returnVal (setGlobal m s.b v) UNSPEC
     else if sub == E_TOP then
       if isPair m.heap s.b then
         let m := pushFrameN { m with loc := dloc } E_TOPX dloc rest v 0

@@ -7,6 +7,7 @@ public import TestSupport.Scheme.Oracle
 public import TestSupport.Scheme.Cases.Strings
 public import TestSupport.Scheme.Cases.Float
 public import TestSupport.Scheme.Cases.Ports
+public import TestSupport.Scheme.Cases.Collector
 
 @[expose] public section
 
@@ -20,7 +21,8 @@ outcomes that the reference semantics does not have: fuel exhausted, out of spac
 limit.  Each family of procedures of tracks B, C, and D adds its programs and resource cases in its
 own module of `tests/TestSupport/Scheme/Cases/`, which the lists of this module precede, and the
 ports family adds the checks of the engine's sessions, `Ports.engineChecks`, which print no case
-line.  The cases
+line.  The collector's resource cases come last, and its checks, `Collector.checks`, print no case
+line either.  The cases
 print one line for each program and mode, whose expected result is the native result, for the
 module in the Wasmtime host, with 2 blocks that stay allocated after the call: the host's buffer of
 the source and the result's buffer. -/
@@ -77,7 +79,7 @@ arguments and the expected bytes: among them a buffer of 0 bytes, which counts a
 whose texts do not fit, which give status 7 alone. -/
 def resourceCases : List (String × UInt64 × UInt64 × UInt64 × List UInt8) :=
   [("(letrec ((f (lambda () (f)))) (f))", 65536, 64, 100000, [6]),
-    ("(letrec ((f (lambda () (f)))) (f))", 256, 64, 100000000, [5]),
+    ("(letrec ((f (lambda () (f)))) (f))", 256, 64, 100000, [6]),
     ("(let ((p (list 1 2))) (set-cdr! (cdr p) p) p)", 4096, 64, 100000, [7]),
     ("(list 1 2 3)", 4096, 4, 100000, [7]),
     ("(list 1 2 3)", 4096, 8, 100000, 0 :: bytes "(1 2 3)"),
@@ -109,7 +111,7 @@ def cases : IO UInt32 := do
       failures := failures + 1
       IO.eprintln s!"scheme: the case {c.name} differs from its expected outcome"
   for (src, cap, outCap, fuel, expected) in resourceCases ++ Strings.resourceCases ++
-      Flonum.resourceCases ++ Ports.resourceCases do
+      Flonum.resourceCases ++ Ports.resourceCases ++ Collector.resourceCases do
     let b := bytes src
     let got := (Machine.runWith Machine.names 2 cap outCap fuel ⟨⟨b.toArray⟩⟩).data.toList
     if got != expected then
@@ -117,6 +119,7 @@ def cases : IO UInt32 := do
       IO.eprintln s!"scheme: the resource case {repr src} gives {hex got}"
     IO.println s!"scheme|run|bytes|i64:2 i64:{cap} i64:{outCap} i64:{fuel} bytes:{hex b}|{hex got}|2"
   failures := failures + (← Ports.engineChecks)
+  failures := failures + (← Collector.checks programs)
   return failures
 
 end TestSupport.Scheme.Cases

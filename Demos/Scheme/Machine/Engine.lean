@@ -12,7 +12,7 @@ A session is the machine record with its input buffer `inp`, the host's identity
 session, the identity `reqId` of the pending request, the reason `yield` why `runFor` returned,
 and the verdict `reply` on the last reply.  `runForWith names fuel s`, which the export `runFor` of
 `Demos/Scheme/Verified.lean` applies to the table of names, runs at most `fuel` steps of the
-machine's `step`, the steps of the export `run`, and returns at the first of these boundaries:
+machine's `runStep`, the steps of the export `run`, and returns at the first of these boundaries:
 
 | `yield` | Boundary | The host's next call |
 |---|---|---|
@@ -111,7 +111,7 @@ def runForWith (names : Array UInt64) (fuel : UInt64) (s : Session) : Session :=
   let waiting := s.m.mode == WAIT
   let m := LeanExe.repeatWhile fuel s.m
     (fun m => m.status == 0 && m.mode != DONE && m.mode != WAIT && m.mode != FORMDONE)
-    fun m => step names inp m
+    fun m => runStep names inp m
   let m := settle names inp m
   let y := if m.mode == WAIT then Y_REQUEST else if m.mode == FORMDONE then Y_FORM
     else if m.mode == DONE then Y_DONE else Y_BUDGET

@@ -160,7 +160,7 @@ theorem apply_callcc (names : Array UInt64) (src : LeanExe.Bytes)
           rw [if_pos rfl] at hs1
           have hv1 := allocSlot_val hm h1 (mkKind K_ESCAPE 0 0) m.k 0 0 0
           have hk1 : (allocSlot m (mkKind K_ESCAPE 0 0) m.k 0 0 0).k = m.k := by
-            rw [allocSlot_ok h1]
+            rw [allocSlot_ok hm.free h1]
           have hL : φ L = none := he.store.none_of_ge le_rfl
           have hg1 : Grows φ (φ.set L (.obj m.top.toNat)) m.heap m.top.toNat :=
             Grows.set_fresh hL hpl le_rfl
@@ -174,7 +174,7 @@ theorem apply_callcc (names : Array UInt64) (src : LeanExe.Bytes)
             rw [if_pos rfl] at hs2
             have hv2 := allocSlot_val hx1.inv h2 (mkKind K_PAIR 0 0) m1.val NILV 0 0
             have hk2 : (allocSlot m1 (mkKind K_PAIR 0 0) m1.val NILV 0 0).k = m1.k := by
-              rw [allocSlot_ok h2]
+              rw [allocSlot_ok hx1.inv.free h2]
             generalize allocSlot m1 (mkKind K_PAIR 0 0) m1.val NILV 0 0 = m2
               at hx2 ht2 hs2 hv2 hk2 ⊢
             have hlt2 : m1.top.toNat < 2 ^ 24 := by
@@ -207,18 +207,18 @@ theorem apply_callcc (names : Array UInt64) (src : LeanExe.Bytes)
             · rw [hsm]; exact (ht2 ▸ hk.keep hT' hkp hg1 hx12.top : _)
           · have hf2 : allocSlot m1 (mkKind K_PAIR 0 0) m1.val NILV 0 0 =
                 { m1 with status := S_SPACE, detail := 0, mode := DONE } := by
-              rw [allocSlot_full h2, fail_of_zero hx1.live]
+              rw [allocSlot_full hx1.inv.free h2, fail_of_zero hx1.live]
             rw [hf2]
             exact stepEnd_space (fun y hy => hx1.agree y hy) rfl hx1.regs
               (by have : ¬ m1.top.toNat < m1.cap.toNat := h2
                   rw [ht1, show m1.cap = m.cap from hx1.regs.2.2.1, hcost] at *; simp; omega)
         · have hf1 : allocSlot m (mkKind K_ESCAPE 0 0) m.k 0 0 0 =
               { m with status := S_SPACE, detail := 0, mode := DONE } := by
-            rw [allocSlot_full h1, fail_of_zero he.live]
+            rw [allocSlot_full hm.free h1, fail_of_zero he.live]
           rw [hf1]
           let mf : Machine := { m with status := S_SPACE, detail := 0, mode := DONE }
           have hf2 : allocSlot mf (mkKind K_PAIR 0 0) mf.val NILV 0 0 = mf := by
-            rw [allocSlot_full (m := mf) h1, fail_of_status (show S_SPACE ≠ 0 by decide)]
+            rw [allocSlot_full (m := mf) hm.free h1, fail_of_status (show S_SPACE ≠ 0 by decide)]
           rw [hf2]
           exact stepEnd_space (fun _ _ => rfl) rfl ⟨rfl, rfl, rfl, rfl⟩
             (by have : ¬ m.top.toNat < m.cap.toNat := h1; rw [hcost]; simp; omega)

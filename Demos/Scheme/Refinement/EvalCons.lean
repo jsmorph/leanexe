@@ -40,7 +40,7 @@ theorem simple_cons {pc : Prim → List Val → State → Nat} {T : TopRel} {φ 
     have hs1 := allocSlot_get hm h1 PAIRM (argY m) (argX m) 0 0 m.top.toNat
     rw [if_pos rfl] at hs1
     have hv1 := allocSlot_val hm h1 PAIRM (argY m) (argX m) 0 0
-    have hk1 : (allocSlot m PAIRM (argY m) (argX m) 0 0).k = m.k := by rw [allocSlot_ok h1]
+    have hk1 : (allocSlot m PAIRM (argY m) (argX m) 0 0).k = m.k := by rw [allocSlot_ok hm.free h1]
     generalize allocSlot m PAIRM (argY m) (argX m) 0 0 = m1 at hx1 ht1 hs1 hv1 hk1 ⊢
     obtain ⟨hg, he1, hr1⟩ := he.consAt hT hx1 ht1 hs1 hy hx
     refine stepEnd_grow (hx1.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl) hg
@@ -49,7 +49,7 @@ theorem simple_cons {pc : Prim → List Val → State → Nat} {T : TopRel} {φ 
       (by show m1.top.toNat ≤ _; omega)
   · have hf1 : allocSlot m PAIRM (argY m) (argX m) 0 0 =
         { m with status := S_SPACE, detail := 0, mode := DONE } := by
-      rw [allocSlot_full h1, fail_of_zero he.live]
+      rw [allocSlot_full hm.free h1, fail_of_zero he.live]
     rw [hf1]
     exact stepEnd_space (fun _ _ => rfl) rfl ⟨rfl, rfl, rfl, rfl⟩
       (by have : ¬ m.top.toNat < m.cap.toNat := h1; omega)

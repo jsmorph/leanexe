@@ -516,14 +516,15 @@ theorem applyClosure_eq (m : Machine) (f : UInt64) :
         (fc m.heap (fa m.heap f)) := rfl
 
 /-- A body entered on a machine that ran out of space changes neither the arena nor the status. -/
-theorem enterBody_failed {M : Machine} (hs : M.status ≠ 0) (hc : ¬ M.top < M.cap)
+theorem enterBody_failed {M : Machine} (hf : M.free = NONE) (hs : M.status ≠ 0)
+    (hc : ¬ M.top < M.cap)
     (body env : UInt64) :
     (enterBody M body env).heap = M.heap ∧ (enterBody M body env).status = M.status ∧
       EvalRegs M (enterBody M body env) := by
   unfold enterBody
   split
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · rw [pushFrameN_full_eq hc hs]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · rw [pushFrameN_full_eq hf hc hs]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem Chain.dropWord {h : Array Slot} {t : Nat} {l : UInt64} {is : List Nat}
     (hc : Chain h t l is) (p : Nat) (hp : p ≤ is.length) :
@@ -541,12 +542,12 @@ theorem FreshK.agree {kd : UInt64} {h h' : Array Slot} {t : Nat} {acc : UInt64} 
   fun j hj => by rw [hag _ (by omega)]; exact hf j hj
 
 /-- A counted walk on a machine that ran out of space leaves the machine as it was. -/
-theorem loop_failed {M : Machine} (hs : M.status ≠ 0) (hc : ¬ M.top < M.cap) (kd : UInt64)
-    (K l a : UInt64) : (LeanExe.loop K (M, l, a) fun _ s => loopStep kd s).1 = M := by
+theorem loop_failed {M : Machine} (hf : M.free = NONE) (hs : M.status ≠ 0) (hc : ¬ M.top < M.cap)
+    (kd K l a : UInt64) : (LeanExe.loop K (M, l, a) fun _ s => loopStep kd s).1 = M := by
   have := LeanExe.Dialect.loop_induction (n := K) (init := (M, l, a))
     (f := fun _ s => loopStep kd s) (fun _ st => st.1 = M) rfl (fun j st _ h => by
       show (allocSlot st.1 kd _ _ 0 0) = M
-      rw [h, allocSlot_full hc, fail_of_status hs])
+      rw [h, allocSlot_full hf hc, fail_of_status hs])
   exact this
 
 theorem loop_zero {α : Type} (init : α) (f : UInt64 → α → α) : LeanExe.loop 0 init f = init := by
@@ -637,7 +638,7 @@ theorem apply_closure (names : Array UInt64) (src : LeanExe.Bytes)
     · have hst' : st2.1.status ≠ 0 := by rw [hst]; decide
       have hle' : m.cap.toNat ≤ st2.1.top.toNat := hle
       have hcp' : m.cap.toNat < m.top.toNat + fs.length := hcp
-      obtain ⟨hh, hs', hr⟩ := enterBody_failed hst'
+      obtain ⟨hh, hs', hr⟩ := enterBody_failed (by rw [heq]; exact hx0.inv.free) hst'
         (fun h => absurd (show st2.1.top.toNat < st2.1.cap.toNat from h) (by
           rw [show st2.1.cap = m.cap by rw [heq]; rfl]; omega)) (m.heap[q]!).c st2.2.2
       exact stepEnd_space (fun x hx => by rw [hh]; exact hag x hx) (by rw [hs', hst])
@@ -675,7 +676,7 @@ theorem apply_closure (names : Array UInt64) (src : LeanExe.Bytes)
         rw [if_pos rfl] at hsa
         have hva := allocSlot_val hx1.inv hc1 (mkKind K_CELL 0 0) st1.2.2 (m.heap[i]!).b 0 0
         have hka : (allocSlot st1.1 (mkKind K_CELL 0 0) st1.2.2 (m.heap[i]!).b 0 0).k = st1.1.k := by
-          rw [allocSlot_ok hc1]
+          rw [allocSlot_ok hx1.inv.free hc1]
         generalize allocSlot st1.1 (mkKind K_CELL 0 0) st1.2.2 (m.heap[i]!).b 0 0 = M
           at hxa hta hsa hva hka ⊢
         have hxM := hx1.trans hxa
@@ -717,7 +718,7 @@ theorem apply_closure (names : Array UInt64) (src : LeanExe.Bytes)
         · have hst' : st2.1.status ≠ 0 := by rw [hst]; decide
           have hcM' : M.cap = m.cap := hxM.regs.2.2.1
           have hle' : M.cap.toNat ≤ st2.1.top.toNat := hle
-          obtain ⟨hh, hs', hr⟩ := enterBody_failed hst'
+          obtain ⟨hh, hs', hr⟩ := enterBody_failed (by rw [heq]; exact hxM.inv.free) hst'
             (fun h => absurd (show st2.1.top.toNat < st2.1.cap.toNat from h) (by
               rw [show st2.1.cap = M.cap by rw [heq]; rfl]; omega)) (m.heap[q]!).c st2.2.2
           have h1 : EvalRegs M st2.1 := by rw [heq]; exact ⟨rfl, rfl, rfl, rfl⟩
@@ -729,12 +730,12 @@ theorem apply_closure (names : Array UInt64) (src : LeanExe.Bytes)
             (by rw [hcost, ← hcM']; rw [hMt] at hcp; omega)
       · have hfl : allocSlot st1.1 (mkKind K_CELL 0 0) st1.2.2 (m.heap[i]!).b 0 0 =
             { st1.1 with status := S_SPACE, detail := 0, mode := DONE } := by
-          rw [allocSlot_full hc1, fail_of_zero hx1.live]
+          rw [allocSlot_full hx1.inv.free hc1, fail_of_zero hx1.live]
         let Mf : Machine := { st1.1 with status := S_SPACE, detail := 0, mode := DONE }
         have hMf : Mf.status ≠ 0 := by show S_SPACE ≠ 0; decide
         have hMc : ¬ Mf.top < Mf.cap := hc1
-        rw [hfl, loop_failed (M := Mf) hMf hMc]
-        obtain ⟨hh, hs', hr⟩ := enterBody_failed (M := Mf) hMf hMc (m.heap[q]!).c _
+        rw [hfl, loop_failed (M := Mf) hx1.inv.free hMf hMc]
+        obtain ⟨hh, hs', hr⟩ := enterBody_failed (M := Mf) hx1.inv.free hMf hMc (m.heap[q]!).c _
         have hc1' : ¬ st1.1.top.toNat < st1.1.cap.toNat := hc1
         exact stepEnd_space (fun y hy => by rw [hh]; exact hx1.agree y hy) (by rw [hs'])
           ⟨hr.1.trans hx1.regs.1, hr.2.1.trans hx1.regs.2.1, hr.2.2.1.trans hx1.regs.2.2.1,
@@ -746,8 +747,9 @@ theorem apply_closure (names : Array UInt64) (src : LeanExe.Bytes)
         have : st1.1.cap = m.cap := by rw [heq]; rfl
         have h' : st1.1.top.toNat < st1.1.cap.toNat := h
         rw [this] at h'; omega
-      rw [allocSlot_full hc1, fail_of_status hst', loop_failed hst' hc1]
-      obtain ⟨hh, hs', hr⟩ := enterBody_failed hst' hc1 (m.heap[q]!).c _
+      have hf1 : st1.1.free = NONE := by rw [heq]; exact hm.free
+      rw [allocSlot_full hf1 hc1, fail_of_status hst', loop_failed hf1 hst' hc1]
+      obtain ⟨hh, hs', hr⟩ := enterBody_failed hf1 hst' hc1 (m.heap[q]!).c _
       have h1 : EvalRegs m st1.1 := by rw [heq]; exact ⟨rfl, rfl, rfl, rfl⟩
       exact stepEnd_space (fun y hy => by rw [hh]; exact hag y hy) (by rw [hs', hst])
         ⟨hr.1.trans h1.1, hr.2.1.trans h1.2.1, hr.2.2.1.trans h1.2.2.1, hr.2.2.2.trans h1.2.2.2⟩

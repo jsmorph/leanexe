@@ -5,8 +5,9 @@
 # and text to standard error and exits with its status: 1 read error, 2 syntax error, 3 error,
 # 4 implementation restriction, 5 out of space, 6 steps exhausted, 7 output limit.  SLOTS, OUTPUT,
 # and STEPS set the arena's slots (at most 16,777,216, the default), the output buffer's bytes, and
-# the number of steps.  The interpreter reclaims no slot, so the arena bounds what a program
-# allocates in all.
+# the number of steps.  The interpreter's collector reclaims the slots that the program no longer
+# reaches, so the arena must hold the slots that the program reaches at once and those that the
+# reader, the expander, or one step allocates.
 set -eu
 root=$(dirname "$(readlink -f "$0")")/../..
 src=$(mktemp)

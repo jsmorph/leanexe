@@ -52,7 +52,7 @@ its chunks, whose reference becomes `val`, or the outcome *out of space* when th
 slots. -/
 def newString (m : Machine) (n b flag : UInt64) : Machine :=
   let chunks := (n + 23) / 24
-  if chunks ≥ m.cap - m.top then fail m S_SPACE 0
+  if chunks ≥ freeCount m then fail m S_SPACE 0
   else
     -- the chunks from the last to the first, each linked to the next
     let st := LeanExe.loop chunks (m, NONE) fun i st =>
@@ -231,7 +231,7 @@ its chunks, whose reference becomes `val`, or the outcome *out of space* when th
 slots. -/
 @[inline] def newVector (m : Machine) (n x : UInt64) : Machine :=
   let chunks := (n + 2) / 3
-  if chunks ≥ m.cap - m.top then fail m S_SPACE 0
+  if chunks ≥ freeCount m then fail m S_SPACE 0
   else
     let st := LeanExe.loop chunks (m, NONE) fun i st =>
       let c := chunks - 1 - i
@@ -394,7 +394,9 @@ remain. -/
 /-- One comparison of `member`, or of `assoc` when `assoc` holds, with the arguments `(wl p x)`:
 the key `x`, the pair `p` of the list, and the pending comparisons `wl`.  When none remain, the
 result is `p`, or its car for `assoc`; when the first two values differ, the comparison moves to
-the next pair, or the result is `#f` at the end of the list. -/
+the next pair, or the result is `#f` at the end of the list.  The car or the cdr of a value that is
+no pair, which no call from `member` or `assoc` produces, is the undefined value, as the reference's
+`carVal` and `cdrVal` give it. -/
 def memberNext (m : Machine) (assoc : Bool) : Machine :=
   let h := m.heap
   let wl := fa h m.args
@@ -404,10 +406,11 @@ def memberNext (m : Machine) (assoc : Bool) : Machine :=
   let a := if more then fa h wl else 0
   let b := if more then fa h (fb h wl) else 0
   let rest := if more then fb h (fb h wl) else 0
-  let q := fb h p
+  let q := if isPair h p then fb h p else UNDEF
   let qPair := isPair h q
-  let key := if !qPair then 0 else if assoc then fa h (fa h q) else fa h q
-  let found := if assoc then fa h p else p
+  let key := if !qPair then 0
+    else if assoc then (if isPair h (fa h q) then fa h (fa h q) else UNDEF) else fa h q
+  let found := if assoc then (if isPair h p then fa h p else UNDEF) else p
   let code := if assoc then S_ASSOCNEXT else S_MEMBERNEXT
   if !isPair h wl then { m with val := found, mode := RETURN }
   else if !more then { m with val := FALSE, mode := RETURN }

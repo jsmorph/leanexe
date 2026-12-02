@@ -183,7 +183,7 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
       (.ret v (.fn (a :: as) ρ :: k) s) = .eval a ρ (.arg v [] as ρ :: k) s from rfl]
     let L := locOf m (m.heap[i]!).kind
     let N := countOf (m.heap[i]!).kind
-    have hm1 : Inv { m with k := (m.heap[i]!).a, loc := L } := hm.of_eq rfl rfl rfl rfl rfl rfl
+    have hm1 : Inv { m with k := (m.heap[i]!).a, loc := L } := hm.of_eq rfl rfl rfl rfl rfl rfl rfl
     have he1 : EvalOk φ T { m with k := (m.heap[i]!).a, loc := L } s :=
       he.congr rfl rfl rfl rfl rfl rfl rfl
     let b := (m.heap[j]!).b
@@ -201,8 +201,8 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
                             loc := L }
       have hinv2 : Inv M2 := by
         have := allocSlot_inv hm1 (mkKind K_FRAME E_FNV N) (m.heap[i]!).a m.val 0 0
-        rw [allocSlot_ok (m := { m with k := (m.heap[i]!).a, loc := L }) h1] at this
-        exact this.of_eq rfl rfl rfl rfl rfl rfl
+        rw [allocSlot_ok hm.free (m := { m with k := (m.heap[i]!).a, loc := L }) h1] at this
+        exact this.of_eq rfl rfl rfl rfl rfl rfl rfl
       have hsz1 : m.top.toNat < m.heap.size := by rw [hm.size]; exact ht1
       have hget1 : ∀ x, M2.heap[x]! = if x = m.top.toNat then S1 else m.heap[x]! :=
         fun x => set_get hsz1 S1 x
@@ -239,8 +239,8 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
                            top := M2.top + 1
                            k := ref (m.top.toNat + 1) } := by
           have := allocSlot_inv hinv2 (mkKind K_FRAME E_ARG 0) M2.k b cc NILV
-          rw [allocSlot_ok h2] at this
-          exact this.of_eq (by rw [hM2top]) rfl rfl rfl rfl rfl
+          rw [allocSlot_ok hinv2.free h2] at this
+          exact this.of_eq (by rw [hM2top]) rfl rfl rfl rfl rfl rfl
         have hev3 := hev2.extend (m' := { M2 with
                                           heap := M2.heap.set! (m.top.toNat + 1) S2
                                           val := ref (m.top.toNat + 1)
@@ -288,7 +288,7 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
           rw [htop3]; show _ ≤ m.top.toNat + 8; omega
       · have hf2 : pushFrameN M2 E_ARG 0 b cc NILV =
             { M2 with status := S_SPACE, detail := 0, mode := DONE, k := M2.val } := by
-          unfold pushFrameN; rw [allocSlot_full h2, fail_eq hev2.live]
+          unfold pushFrameN; rw [allocSlot_full hinv2.free h2, fail_eq hev2.live]
         rw [hf2]
         refine ⟨φ, Grows.refl φ m.heap _, keep_set_above φ le_rfl S1, ⟨rfl, rfl, rfl, rfl⟩,
           Or.inl ⟨rfl, ?_⟩⟩
@@ -298,14 +298,16 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
     · have hf1 : pushFrameN { m with k := (m.heap[i]!).a, loc := L } E_FNV N m.val 0 0 =
           { m with status := S_SPACE, detail := 0, mode := DONE, k := m.val, loc := L } := by
         unfold pushFrameN
-        rw [allocSlot_full (m := { m with k := (m.heap[i]!).a, loc := L }) h1, fail_eq he1.live]
+        rw [allocSlot_full (m := { m with k := (m.heap[i]!).a, loc := L }) hm.free h1,
+          fail_eq he1.live]
       rw [hf1]
       have hf2 : pushFrameN { m with status := S_SPACE, detail := 0, mode := DONE, k := m.val, loc := L }
           E_ARG 0 b cc NILV =
           { m with status := S_SPACE, detail := 0, mode := DONE, k := m.val, loc := L } := by
         unfold pushFrameN
         rw [allocSlot_full
-            (m := { m with status := S_SPACE, detail := 0, mode := DONE, k := m.val, loc := L }) h1,
+            (m := { m with status := S_SPACE, detail := 0, mode := DONE, k := m.val, loc := L })
+            hm.free h1,
           fail_of_status (show S_SPACE ≠ 0 by decide)]
       rw [hf2]
       refine ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,

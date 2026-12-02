@@ -32,11 +32,11 @@ set_option maxHeartbeats 10000000 in
 set_option trace.Verified.reflect true in
 open Numeric in
 verified_compile compiled := [fail, allocSlot, pushFrame, pushFrameN, setA, setB, setC, setD,
-  tokenEnd, firstBadByte, skipAtmosphere, allSubsequent, allNumeral, stringByte, stringWord,
-  sourceWord, spellingString, spellingMatches, tableEntry, intern, listToVector, vectorRef,
-  readNumeral, allNumbers, chainHolds, gcdWord, sum, product, divide, compute, Numeric.apply,
-  advanceLoc, stringEnds, tokenReady, inputRequest, baseDeliver, baseEnd, appendElem, deliver,
-  readString, readHash, readChar, readAtom, readClose, readStep, emit, emitEntry, emitInt,
+  setGlobal, tokenEnd, firstBadByte, skipAtmosphere, allSubsequent, allNumeral, stringByte,
+  stringWord, sourceWord, spellingString, spellingMatches, tableEntry, intern, listToVector,
+  vectorRef, readNumeral, allNumbers, chainHolds, gcdWord, sum, product, divide, compute,
+  Numeric.apply, advanceLoc, stringEnds, tokenReady, inputRequest, baseDeliver, baseEnd, appendElem,
+  deliver, readString, readHash, readChar, readAtom, readClose, readStep, emit, emitEntry, emitInt,
   emitString, emitAtom, printStep, printFrame, chain2, callPrim2, callPrim1, beginCore, twoTempLet,
   orCore, andCore, popFrame, expanded, setCount, lookupScope, varCode, listLength,
   scopeWithBindings, firstDuplicate, startList, startBody, listNext, startBindings, bindNext,
@@ -54,9 +54,10 @@ verified_compile compiled := [fail, allocSlot, pushFrame, pushFrameN, setA, setB
   -- the listed functions of Demos/Scheme/Machine/Float.lean
   -- the listed functions of Demos/Scheme/Machine/Ports.lean
   Ports.writeOut, Ports.readCharStep, Ports.portCall,
-  primArity, properLength, memFind, assFind, allPairs, cxrWalk,
-  appendLists, applySimple, applyPrim, applyStep, returnStep, topRun, startEval, initMachine,
-  replTop, topStep, topExpandNext, topCode, step, renderOutcome, finish, runWith, run, init, lineEnd,
-  settle, runForWith, runFor, appendInput, inputJoined, verdict, resume, nextForm]
+  primArity, properLength, memFind, assFind, allPairs, cxrWalk, appendLists, applySimple, applyPrim,
+  applyStep, returnStep, topRun, startEval, tracedFields, markPush, markRoots, markLoop,
+  unlinkSymbols, sweep, collect, initMachine, replTop, topStep, topExpandNext, topCode, step,
+  runStep, renderOutcome, finish, runWith, run, init, lineEnd, settle, runForWith, runFor,
+  appendInput, inputJoined, verdict, resume, nextForm]
 
 end Demos.Scheme.Machine

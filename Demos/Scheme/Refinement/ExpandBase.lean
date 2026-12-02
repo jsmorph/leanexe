@@ -18,13 +18,14 @@ open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env
 
 /-! ## Ends of one step -/
 
-/-- The shape invariant depends only on the arena, the allocation index, and the output buffer. -/
+/-- The shape invariant depends only on the arena, the allocation index, the output buffer, and
+the free list. -/
 theorem Inv.of_eq {m m' : Machine} (hm : Inv m) (h1 : m'.heap = m.heap) (h2 : m'.cap = m.cap)
     (h3 : m'.top = m.top) (h4 : m'.out = m.out) (h5 : m'.outLen = m.outLen)
-    (h6 : m'.outCap = m.outCap) : Inv m' :=
+    (h6 : m'.outCap = m.outCap) (h7 : m'.free = m.free) : Inv m' :=
   ⟨by rw [h1, h2]; exact hm.size, by rw [h2]; exact hm.cap_le, by rw [h3]; exact hm.top_pos,
-    by rw [h3, h2]; exact hm.top_le, by rw [h4, h6]; exact hm.out_size,
-    by rw [h5, h6]; exact hm.len_le, by rw [h6]; exact hm.outCap_le⟩
+    by rw [h3, h2]; exact hm.top_le, by rw [h4, h6, h2]; exact hm.out_size,
+    by rw [h5, h6]; exact hm.len_le, by rw [h6]; exact hm.outCap_le, by rw [h7]; exact hm.free⟩
 
 theorem fail_eq {m : Machine} (h : m.status = 0) (st d : UInt64) :
     fail m st d = { m with status := st, detail := d, mode := DONE } := fail_of_zero h st d
@@ -37,7 +38,7 @@ theorem expEnd_error {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {err 
   have e : syntaxError m entry detail =
       { m with status := S_SYNTAX + entry, detail := detail, mode := DONE } := fail_eq hs.live _ _
   rw [e]
-  exact ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl, rfl, le_rfl, hs.noSyms,
+  exact ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl rfl, rfl, le_rfl, hs.noSyms,
     Or.inr (Or.inr ⟨err, rfl, hne, fun _ _ => rfl, he⟩)⟩
 
 /-- An expansion whose one step allocates the node of the code and returns it. -/
@@ -57,10 +58,10 @@ theorem expEnd_node {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {e : E
     have hnode : node m sub a b c =
         { m with heap := (node m sub a b c).heap, top := (node m sub a b c).top,
                  val := (node m sub a b c).val } := by
-      unfold node; rw [allocSlot_ok h]
+      unfold node; rw [allocSlot_ok hm.free h]
     rw [hn]
     refine ⟨⟨hinv.size, hinv.cap_le, hinv.top_pos, hinv.top_le, hinv.out_size, hinv.len_le,
-      hinv.outCap_le⟩, ?_, by show _ ≤ (node m sub a b c).top.toNat; rw [htop]; omega,
+      hinv.outCap_le, hinv.free⟩, ?_, by show _ ≤ (node m sub a b c).top.toNat; rw [htop]; omega,
       ?_, ?_⟩
     · show { node m sub a b c with mode := EXPANDED } = _
       rw [hnode]
@@ -83,12 +84,12 @@ theorem expEnd_node {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {e : E
           (node m sub a b c).val e
         rw [htop, hval]; exact hcode
   · have hn : node m sub a b c = { m with status := S_SPACE, detail := 0, mode := DONE } := by
-      unfold node; rw [allocSlot_full h, fail_eq hs.live]
+      unfold node; rw [allocSlot_full hm.free h, fail_eq hs.live]
     have hn' : expanded (node m sub a b c) (node m sub a b c).val =
         { m with status := S_SPACE, detail := 0, mode := EXPANDED, val := m.val } := by
       rw [hn]; rfl
     rw [hn']
-    refine ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl, rfl, le_rfl, hs.noSyms, Or.inl ⟨rfl, ?_⟩⟩
+    refine ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl rfl, rfl, le_rfl, hs.noSyms, Or.inl ⟨rfl, ?_⟩⟩
     have : ¬ m.top.toNat < m.cap.toNat := h
     show m.cap.toNat < m.top.toNat + cost
     omega

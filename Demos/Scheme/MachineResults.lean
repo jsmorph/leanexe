@@ -11,9 +11,10 @@ import all Init.Data.Nat.Fold
 /-! The executable interpreter's outcomes of the three acceptance programs, by kernel evaluation: in
 mode 2, with an arena of 512 slots, an output buffer of 64 bytes, and 1,000 steps, `runWith`
 returns status 0 and the texts `42`, `(13 3)`, and `(10 1)`, the bytes of the outcomes that the
-reference semantics gives the programs.  The runs take 60, 282, and 219 steps and at most 311
-slots.  The kernel unfolds `LeanExe.loop` through `Nat.fold`, whose body a module sees only
-through `import all Init.Data.Nat.Fold`. -/
+reference semantics gives the programs.  The runs take 60, 282, and 219 steps, the second and the
+third collect once, when `top` has reached 257, and at most 256 slots are in use at any step,
+against 311 without the collector.  The kernel unfolds `LeanExe.loop` through `Nat.fold`, whose
+body a module sees only through `import all Init.Data.Nat.Fold`. -/
 
 namespace Demos.Scheme.MachineResults
 

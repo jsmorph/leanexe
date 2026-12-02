@@ -113,15 +113,15 @@ theorem ExpRegs.iff {m M : Machine} : ExpRegs m M ↔
       M.runMode = m.runMode ∧ M.host = m.host ∧ M.req = m.req ∧ M.reqPort = m.reqPort ∧
       M.reqStart = m.reqStart ∧ M.reqLen = m.reqLen ∧ M.reqMode = m.reqMode ∧
       M.outMark = m.outMark ∧ M.inBase = m.inBase ∧ M.lcol = m.lcol ∧ M.lpos = m.lpos ∧
-      M.tloc = m.tloc ∧ M.flags = m.flags) := by
+      M.tloc = m.tloc ∧ M.flags = m.flags ∧ M.free = m.free ∧ M.nfree = m.nfree) := by
   cases m; cases M
   simp only [ExpRegs, Machine.mk.injEq]
   constructor
   · intro h; simp only [h, and_self]
   · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19,
-      h20, h21, h22⟩
+      h20, h21, h22, h23, h24⟩
     simp only [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
-      h19, h20, h21, h22, and_self]
+      h19, h20, h21, h22, h23, h24, and_self]
 
 theorem ExpRegs.refl (m : Machine) : ExpRegs m m := rfl
 
@@ -129,13 +129,13 @@ theorem ExpRegs.trans {m M M' : Machine} (h1 : ExpRegs m M) (h2 : ExpRegs M M') 
     ExpRegs m M' := by
   rw [ExpRegs.iff] at *
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20,
-    a21, a22⟩ := h1
+    a21, a22, a23, a24⟩ := h1
   obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18, b19, b20,
-    b21, b22⟩ := h2
+    b21, b22, b23, b24⟩ := h2
   exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5, b6.trans a6, b7.trans a7,
     b8.trans a8, b9.trans a9, b10.trans a10, b11.trans a11, b12.trans a12, b13.trans a13,
     b14.trans a14, b15.trans a15, b16.trans a16, b17.trans a17, b18.trans a18, b19.trans a19,
-    b20.trans a20, b21.trans a21, b22.trans a22⟩
+    b20.trans a20, b21.trans a21, b22.trans a22, b23.trans a23, b24.trans a24⟩
 
 theorem ExpRegs.cap {m M : Machine} (h : ExpRegs m M) : M.cap = m.cap := (ExpRegs.iff.mp h).2.1
 
@@ -167,7 +167,7 @@ theorem trans {m M M' : Machine} (h1 : XExt m M) (h2 : XExt M M') : XExt m M' :=
 /-- The registers of the expander may change. -/
 theorem upd {m M : Machine} (hx : XExt m M) (x env val nargs mode k : UInt64) :
     XExt m { M with x := x, env := env, val := val, nargs := nargs, mode := mode, k := k } :=
-  ⟨hx.inv.of_eq rfl rfl rfl rfl rfl rfl, hx.live, hx.top, hx.agree, hx.kinds,
+  ⟨hx.inv.of_eq rfl rfl rfl rfl rfl rfl rfl, hx.live, hx.top, hx.agree, hx.kinds,
     hx.regs.trans rfl⟩
 
 theorem noSyms {t0 : Nat} {m M : Machine}
@@ -183,7 +183,7 @@ theorem alloc {m M : Machine} (hx : XExt m M) (h : M.top < M.cap) {kind : UInt64
     (hk : NewKind kind) (a b c d : UInt64) : XExt m (allocSlot M kind a b c d) := by
   have hM := hx.inv
   have htop := allocSlot_top hM h kind a b c d
-  refine ⟨allocSlot_inv hM _ _ _ _ _, by rw [allocSlot_ok h]; exact hx.live,
+  refine ⟨allocSlot_inv hM _ _ _ _ _, by rw [allocSlot_ok hM.free h]; exact hx.live,
     by rw [htop]; have := hx.top; omega,
     fun i hi => ?_, fun i hi hi' => ?_, ?_⟩
   · rw [allocSlot_get_lt hM _ _ _ _ _ (by have := hx.top; omega)]; exact hx.agree i hi
@@ -191,7 +191,7 @@ theorem alloc {m M : Machine} (hx : XExt m M) (h : M.top < M.cap) {kind : UInt64
     by_cases e : i = M.top.toNat
     · rw [if_pos e]; exact hk
     · rw [if_neg e]; exact hx.kinds i hi (by omega)
-  · rw [allocSlot_ok h]; exact hx.regs.trans rfl
+  · rw [allocSlot_ok hM.free h]; exact hx.regs.trans rfl
 
 /-- A write of a slot that the steps allocated, with a slot of a new kind. -/
 theorem write {m M : Machine} (hx : XExt m M) {i : Nat} (hi : m.top.toNat ≤ i)
@@ -349,20 +349,20 @@ theorem of_full {M0 : Machine} (hx : XExt m M0)
     (hns : ∀ i, t0 ≤ i → i < m.top.toNat → kindByte (m.heap[i]!).kind ≠ K_SYMBOL)
     (h : ¬ M0.top < M0.cap) (kind a b c d : UInt64) :
     Spent t0 m M0.top.toNat (allocSlot M0 kind a b c d) := by
-  rw [allocSlot_full h, fail_of_zero hx.live]
-  exact ⟨hx.inv.of_eq rfl rfl rfl rfl rfl rfl, hx.regs.trans rfl, hx.top,
+  rw [allocSlot_full hx.inv.free h, fail_of_zero hx.live]
+  exact ⟨hx.inv.of_eq rfl rfl rfl rfl rfl rfl rfl, hx.regs.trans rfl, hx.top,
     fun i h1 h2 => hx.noSyms hns i h1 h2, rfl, h, le_rfl⟩
 
 theorem alloc (hs : Spent t0 m B M) (kind a b c d : UInt64) :
     Spent t0 m B (allocSlot M kind a b c d) := by
-  rw [allocSlot_full hs.full, fail_of_status (by rw [hs.status]; decide)]; exact hs
+  rw [allocSlot_full hs.inv.free hs.full, fail_of_status (by rw [hs.status]; decide)]; exact hs
 
 theorem fail (hs : Spent t0 m B M) (st d : UInt64) : Spent t0 m B (Machine.fail M st d) := by
   rw [fail_of_status (by rw [hs.status]; decide)]; exact hs
 
 theorem upd (hs : Spent t0 m B M) (x env val nargs mode k : UInt64) :
     Spent t0 m B { M with x := x, env := env, val := val, nargs := nargs, mode := mode, k := k } :=
-  ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl, hs.regs.trans rfl, hs.top_le, hs.noSyms, hs.status,
+  ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl rfl, hs.regs.trans rfl, hs.top_le, hs.noSyms, hs.status,
     hs.full, hs.bound⟩
 
 theorem write (hs : Spent t0 m B M) (i : Nat) (s : Slot)
@@ -472,7 +472,7 @@ theorem XEnd.error {t0 tc : Nat} {m M : Machine} {σ : List Var} {cost : Nat} {e
   have e : syntaxError M entry detail =
       { M with status := S_SYNTAX + entry, detail := detail, mode := DONE } := fail_eq hx.live _ _
   rw [e]
-  exact ⟨hx.inv.of_eq rfl rfl rfl rfl rfl rfl, hx.regs.trans rfl, hx.top,
+  exact ⟨hx.inv.of_eq rfl rfl rfl rfl rfl rfl rfl, hx.regs.trans rfl, hx.top,
     fun i h1 h2 => hx.noSyms hns i h1 h2, Or.inr (Or.inr ⟨err, rfl, hne, hx.agree, he⟩)⟩
 
 /-! ## Data -/

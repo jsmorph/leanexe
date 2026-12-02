@@ -52,12 +52,14 @@ theorem trans {m₁ m₂ m₃ : Machine} (h₁ : Ext m₁ m₂) (h₂ : Ext m₂
     obtain ⟨a2, b2, c2, d2⟩ := h₂.regs
     exact ⟨a2.trans a1, b2.trans b1, c2.trans c1, d2.trans d1⟩
 
-/-- A change of the registers that the invariants do not read. -/
+/-- A change of the registers that the invariants do not read.  The free list, which no step
+changes, keeps its equation by `rfl` at every use. -/
 theorem congr {m m' m'' : Machine} (he : Ext m m') (h1 : m''.heap = m'.heap)
     (h2 : m''.cap = m'.cap) (h3 : m''.top = m'.top) (h4 : m''.out = m'.out)
     (h5 : m''.outLen = m'.outLen) (h6 : m''.outCap = m'.outCap) (h7 : m''.status = m'.status)
-    (h8 : m''.forms = m'.forms) (h9 : m''.runMode = m'.runMode) : Ext m m'' where
-  inv := he.inv.of_eq h1 h2 h3 h4 h5 h6
+    (h8 : m''.forms = m'.forms) (h9 : m''.runMode = m'.runMode)
+    (h10 : m''.free = m'.free := by rfl) : Ext m m'' where
+  inv := he.inv.of_eq h1 h2 h3 h4 h5 h6 h10
   live := by rw [h7]; exact he.live
   top := by rw [h3]; exact he.top
   agree i hi := by rw [h1]; exact he.agree i hi
@@ -70,13 +72,13 @@ theorem congr {m m' m'' : Machine} (he : Ext m m') (h1 : m''.heap = m'.heap)
 theorem alloc {m : Machine} (hm : Inv m) (hl : m.status = 0) (h : m.top < m.cap) {kind : UInt64}
     (hk : kindByte kind ≠ K_SYMBOL) (a b c d : UInt64) : Ext m (allocSlot m kind a b c d) where
   inv := allocSlot_inv hm _ _ _ _ _
-  live := by rw [allocSlot_ok h]; exact hl
+  live := by rw [allocSlot_ok hm.free h]; exact hl
   top := by rw [allocSlot_top hm h]; omega
   agree i hi := allocSlot_get_lt hm _ _ _ _ _ hi
   noSym i h1 h2 := by
     rw [allocSlot_top hm h] at h2
     rw [allocSlot_get hm h, if_pos (by omega)]; exact hk
-  regs := by rw [allocSlot_ok h]; exact ⟨rfl, rfl, rfl, rfl⟩
+  regs := by rw [allocSlot_ok hm.free h]; exact ⟨rfl, rfl, rfl, rfl⟩
 
 variable {φ : LocMap} {T : TopRel} {m m' : Machine}
 
@@ -246,7 +248,7 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
       · rw [hslot1]; exact (htop1 ▸ hx1.args hT hdone : _)
     · have hf1 : m1 = { m0 with status := S_SPACE, detail := 0, mode := DONE } := by
         show allocSlot m0 P m.val (m.heap[i]!).d 0 0 = _
-        rw [allocSlot_full (m := m0) h1, fail_eq hl0]
+        rw [allocSlot_full (m := m0) hm.free h1, fail_eq hl0]
       rw [hf1]
       exact stepEnd_space (fun _ _ => rfl) rfl ⟨rfl, rfl, rfl, rfl⟩
         (by have : ¬ m.top.toNat < m.cap.toNat := h1; rw [hcost]; omega)
@@ -283,7 +285,7 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
         rw [allocSlot_get hm0 h1, if_pos rfl]
       have hval1 : m1.val = ref m.top.toNat := allocSlot_val hm0 h1 _ _ _ _ _
       have hk1 : m1.k = (m.heap[i]!).a := by
-        show (allocSlot m0 P m.val (m.heap[i]!).d 0 0).k = _; rw [allocSlot_ok (m := m0) h1]
+        show (allocSlot m0 P m.val (m.heap[i]!).d 0 0).k = _; rw [allocSlot_ok (m := m0) hm.free h1]
       have hm1 : Inv m1 := hx1.inv
       have hl1 : m1.status = 0 := hx1.live
       let m2 := allocSlot m1 (mkKind K_FRAME E_ARG N) m1.k (m.heap[c]!).b (m.heap[i]!).c m1.val
@@ -330,7 +332,7 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
         · rw [hjsame]; exact (htop2 ▸ hx.kont hT hk : _)
       · have hf2 : allocSlot m1 (mkKind K_FRAME E_ARG N) m1.k (m.heap[c]!).b (m.heap[i]!).c
             m1.val = { m1 with status := S_SPACE, detail := 0, mode := DONE } := by
-          rw [allocSlot_full h2, fail_eq hl1]
+          rw [allocSlot_full hm1.free h2, fail_eq hl1]
         rw [hf2]
         have hc1 : m1.cap = m.cap := hx1.regs.2.2.1
         exact stepEnd_space (fun x hx => hx1.agree x hx) rfl
@@ -339,11 +341,11 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
               rw [htop1, hc1] at this; rw [hcost]; omega)
     · have hf1 : m1 = { m0 with status := S_SPACE, detail := 0, mode := DONE } := by
         show allocSlot m0 P m.val (m.heap[i]!).d 0 0 = _
-        rw [allocSlot_full (m := m0) h1, fail_eq hl0]
+        rw [allocSlot_full (m := m0) hm.free h1, fail_eq hl0]
       have hf2 : allocSlot m1 (mkKind K_FRAME E_ARG N) m1.k (m.heap[c]!).b (m.heap[i]!).c
           m1.val = { m0 with status := S_SPACE, detail := 0, mode := DONE } := by
-        rw [hf1, allocSlot_full (m := { m0 with status := S_SPACE, detail := 0, mode := DONE }) h1,
-          fail_of_status (show S_SPACE ≠ 0 by decide)]
+        rw [hf1, allocSlot_full (m := { m0 with status := S_SPACE, detail := 0, mode := DONE })
+            hm.free h1, fail_of_status (show S_SPACE ≠ 0 by decide)]
       rw [hf2]
       exact stepEnd_space (fun _ _ => rfl) rfl ⟨rfl, rfl, rfl, rfl⟩
         (by have : ¬ m.top.toNat < m.cap.toNat := h1; rw [hcost]; omega)

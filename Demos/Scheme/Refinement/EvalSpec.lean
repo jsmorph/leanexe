@@ -75,13 +75,17 @@ def ConfigRep (φ : LocMap) (T : TopRel) (m : Machine) : Config → Prop
       EvalOk φ T m s
   | .fault f => FaultRep m f
 
-/-- The configurations whose rule the evaluator's part covers: every rule but those of the frames
-of the top level and of an empty continuation. -/
+/-- The configurations whose rule the evaluator's part covers: every rule but those of the frames of
+the top level and of an empty continuation, and, until part G5 restates `Keep` and `SymAt` for the
+flag `ASSIGNED` that a definition or an assignment sets on a symbol's kind word, those of a
+definition and of an assignment of a top-level variable. -/
 def EvalRule : Config → Prop
   | .eval .. => True
   | .apply .. => True
   | .ret _ (.top .. :: _) _ => False
   | .ret _ [] _ => False
+  | .ret _ (.define _ :: _) _ => False
+  | .ret _ (.assign x ρ :: _) _ => (ρ.lookup x).isSome = true
   | .ret .. => True
   | _ => False
 

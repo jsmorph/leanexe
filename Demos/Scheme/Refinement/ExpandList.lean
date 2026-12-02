@@ -156,7 +156,7 @@ theorem listNext_pair {m0 W1 : Machine} {f c j : Nat} {K wrest envw : UInt64}
           heap := (cellSet W1 c).heap.set! W1.top.toNat ⟨codeKind C_CHAIN, 0, NONE, 0, 0⟩
           val := ref W1.top.toNat
           top := W1.top + 1 } := by
-    unfold node; rw [allocSlot_ok (m := cellSet W1 c) hsp]
+    unfold node; rw [allocSlot_ok (m := cellSet W1 c) hm.free hsp]
     have e : mkRef W1.top = ref W1.top.toNat := mkRef_eq_ref (by omega)
     simp only [cellSet, e]
   rw [hn]
@@ -171,8 +171,8 @@ theorem listNext_pair {m0 W1 : Machine} {f c j : Nat} {K wrest envw : UInt64}
   have htop := top_succ_toNat hm hsp
   refine ⟨_, rfl, XExt.of_heap hx ⟨by simp [hm.size], hm.cap_le,
     by show 1 ≤ (W1.top + 1).toNat; omega, by show (W1.top + 1).toNat ≤ max W1.cap.toNat 1; omega, hm.out_size,
-    hm.len_le, hm.outCap_le⟩ hx.live (by show _ ≤ (W1.top + 1).toNat; omega) rfl ?_, htop, rfl,
-    hk, rfl, rfl, ?_, ?_, ?_, ?_⟩
+    hm.len_le, hm.outCap_le, hm.free⟩ hx.live (by show _ ≤ (W1.top + 1).toNat; omega) rfl ?_,
+    htop, rfl, hk, rfl, rfl, ?_, ?_, ?_, ?_⟩
   · intro i hi
     change i < (W1.top + 1).toNat at hi
     by_cases e1 : i = f

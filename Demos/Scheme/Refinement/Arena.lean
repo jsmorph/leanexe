@@ -13,8 +13,8 @@ allocates or writes a slot, and the runs of the machine.
 A slot is named by its index, a natural number, and `ref i` is the word that refers to it.  Every
 lemma about a helper states the record after the helper as an update of the record before it, or
 the read of a slot after it, so that the proofs of the parts unfold one helper at a time.  `Reach`
-counts the steps of a run from a machine whose outcome is not decided and whose phase is not
-`DONE`, which are the steps that `runWith` takes. -/
+counts the steps of `step` from a machine whose outcome is not decided and whose phase is not
+`DONE`, which are the steps that `runWith` takes until its first collection. -/
 
 namespace Demos.Scheme.Refinement
 
@@ -171,17 +171,19 @@ theorem mkKind_and_mutable {k s n : UInt64} (hk : k < 256) (hs : s < 65536) :
 
 /-! ## The shape of the machine record -/
 
-/-- The shape that every machine of a run keeps: the arena holds `cap` slots, at most `2^24`,
-the allocation index `top` lies from 1 to `cap` (or is 1 when `cap` is 0), and the output buffer
-holds `outCap` bytes, at least `outLen`. -/
+/-- The shape that every machine of a run keeps before its first collection: the arena holds `cap`
+slots, at most `2^24`, the allocation index `top` lies from 1 to `cap` (or is 1 when `cap` is 0),
+the output buffer holds `outCap` bytes, at least `outLen`, before the mark stack's `cap` words, and
+the free list is empty.  Part G5 of the plan restates the invariant with the free list. -/
 structure Inv (m : Machine) : Prop where
   size : m.heap.size = m.cap.toNat
   cap_le : m.cap.toNat ≤ 2 ^ 24
   top_pos : 1 ≤ m.top.toNat
   top_le : m.top.toNat ≤ max m.cap.toNat 1
-  out_size : m.out.size = m.outCap.toNat
+  out_size : m.out.size = m.outCap.toNat + m.cap.toNat
   len_le : m.outLen.toNat ≤ m.outCap.toNat
   outCap_le : m.outCap.toNat ≤ 2 ^ 24
+  free : m.free = NONE
 
 theorem Inv.top_lt {m : Machine} (hm : Inv m) : m.top.toNat < 2 ^ 24 + 1 := by
   have := hm.top_le; have := hm.cap_le; omega
@@ -193,15 +195,24 @@ def SameRegs (m m' : Machine) : Prop :=
 
 /-! ## Allocation and writes -/
 
-theorem allocSlot_ok {m : Machine} (h : m.top < m.cap) (kind a b c d : UInt64) :
+theorem allocSlot_ok {m : Machine} (hf : m.free = NONE) (h : m.top < m.cap)
+    (kind a b c d : UInt64) :
     allocSlot m kind a b c d =
       { m with heap := m.heap.set! m.top.toNat ⟨kind, a, b, c, d⟩, val := mkRef m.top,
                top := m.top + 1 } := by
-  unfold allocSlot; rw [ite_eq_left h]
+  unfold allocSlot; rw [if_neg (by rw [hf]; decide), ite_eq_left h]
 
-theorem allocSlot_full {m : Machine} (h : ¬ m.top < m.cap) (kind a b c d : UInt64) :
+theorem allocSlot_full {m : Machine} (hf : m.free = NONE) (h : ¬ m.top < m.cap)
+    (kind a b c d : UInt64) :
     allocSlot m kind a b c d = fail m S_SPACE 0 := by
-  unfold allocSlot; rw [ite_eq_right h]
+  unfold allocSlot; rw [if_neg (by rw [hf]; decide), ite_eq_right h]
+
+/-- An allocation from an empty free list leaves the list empty. -/
+theorem allocSlot_free {m : Machine} (hf : m.free = NONE) (kind a b c d : UInt64) :
+    (allocSlot m kind a b c d).free = NONE := by
+  by_cases h : m.top < m.cap
+  · rw [allocSlot_ok hf h]; exact hf
+  · rw [allocSlot_full hf h]; unfold fail; split <;> exact hf
 
 theorem fail_of_status {m : Machine} (h : m.status ≠ 0) (st d : UInt64) : fail m st d = m := by
   unfold fail; simp [h]
@@ -219,39 +230,40 @@ theorem top_succ_toNat {m : Machine} (hm : Inv m) (h : m.top < m.cap) :
 theorem allocSlot_inv {m : Machine} (hm : Inv m) (kind a b c d : UInt64) :
     Inv (allocSlot m kind a b c d) := by
   by_cases h : m.top < m.cap
-  · rw [allocSlot_ok h]
+  · rw [allocSlot_ok hm.free h]
     have hlt : m.top.toNat < m.cap.toNat := h
-    refine ⟨?_, hm.cap_le, ?_, ?_, hm.out_size, hm.len_le, hm.outCap_le⟩
+    refine ⟨?_, hm.cap_le, ?_, ?_, hm.out_size, hm.len_le, hm.outCap_le, hm.free⟩
     · simp [hm.size]
     · show 1 ≤ (m.top + 1).toNat
       rw [top_succ_toNat hm h]; omega
     · show (m.top + 1).toNat ≤ max m.cap.toNat 1
       rw [top_succ_toNat hm h]; omega
-  · rw [allocSlot_full h]
+  · rw [allocSlot_full hm.free h]
     unfold fail; split
-    · exact ⟨hm.size, hm.cap_le, hm.top_pos, hm.top_le, hm.out_size, hm.len_le, hm.outCap_le⟩
+    · exact ⟨hm.size, hm.cap_le, hm.top_pos, hm.top_le, hm.out_size, hm.len_le, hm.outCap_le,
+        hm.free⟩
     · exact hm
 
 /-- The slots of the arena after a successful allocation. -/
 theorem allocSlot_get {m : Machine} (hm : Inv m) (h : m.top < m.cap) (kind a b c d : UInt64)
     (j : Nat) : (allocSlot m kind a b c d).heap[j]! =
       if j = m.top.toNat then ⟨kind, a, b, c, d⟩ else m.heap[j]! := by
-  rw [allocSlot_ok h]
+  rw [allocSlot_ok hm.free h]
   exact LeanExe.Dialect.get_set _ _ _ _ (by rw [hm.size]; exact h)
 
 theorem allocSlot_get_lt {m : Machine} (hm : Inv m) (kind a b c d : UInt64) {j : Nat}
     (hj : j < m.top.toNat) : (allocSlot m kind a b c d).heap[j]! = m.heap[j]! := by
   by_cases h : m.top < m.cap
   · rw [allocSlot_get hm h]; simp [Nat.ne_of_lt hj]
-  · rw [allocSlot_full h]; unfold fail; split <;> rfl
+  · rw [allocSlot_full hm.free h]; unfold fail; split <;> rfl
 
 theorem allocSlot_val {m : Machine} (hm : Inv m) (h : m.top < m.cap) (kind a b c d : UInt64) :
     (allocSlot m kind a b c d).val = ref m.top.toNat := by
-  rw [allocSlot_ok h]; exact mkRef_eq_ref (by have := hm.top_lt; omega)
+  rw [allocSlot_ok hm.free h]; exact mkRef_eq_ref (by have := hm.top_lt; omega)
 
 theorem allocSlot_top {m : Machine} (hm : Inv m) (h : m.top < m.cap) (kind a b c d : UInt64) :
     (allocSlot m kind a b c d).top.toNat = m.top.toNat + 1 := by
-  rw [allocSlot_ok h]; exact top_succ_toNat hm h
+  rw [allocSlot_ok hm.free h]; exact top_succ_toNat hm h
 
 /-- A write of slot `i` with the slot `s'`, as `setA` to `setD` and `setCount` perform it. -/
 theorem set_get {h : Array Slot} {i : Nat} (hi : i < h.size) (s' : Slot) (j : Nat) :
@@ -295,7 +307,8 @@ theorem setCount_eq (m : Machine) {i : Nat} (hi : i < 2 ^ 61) (sub n : UInt64) :
 /-- A write of one slot keeps the shape. -/
 theorem inv_set {m : Machine} (hm : Inv m) (i : Nat) (s' : Slot) :
     Inv { m with heap := m.heap.set! i s' } :=
-  ⟨by simp [hm.size], hm.cap_le, hm.top_pos, hm.top_le, hm.out_size, hm.len_le, hm.outCap_le⟩
+  ⟨by simp [hm.size], hm.cap_le, hm.top_pos, hm.top_le, hm.out_size, hm.len_le, hm.outCap_le,
+    hm.free⟩
 
 theorem pushFrame_eq (m : Machine) (sub b c d : UInt64) :
     pushFrame m sub b c d =
@@ -306,21 +319,21 @@ theorem pushFrame_ok {m : Machine} (hm : Inv m) (h : m.top < m.cap) (sub b c d :
     pushFrame m sub b c d =
       { m with heap := m.heap.set! m.top.toNat ⟨mkKind K_FRAME sub 0, m.k, b, c, d⟩,
                val := ref m.top.toNat, top := m.top + 1, k := ref m.top.toNat } := by
-  unfold pushFrame; rw [allocSlot_ok h, mkRef_eq_ref (by have := hm.top_lt; omega)]
+  unfold pushFrame; rw [allocSlot_ok hm.free h, mkRef_eq_ref (by have := hm.top_lt; omega)]
 
 theorem pushFrameN_ok {m : Machine} (hm : Inv m) (h : m.top < m.cap) (sub n b c d : UInt64) :
     pushFrameN m sub n b c d =
       { m with heap := m.heap.set! m.top.toNat ⟨mkKind K_FRAME sub n, m.k, b, c, d⟩,
                val := ref m.top.toNat, top := m.top + 1, k := ref m.top.toNat } := by
-  unfold pushFrameN; rw [allocSlot_ok h, mkRef_eq_ref (by have := hm.top_lt; omega)]
+  unfold pushFrameN; rw [allocSlot_ok hm.free h, mkRef_eq_ref (by have := hm.top_lt; omega)]
 
-theorem pushFrame_full {m : Machine} (h : ¬ m.top < m.cap) (sub b c d : UInt64) :
-    (pushFrame m sub b c d).status = (fail m S_SPACE 0).status := by
-  unfold pushFrame; rw [allocSlot_full h]
+theorem pushFrame_full {m : Machine} (hf : m.free = NONE) (h : ¬ m.top < m.cap)
+    (sub b c d : UInt64) : (pushFrame m sub b c d).status = (fail m S_SPACE 0).status := by
+  unfold pushFrame; rw [allocSlot_full hf h]
 
-theorem pushFrameN_full {m : Machine} (h : ¬ m.top < m.cap) (sub n b c d : UInt64) :
-    (pushFrameN m sub n b c d).status = (fail m S_SPACE 0).status := by
-  unfold pushFrameN; rw [allocSlot_full h]
+theorem pushFrameN_full {m : Machine} (hf : m.free = NONE) (h : ¬ m.top < m.cap)
+    (sub n b c d : UInt64) : (pushFrameN m sub n b c d).status = (fail m S_SPACE 0).status := by
+  unfold pushFrameN; rw [allocSlot_full hf h]
 
 /-! ## Runs -/
 
@@ -348,7 +361,9 @@ theorem one {m : Machine} (hs : m.status = 0) (hd : m.mode ≠ DONE) :
 
 end Reach
 
-/-- The run of `runWith` from `m` for `fuel` steps. -/
+/-- The run of `step` from `m` for `fuel` steps: the loop of `runWith` with `step` in place of
+`runStep`, which is the loop of `runWith` while no collection runs.  Part G6 of the plan relates the
+loop of `runStep` to `Reach`. -/
 def runFrom (names : Array UInt64) (src : LeanExe.Bytes) (fuel : Nat) (m : Machine) : Machine :=
   LeanExe.repeatWhile.go (fun m => m.status == 0 && m.mode != DONE)
     (fun m => step names src m) fuel m
@@ -376,11 +391,5 @@ theorem runFrom_of_reach {names : Array UInt64} {src : LeanExe.Bytes} {n : Nat} 
       unfold runFrom; rw [LeanExe.repeatWhile.go]
       have : (m₁.status == 0 && m₁.mode != DONE) = true := by simp [hs, hd]
       rw [this]; exact ih hstop (by omega)
-
-theorem runWith_eq_runFrom (names : Array UInt64) (mode cap outCap fuel : UInt64)
-    (src : LeanExe.Bytes) :
-    runWith names mode cap outCap fuel src =
-      finish names (outSize outCap) (runFrom names src fuel.toNat (initMachine H_RUN cap outCap mode)) :=
-  rfl
 
 end Demos.Scheme.Refinement

@@ -204,7 +204,7 @@ theorem loopWalk_spec (kd : UInt64) (hkd : kindByte kd ≠ K_SYMBOL) {m : Machin
         refine ⟨hfb, H.set! (t + j) (slotq j), T + 1, mkRef T, ?_, by omega, by simp [hHs], ?_, ?_,
           ?_, Or.inr (by omega)⟩
         · show allocSlot _ kd (fa H (chainWord is j)) (freshHead t acc j) 0 0 = _
-          rw [allocSlot_ok hlt', hfa]
+          rw [allocSlot_ok (m := { m with heap := H, top := T, val := V }) hm.free hlt', hfa]
           show _ = { m with heap := H.set! (t + j) (slotq j), top := T + 1, val := mkRef T }
           congr 2
         · intro x hx; rw [set_get hsz, if_neg (show x ≠ t + j by omega), hag x hx]
@@ -214,7 +214,7 @@ theorem loopWalk_spec (kd : UInt64) (hkd : kindByte kd ≠ K_SYMBOL) {m : Machin
           · subst e; rw [if_pos rfl]
           · rw [if_neg (show t + q ≠ t + j by omega), hq q (by omega)]
         · show (allocSlot _ kd _ _ 0 0).val = _
-          rw [allocSlot_ok hlt']
+          rw [allocSlot_ok (m := { m with heap := H, top := T, val := V }) hm.free hlt']
           show mkRef T = _
           rw [mkRef_eq_ref (by omega : T.toNat < 2 ^ 61), hT]
           unfold freshHead; rw [if_neg (show ¬ (j + 1 = 0) by omega)]; congr 1
@@ -223,14 +223,16 @@ theorem loopWalk_spec (kd : UInt64) (hkd : kindByte kd ≠ K_SYMBOL) {m : Machin
             ({ m with heap := H, top := T, val := V } : Machine).cap := hge
         refine ⟨H, T, V, ?_, hag, by omega, by omega⟩
         show allocSlot _ kd _ _ 0 0 = _
-        rw [allocSlot_full hge', fail_of_zero (m := { m with heap := H, top := T, val := V }) hl]
+        rw [allocSlot_full (m := { m with heap := H, top := T, val := V }) hm.free hge',
+          fail_of_zero (m := { m with heap := H, top := T, val := V }) hl]
         rfl
     · right
       simp only at hM
       subst hM
       refine ⟨H, T, V, ?_, hag, hlt, hle⟩
       show allocSlot (spaceOf m H T V) kd _ _ 0 0 = _
-      rw [allocSlot_full (show ¬ (spaceOf m H T V).top < (spaceOf m H T V).cap from
+      rw [allocSlot_full (m := spaceOf m H T V) hm.free (show ¬ (spaceOf m H T V).top <
+        (spaceOf m H T V).cap from
         fun h => absurd (show T.toNat < m.cap.toNat from h) (by omega)),
         fail_of_status (show (spaceOf m H T V).status ≠ 0 from by show S_SPACE ≠ 0; decide)]
   have hfin := LeanExe.Dialect.loop_induction (n := K) (f := fun _ s => loopStep kd s) P h0
@@ -244,7 +246,7 @@ theorem loopWalk_spec (kd : UInt64) (hkd : kindByte kd ≠ K_SYMBOL) {m : Machin
     · rw [hst1]
       refine ⟨⟨by simp [hHs, hsize], hcap, by show 1 ≤ T.toNat; omega,
           by show T.toNat ≤ max m.cap.toNat 1; rcases hjc with h | h <;> omega,
-          hm.out_size, hm.len_le, hm.outCap_le⟩, hl,
+          hm.out_size, hm.len_le, hm.outCap_le, hm.free⟩, hl,
           by show _ ≤ T.toNat; omega, hag', ?_, ⟨rfl, rfl, rfl, rfl⟩⟩
       intro x hx hx'
       have hx'' : x - t < K.toNat := by change x < T.toNat at hx'; omega
@@ -336,7 +338,7 @@ theorem enterBody_ext {pc : Prim → List Val → State → Nat} {T : TopRel} {�
             env := env } := by
         unfold enterBody
         simp only [hne, Bool.false_eq_true, ite_false]
-        simp only [pushFrameN, allocSlot_full h, fail_eq hx.live]
+        simp only [pushFrameN, allocSlot_full hx.inv.free h, fail_eq hx.live]
       rw [hstep]
       have hc : M.cap = m.cap := hx.regs.2.2.1
       exact stepEnd_space (fun i hi => hx.agree i hi) rfl hx.regs

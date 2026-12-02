@@ -3,7 +3,7 @@ module
 public import Demos.Scheme.Machine.Read
 public import Demos.Scheme.Machine.Print
 public import Demos.Scheme.Machine.Convert
-public import Demos.Scheme.Machine.Eval
+public import Demos.Scheme.Machine.Collect
 public import Demos.Scheme.Machine.Ports
 
 @[expose] public section
@@ -31,15 +31,17 @@ def LC_START : UInt64 := 4294967297
 
 /-- The initial machine of a session of kind `host`: for `run`, with the status byte 0 in the
 output buffer and an empty console input; for a batch session, reading the program; for an
-interactive session, reading its first form from the console input that the input buffer holds. -/
+interactive session, reading its first form from the console input that the input buffer holds.
+The free list is empty, and the array of the output buffer holds the mark stack's `cap` words after
+the buffer's `outCap` words. -/
 def initMachine (host cap outCap runMode : UInt64) : Machine :=
   let cap := min cap MAXCAP
   let outCap := outSize outCap
   let flags := if host == H_RUN then F_CIN_EOF else if host == H_REPL then F_CIN_ACTIVE else 0
   let m : Machine := ⟨LeanExe.build cap fun _ => ⟨0, 0, 0, 0, 0⟩,
-    LeanExe.build outCap fun _ => 0, 1, cap, 0, outCap, if host == H_REPL then RTOP else READ, 0, 0,
-    0, 0, NONE, 0, NILV, 0, NONE, NONE, NONE, NONE, runMode, host, 0, 0, 0, 0, 0, 0, 0, LC_START, 0,
-    0, 0, flags⟩
+    LeanExe.build (outCap + cap) fun _ => 0, 1, cap, 0, outCap,
+    if host == H_REPL then RTOP else READ, 0, 0, 0, 0, NONE, 0, NILV, 0, NONE, NONE, NONE, NONE,
+    runMode, host, 0, 0, 0, 0, 0, 0, 0, LC_START, 0, 0, 0, flags, NONE, 0⟩
   if host == H_RUN then { (emit m 0) with outMark := 1 } else m
 
 /-- The start of an interactive session's next form, read from the console input above a frame
@@ -103,6 +105,14 @@ def step (names : Array UInt64) (src : LeanExe.Bytes) (m : Machine) : Machine :=
   else if mode == WAIT || mode == FORMDONE then m
   else { m with mode := DONE }
 
+/-- One step of a run: a collection when the phase is `EVAL`, `RETURN`, or `APPLY` and fewer than
+half the arena's slots are free, then `step`.  `runWith` and `runForWith` iterate it. -/
+def runStep (names : Array UInt64) (src : LeanExe.Bytes) (m : Machine) : Machine :=
+  let mode := m.mode
+  if (mode == EVAL || mode == RETURN || mode == APPLY) && collectDue m then
+    step names src (collect m)
+  else step names src m
+
 /-- The output buffer with the bytes of an outcome other than a value: its status byte, and for a
 read error, a syntax error, an error, a restriction, or a host's failure, its text and irritant.
 For `run`, the status byte replaces the first byte of the buffer, and the text follows the
@@ -137,7 +147,7 @@ def finish (names : Array UInt64) (size : UInt64) (m : Machine) : LeanExe.Bytes 
 def runWith (names : Array UInt64) (mode cap outCap fuel : UInt64) (src : LeanExe.Bytes) :
     LeanExe.Bytes :=
   let m := LeanExe.repeatWhile fuel (initMachine H_RUN cap outCap mode)
-    (fun m => m.status == 0 && m.mode != DONE) fun m => step names src m
+    (fun m => m.status == 0 && m.mode != DONE) fun m => runStep names src m
   finish names (outSize outCap) m
 
 end Demos.Scheme.Machine

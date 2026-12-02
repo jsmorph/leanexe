@@ -196,6 +196,10 @@ lean_exe «verified-cases-scheme» where
   srcDir := "tests"
   root := `TestSupport.Scheme.CasesMain
 
+lean_exe «scheme-space» where
+  srcDir := "tests"
+  root := `TestSupport.Scheme.SpaceMain
+
 lean_exe «verified-cases-rcv» where
   srcDir := "tests"
   root := `TestSupport.Rcv.CasesMain

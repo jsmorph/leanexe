@@ -57,7 +57,7 @@ theorem DatumRep.atom_state {h : Array Slot} {t : Nat} {w : UInt64} {d : Datum}
 invariants of evaluation. -/
 theorem EvalOk.of_regs {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (he : EvalOk φ T m s)
     (v mode : UInt64) : EvalOk φ T { m with val := v, mode := mode } s :=
-  ⟨he.inv.of_eq rfl rfl rfl rfl rfl rfl, he.live, he.map, he.store, he.globals, he.syms,
+  ⟨he.inv.of_eq rfl rfl rfl rfl rfl rfl rfl, he.live, he.map, he.store, he.globals, he.syms,
     he.symsWf⟩
 
 /-- A step that returns a value without touching the arena. -/
@@ -182,7 +182,7 @@ theorem EvalOk.alloc {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT : 
       (hx : SymAt (allocSlot m kind a b c d).heap (m.top.toNat + 1) (ref i) i x) =>
     symAt_alloc hm h hks he.symsWf hx
   refine ⟨allocSlot_inv hm _ _ _ _ _, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [allocSlot_ok h]; exact he.live
+  · rw [allocSlot_ok hm.free h]; exact he.live
   · rw [htop]; exact he.map.set_fresh (by omega) hlen hp le_rfl (by omega)
   · rw [htop]
     refine StoreRep.grow hT he.store hag hg (by omega) he.map (State.alloc_prefix s v) ?_
@@ -254,7 +254,7 @@ theorem eval_lam (names : Array UInt64) (src : LeanExe.Bytes)
       rw [if_pos rfl] at hslot'
       refine ⟨φ.set s.store.length (.obj m.top.toNat), hg, hka, ?_, Or.inr ⟨?_, ?_⟩⟩
       · show EvalRegs m { allocSlot m _ _ _ _ _ with val := _, mode := RETURN }
-        rw [allocSlot_ok h]; exact ⟨rfl, rfl, rfl, rfl⟩
+        rw [allocSlot_ok hm.free h]; exact ⟨rfl, rfl, rfl, rfl⟩
       · refine ⟨rfl, ?_, ?_, ?_⟩
         · show ValRep _ (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat T
             (allocSlot m _ _ _ _ _).val _
@@ -273,14 +273,14 @@ theorem eval_lam (names : Array UInt64) (src : LeanExe.Bytes)
         · show KontRep _ (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat T
             (allocSlot m _ _ _ _ _).k k
           rw [htop, show (allocSlot m (mkKind K_CLOSURE 0 0) m.x m.env 0 0).k = m.k by
-            rw [allocSlot_ok h]]
+            rw [allocSlot_ok hm.free h]]
           exact hk.keep hT' hka hg (by omega)
         · exact hev.of_regs _ _
       · show (allocSlot m (mkKind K_CLOSURE 0 0) m.x m.env 0 0).top.toNat ≤ _
         rw [htop, hsc]; omega
     · have hf : allocSlot m (mkKind K_CLOSURE 0 0) m.x m.env 0 0 =
           { m with status := S_SPACE, detail := 0, mode := DONE } := by
-        rw [allocSlot_full h, fail_eq he.live]
+        rw [allocSlot_full hm.free h, fail_eq he.live]
       rw [hf]
       refine ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
         Or.inl ⟨rfl, ?_⟩⟩

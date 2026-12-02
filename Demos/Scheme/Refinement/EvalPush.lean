@@ -16,14 +16,14 @@ open Demos.Scheme.Machine
 open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env State Loc
   SyntaxError Prim Config Fault RunError)
 
-/-- The invariants of evaluation depend on the arena, the allocation index, the status, and the
-output buffer. -/
+/-- The invariants of evaluation depend on the arena, the allocation index, the status, the output
+buffer, and the free list, which no step changes and whose equation holds by `rfl` at every use. -/
 theorem EvalOk.congr {φ : LocMap} {T : TopRel} {m m' : Machine} {s : State} (he : EvalOk φ T m s)
     (h1 : m'.heap = m.heap) (h2 : m'.cap = m.cap) (h3 : m'.top = m.top) (h4 : m'.out = m.out)
-    (h5 : m'.outLen = m.outLen) (h6 : m'.outCap = m.outCap) (h7 : m'.status = m.status) :
-    EvalOk φ T m' s := by
+    (h5 : m'.outLen = m.outLen) (h6 : m'.outCap = m.outCap) (h7 : m'.status = m.status)
+    (h8 : m'.free = m.free := by rfl) : EvalOk φ T m' s := by
   obtain ⟨hinv, hlive, hmap, hstore, hglob, hsyms, hwf⟩ := he
-  exact ⟨hinv.of_eq h1 h2 h3 h4 h5 h6, by rw [h7]; exact hlive, by rw [h3]; exact hmap,
+  exact ⟨hinv.of_eq h1 h2 h3 h4 h5 h6 h8, by rw [h7]; exact hlive, by rw [h3]; exact hmap,
     by rw [h1, h3]; exact hstore, by rw [h1, h3]; exact hglob, by rw [h1, h3]; exact hsyms,
     by rw [h1, h3]; exact hwf⟩
 
@@ -44,7 +44,7 @@ theorem EvalOk.alloc0 {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT :
       (hx : SymAt (allocSlot m kind a b c d).heap (m.top.toNat + 1) (ref i) i x) =>
     symAt_alloc hm h hks he.symsWf hx
   refine ⟨allocSlot_inv hm _ _ _ _ _, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [allocSlot_ok h]; exact he.live
+  · rw [allocSlot_ok hm.free h]; exact he.live
   · rw [htop]; exact he.map.mono (by omega)
   · rw [htop]
     exact StoreRep.grow hT he.store hag (Grows.refl φ m.heap _) (by omega) he.map
@@ -99,16 +99,17 @@ theorem stepEnd_push {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
         { allocSlot m (mkKind K_FRAME sub n) m.k b cc 0 with k := ref m.top.toNat } := by
       simp only [pushFrameN, allocSlot_val hm h]
     rw [hpush]
-    refine ⟨φ, Grows.refl φ m.heap _, hka, by rw [allocSlot_ok h]; exact ⟨rfl, rfl, rfl, rfl⟩,
+    refine ⟨φ, Grows.refl φ m.heap _, hka,
+      by rw [allocSlot_ok hm.free h]; exact ⟨rfl, rfl, rfl, rfl⟩,
       Or.inr ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_⟩⟩
     · show (allocSlot m _ _ _ _ _).mode = EVAL
-      rw [allocSlot_ok h]; exact hmode
+      rw [allocSlot_ok hm.free h]; exact hmode
     · show RunCode φ (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat _ x e
       rw [htop]; exact hx.keep hka (fun _ _ e => e) (by omega)
     · show EnvRep φ (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat
         (allocSlot m (mkKind K_FRAME sub n) m.k b cc 0).env ρ
       rw [htop, show (allocSlot m (mkKind K_FRAME sub n) m.k b cc 0).env = m.env by
-        rw [allocSlot_ok h]]
+        rw [allocSlot_ok hm.free h]]
       exact henv.keep hka (fun _ _ e => e) (by omega)
     · show KontRep φ (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat T _ k'
       rw [htop]; exact hk _ hka hslot hlt
@@ -117,7 +118,7 @@ theorem stepEnd_push {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
       rw [htop, hcost]; omega
   · have hf : pushFrameN m sub n b cc 0 =
         { m with status := S_SPACE, detail := 0, mode := DONE, k := m.val } := by
-      unfold pushFrameN; rw [allocSlot_full h, fail_eq he.live]
+      unfold pushFrameN; rw [allocSlot_full hm.free h, fail_eq he.live]
     rw [hf]
     refine ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
       Or.inl ⟨rfl, ?_⟩⟩

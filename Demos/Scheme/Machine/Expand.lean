@@ -849,8 +849,9 @@ def expandReturn (m : Machine) : Machine :=
 /-! ## Top-level forms -/
 
 /-- Whether a list holds only definitions (§5.2, §7.1.5): forms `(define …)` and `begin`s of
-definitions, as the reference's `allDefinitions`.  The walk keeps the pending lists in pairs above
-`top`, which it releases afterwards. -/
+definitions, as the reference's `allDefinitions`.  The walk keeps the pending lists in fresh pairs
+and restores `top` afterwards, which releases the pairs at and above it.  The next collection
+reclaims those that came from the free list. -/
 def allDefinitions (m : Machine) (l : UInt64) : Machine × Bool :=
   let top := m.top
   let st := LeanExe.repeatWhile m.cap (m, l, NILV, (0 : UInt64))

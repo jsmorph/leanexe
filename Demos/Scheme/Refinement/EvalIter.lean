@@ -74,7 +74,7 @@ theorem ret_map (names : Array UInt64) (src : LeanExe.Bytes)
     have hs1 : m1.heap[m.top.toNat]! = ⟨mkKind K_PAIR 0 0, m.val, (m.heap[i]!).d, 0, 0⟩ := by
       rw [← hm1, allocSlot_get hx0.inv h1, if_pos rfl]
     have hv1 : m1.val = ref m.top.toNat := by rw [← hm1]; exact allocSlot_val hx0.inv h1 _ _ _ _ _
-    have hk1 : m1.k = (m.heap[i]!).a := by rw [← hm1, allocSlot_ok (m := m0) h1]
+    have hk1 : m1.k = (m.heap[i]!).a := by rw [← hm1, allocSlot_ok (m := m0) hm.free h1]
     have hlt : m.top.toNat < 2 ^ 24 := by
       have := hm.cap_le; have : m.top.toNat < m.cap.toNat := h1; omega
     have hd1 : ArgList φ m1.heap m1.top.toNat T m1.val (done ++ [v]).reverse := by
@@ -90,11 +90,11 @@ theorem ret_map (names : Array UInt64) (src : LeanExe.Bytes)
     simpa using this
   · have hf1 : allocSlot m0 (mkKind K_PAIR 0 0) m.val (m.heap[i]!).d 0 0 =
         { m0 with status := S_SPACE, detail := 0, mode := DONE } := by
-      rw [allocSlot_full (m := m0) h1, fail_eq hx0.live]
+      rw [allocSlot_full (m := m0) hm.free h1, fail_eq hx0.live]
     rw [hf1]
     let mf : Machine := { m0 with status := S_SPACE, detail := 0, mode := DONE }
-    obtain ⟨hh, hs, hr⟩ := mapNext_failed (m1 := mf) (show S_SPACE ≠ 0 by decide) h1 (m.heap[i]!).b (m.heap[i]!).c
-      m.val true
+    obtain ⟨hh, hs, hr⟩ := mapNext_failed (m1 := mf) hm.free (show S_SPACE ≠ 0 by decide) h1
+      (m.heap[i]!).b (m.heap[i]!).c m.val true
     exact stepEnd_space (fun x _ => by rw [hh]) hs hr
       (by have : ¬ m.top.toNat < m.cap.toNat := h1; rw [hcost]; omega)
 

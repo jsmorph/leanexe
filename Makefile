@@ -29,7 +29,7 @@ build: build/tools/leanexe-wasmtime-host build/tools/leanexe-webgpu-host
 	  $(AXIOM_MODULES)
 
 # The tests of make check, the longest first, since make -j starts them in this order.
-CHECK = clightn references bignum axioms emit file-theorems cases accuracy verified-checks drone gpt module-cases \
+CHECK = clightn references bignum axioms emit file-theorems cases space-scheme accuracy verified-checks drone gpt module-cases \
   chunks linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla running-sum running-sumfp \
   wasi-process orderbook native-verified native-aligned-verified native-aligned native-run native-bytes \
   native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image baremetal-verified \
@@ -91,6 +91,11 @@ cases: emit case-lines
 	uv run tests/verified/cases.py --complete <build/verified/cases.txt
 $(VERIFIED:%=cases-%): cases-%: emit-% case-lines
 	awk -F'|' '$$1 == "$*"' build/verified/cases.txt | uv run tests/verified/cases.py
+
+# The space checks of the Scheme interpreter's collector in native Lean, about 8 minutes: the tail
+# loop in 1,024 slots from 1,000 to 10,000,000 iterations, with the same least arena for each.
+space-scheme:
+	$(BIN)/scheme-space
 
 # The numerical functions' accuracy, and the limb arithmetic of the string conversions, in native
 # Lean against references computed with Lean's integers.
@@ -693,7 +698,7 @@ build/tools/leanexe-cuda-host: hosts/cuda-host.c
 	cc -std=c11 -O2 -Wall -Wextra -Werror -I$${CUDA_HOME:-/usr/local/cuda}/include $< -lcuda -o $@
 
 .PHONY: build check axioms emit $(VERIFIED:%=emit-%) file-theorems $(FILES:%=file-%) case-lines module-case-lines \
-  cases $(VERIFIED:%=cases-%) accuracy $(ACCURACY:%=accuracy-%) uscale verified-checks drone gpt module-cases chunks \
+  cases $(VERIFIED:%=cases-%) space-scheme accuracy $(ACCURACY:%=accuracy-%) uscale verified-checks drone gpt module-cases chunks \
   linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla $(ISLA:%=isla-%) $(M7ISLA:%=m7-isla-%) \
   running-sum running-sumfp wasi-process orderbook native-verified $(VERIFIED:%=native-verified-%) native-aligned-verified \
   native-aligned native-run \

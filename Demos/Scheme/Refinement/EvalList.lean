@@ -362,6 +362,17 @@ theorem reverseOnto_eq (m : Machine) (l acc : UInt64) :
       (dropCount (LeanExe.repeatWhile 16777216 (m, l, acc, 0) walkCond (walkStep fa)))
   rw [this]; rfl
 
+/-- A walk from a machine whose free list is empty leaves the list empty. -/
+theorem walk_free (g : Array Slot → UInt64 → UInt64) {m : Machine} (hf : m.free = NONE)
+    (l acc c0 : UInt64) :
+    (LeanExe.repeatWhile 16777216 (m, l, acc, c0) walkCond (walkStep g)).1.free = NONE :=
+  LeanExe.Dialect.repeatWhile_induction (P := fun s : Machine × UInt64 × UInt64 × UInt64 =>
+    s.1.free = NONE) hf fun _ hs _ => allocSlot_free hs _ _ _ _ _
+
+theorem reverseOnto_free {m : Machine} (hf : m.free = NONE) (l acc : UInt64) :
+    (reverseOnto m l acc).free = NONE := by
+  rw [reverseOnto_eq]; exact walk_free fa hf l acc 0
+
 /-- The `n` slots from `t` hold fresh mutable pairs in the order of their allocation: the pair at
 `t + j` holds the word `w j` and refers to the pair before it, the first to `acc`. -/
 def FreshPairs (h : Array Slot) (t : Nat) (acc : UInt64) (n : Nat) (w : Nat → UInt64) : Prop :=
@@ -446,7 +457,7 @@ theorem walk_spec (g : Array Slot → UInt64 → UInt64) {m : Machine} (hm : Inv
           count_succ c0 j,
           Or.inr (by omega)⟩
         · show allocSlot _ PAIRM (g H (chainWord is j)) (freshHead t acc j) 0 0 = _
-          rw [allocSlot_ok hlt', hgj]
+          rw [allocSlot_ok (m := { m with heap := H, top := T, val := V }) hm.free hlt', hgj]
           show _ = { m with heap := H.set! (t + j) (slotq j), top := T + 1, val := mkRef T }
           congr 2
         · intro x hx; rw [set_get hsz, if_neg (show x ≠ t + j by omega), hag x hx]
@@ -456,7 +467,7 @@ theorem walk_spec (g : Array Slot → UInt64 → UInt64) {m : Machine} (hm : Inv
           · subst e; rw [if_pos rfl]
           · rw [if_neg (show t + q ≠ t + j by omega), hq q (by omega)]
         · show (allocSlot _ PAIRM _ _ 0 0).val = _
-          rw [allocSlot_ok hlt']
+          rw [allocSlot_ok (m := { m with heap := H, top := T, val := V }) hm.free hlt']
           show mkRef T = _
           rw [mkRef_eq_ref (by omega : T.toNat < 2 ^ 61), hT]
           unfold freshHead; rw [if_neg (show ¬ (j + 1 = 0) by omega)]; congr 1
@@ -465,7 +476,8 @@ theorem walk_spec (g : Array Slot → UInt64 → UInt64) {m : Machine} (hm : Inv
             ({ m with heap := H, top := T, val := V } : Machine).cap := hge
         refine ⟨H, T, V, ?_, hag, by omega, by omega⟩
         show allocSlot _ PAIRM _ _ 0 0 = _
-        rw [allocSlot_full hge', fail_of_zero (m := { m with heap := H, top := T, val := V }) hl]
+        rw [allocSlot_full (m := { m with heap := H, top := T, val := V }) hm.free hge',
+          fail_of_zero (m := { m with heap := H, top := T, val := V }) hl]
         rfl
     · obtain ⟨H, T, V, rfl, _⟩ := hF
       unfold walkCond at hcond
@@ -495,7 +507,7 @@ theorem walk_spec (g : Array Slot → UInt64 → UInt64) {m : Machine} (hm : Inv
     · rw [hst1]
       refine ⟨⟨by simp [hHs, hsize], hcap, by show 1 ≤ T.toNat; omega,
           by show T.toNat ≤ max m.cap.toNat 1; rcases hjc with h | h <;> omega,
-          hm.out_size, hm.len_le, hm.outCap_le⟩, hl,
+          hm.out_size, hm.len_le, hm.outCap_le, hm.free⟩, hl,
           by show _ ≤ T.toNat; omega, hag', ?_, ⟨rfl, rfl, rfl, rfl⟩⟩
       intro x hx hx'
       have hx'' : x - t < is.length := by change x < T.toNat at hx'; omega

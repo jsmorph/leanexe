@@ -93,12 +93,14 @@ theorem SymObj.slot {h : Array Slot} {t : Nat} {w : UInt64} {y : Sym} (hs : SymO
   refine ⟨jy, hjy.1.1, hjy.1.lt, by rw [← hjy.1.1]; exact hjy, ?_⟩
   rw [hjy.2.1]; exact kindByte_symbol _ (kwCode_lt y)
 
-/-- `set!` stores the value at the variable's location and returns the unspecified value
-(§4.1.6), and a top-level variable without a location is an error. -/
+/-- `set!` of a variable of a `lambda` stores the value at the variable's location and returns the
+unspecified value (§4.1.6).  The assignment of a top-level variable sets the flag `ASSIGNED` of
+its symbol's kind word, which `Keep` and `SymAt` do not admit, so `EvalRule` leaves it out until
+part G5 restates them. -/
 theorem ret_assign (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {v : Val}
     {x : Var} {ρ : Env} {k : List Frame} {s : State} (hT : T.Stable)
-    (hc : ConfigRep φ T m (.ret v (.assign x ρ :: k) s)) :
+    (hc : ConfigRep φ T m (.ret v (.assign x ρ :: k) s)) (hloc : (ρ.lookup x).isSome = true) :
     ∃ n m', 0 < n ∧ Reach names src n m m' ∧
       StepEnd pc T φ m m' (.ret v (.assign x ρ :: k) s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
@@ -133,97 +135,13 @@ theorem ret_assign (names : Array UInt64) (src : LeanExe.Bytes)
       unfold Demos.Scheme.Semantics.varLoc; rw [hlk]
     rw [hvl]
     exact stepEnd_write hT he hpl (storeField_cell _ hkc) hv hk
-  · obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
-    obtain ⟨jy, hw, hjy, hsa, hkb⟩ := hsym.slot
-    have hlk : ρ.lookup (.id y) = none := by
+  · have hlk : ρ.lookup (.id y) = none := by
       have := scopeIndex_map_lookup (.id y) ρ
       rw [hsi] at this
       cases e : ρ.lookup (.id y) with
       | none => rfl
       | some _ => rw [e] at this; cases this
-    have hvl : Demos.Scheme.Semantics.varLoc ρ s (.id y) = s.global y := by
-      unfold Demos.Scheme.Semantics.varLoc; rw [hlk]
-    rw [hvl]
-    have hg : fb m.heap (m.heap[i]!).b = (m.heap[jy]!).b := by rw [hw, fb_ref _ hjy]
-    rcases he.globals jy y hsa with ⟨hub, hn, _⟩ | ⟨l, hl, hpl⟩
-    · have hstep : returnStep m =
-          runError { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind } M_UNBOUND
-            (m.heap[i]!).b := by
-        unfold returnStep locOf
-        simp only [hne, hslot, hsub, hg, hub, Bool.false_eq_true, ite_false]
-        simp [E_FN, E_ARG, E_IF, E_SEQ, E_LSET, E_GSET]
-      rw [hstep, hn]
-      show StepEnd pc T φ m _ _ (.fault (.error (.unbound y)))
-      exact StepEnd.congr (m₁ := { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind })
-        rfl rfl rfl rfl rfl rfl
-        (stepEnd_error (m := { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind })
-          (he.congr rfl rfl rfl rfl rfl rfl rfl)
-          (.unbound y) _
-          fun y' e => by cases e; exact hsym)
-    · have hnu' : (m.heap[jy]!).b ≠ UNBOUND := (he.store l _ hpl).2.ne_unbound
-      have hstep : returnStep m =
-          { m with
-            k := (m.heap[i]!).a
-            loc := locOf m (m.heap[i]!).kind
-            heap := m.heap.set! jy ((m.heap[jy]!).set 1 m.val)
-            val := UNSPEC
-            mode := RETURN } := by
-        unfold returnStep locOf
-        simp only [hne, hslot, hsub, hg, Bool.false_eq_true, ite_false]
-        simp [E_FN, E_ARG, E_IF, E_SEQ, E_LSET, E_GSET, hnu']
-        rw [hw, setB_slot _ hjy]; rfl
-      rw [hstep, hl]
-      exact stepEnd_write hT he hpl (storeField_symbol_b hkb) hv hk
-
-/-- A top-level definition (§5.2.1) stores the value at the variable's top-level location, or
-binds a fresh location that holds it, and returns the unspecified value. -/
-theorem ret_define (names : Array UInt64) (src : LeanExe.Bytes)
-    {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {v : Val}
-    {x : Sym} {k : List Frame} {s : State} (hT : T.Stable)
-    (hc : ConfigRep φ T m (.ret v (.define x :: k) s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
-      StepEnd pc T φ m m' (.ret v (.define x :: k) s)
-        (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
-          (.ret v (.define x :: k) s)) := by
-  obtain ⟨hmode, hv, hkr, he⟩ := hc
-  obtain ⟨i, lf, hf, hsym, hk⟩ := hkr.define_inv
-  obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
-  obtain ⟨jy, hw, hjy, hsa, hkb⟩ := hsym.slot
-  have hstep : returnStep m =
-      { m with
-        k := (m.heap[i]!).a
-        loc := locOf m (m.heap[i]!).kind
-        heap := m.heap.set! jy ((m.heap[jy]!).set 1 m.val)
-        val := UNSPEC
-        mode := RETURN } := by
-    unfold returnStep locOf
-    simp only [hne, hslot, hsub, Bool.false_eq_true, ite_false]
-    simp [E_FN, E_ARG, E_IF, E_SEQ, E_LSET, E_GSET, E_GDEF]
-    rw [hw, setB_slot _ hjy]; rfl
-  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
-  rw [step_RETURN names src hmode, hstep]
-  have hst : Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
-      (.ret v (.define x :: k) s) =
-      match s.global x with
-      | some l => .ret .unspecified k (s.write l v)
-      | none => .ret .unspecified k
-          { (s.alloc v).2 with globals := (x, s.store.length) :: (s.alloc v).2.globals } := rfl
-  rw [hst]
-  rcases he.globals jy x hsa with ⟨_, hn, _⟩ | ⟨l, hl, hpl⟩
-  · rw [hn]
-    obtain ⟨hs', hgl', hφ', hkp, hg⟩ := define_new hT he.store he.globals he.map he.syms hsa hn hv
-    refine ⟨_, hg, hkp, ⟨rfl, rfl, rfl, rfl⟩, Or.inr ⟨⟨rfl, .unspecified, ?_, ?_⟩,
-      by show m.top.toNat ≤ _; omega⟩⟩
-    · exact hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp hg le_rfl hr) hkp hg le_rfl
-    · refine ⟨(inv_set he.inv jy ((m.heap[jy]!).set 1 m.val)).of_eq rfl rfl rfl rfl rfl rfl, he.live,
-        hφ', hs', hgl', ?_, ?_⟩
-      · intro a b y ha hb
-        exact he.syms a b y (ha.keep hkp.symm le_rfl) (hb.keep hkp.symm le_rfl)
-      · intro a ha hka
-        rw [hkp.kind ha] at hka
-        obtain ⟨y, hy⟩ := he.symsWf a ha hka
-        exact ⟨y, hy.keep hkp le_rfl⟩
-  · rw [hl]
-    exact stepEnd_write hT he hpl (storeField_symbol_b hkb) hv hk
+    rw [hlk] at hloc
+    exact absurd hloc (by decide)
 
 end Demos.Scheme.Refinement

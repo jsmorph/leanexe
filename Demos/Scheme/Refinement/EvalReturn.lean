@@ -128,7 +128,8 @@ theorem enterBody_end {pc : Prim → List Val → State → Nat} {T : TopRel} {�
           T φ (allocSlot m (mkKind K_FRAME E_SEQ m.loc) m.k (m.heap[j]!).b env 0).heap
             (m.top.toNat + 1) w pending rest :=
         fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hka (Grows.refl φ m.heap _) (by omega) hr
-      refine ⟨φ, Grows.refl φ m.heap _, hka, by rw [allocSlot_ok h]; exact ⟨rfl, rfl, rfl, rfl⟩,
+      refine ⟨φ, Grows.refl φ m.heap _, hka,
+        by rw [allocSlot_ok hm.free h]; exact ⟨rfl, rfl, rfl, rfl⟩,
         Or.inr ⟨⟨rfl, ?_, ?_, ?_, hev.congr rfl rfl rfl rfl rfl rfl rfl⟩, ?_⟩⟩
       · show RunCode φ (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat _ _ c₀
         rw [htop]
@@ -149,15 +150,15 @@ theorem enterBody_end {pc : Prim → List Val → State → Nat} {T : TopRel} {�
     · have hstep : (enterBody m body env).status = S_SPACE := by
         unfold enterBody
         simp only [hne, Bool.false_eq_true, ite_false]
-        simp only [pushFrameN, allocSlot_full h, fail_eq he.live]
+        simp only [pushFrameN, allocSlot_full hm.free h, fail_eq he.live]
       refine ⟨φ, Grows.refl φ m.heap _, ?_, ?_, Or.inl ⟨hstep, ?_⟩⟩
       · unfold enterBody
         simp only [hne, Bool.false_eq_true, ite_false]
-        simp only [pushFrameN, allocSlot_full h, fail_eq he.live]
+        simp only [pushFrameN, allocSlot_full hm.free h, fail_eq he.live]
         exact Keep.refl φ m.heap _
       · unfold enterBody
         simp only [hne, Bool.false_eq_true, ite_false]
-        simp only [pushFrameN, allocSlot_full h, fail_eq he.live]
+        simp only [pushFrameN, allocSlot_full hm.free h, fail_eq he.live]
         exact ⟨rfl, rfl, rfl, rfl⟩
       · have : ¬ m.top.toNat < m.cap.toNat := h
         rw [hcost]; omega
