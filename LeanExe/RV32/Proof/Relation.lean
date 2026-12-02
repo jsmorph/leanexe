@@ -16,9 +16,10 @@ height `h`, counted from the bottom, in the operand slot of `h`, a parameter in 
 outgoing area above the frame, and a declared local that the body names in its slot of the frame.
 `SlotRel` relates a Talos value to the slot's words: an `i32` in the low word with a high word of 0,
 an `i64` as its low and high words.  `FrameOk` states that SP is a multiple of 4, that the frame and
-the parameters above it are `Ram` below 2^32, and that the stack's limit lies from 4096 up to SP, at
-least `divFrame` bytes below it, with `Ram` from it to SP, so that `udivmod64` has its 16 bytes
-below SP.  Each takes the program's bias.  `StoreRel` places Talos's store in the area.
+the parameters above it are `Ram` below 2^32, that x2, the base plus the bias, lies below 2^32,
+and that the stack's limit lies from 4096 up to SP, at least `divFrame` bytes below it, with `Ram`
+from it to SP, so that `udivmod64` has its 16 bytes below SP.  Each takes the program's bias.
+`StoreRel` places Talos's store in the area.
 -/
 
 namespace LeanExe.RV32
@@ -46,11 +47,12 @@ def SlotSame (b : Nat) (s t : State) (o : Nat) : Prop :=
 def Frame.opAt (fr : Frame) (h : Nat) : Nat := 8 * (fr.out + fr.named.length + h)
 
 /-- The frame at SP, for the bias `b`, of a function whose layout `fr` gives, above the stack's
-limit `lim`. -/
+limit `lim`, with the base plus the bias, x2, below 2^32. -/
 structure FrameOk (P : Platform) (b : Nat) (fr : Frame) (lim : UInt32) (s : State) : Prop where
   aligned : s.base b % 4 = 0
   ram : ∀ j < fr.size + 8 * fr.params, Ram P (s.base b + UInt32.ofNat j)
   fits : (s.base b).toNat + fr.size + 8 * fr.params ≤ 4294967296
+  top : (s.base b).toNat + b < 4294967296
   limit : 4096 ≤ lim.toNat ∧ lim.toNat + divFrame ≤ (s.base b).toNat
   below : ∀ j < (s.base b).toNat - lim.toNat, Ram P (lim + UInt32.ofNat j)
 
@@ -226,9 +228,9 @@ theorem Frame.localOff_eq {fr : Frame} {i o : Nat} (e : fr.localOff i = some o) 
 
 theorem FrameOk.congr {b : Nat} {fr : Frame} {lim : UInt32} {s t : State}
     (h : FrameOk P b fr lim s) (hsp : t.sp = s.sp) : FrameOk P b fr lim t := by
-  obtain ⟨h1, h2, h3, h4, h5⟩ := h
+  obtain ⟨h1, h2, h3, h6, h4, h5⟩ := h
   have e := base_eq (b := b) hsp
-  exact ⟨e ▸ h1, e ▸ h2, e ▸ h3, e ▸ h4, e ▸ h5⟩
+  exact ⟨e ▸ h1, e ▸ h2, e ▸ h3, e ▸ h6, e ▸ h4, e ▸ h5⟩
 
 /-- A load or store of the word at the offset `o` of the frame or the parameters passes the
 checks. -/

@@ -130,12 +130,13 @@ def Outcome (E : Env) (ctl : List Ctl) (fin : Option (List ValueType)) (endA : U
 
 /-- The stack at SP, for the bias `b`, for a call whose parameters and results take `n` slots of
 the caller's outgoing area at SP and whose stack needs `need` bytes below SP: SP is a multiple of
-4, the outgoing area is `Ram` below 2^32, and the stack's limit `lim` lies from 4096 up to SP, at
-least `need` bytes below it, with `Ram` from it to SP. -/
+4, the outgoing area is `Ram` below 2^32, x2, SP plus the bias, lies below 2^32, and the stack's
+limit `lim` lies from 4096 up to SP, at least `need` bytes below it, with `Ram` from it to SP. -/
 structure StackOk (b : Nat) (lim : UInt32) (n need : Nat) (s : State) : Prop where
   aligned : s.base b % 4 = 0
   ram : ∀ j < 8 * n, Ram P (s.base b + UInt32.ofNat j)
   fits : (s.base b).toNat + 8 * n ≤ 4294967296
+  top : (s.base b).toNat + b < 4294967296
   limit : 4096 ≤ lim.toNat ∧ lim.toNat ≤ (s.base b).toNat
   below : ∀ j < (s.base b).toNat - lim.toNat, Ram P (lim + UInt32.ofNat j)
   room : need ≤ (s.base b).toNat - lim.toNat
@@ -173,10 +174,10 @@ is a multiple of 4, the stack of `StackOk` for `need k` bytes, the top values of
 one, whose module has 32-bit addresses and whose run of the call makes only aligned accesses, the
 model does what `CallResult` states of Talos's run of the call, in at most the steps that `costRun`
 gives.  The call's copies of `c`'s parameters and results and its `JAL` are the instructions that
-`callCost` counts. -/
+`callCost` counts, and the entry is a multiple of 4, as the `JAL` to it requires. -/
 def FunSim (m : Module) (S : Shared) (need : Nat → Nat) (g k : Nat)
     (c : UInt32 × List ValueType × List ValueType) : Prop :=
-  callCost m k = 4 * c.2.1.length + 1 + 4 * c.2.2.length ∧
+  callCost m k = 4 * c.2.1.length + 1 + 4 * c.2.2.length ∧ c.1.toNat % 4 = 0 ∧
   ∀ {α : Type} (st : Store α) (vs : List Value) (ms : State), c.2.1.length ≤ vs.length →
     Typed c.2.1.reverse (vs.take c.2.1.length) → ms.pc = c.1 → ms.ra % 4 = 0 →
     StackOk P S.bias S.limit (max c.2.1.length c.2.2.length) (need k) ms →

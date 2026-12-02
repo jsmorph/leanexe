@@ -503,6 +503,7 @@ public import LeanExe.RV32.Machine
 public import LeanExe.RV32.Proof.Access
 public import LeanExe.RV32.Proof.Area
 public import LeanExe.RV32.Proof.Branch
+public import LeanExe.RV32.Proof.Call
 public import LeanExe.RV32.Proof.Constructs
 public import LeanExe.RV32.Proof.Control
 public import LeanExe.RV32.Proof.Div
@@ -516,6 +517,7 @@ public import LeanExe.RV32.Proof.Pair
 public import LeanExe.RV32.Proof.Relation
 public import LeanExe.RV32.Proof.Slots
 public import LeanExe.RV32.Proof.Sim
+public import LeanExe.RV32.Proof.Simulation
 public import LeanExe.RV32.Proof.Step
 public import LeanExe.RV32.Proof.Store
 public import LeanExe.RV32.Proof.Straight
