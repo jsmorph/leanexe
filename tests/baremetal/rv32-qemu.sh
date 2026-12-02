@@ -13,7 +13,9 @@
 # script, tests/baremetal/uart_echo.py, uart_signed.py, uart_delim.py, uart_gateway.py, or
 # uart_bms.py, plays the far end and checks each reply, as the script describes; the echo's and the
 # signed step's without held bytes, since QEMU's SiFive UART has no trace event for a waiting
-# transmitter.  For the gateway, native-bare gateway-run then runs the gateway in native Lean on
+# transmitter.  QEMU runs with -icount shift=auto,sleep=on: on a 20-core AArch64 host without it,
+# the guest's polling of the UART's status kept QEMU's main loop from passing the socket's input to
+# the UART, and the echo received no byte.  For the gateway, native-bare gateway-run then runs the gateway in native Lean on
 # the same input records, whose output records must equal the image's, and for the BMS step,
 # bms-replay checks every answer against the machine of Demos/Bms/Spec.lean.
 # Usage: tests/baremetal/rv32-qemu.sh NAME.  Needs riscv64-unknown-elf-as, -ld, and -objcopy,
@@ -40,7 +42,8 @@ riscv64-unknown-elf-ld -m elf32lriscv -Ttext=0x20400000 -e 0x20400000 -o $out/$i
   $out/$image.o
 riscv64-unknown-elf-objcopy -O binary -j .text $out/$image.elf $out/$image.back
 cmp $out/$image.bin $out/$image.back
-uv run tests/baremetal/$host $out/$1.trace qemu-system-riscv32 -M sifive_e -display none \
+uv run tests/baremetal/$host $out/$1.trace qemu-system-riscv32 -M sifive_e \
+  -icount shift=auto,sleep=on -display none \
   -monitor none -device loader,file=$out/$image.elf
 case $1 in
   gateway)
