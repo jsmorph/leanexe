@@ -1,13 +1,14 @@
 module
 
-public import TestSupport.RV32.PumpWin
+public import TestSupport.RV32.PumpWinBoard
 public import TestSupport.RV32.SramParts
 
 @[expose] public section
 
 /-!
 The kernel's check of the sliding-window pump's image for the ESP32-C3, `pumpwin-esp32c3.bin`,
-which `rv32-windows image pumpwin-esp32c3` writes, in the room `winRoom` without an area.  The
+which `rv32-windows image pumpwin-esp32c3` writes, in the room `winRoom` without an area, and the
+board theorem over that file.  The
 check elaborates in the directory of the image, so that `file_nat%` and `file_size%` read it, and
 no build target includes this file.
 
@@ -20,11 +21,14 @@ the program; `win_main`, `win_step`, `win_fns`, `win_fns2`, `win_glyph`, `win_fn
 other functions in four groups, the third of them `glyph` alone, and the trap stubs with
 `udivmod64` and the reset routine.  The parts evaluate the generator on
 `winCompiled.moduleStated`, which `winCompiled.module_eq_stated` equates with the module.
+
+`pumpwin_board` is `win_board_prefix` of `tests/TestSupport/RV32/PumpWinBoard.lean` with the file
+check discharged.
 -/
 
 namespace TestSupport.RV32.PumpWinFile
 
-open LeanExe.RV32 TestSupport.RV32.Esp32c3 TestSupport.RV32.PumpWin
+open LeanExe.RV32 LeanExe.Requests TestSupport.RV32.Esp32c3 TestSupport.RV32.PumpWin
 
 def winBytes : Nat := file_nat% "pumpwin-esp32c3.bin"
 def winSize : Nat := file_size% "pumpwin-esp32c3.bin"
@@ -111,6 +115,32 @@ theorem win_file :
       (functionsPartOk_append win_fns2 (functionsPartOk_append win_glyph win_fns3))))
     win_tail win_lengths.2.1 win_lengths.2.2.1 win_lengths.2.2.2
 
+/-- The sliding-window pump on the ESP32-C3 board from reset, over the image file: for every
+sequence `σ` of the values that device reads return, every number `N` of windows below `2 ^ 64`,
+every code map that holds the file's words in flash and the program's words at `sramCode`, and
+every state at the direct boot's entry whose memory holds the file's bytes at the flash's data-bus
+mapping, the model reaches `sramCode` under `bootPlatform` with the accesses of the
+initialization `winAllOps`, whose four reads take `σ 0` to `σ 3`, and then, under
+`sramPlatform winRoom`, the loop's head with the accesses `w` of the first `N` windows appended,
+whose reads take the values of `σ` from `σ 4` on.  The values that `w` writes to UART0's FIFO,
+followed by a suffix of the last line, are the lines "`n` `C` `a,b,c` `d.dddd`" of the cycles
+whose reads of `RNG_DATA_REG` in `w` returned `rngIn w`: the condition `condOf n`, the pattern that
+the cycle's value draws, and the posterior over the last 32 patterns. -/
+theorem pumpwin_board (σ : Nat → UInt32) (N : Nat) (hN : N < 2 ^ 64) :
+    ∃ prog, genProgram winCompiled.module winIndex (winWords winInit) sramCode (sramEnd winRoom)
+        devBase 0 0 udivmod64 = .ok prog ∧
+      ∀ code : UInt32 → Option UInt32, Flash code winBytes winSize → CodeAt code sramCode prog →
+      ∀ b : State, Reset entry b → FlashData b winBytes winSize →
+        let w := windows (reqTrace (devBus devBase) winTick winInit (fun j => σ (j + 4))) N
+        let lines := cycleLines (cyclePatterns (rngIn (devBus devBase) w))
+        ∃ t, Reach bootPlatform σ code b t ∧ t.pc = sramCode ∧ t.trace = initTrace winAllOps σ ∧
+          ∃ s, Reach (sramPlatform winRoom) σ code t s ∧ s.pc = winHead winInit ∧
+            s.trace = initTrace winAllOps σ ++ w ∧
+            ∃ rest, dataOut (devBus devBase) winUart w ++ rest = lines.flatten ∧
+              rest <:+ lines.getLastD [] :=
+  win_board_prefix win_file σ N hN
+
 end TestSupport.RV32.PumpWinFile
 
 #print axioms TestSupport.RV32.PumpWinFile.win_file
+#print axioms TestSupport.RV32.PumpWinFile.pumpwin_board
