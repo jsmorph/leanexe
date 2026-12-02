@@ -489,6 +489,7 @@ public import LeanExe.Requests.DelimitedSteps
 public import LeanExe.Requests.Reads
 public import LeanExe.Requests.Records
 public import LeanExe.Requests.Windows
+public import LeanExe.RV32.Boot
 public import LeanExe.RV32.Cost
 public import LeanExe.RV32.Div
 public import LeanExe.RV32.Encode
@@ -502,6 +503,7 @@ public import LeanExe.RV32.Isla.TraceDef
 public import LeanExe.RV32.Machine
 public import LeanExe.RV32.Proof.Access
 public import LeanExe.RV32.Proof.Area
+public import LeanExe.RV32.Proof.Boot
 public import LeanExe.RV32.Proof.Branch
 public import LeanExe.RV32.Proof.Call
 public import LeanExe.RV32.Proof.Constructs
@@ -522,6 +524,7 @@ public import LeanExe.RV32.Proof.Program
 public import LeanExe.RV32.Proof.Prologue
 public import LeanExe.RV32.Proof.Relation
 public import LeanExe.RV32.Proof.Reset
+public import LeanExe.RV32.Proof.Setup
 public import LeanExe.RV32.Proof.Slots
 public import LeanExe.RV32.Proof.Sim
 public import LeanExe.RV32.Proof.Simulation
@@ -529,6 +532,7 @@ public import LeanExe.RV32.Proof.Step
 public import LeanExe.RV32.Proof.StepCall
 public import LeanExe.RV32.Proof.Store
 public import LeanExe.RV32.Proof.Straight
+public import LeanExe.RV32.Setup
 public import LeanExe.Runtime.Defs
 public import LeanExe.Runtime.FreeList
 public import LeanExe.Runtime.Tree

@@ -42,7 +42,7 @@ theorem length_resetRoutine {m : Module} {k : Nat} {header : UInt32}
     simp [resetRoutine, resetLen, h, hu, liWord] <;> omega
 
 /-- The words of a value of type `i32` or `i64` in a slot. -/
-theorem slotRel_wordOf {v : Value} {t : ValueType} (hv : valueType v = some t)
+theorem slotRel_ofValueType {v : Value} {t : ValueType} (hv : valueType v = some t)
     (ht : intType t = true) : SlotRel v (wordOf v).toUInt32 (wordOf v >>> 32).toUInt32 := by
   cases v with
   | i32 x =>
@@ -161,7 +161,7 @@ theorem run_resetStores {area lim : UInt32} {cap : Nat} {gts : List ValueType}
           (wordOf v).toUInt32) (area + UInt32.ofNat (8 * (i + 1) + 4))
           (wordOf v >>> 32).toUInt32 := by
         rw [m2, m1, x1, h5, UInt32.ofNat_toNat, UInt32.ofNat_toNat]
-      have hsr1 := hsr.setGlobal hil (slotRel_wordOf hv0 hti) (hasType_of_valueType hv0) hm2
+      have hsr1 := hsr.setGlobal hil (slotRel_ofValueType hv0 hti) (hasType_of_valueType hv0) hm2
       replace hcR := hcR.at_eq (b := u2.pc) (by rw [p2, p1]; addr_eq)
       have hil' : i < st.globals.globals.length := by omega
       obtain ⟨u3, r3, p3, k3, m3, hsr3⟩ := run_resetStores hint rest (i + 1)

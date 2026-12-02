@@ -324,12 +324,13 @@ endif
 # and PER_FORM, and rv32-cosim.sh with SEED and PER_FORM compare the Cortex-M7, AArch64, and RV32IM
 # models with QEMU, rv32-gen.sh with SEED and N compares the RV32IM generator's code for the operand
 # forms and udivmod64 with Lean's operations on QEMU and in the model, rv32-windows runs the RV32IM
-# back end's echo and gateway in the model against native Lean, a64-fpvectors.sh with SEED and COUNT
-# and a64-fpexhaust.sh with SAMPLE and TASKS compare the AArch64 floating-point forms with QEMU or
-# the processor, and usart3.sh writes the C path's images for tests/baremetal/m7-board.sh.  m7, req,
-# m7-cosim, and usart3 need CCOMP, CCOMP_STDLIB, and CLIGHTGEN of CompCert 3.18 configured
-# armv7m-eabihf, rv32-cosim and rv32-gen the riscv64-unknown-elf tools and qemu-system-riscv32,
-# rv32-windows the built rv32-windows, and each script's comment names the rest.
+# back end's echo, gateway, and CRC-32 step with areas of 1 and 5 pages in the model against native
+# Lean, a64-fpvectors.sh with SEED and COUNT and a64-fpexhaust.sh with SAMPLE and TASKS compare the
+# AArch64 floating-point forms with QEMU or the processor, and usart3.sh writes the C path's images
+# for tests/baremetal/m7-board.sh.  m7, req, m7-cosim, and usart3 need CCOMP, CCOMP_STDLIB, and
+# CLIGHTGEN of CompCert 3.18 configured armv7m-eabihf, rv32-cosim and rv32-gen the
+# riscv64-unknown-elf tools and qemu-system-riscv32, rv32-windows the built rv32-windows, and each
+# script's comment names the rest.
 m7 req usart3:
 	tests/baremetal/$@.sh
 m7-cosim:
@@ -343,6 +344,8 @@ rv32-gen:
 rv32-windows:
 	lake env $(BIN)/rv32-windows echo
 	lake env $(BIN)/rv32-windows gateway
+	lake env $(BIN)/rv32-windows crc 1
+	lake env $(BIN)/rv32-windows crc 5
 a64-fpvectors:
 	tests/baremetal/a64-fpvectors.sh $(SEED) $(COUNT)
 a64-fpexhaust:

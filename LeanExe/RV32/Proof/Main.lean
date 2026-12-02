@@ -7,25 +7,30 @@ public import LeanExe.RV32.Proof.Reset
 @[expose] public section
 
 /-!
-`main`'s windows and its loop, after `LeanExe/M7/Proof/Main.lean`.  A window calls the step with
-`JAL x1`, decodes the request in slot `n` of the outgoing area, and either loads the device
+`main`'s windows and its loop, after `LeanExe/M7/Proof/Main.lean`.  A window calls the reset
+routine and then the step with `JAL x1`, decodes the request in slot `n` of the outgoing area, and
+either loads the device
 register, whose value slot `n` then holds, or stores the request's low word to it, after which
 slot `n` holds 0, and returns to the loop's head with `JAL x0`.  `devBus dev` records a request's
 access as the model's device access at `dev + 4 r` for register `r`, so the one access of a
 window is `reqEvent (devBus dev)` of `LeanExe/Requests/Windows.lean`.
 
-`main_window_steps` states one window from `step_call_steps`, in at most 13 steps of `main` and
-the cost of Talos's run of the step, and `main_loop` the first `n` windows, by induction on `n`:
+`main_window_steps` states one window from `run_resetRoutine` and `step_call_steps`, in at most 14
+steps of `main`, the reset routine's `resetLen`, and the cost of Talos's run of the step, and
+`main_loop` the first `n` windows, by induction on `n`:
 the machine returns to the loop's head with the state of `reqRun` in the outgoing area and the
 window traces of `reqTrace (devBus dev)` appended to its trace.  The reads of the windows take the
-values of `σ` from the number of reads before the loop on.  Each window passes to `step_call` the
-store that the call before it left, with a heap at it, the invariant `J` of `StepCall`, and the
-area's relation `AreaHolds`, which the window's device access and its stores into the outgoing
-area keep, since they leave every byte below the stack's limit.
+values of `σ` from the number of reads before the loop on.  Each window passes to the reset
+routine the store that the call before it left, with a heap at it, the condition `J'` of
+`StepCall`, and the area's relation `AreaHolds`; the routine leaves `resetStore m k` of it, which
+by `ResetOk` has a heap with the condition `J`, and the window passes that store to `step_call`.
+The window's device access and its stores into the outgoing area keep `AreaHolds`, since they
+leave every byte below the stack's limit.
 
 `Counted` states a run that reaches the loop's head after some number of steps and again after
 each window, with a bound on each window's steps, and `main_loop_steps` counts the windows with
-the bound `WindowBound`, 13 steps of `main` and `costRun` of Talos's run of the step.
+the bound `WindowBound`, 14 steps of `main`, `resetLen`, and `costRun` of Talos's run of the
+step.
 `Counted.uniform` and `Counted.split` turn bounds on `costRun` into bounds on the windows' steps.
 `main_start` runs `main`'s start, which lowers x2 by the outgoing area less the bias with
 `addConst`, stores the initial state's words, and stores 0 into slot `n`, and `main_run_steps` and
