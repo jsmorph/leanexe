@@ -259,8 +259,12 @@ public import Demos.Scheme.Refinement.ExpandBase
 public import Demos.Scheme.Refinement.ExpandGen
 public import Demos.Scheme.Refinement.ExpandList
 public import Demos.Scheme.Refinement.ExpandSpec
+public import Demos.Scheme.Refinement.Families
 public import Demos.Scheme.Refinement.Keep
 public import Demos.Scheme.Refinement.Lookup
+public import Demos.Scheme.Refinement.PortsSim
+public import Demos.Scheme.Refinement.PrintRef
+public import Demos.Scheme.Refinement.PrintSim
 public import Demos.Scheme.Refinement.Read
 public import Demos.Scheme.Refinement.Rep
 public import Demos.Scheme.Refinement.Store
