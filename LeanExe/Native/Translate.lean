@@ -590,6 +590,63 @@ def callArgs (base : Nat) : List VT → List expr
   | [] => []
   | t :: ts => tmp base t :: callArgs (base + 1) ts
 
+/-- The runs of equal types in `t` repeated `k` times and then `rest`, after the runs `acc` in
+reverse order. -/
+def runsFrom : List VT → VT → Nat → List (VT × Nat) → List (VT × Nat)
+  | [], t, k, acc => ((t, k) :: acc).reverse
+  | u :: rest, t, k, acc =>
+      if u = t then runsFrom rest t (k + 1) acc else runsFrom rest u 1 ((t, k) :: acc)
+
+/-- The runs of equal types in a list, each a type and its count. -/
+def runsOf : List VT → List (VT × Nat)
+  | [] => []
+  | t :: rest => runsFrom rest t 1 []
+
+/-- The `i`-th type of the list whose runs are `rs`. -/
+def runsGet : List (VT × Nat) → Nat → Option VT
+  | [], _ => none
+  | (t, k) :: rest, i => if i < k then some t else runsGet rest (i - k)
+
+/-- The type of local `i`, `c.locals[i]?` (`localTy_eq`).  The checks of `verified_compile`
+evaluate the translation of each function in the kernel, where `c.locals[i]?` takes `i` steps for
+each access to a local.  The kernel computes the runs of `c.locals` once per function, and
+`runsGet` takes one step per run. -/
+def localTy (c : FCtx) (i : Nat) : Option VT := runsGet (runsOf c.locals) i
+
+/-- The list of the runs `rs`. -/
+def runsList (rs : List (VT × Nat)) : List VT := rs.flatMap fun (t, k) => List.replicate k t
+
+theorem runsGet_eq (rs : List (VT × Nat)) (i : Nat) : runsGet rs i = (runsList rs)[i]? := by
+  induction rs generalizing i with
+  | nil => rfl
+  | cons r rest ih =>
+    obtain ⟨t, k⟩ := r
+    simp only [runsGet, runsList, List.flatMap_cons]
+    by_cases h : i < k
+    · simp [h, List.getElem?_append_left]
+    · rw [List.getElem?_append_right (by simpa using h), List.length_replicate, ite_eq_right h, ih]
+      rfl
+
+theorem runsList_runsFrom (l : List VT) (t : VT) (k : Nat) (acc : List (VT × Nat)) :
+    runsList (runsFrom l t k acc) = runsList acc.reverse ++ List.replicate k t ++ l := by
+  induction l generalizing t k acc with
+  | nil => simp [runsFrom, runsList]
+  | cons u rest ih =>
+    simp only [runsFrom]
+    split
+    · rename_i h
+      subst h
+      rw [ih, List.replicate_succ', List.append_assoc, List.append_assoc, List.append_assoc,
+        List.singleton_append]
+    · rw [ih]
+      simp [runsList, List.append_assoc]
+
+@[simp] theorem localTy_eq (c : FCtx) (i : Nat) : localTy c i = c.locals[i]? := by
+  rw [localTy, runsGet_eq]
+  cases h : c.locals with
+  | nil => rfl
+  | cons t rest => rw [runsOf, runsList_runsFrom]; simp [runsList]
+
 mutual
 
 /-- The statement of `inst` from the stack `σ` with `n` call sites so far, the stack after it
@@ -599,16 +656,16 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
   let h := σ.length
   match inst with
   | .localGet i => do
-      let t ← c.locals[i]?
+      let t ← localTy c i
       pure (.Sset (slotId h t) (.Etempvar (localId i) t.ty), some (t :: σ), n)
   | .localSet i => do
-      let t ← c.locals[i]?
+      let t ← localTy c i
       let σ' ← pops L σ 1
       if σ.head? = some t then
         pure (.Sset (localId i) (tmp (h - 1) t), some σ', n)
       else none
   | .localTee i => do
-      let t ← c.locals[i]?
+      let t ← localTy c i
       let _ ← pops L σ 1
       if σ.head? = some t then
         pure (.Sset (localId i) (tmp (h - 1) t), some σ, n)
