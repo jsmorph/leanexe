@@ -346,10 +346,12 @@ $(M7:%=m7-qemu-%): m7-qemu-%:
 $(M7BOARD:%=m7-board-%): m7-board-%:
 	tests/baremetal/m7-board-check.sh $*
 
-# The RV32IM back end's images on QEMU's sifive_e: the kernel's check of each image's file, then the
-# run with UART0 on a socket and the step's far end, uart_echo.py without held bytes.  Need
-# qemu-system-riscv32, uv, and the built rv32-windows.
-RV32Q := echo
+# The RV32IM back end's images on QEMU's sifive_e: the kernel's check of the image's file for the
+# echo, the signed step, and the echo of records, then the run with UART0 on a socket and the
+# step's far end.  Need qemu-system-riscv32, uv, and the built rv32-windows, for rv32-qemu-gateway
+# SERIES, the minute series that "Running the gateway" in Demos/Energy/README.md prepares, and the
+# built native-bare, and for rv32-qemu-bms the built bms-replay.
+RV32Q := echo signed delim gateway bms
 rv32-qemu: $(RV32Q:%=rv32-qemu-%)
 $(RV32Q:%=rv32-qemu-%): rv32-qemu-%:
 	tests/baremetal/rv32-qemu.sh $*

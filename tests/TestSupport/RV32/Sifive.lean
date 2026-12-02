@@ -8,17 +8,16 @@ public import TestSupport.Bare.Req
 /-!
 The RV32IM back end's images for QEMU's `sifive_e` machine, after the Cortex-M7's
 `tests/TestSupport/M7/Qemu.lean`.  The references are to the sources of QEMU 10.0.13.  The machine
-has one hart, an E31 core, whose reset vector in the mask ROM at `0x1004` jumps to the XIP flash
-at `0x20400000` (`hw/riscv/sifive_e.c`), which QEMU models as ROM, so the image lies there and no
-store changes it.  The RAM is the DTIM, 16 KiB at `0x80000000`, a size that the machine fixes, so
-the images serve programs without an area whose stack fits in it.  UART0, a SiFive UART at
-`0x10013000` (`hw/char/sifive_uart.c`), has 32-bit registers at word offsets and accepts only
-accesses of 4 bytes: (a) TXFIFO at 0, whose write puts a byte in the transmit FIFO; (b) RXFIFO at
-4, whose read takes a byte from the receive FIFO, or gives bit 31 when it is empty; (c) TXCTRL at 8;
-(d) RXCTRL at 12; and (e) IP at 20, whose bit 0 is set while the transmit FIFO holds fewer bytes than TXCTRL's count
-and bit 1 while the receive FIFO holds more bytes than RXCTRL's count.  The requests' register
-index `r` names the word at `0x10013000 + 4r`, so TXFIFO is index 0, RXFIFO index 1, and IP
-index 5.
+has one hart, an E31 core, whose reset vector in the mask ROM at `0x1004` jumps to the XIP flash at
+`0x20400000` (`hw/riscv/sifive_e.c`), which QEMU models as ROM, so the image lies there and no store
+changes it.  The RAM is the DTIM, 16 KiB at `0x80000000`, a size that the machine fixes, so the
+images serve programs without an area whose stack fits in it.  UART0, a SiFive UART at `0x10013000`
+(`hw/char/sifive_uart.c`), has 32-bit registers at word offsets and accepts only accesses of 4
+bytes: (a) TXFIFO at 0, whose write puts a byte in the transmit FIFO; (b) RXFIFO at 4, whose read
+takes a byte from the receive FIFO, or gives bit 31 when it is empty; (c) TXCTRL at 8; (d) RXCTRL at
+12; and (e) IP at 20, whose bit 0 is set while the transmit FIFO holds fewer bytes than TXCTRL's
+count and bit 1 while the receive FIFO holds more bytes than RXCTRL's count.  The requests' register
+index `r` names the word at `0x10013000 + 4r`, so TXFIFO is index 0, RXFIFO index 1, and IP index 5.
 
 The initialization writes `0x10001` to TXCTRL, which enables the transmitter with a count of 1, so
 that IP's bit 0 shows an empty transmit FIFO, and 1 to RXCTRL, which enables the receiver with a

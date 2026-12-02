@@ -2,6 +2,10 @@ module
 
 public import TestSupport.RV32.Windows
 public import TestSupport.RV32.Sifive
+public import TestSupport.RV32.SifiveSigned
+public import TestSupport.RV32.SifiveDelim
+public import TestSupport.RV32.SifiveGw
+public import TestSupport.RV32.SifiveBms
 
 @[expose] public section
 
@@ -12,8 +16,11 @@ the 256 byte values and 44 more, and `rv32-windows gateway` the image of `gwTick
 input records.  Each compares every window's results with native Lean, the echo's output also with
 the input with bit 5 of each byte flipped, prints the image's size and bias and the least and the
 most instructions of each kind of window, and exits with status 1 on a difference.
-`rv32-windows image echo-sifive FILE` writes to FILE the image of the echo of `sifiveTick` for
-QEMU's `sifive_e` (`tests/TestSupport/RV32/Sifive.lean`).
+`rv32-windows image NAME FILE` writes to FILE the image for QEMU's `sifive_e` of the echo of
+`sifiveTick` (`echo-sifive`), the signed step (`signed-sifive`), the echo of records
+(`delim-sifive`), the gateway (`gateway-sifive`), or the BMS step (`bms-sifive`), from
+`tests/TestSupport/RV32/Sifive.lean` and the modules `SifiveSigned`, `SifiveDelim`, `SifiveGw`, and
+`SifiveBms` beside it.
 -/
 
 open TestSupport.RV32.Windows
@@ -55,8 +62,20 @@ def main (args : List String) : IO UInt32 := do
   | ["image", "echo-sifive", file] =>
       writeImage "echo-sifive" file TestSupport.RV32.Sifive.echoImage
         TestSupport.RV32.Sifive.echoHead
+  | ["image", "signed-sifive", file] =>
+      writeImage "signed-sifive" file TestSupport.RV32.SifiveSigned.image
+        TestSupport.RV32.SifiveSigned.head
+  | ["image", "delim-sifive", file] =>
+      writeImage "delim-sifive" file TestSupport.RV32.SifiveDelim.image
+        TestSupport.RV32.SifiveDelim.head
+  | ["image", "gateway-sifive", file] =>
+      writeImage "gateway-sifive" file TestSupport.RV32.SifiveGw.image
+        TestSupport.RV32.SifiveGw.head
+  | ["image", "bms-sifive", file] =>
+      writeImage "bms-sifive" file TestSupport.RV32.SifiveBms.image
+        TestSupport.RV32.SifiveBms.head
   | ["echo"] => report echoProg 2000000
   | ["gateway"] => report (gwProg 6) 100000000
   | _ =>
-      IO.eprintln "usage: rv32-windows echo | gateway | image echo-sifive FILE"
+      IO.eprintln "usage: rv32-windows echo | gateway | image NAME FILE"
       return 2
