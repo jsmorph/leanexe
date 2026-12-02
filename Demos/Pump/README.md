@@ -3,7 +3,7 @@
 One pump runs through repeated load cycles. Give the command the low-flow, slow-pressure-rise, and abnormal-motor-power flags for each cycle, in that order. It writes the probability of an internal leak after **all cycles so far**, to four decimal places.
 
 ```sh
-tools/leanrun --timeout 30m lake build pump-posterior
+make pump-build
 .lake/build/bin/pump-posterior < Demos/Pump/example.csv
 ```
 
@@ -48,12 +48,7 @@ Twenty `1,1,1` cycles followed by thirty-six `0,0,0` cycles end at `0.0827`. Dur
 The CSV command uses native Lean for stdin and stdout. The proofs cover the line transition and the numerical kernel. The tests exercise the operating-system streams, including output before EOF.
 
 ```sh
-tools/leanrun --timeout 90m lake build Demos.Pump.Soundness Demos.Pump.Compiled pump-posterior
-uv run tests/pump/check.py .lake/build/bin/pump-posterior
-mkdir -p build/verified
-tools/leanrun --timeout 10m lake env lean --run tools/Emit.lean \
-  Demos.Pump.Compiled Demos.Pump.compiled.module build/verified/pump.wasm
-node tests/pump/wasm.mjs build/verified/pump.wasm
+make pump-build pump
 ```
 
-The native replay checks each prefix against independent rational arithmetic. The WebAssembly replay checks the actual enclosure against exact fractions, including $5/32=0.15625$, where the endpoints select different rounded decimals and the exact answer is `0.1563`.
+`make pump` runs the sample, `tests/pump/check.py` on the command, and `tests/pump/wasm.mjs` on the WebAssembly module that `tools/Emit.lean` writes to `build/pump/pump.wasm`. The native replay checks each prefix against independent rational arithmetic. The WebAssembly replay checks the actual enclosure against exact fractions, including $5/32=0.15625$, where the endpoints select different rounded decimals and the exact answer is `0.1563`.

@@ -30,7 +30,7 @@ build: build/tools/leanexe-wasmtime-host build/tools/leanexe-webgpu-host
 
 # The tests of make check, the longest first, since make -j starts them in this order.
 CHECK = clightn references bignum axioms emit file-theorems cases accuracy verified-checks drone gpt module-cases \
-  chunks linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla running-sum running-sumfp \
+  chunks linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla running-sum running-sumfp pump \
   wasi-process orderbook native-verified native-aligned-verified native-aligned native-run native-bytes \
   native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image baremetal-verified \
   m7-qemu m7-board wasi-checks wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks $(WASI:%=wasi-%) wasi-host \
@@ -214,6 +214,20 @@ running-sumfp:
 	printf '1\n2\n' >build/running-sumfp/write.input
 	tests/wasi/streams.sh $(BIN)/running-sumfp-native build/running-sumfp/sumfp.wasm build/running-sumfp
 	uv run tests/running-sum/interactive.py $(BIN)/running-sumfp-native build/running-sumfp/sumfp.wasm 1.2e1 7e0 2.7e1
+
+# The pump leak posterior: pump-build builds its proofs, its WebAssembly kernel, and its command
+# without the rest of make build, and pump runs the command on the sample and against exact
+# fractions at every prefix and the emitted kernel against exact fractions.  pump needs uv,
+# wasm-tools, and Node.
+pump-build:
+	lake -R -K leanThreads=1 build Demos.Pump.Soundness Demos.Pump.Compiled pump-posterior
+pump:
+	mkdir -p build/pump
+	$(BIN)/pump-posterior <Demos/Pump/example.csv | cmp - <(printf '0.1818\n0.7273\n0.4000\n')
+	uv run tests/pump/check.py $(BIN)/pump-posterior
+	$(LEAN) --run tools/Emit.lean Demos.Pump.Compiled Demos.Pump.compiled.module build/pump/pump.wasm
+	wasm-tools validate build/pump/pump.wasm
+	node tests/pump/wasm.mjs build/pump/pump.wasm
 
 # The WASI process example writes ABC and exits with status 0.  Needs wasm-tools and the Wasmtime
 # host.
@@ -695,7 +709,7 @@ build/tools/leanexe-cuda-host: hosts/cuda-host.c
 .PHONY: build check axioms emit $(VERIFIED:%=emit-%) file-theorems $(FILES:%=file-%) case-lines module-case-lines \
   cases $(VERIFIED:%=cases-%) accuracy $(ACCURACY:%=accuracy-%) uscale verified-checks drone gpt module-cases chunks \
   linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla $(ISLA:%=isla-%) $(M7ISLA:%=m7-isla-%) \
-  running-sum running-sumfp wasi-process orderbook native-verified $(VERIFIED:%=native-verified-%) native-aligned-verified \
+  running-sum running-sumfp pump-build pump wasi-process orderbook native-verified $(VERIFIED:%=native-verified-%) native-aligned-verified \
   native-aligned native-run \
   native-bytes native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image \
   baremetal-verified $(VERIFIED:%=baremetal-verified-%) m7-qemu m7-board $(M7:%=m7-qemu-%) $(M7BOARD:%=m7-board-%) \
