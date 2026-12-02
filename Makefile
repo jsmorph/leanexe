@@ -17,6 +17,7 @@ PANICS := -e 'Error: index out of bounds' -e 'backtrace:' -e '.*\[0x[0-9a-f]*\]'
 
 ISLA := $(basename $(notdir $(wildcard tests/TestSupport/A64/Isla/*.lean)))
 M7ISLA := $(basename $(notdir $(wildcard tests/TestSupport/M7/Isla/*.lean)))
+RV32ISLA := $(basename $(notdir $(wildcard tests/TestSupport/RV32/Isla/*.lean)))
 
 # The libraries, the executables, Talos's test runner testsuite, the package's modules that any Lean
 # file imports, and the Wasmtime and WebGPU hosts.  -R elaborates the configuration again, so that a fast build's configuration does
@@ -30,9 +31,9 @@ build: build/tools/leanexe-wasmtime-host build/tools/leanexe-webgpu-host
 
 # The tests of make check, the longest first, since make -j starts them in this order.
 CHECK = clightn references bignum axioms emit file-theorems cases accuracy verified-checks drone gpt module-cases \
-  chunks linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla running-sum running-sumfp \
-  wasi-process orderbook native-verified native-aligned-verified native-aligned native-run native-bytes \
-  native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image baremetal-verified \
+  chunks linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla rv32-isla running-sum \
+  running-sumfp wasi-process orderbook native-verified native-aligned-verified native-aligned native-run \
+  native-bytes native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image baremetal-verified \
   m7-qemu m7-board wasi-checks wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks $(WASI:%=wasi-%) wasi-host \
   random-histogram random-choice manifest-check bignum-native wgsl ptx gpt32-wasm gpt32-swiftshader \
   gpt32-llvmpipe gpt32-cuda layout doc-links vkb rocq
@@ -184,10 +185,13 @@ slew-edges: emit-slew
 # trace files that isla_trace% reads, with only the three standard axioms.
 isla: $(ISLA:%=isla-%)
 m7-isla: $(M7ISLA:%=m7-isla-%)
+rv32-isla: $(RV32ISLA:%=rv32-isla-%)
 $(ISLA:%=isla-%): isla-%:
 	tests/axioms.sh tests/TestSupport/A64/Isla/$*.lean
 $(M7ISLA:%=m7-isla-%): m7-isla-%:
 	tests/axioms.sh tests/TestSupport/M7/Isla/$*.lean
+$(RV32ISLA:%=rv32-isla-%): rv32-isla-%:
+	tests/axioms.sh tests/TestSupport/RV32/Isla/$*.lean
 
 # The running-sum applications: their arithmetic and streams in native Lean, their modules in
 # Talos with a scripted host, the native executables and the modules in Wasmtime on the case
@@ -706,7 +710,8 @@ build/tools/leanexe-cuda-host: hosts/cuda-host.c
 .PHONY: build check axioms emit $(VERIFIED:%=emit-%) file-theorems $(FILES:%=file-%) case-lines module-case-lines \
   cases $(VERIFIED:%=cases-%) accuracy $(ACCURACY:%=accuracy-%) uscale verified-checks drone gpt module-cases chunks \
   linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla $(ISLA:%=isla-%) $(M7ISLA:%=m7-isla-%) \
-  running-sum running-sumfp wasi-process orderbook native-verified $(VERIFIED:%=native-verified-%) native-aligned-verified \
+  rv32-isla $(RV32ISLA:%=rv32-isla-%) running-sum running-sumfp wasi-process orderbook native-verified \
+  $(VERIFIED:%=native-verified-%) native-aligned-verified \
   native-aligned native-run \
   native-bytes native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image \
   baremetal-verified $(VERIFIED:%=baremetal-verified-%) m7-qemu m7-board $(M7:%=m7-qemu-%) $(M7BOARD:%=m7-board-%) \
