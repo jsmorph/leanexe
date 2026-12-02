@@ -196,3 +196,4 @@ Demos.Screening.Verified:Demos.Screening.compiled.module:screening
 Demos.Events.Verified:Demos.Events.compiled.module:events
 Demos.Avoidance.Verified:Demos.Avoidance.compiled.module:avoidance
 Demos.LineRating.Verified:Demos.LineRating.Verified.compiled.module:linerating
+Demos.Scheme.Verified:Demos.Scheme.Machine.compiled.module:scheme

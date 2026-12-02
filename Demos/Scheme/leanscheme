@@ -1,0 +1,28 @@
+#!/bin/sh
+# Evaluates the Scheme program on standard input with the compiled interpreter, the export run of
+# build/verified/scheme.wasm in build/tools/leanexe-wasmtime-host, in mode 2, and prints the value
+# of the program's last form after the program's output.  For another outcome it prints its name
+# and text to standard error and exits with its status: 1 read error, 2 syntax error, 3 error,
+# 4 implementation restriction, 5 out of space, 6 steps exhausted, 7 output limit.  SLOTS, OUTPUT,
+# and STEPS set the arena's slots (at most 16,777,216, the default), the output buffer's bytes, and
+# the number of steps.  The interpreter reclaims no slot, so the arena bounds what a program
+# allocates in all.
+set -eu
+root=$(dirname "$(readlink -f "$0")")/../..
+src=$(mktemp)
+trap 'rm -f "$src"' EXIT
+cat >"$src"
+hex=$("$root/build/tools/leanexe-wasmtime-host" call "$root/build/verified/scheme.wasm" run bytes \
+  i64:2 "i64:${SLOTS:-16777216}" "i64:${OUTPUT:-1048576}" "i64:${STEPS:-1000000000}" \
+  "bytes-file:$src")
+status=$((0x$(printf %s "$hex" | cut -c1-2)))
+if [ "$status" = 0 ]; then
+  printf %s "$hex" | cut -c3- | xxd -r -p
+  echo
+  exit 0
+fi
+set -- "read error" "syntax error" "error" "implementation restriction" "out of space" \
+  "steps exhausted" "output limit"
+eval "name=\${$status:-status $status}"
+{ printf 'leanscheme: %s: ' "$name"; printf %s "$hex" | cut -c3- | xxd -r -p; echo; } >&2
+exit "$status"

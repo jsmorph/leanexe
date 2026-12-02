@@ -19,3 +19,4 @@ bignum:verified-cases-bignum
 bignum2:verified-cases-bignum2
 bignum3:verified-cases-bignum3
 bignumCalc:verified-cases-bignum-calc
+scheme:verified-cases-scheme

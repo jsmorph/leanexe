@@ -195,3 +195,4 @@ signed:Verified.Examples.Signed:Verified/Examples/SignedFile.lean
 floor:Examples.Floor.Compiled:Examples/Floor/File.lean
 convert:Examples.Convert.Compiled:Examples/Convert/File.lean
 linerating:Demos.LineRating.Verified:Demos/LineRating/File.lean
+scheme:Demos.Scheme.Verified:Demos/Scheme/File.lean
