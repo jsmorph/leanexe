@@ -258,8 +258,8 @@ macro_rules
   | `(tactic| rv_eval $F [$xs,*] $(loc)?) => `(tactic| (
       simp only [footRun, $F:ident, LeanExe.A64.Isla.Footprint.vars, List.foldl, List.lookup,
         String.reduceBEq, Option.getD, $xs,*] $(loc)?
-      all_goals rv_simp [run_done, run_cases, run_declare_bv, run_declare_bool, run_define, run_assert,
-        run_assume, run_assumeReg, run_readReg, run_writeReg, run_readMem, run_writeMem,
+      all_goals rv_simp [run_done, run_cases, run_declare_bv, run_declare_bool, run_define,
+        run_assert, run_assume, run_assumeReg, run_readReg, run_writeReg, run_readMem, run_writeMem,
         run_readGprs, run_writeGprs, run_abstractCall, run_skip, ex_lt_eq, ex_lt_eq', fin_lt_true,
         toNat_lt32, xIdx_fin, setXIdx_fin, Outcome.done.injEq, ofNat_pc4, toNat_pc4, $xs,*]
         $(loc)?))
@@ -285,6 +285,22 @@ theorem fwd_exists {p : Outcome → Prop} {x : Outcome} (hf : ∀ o, p o → o =
     (∀ o, p o → o = x) ∧ p x := by
   obtain ⟨o, ho⟩ := he
   exact ⟨hf, hf o ho ▸ ho⟩
+
+/-- Both directions of `Agrees` from one evaluation of the trace into a formula `F`: every outcome
+satisfies `F` and conversely, every outcome that satisfies `F` is `x`, and `x` satisfies `F`. -/
+theorem both_of_iff {p F : Outcome → Prop} {x : Outcome} (key : ∀ o, p o ↔ F o)
+    (hf : ∀ o, F o → o = x) (hx : F x) : (∀ o, p o → o = x) ∧ p x :=
+  ⟨fun o h => hf o ((key o).mp h), (key x).mpr hx⟩
+
+/-- A conditional proposition as a disjunction of its two branches. -/
+theorem ite_or {c a b : Prop} [Decidable c] : (if c then a else b) ↔ (c ∧ a) ∨ (¬c ∧ b) := by
+  by_cases h : c <;> simp [h]
+
+/-- A declared variable before a fork that does not mention it. -/
+theorem ex_lt_ite {k : Nat} {c : Prop} [Decidable c] {p q : Nat → Prop} :
+    (∃ n, n < k ∧ if c then p n else q n) =
+      if c then ∃ n, n < k ∧ p n else ∃ n, n < k ∧ q n := by
+  by_cases h : c <;> simp [h]
 
 /-- Proves a formula over the fields, a tree of conjunctions, disjunctions, and conditional
 propositions whose leaves are linear facts: it splits each conjunction and each condition, tries

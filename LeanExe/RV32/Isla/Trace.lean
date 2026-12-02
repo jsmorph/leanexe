@@ -112,10 +112,9 @@ def bytes (m : UInt32 → UInt8) (a : UInt32) : Nat → Nat
   | k + 1 => (m a).toNat + 256 * bytes m (a + 1) k
 
 /-- The memory `m` with the `k` bytes from `a` set to the base-256 digits of `x`, the lowest
-first. -/
-def writeBytes (m : UInt32 → UInt8) (a : UInt32) (x : Nat) : Nat → UInt32 → UInt8
-  | 0 => m
-  | k + 1 => writeBytes (fun b => if b = a then .ofNat (x % 256) else m b) (a + 1) (x / 256) k
+first: the byte at `b` takes digit `(b - a).toNat` when that is below `k`. -/
+def writeBytes (m : UInt32 → UInt8) (a : UInt32) (x k : Nat) : UInt32 → UInt8 :=
+  fun b => if (b - a).toNat < k then .ofNat (x / 256 ^ (b - a).toNat) else m b
 
 /-- An access of `k` bytes at the physical address `a` below 2^32 is a device access: a word at an
 address that the platform names a device address. -/
