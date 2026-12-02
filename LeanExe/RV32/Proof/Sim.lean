@@ -78,10 +78,11 @@ def KeepsBelow (lim : UInt32) (s t : State) : Prop :=
   ∀ a : UInt32, a.toNat < lim.toNat → t.mem a = s.mem a
 
 /-- The enclosing constructs, the function's last, with their bases at or below the innermost
-one's. -/
+one's and their targets multiples of 4, where a jump may lead. -/
 structure CtlOk (ctl : List Ctl) : Prop where
   nonempty : ctl ≠ []
   bases : ∀ t ∈ ctl, t.base ≤ curBase ctl
+  aligned : ∀ t ∈ ctl, t.target.toNat % 4 = 0
 
 /-- The values that a branch to `t` carries, the first `t.arity` of `vs`, top first, lie in the
 operand slots of the frame `fr` from the height `t.base` up, for the bias `b`. -/

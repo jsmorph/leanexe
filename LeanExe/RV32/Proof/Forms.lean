@@ -202,7 +202,7 @@ theorem State.base_withPc (b : Nat) (s : State) (p : UInt32) :
 
 theorem State.base_setX (b : Nat) (s : State) (r : Fin 8) (v : UInt32) (h : r.val ≠ 2) :
     (s.setX r v).base b = s.base b := by
-  unfold State.base; rw [State.sp_setX, if_neg h]
+  unfold State.base; simp [State.sp_setX, h]
 
 /-- The loads of the slot at the offset `x` from the base into x3 and x4. -/
 theorem slotRun_ld34 (w : State) {b x : Nat} (h1 : b ≤ x + 2048) (h2 : x + 4 < b + 2048) :
