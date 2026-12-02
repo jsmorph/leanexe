@@ -519,6 +519,7 @@ public import LeanExe.RV32.Proof.Slots
 public import LeanExe.RV32.Proof.Sim
 public import LeanExe.RV32.Proof.Simulation
 public import LeanExe.RV32.Proof.Step
+public import LeanExe.RV32.Proof.StepCall
 public import LeanExe.RV32.Proof.Store
 public import LeanExe.RV32.Proof.Straight
 public import LeanExe.Runtime.Defs
