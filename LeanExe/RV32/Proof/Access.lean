@@ -452,4 +452,289 @@ theorem run_bounds {b : Nat} {A : AreaShared} {x off : Nat} {a : UInt32} {o1 o2 
     show A.memory + u3.x 3 = _
     rw [u33]
 
+/-! ## `load64` -/
+
+/-- The outcome of a `load64` inside memory from an address whose slot holds the words `lo` and
+0. -/
+theorem load_outcome {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UInt32}
+    {off : UInt32} {α : Type} {st : Store α} {sl : Locals} {ms : State} {A : AreaShared}
+    {bs : List Instr} (h0 : off.toNat < 2048) (h1 : off.toNat + 4 < 2048) {vs : List Value}
+    {lo : UInt32} (hA : E.area = some A) (hb1 : curBase ctl + 1 ≤ σs.length)
+    (hoff : off.toNat ≤ 2040) (hlt : σs.length - 1 < E.frame.height) (ha : a.toNat % 4 = 0)
+    (hbs : boundsCode E.bias A (E.frame.opAt (σs.length - 1)) off.toNat a = .ok bs)
+    (hcode : CodeAt code a (bs ++ [.lw 3 5 ⟨off.toNat, by omega⟩,
+      .lw 4 5 ⟨off.toNat + 4, by omega⟩] ++ st2 E.bias 3 4 (E.frame.opAt (σs.length - 1))))
+    (hinv : Inv P E σs sl ms) (hsr : StoreOk P E.toShared st ms) (hpc : ms.pc = a)
+    (hvl : vs.length = σs.length - 1)
+    (hbelow : ∀ h v, vs.reverse[h]? = some v → ValAt E.bias ms (E.frame.opAt h) v)
+    (hty : Typed σs.tail vs)
+    (hlo : load32 ms.mem (ms.base E.bias + UInt32.ofNat (E.frame.opAt (σs.length - 1))) = lo)
+    (hhi : load32 ms.mem (ms.base E.bias + UInt32.ofNat (E.frame.opAt (σs.length - 1) + 4)) = 0)
+    (hin : lo.toNat + off.toNat + 8 ≤ st.mem.pages * 65536)
+    (hal : (lo.toNat + off.toNat) % 8 = 0) :
+    Outcome P σ code E ctl (some (.i64 :: σs.tail))
+      (after a (bs ++ [Instr.lw 3 5 ⟨off.toNat, by omega⟩,
+        Instr.lw 4 5 ⟨off.toNat + 4, by omega⟩] ++
+        st2 E.bias 3 4 (E.frame.opAt (σs.length - 1))).length)
+      (.Fallthrough st { sl with values := .i64 (st.mem.read64 (lo + off)) :: vs }) 17 ms := by
+  have hsrA := hsr A hA
+  obtain ⟨hsz, hp1, hp2⟩ := hsrA.size_toNat
+  obtain ⟨hk8, hklr, hlrs⟩ := E.frame.opAt_bounds hlt
+  have hfit := hinv.frame.fits
+  have hbA := hsrA.below
+  unfold areaSize areaPages at hbA
+  have hlim := toNat_lt32 E.limit
+  obtain ⟨c0, c1, o1, o2, -, -, -, -, -, -, -, -, rfl⟩ := gen_bounds hbs
+  obtain ⟨cBL, cS⟩ := CodeAt.append.mp hcode
+  obtain ⟨cB, cL⟩ := CodeAt.append.mp cBL
+  have hwh : WordOk P A.header := by
+    simpa using hsrA.word (o := 0) (by decide) (by unfold areaSize areaPages; omega)
+  rw [← hpc] at cB
+  obtain ⟨t, rt, pt, kt, mt, x5t⟩ := run_bounds (P := P) (σ := σ) cB rfl (by rw [hpc]; exact ha)
+    c0 c1 (hinv.frame.word (by omega) (by omega)) (hinv.frame.word (by omega) (by omega)) hwh
+    hoff hhi (by rw [hlo, hsz]; omega)
+  rw [hlo] at x5t
+  have hm0 : t.x 5 + UInt32.ofNat off.toNat =
+      A.header + UInt32.ofNat (4096 + (lo.toNat + off.toNat)) := by
+    rw [x5t, memAddr]
+  have hm1 : t.x 5 + UInt32.ofNat (off.toNat + 4) =
+      A.header + UInt32.ofNat (4096 + (lo.toNat + off.toNat) + 4) := by
+    rw [x5t, memAddr, show 4096 + (lo.toNat + (off.toNat + 4)) =
+      4096 + (lo.toNat + off.toNat) + 4 by omega]
+  replace cL := cL.at_eq (b := t.pc) (by rw [pt, hpc]; addr_eq)
+  obtain ⟨u, ru, pu, ku, mu, x3u, x4u⟩ := steps_lw34 (P := P) (σ := σ) h0 h1 cL
+    (by rw [hm0]; exact hsrA.word (by omega) (by unfold areaSize areaPages; omega))
+    (by rw [hm1]; exact hsrA.word (by omega) (by unfold areaSize areaPages; omega))
+  obtain ⟨e0, e1⟩ := hsrA.load (y := lo.toNat + off.toNat) hin
+  have hy : UInt32.ofNat (lo.toNat + off.toNat) = lo + off := by
+    rw [UInt32.ofNat_add, UInt32.ofNat_toNat, UInt32.ofNat_toNat]
+  rw [hy] at e0 e1
+  rw [hm0, mt, e0] at x3u
+  rw [hm1, mt, e1] at x4u
+  have hbu : u.base E.bias = ms.base E.bias := by unfold State.base; rw [ku.sp, kt.sp]
+  have hok : SlotsOk P u.sp (st2 E.bias 3 4 (E.frame.opAt (σs.length - 1))) :=
+    slotsOk_sw (ms := u) c0 (by omega)
+      (by rw [hbu]; exact hinv.frame.word (by omega) (by omega))
+      (slotsOk_sw (by omega) c1 (by rw [hbu]; exact hinv.frame.word (by omega) (by omega))
+      (slotsOk_nil _))
+  replace cS := cS.at_eq (b := u.pc) (by rw [pu, pt, hpc]; addr_eq)
+  obtain ⟨rv, pv, kv⟩ := steps_slots (σ := σ) hok cS
+  have mv := slotRun_st2 (P := P) (σ := σ) u 3 4 c0 c1
+  rw [hbu, mu, mt, x3u, x4u] at mv
+  generalize hz : slotRun P σ (st2 E.bias 3 4 (E.frame.opAt (σs.length - 1))) u = z
+    at rv pv kv mv
+  refine (outcome_store (z := z) (r := .i64 (st.mem.read64 (lo + off))) hinv hsr
+    (rt.trans (ru.trans rv)) ?_
+    (by rw [kv.sp, ku.sp, kt.sp]) (by rw [kv.trace, ku.trace, kt.trace])
+    (by rw [kv.reads, ku.reads, kt.reads]) mv hlt (by omega) hvl hbelow ⟨rfl, rfl⟩
+    (Typed.cons (t := .i64) trivial hty)).mono
+    (by simp only [st2, List.length_cons, List.length_nil]; omega)
+  rw [pv, pu, pt, hpc]
+  addr_eq
+
+theorem sim_load64 (F : Nat) (off : UInt32) : InstrSim P σ code F (.load64 off) := by
+  intro E ctl σs a is fin hgen hcode ha _ hb _ α m st sl ms hinv hsr hpc hal need D _ _ _
+  obtain ⟨A, hA, hb1, hhead, hoff, hlt, bs, h0, h1, hbs, rfl, rfl⟩ := gen_load64 hgen
+  cases F with
+  | zero => simp only [execOne.eq_def, Outcome]
+  | succ f =>
+      have hali := alignedOne_load64 (hal (by rw [hA]; rfl)).2
+      have hh := hinv.len
+      obtain ⟨w, vs, hv⟩ : ∃ w vs, sl.values = w :: vs := by
+        cases hvs : sl.values with
+        | nil => rw [hvs] at hh; simp at hh; omega
+        | cons w vs => exact ⟨w, vs, rfl⟩
+      have hvl : vs.length = σs.length - 1 := by
+        rw [hv, List.length_cons] at hh; exact Nat.eq_sub_of_add_eq hh
+      have htop := hinv.stack vs.length w (by
+        rw [hv, List.reverse_cons, List.getElem?_append_right (by simp), List.length_reverse,
+          Nat.sub_self, List.getElem?_cons_zero])
+      rw [hvl] at htop
+      have hty := hinv.types
+      rw [hv] at hty
+      have hbelow : ∀ h v, vs.reverse[h]? = some v → ValAt E.bias ms (E.frame.opAt h) v :=
+        fun h v hv' => hinv.stack h v (by
+          rw [hv, getElem?_reverse_cons (getElem?_reverse_lt hv')]; exact hv')
+      obtain ⟨-, hp1, hp2⟩ := (hsr A hA).size_toNat
+      cases w
+      case i32 x =>
+        simp only [execOne.eq_def, hv]
+        split
+        · trivial
+        · rename_i hnot
+          have hin : x.toNat + off.toNat + 8 ≤ st.mem.pages * 65536 := by omega
+          exact (load_outcome h0 h1 hA hb1 hoff hlt ha hbs hcode hinv hsr hpc hvl hbelow hty.tail
+            htop.1 htop.2 hin (hali.1 x vs hv hin)).mono (le_costOne_plain rfl rfl)
+      case i64 x =>
+        simp only [execOne.eq_def, hv]
+        split
+        · trivial
+        · rename_i hnot
+          have hin : x.toNat + off.toNat + 8 ≤ st.mem.pages * 65536 := by omega
+          have hxl : x.toUInt32.toNat = x.toNat := by
+            rw [UInt64.toNat_toUInt32]; simp only [Nat.reducePow]; omega
+          have hhi : (x >>> 32).toUInt32 = 0 := by
+            apply UInt32.toNat_inj.mp
+            rw [toNat_hi64, Nat.div_eq_of_lt (by omega)]
+            rfl
+          exact (load_outcome h0 h1 hA hb1 hoff hlt ha hbs hcode hinv hsr hpc hvl hbelow hty.tail
+            htop.1 (by rw [htop.2, hhi]) (by rw [hxl]; exact hin) (hali.2 x vs hv hin)).mono
+            (le_costOne_plain rfl rfl)
+      all_goals (simp only [execOne.eq_def, hv]; trivial)
+
+/-! ## `store64` -/
+
+/-- The outcome of a `store64` of `val` inside memory at an address whose slot holds the words `lo`
+and 0. -/
+theorem store_outcome {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UInt32}
+    {off : UInt32} {α : Type} {st : Store α} {sl : Locals} {ms : State} {A : AreaShared}
+    {bs : List Instr} (h0 : off.toNat < 2048) (h1 : off.toNat + 4 < 2048) {vs : List Value}
+    {val : UInt64} {lo : UInt32} {adr : Value} (hA : E.area = some A)
+    (hb2 : curBase ctl + 2 ≤ σs.length) (hoff : off.toNat ≤ 2040)
+    (hlt : σs.length - 1 < E.frame.height) (ha : a.toNat % 4 = 0)
+    (c2 : E.bias ≤ E.frame.opAt (σs.length - 1) + 2048)
+    (c3 : E.frame.opAt (σs.length - 1) + 4 < E.bias + 2048)
+    (hbs : boundsCode E.bias A (E.frame.opAt (σs.length - 2)) off.toNat a = .ok bs)
+    (hcode : CodeAt code a (bs ++ ld2 E.bias 3 4 (E.frame.opAt (σs.length - 1)) ++
+      [swImm 3 5 ⟨off.toNat, by omega⟩, swImm 4 5 ⟨off.toNat + 4, by omega⟩]))
+    (hinv : Inv P E σs sl ms) (hsr : StoreOk P E.toShared st ms) (hpc : ms.pc = a)
+    (hv : sl.values = .i64 val :: adr :: vs)
+    (hlo : load32 ms.mem (ms.base E.bias + UInt32.ofNat (E.frame.opAt (σs.length - 2))) = lo)
+    (hhi : load32 ms.mem (ms.base E.bias + UInt32.ofNat (E.frame.opAt (σs.length - 2) + 4)) = 0)
+    (hin : lo.toNat + off.toNat + 8 ≤ st.mem.pages * 65536)
+    (hal : (lo.toNat + off.toNat) % 8 = 0) :
+    Outcome P σ code E ctl (some (σs.drop 2))
+      (after a (bs ++ ld2 E.bias 3 4 (E.frame.opAt (σs.length - 1)) ++
+        [swImm 3 5 ⟨off.toNat, by omega⟩, swImm 4 5 ⟨off.toNat + 4, by omega⟩]).length)
+      (.Fallthrough { st with mem := st.mem.write64 (lo + off) val } { sl with values := vs })
+      17 ms := by
+  have hsrA := hsr A hA
+  obtain ⟨hsz, hp1, hp2⟩ := hsrA.size_toNat
+  have hlim := hinv.frame.limit
+  have hh := hinv.len
+  have hvl : vs.length = σs.length - 2 := by rw [hv] at hh; simp at hh; omega
+  obtain ⟨hk8, hklr, hlrs⟩ := E.frame.opAt_bounds hlt
+  obtain ⟨hj8, hjlr, -⟩ := E.frame.opAt_bounds (k := σs.length - 2) (by omega)
+  have hfit := hinv.frame.fits
+  have hbA := hsrA.below
+  unfold areaSize areaPages at hbA
+  have hlimN := toNat_lt32 E.limit
+  obtain ⟨b0, b1, o1, o2, -, -, -, -, -, -, -, -, rfl⟩ := gen_bounds hbs
+  obtain ⟨cBL, cS⟩ := CodeAt.append.mp hcode
+  obtain ⟨cB, cL⟩ := CodeAt.append.mp cBL
+  have hwh : WordOk P A.header := by
+    simpa using hsrA.word (o := 0) (by decide) (by unfold areaSize areaPages; omega)
+  rw [← hpc] at cB
+  obtain ⟨t, rt, pt, kt, mt, x5t⟩ := run_bounds (P := P) (σ := σ) cB rfl (by rw [hpc]; exact ha)
+    b0 b1 (hinv.frame.word (by omega) (by omega)) (hinv.frame.word (by omega) (by omega)) hwh
+    hoff hhi (by rw [hlo, hsz]; omega)
+  rw [hlo] at x5t
+  -- the loads of the value
+  have hbt : t.base E.bias = ms.base E.bias := by unfold State.base; rw [kt.sp]
+  have hokL : SlotsOk P t.sp (ld2 E.bias 3 4 (E.frame.opAt (σs.length - 1))) :=
+    slotsOk_lw (ms := t) (t := 3) (by decide) c2 (by omega)
+      (by rw [hbt]; exact hinv.frame.word (by omega) (by omega))
+      (slotsOk_lw (t := 4) (by decide) (by omega) c3
+        (by rw [hbt]; exact hinv.frame.word (by omega) (by omega)) (slotsOk_nil _))
+  replace cL := cL.at_eq (b := t.pc) (by rw [pt, hpc]; addr_eq)
+  obtain ⟨ru, pu, ku⟩ := steps_slots (σ := σ) hokL cL
+  obtain ⟨mu, -, x3u, x4u, x5u, -, -, -⟩ := slotRun_ld34 (P := P) (σ := σ) t c2 c3
+  generalize hu : slotRun P σ (ld2 E.bias 3 4 (E.frame.opAt (σs.length - 1))) t = u
+    at ru pu ku mu x3u x4u x5u
+  rw [mt, hbt] at x3u x4u
+  rw [x5t] at x5u
+  -- the stores
+  have hm0 : u.x 5 + UInt32.ofNat off.toNat =
+      A.header + UInt32.ofNat (4096 + (lo.toNat + off.toNat)) := by
+    rw [x5u, memAddr]
+  have hm1 : u.x 5 + UInt32.ofNat (off.toNat + 4) =
+      A.header + UInt32.ofNat (4096 + (lo.toNat + off.toNat) + 4) := by
+    rw [x5u, memAddr, show 4096 + (lo.toNat + (off.toNat + 4)) =
+      4096 + (lo.toNat + off.toNat) + 4 by omega]
+  replace cS := cS.at_eq (b := u.pc) (by rw [pu, pt, hpc]; addr_eq)
+  obtain ⟨v, rv, pv, kv, mv⟩ := steps_sw34 (P := P) (σ := σ) h0 h1 cS
+    (by rw [hm0]; exact hsrA.word (by omega) (by unfold areaSize areaPages; omega))
+    (by rw [hm1]; exact hsrA.word (by omega) (by unfold areaSize areaPages; omega))
+  have htop := hinv.stack (σs.length - 1) (.i64 val) (by
+    rw [hv, List.reverse_cons, List.getElem?_append_right (by simp; omega), List.length_reverse]
+    simp only [List.length_cons]
+    rw [show σs.length - 1 - (vs.length + 1) = 0 by omega, List.getElem?_cons_zero])
+  obtain ⟨hv0, hv1⟩ := htop
+  rw [hm0, hm1, mu, mt, x3u, x4u, hv0, hv1] at mv
+  have hy : UInt32.ofNat (lo.toNat + off.toNat) = lo + off := by
+    rw [UInt32.ofNat_add, UInt32.ofNat_toNat, UInt32.ofNat_toNat]
+  have hab : AboveSame (ms.base E.bias) ms v :=
+    aboveSame_store2 (lim := E.limit) (by have := hlim.2; omega) (by omega) mv
+  have hvsp : v.sp = ms.sp := by rw [kv.sp, ku.sp, kt.sp]
+  refine ⟨σs.drop 2, rfl, v, (rt.trans (ru.trans rv)).mono
+    (by simp only [ld2, List.length_cons, List.length_nil]; omega), ?_, hvsp,
+    by rw [kv.trace, ku.trace, kt.trace], by rw [kv.reads, ku.reads, kt.reads],
+    BodyKeeps.of_above hinv.frame hab,
+    Below.of_above hinv.frame (by have := hinv.height; omega) hab,
+    Inv.pop_above hinv (fun h w hw => by
+      have hl := getElem?_reverse_lt hw
+      rw [hv, getElem?_reverse_cons (show h < (adr :: vs).length by simp; omega),
+        getElem?_reverse_cons hl]
+      exact hw)
+      (by rw [hv]; simp only [List.length_cons]; omega)
+      (by have := hinv.types.drop 2; rw [hv] at this; simpa using this) hvsp hab,
+      fun A' hA' => ?_⟩
+  · rw [pv, pu, pt, hpc]
+    addr_eq
+  · rw [hA] at hA'
+    cases hA'
+    rw [← hy]
+    exact hsrA.write hin mv
+
+theorem sim_store64 (F : Nat) (off : UInt32) : InstrSim P σ code F (.store64 off) := by
+  intro E ctl σs a is fin hgen hcode ha _ hb _ α m st sl ms hinv hsr hpc hal need D _ _ _
+  obtain ⟨A, hA, hb2, hhead, hsnd, hoff, hlt, c2, c3, bs, h0, h1, hbs, rfl, rfl⟩ :=
+    gen_store64 hgen
+  cases F with
+  | zero => simp only [execOne.eq_def, Outcome]
+  | succ f =>
+      have hali := alignedOne_store64 (hal (by rw [hA]; rfl)).2
+      have hh := hinv.len
+      obtain ⟨-, hp1, hp2⟩ := (hsr A hA).size_toNat
+      by_cases hshape : ∃ val w vs, sl.values = .i64 val :: w :: vs
+      · obtain ⟨val, w, vs, hv⟩ := hshape
+        have hvl : vs.length = σs.length - 2 := by rw [hv] at hh; simp at hh; omega
+        have haddr := hinv.stack vs.length w (by
+          rw [hv, List.reverse_cons, List.reverse_cons, List.append_assoc,
+            List.getElem?_append_right (by simp), List.length_reverse, Nat.sub_self]
+          rfl)
+        rw [hvl] at haddr
+        cases w
+        case i32 x =>
+          simp only [execOne.eq_def, hv]
+          split
+          · trivial
+          · rename_i hnot
+            have hin : x.toNat + off.toNat + 8 ≤ st.mem.pages * 65536 := by omega
+            exact (store_outcome h0 h1 hA hb2 hoff hlt ha c2 c3 hbs hcode hinv hsr hpc hv
+              haddr.1 haddr.2 hin (hali.1 val x vs hv hin)).mono (le_costOne_plain rfl rfl)
+        case i64 x =>
+          simp only [execOne.eq_def, hv]
+          split
+          · trivial
+          · rename_i hnot
+            have hin : x.toNat + off.toNat + 8 ≤ st.mem.pages * 65536 := by omega
+            have hxl : x.toUInt32.toNat = x.toNat := by
+              rw [UInt64.toNat_toUInt32]; simp only [Nat.reducePow]; omega
+            have hhi : (x >>> 32).toUInt32 = 0 := by
+              apply UInt32.toNat_inj.mp
+              rw [toNat_hi64, Nat.div_eq_of_lt (by omega)]
+              rfl
+            exact (store_outcome h0 h1 hA hb2 hoff hlt ha c2 c3 hbs hcode hinv hsr hpc hv
+              haddr.1 (by rw [haddr.2, hhi]) (by rw [hxl]; exact hin)
+              (hali.2 val x vs hv hin)).mono (le_costOne_plain rfl rfl)
+        all_goals (simp only [execOne.eq_def, hv]; trivial)
+      · simp only [execOne.eq_def]
+        split
+        · rename_i val x vs hv
+          exact absurd ⟨val, .i32 x, vs, hv⟩ hshape
+        · rename_i val x vs hv
+          exact absurd ⟨val, .i64 x, vs, hv⟩ hshape
+        · trivial
+
 end LeanExe.RV32

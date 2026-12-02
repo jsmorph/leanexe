@@ -158,8 +158,9 @@ macro "addr_eq" : tactic =>
   `(tactic| (
       apply UInt32.toNat_inj.mp
       simp only [after_eq, UInt32.toNat_add, UInt32.toNat_ofNat, UInt32.toNat_ofNat', liWord, ld2,
-        st2, List.length_append, List.length_cons, List.length_nil, toNat_ofInt32, Int.reduceMod,
-        Int.reduceToNat, Nat.reducePow, Nat.reduceAdd, Nat.reduceMul, Nat.reduceMod] <;>
+        st2, boundsList, List.length_append, List.length_cons, List.length_nil, toNat_ofInt32,
+        Int.reduceMod, Int.reduceToNat, Nat.reducePow, Nat.reduceAdd, Nat.reduceMul,
+        Nat.reduceMod] <;>
       omega))
 
 theorem liWord_ops (d : Fin 8) (hd : d.val ≠ 1 ∧ d.val ≠ 2) (w : Nat) :
