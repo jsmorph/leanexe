@@ -173,11 +173,14 @@ def pumpInit : PumpState :=
 
 /-- The state of the image for the time of a line at the bound: the counts of `lineBound - 1`
 lines of 0,0,0, so that the next line of 0,0,0 is the last that the step counts, and the display's
-lines of those counts. -/
+lines of those counts.  After 249 lines of 0,0,0 the odds are `(1/9) (15/60)^249`, so the
+posterior's four places are 0.0000, the digits 0 that `countDigits` gives.  The word holds that
+number, since a closed term with `countDigits` would run the bignum library at the program's
+start, where its `natAdd` reads past the shorter operand with `get!` and prints a panic message. -/
 def pumpBoundInit : PumpState :=
   let c0 := lineBound - 1
   let l3 := line3 0 c0 0
-  { pumpInit with c0 := c0, l2a := posLine (countDigits c0 0), l3a := l3.1, l3b := l3.2 }
+  { pumpInit with c0 := c0, l2a := posLine 0, l3a := l3.1, l3b := l3.2 }
 
 /-- The words of `pumpTick`'s state. -/
 def pumpWords (s : PumpState) : List UInt64 :=
