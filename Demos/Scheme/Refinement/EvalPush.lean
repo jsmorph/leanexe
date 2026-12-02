@@ -65,34 +65,39 @@ theorem EvalOk.alloc0 {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT :
     obtain ⟨x, hx⟩ := he.symsWf i hlt hk
     exact ⟨x, hx.keep (keep_alloc (fun _ => none) hm kind a b c d) (by omega)⟩
 
-/-- A step that pushes a frame of subkind `sub` with the fields `b` and `cc` and evaluates the
-code `x` in the same environment.  `hk` builds the continuation of the new frame in the arena after
-the allocation. -/
+/-- The source location that a step of the evaluator takes from the kind word `kind` of a code
+node or a frame: its count, or `loc` when the count is 0. -/
+def locOf (m : Machine) (kind : UInt64) : UInt64 :=
+  if countOf kind != 0 then countOf kind else m.loc
+
+/-- A step that pushes a frame of subkind `sub` with the count `n` and the fields `b` and `cc`,
+sets `loc` to `lc`, and evaluates the code `x` in the same environment.  `hk` builds the
+continuation of the new frame in the arena after the allocation. -/
 theorem stepEnd_push {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine}
-    {c : Config} {sub b cc x : UInt64} {e : Expr} {ρ : Env} {k' : List Frame} {s : State}
+    {c : Config} {sub n lc b cc x : UInt64} {e : Expr} {ρ : Env} {k' : List Frame} {s : State}
     (hT : T.Stable) (he : EvalOk φ T m s) (hmode : m.mode = EVAL) (hsub : sub < 65536)
     (hcost : stepCost pc c = 8)
     (hx : RunCode φ m.heap m.top.toNat (ρ.map Prod.fst) x e)
     (henv : EnvRep φ m.heap m.top.toNat m.env ρ)
     (hk : ∀ h1 : Array Slot, Keep φ m.heap m.top.toNat h1 →
-      h1[m.top.toNat]! = ⟨mkKind K_FRAME sub 0, m.k, b, cc, 0⟩ → m.top.toNat < 2 ^ 24 →
+      h1[m.top.toNat]! = ⟨mkKind K_FRAME sub n, m.k, b, cc, 0⟩ → m.top.toNat < 2 ^ 24 →
       KontRep φ h1 (m.top.toNat + 1) T (ref m.top.toNat) k') :
-    StepEnd pc T φ m { pushFrame m sub b cc 0 with x := x } c (.eval e ρ k' s) := by
+    StepEnd pc T φ m { pushFrameN m sub n b cc 0 with x := x, loc := lc } c (.eval e ρ k' s) := by
   have hm := he.inv
   by_cases h : m.top < m.cap
   · have hlt : m.top.toNat < 2 ^ 24 := by
       have := hm.top_le; have := hm.cap_le
       have : m.top.toNat < m.cap.toNat := h
       omega
-    have hka := keep_alloc φ hm (mkKind K_FRAME sub 0) m.k b cc 0
-    have hslot := allocSlot_get hm h (mkKind K_FRAME sub 0) m.k b cc 0 m.top.toNat
+    have hka := keep_alloc φ hm (mkKind K_FRAME sub n) m.k b cc 0
+    have hslot := allocSlot_get hm h (mkKind K_FRAME sub n) m.k b cc 0 m.top.toNat
     rw [if_pos rfl] at hslot
-    have htop := allocSlot_top hm h (mkKind K_FRAME sub 0) m.k b cc 0
-    have hev := he.alloc0 hT h (mkKind K_FRAME sub 0) m.k b cc 0
-      (by rw [kindByte_frame sub 0 hsub (by decide)]; decide)
-    have hpush : pushFrame m sub b cc 0 =
-        { allocSlot m (mkKind K_FRAME sub 0) m.k b cc 0 with k := ref m.top.toNat } := by
-      simp only [pushFrame, allocSlot_val hm h]
+    have htop := allocSlot_top hm h (mkKind K_FRAME sub n) m.k b cc 0
+    have hev := he.alloc0 hT h (mkKind K_FRAME sub n) m.k b cc 0
+      (by rw [kindByte_frame sub n hsub]; decide)
+    have hpush : pushFrameN m sub n b cc 0 =
+        { allocSlot m (mkKind K_FRAME sub n) m.k b cc 0 with k := ref m.top.toNat } := by
+      simp only [pushFrameN, allocSlot_val hm h]
     rw [hpush]
     refine ⟨φ, Grows.refl φ m.heap _, hka, by rw [allocSlot_ok h]; exact ⟨rfl, rfl, rfl, rfl⟩,
       Or.inr ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_⟩⟩
@@ -101,18 +106,18 @@ theorem stepEnd_push {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
     · show RunCode φ (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat _ x e
       rw [htop]; exact hx.keep hka (fun _ _ e => e) (by omega)
     · show EnvRep φ (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat
-        (allocSlot m (mkKind K_FRAME sub 0) m.k b cc 0).env ρ
-      rw [htop, show (allocSlot m (mkKind K_FRAME sub 0) m.k b cc 0).env = m.env by
+        (allocSlot m (mkKind K_FRAME sub n) m.k b cc 0).env ρ
+      rw [htop, show (allocSlot m (mkKind K_FRAME sub n) m.k b cc 0).env = m.env by
         rw [allocSlot_ok h]]
       exact henv.keep hka (fun _ _ e => e) (by omega)
     · show KontRep φ (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat T _ k'
       rw [htop]; exact hk _ hka hslot hlt
     · exact hev.congr rfl rfl rfl rfl rfl rfl rfl
-    · show (allocSlot m (mkKind K_FRAME sub 0) m.k b cc 0).top.toNat ≤ _
+    · show (allocSlot m (mkKind K_FRAME sub n) m.k b cc 0).top.toNat ≤ _
       rw [htop, hcost]; omega
-  · have hf : pushFrame m sub b cc 0 =
+  · have hf : pushFrameN m sub n b cc 0 =
         { m with status := S_SPACE, detail := 0, mode := DONE, k := m.val } := by
-      unfold pushFrame; rw [allocSlot_full h, fail_eq he.live]
+      unfold pushFrameN; rw [allocSlot_full h, fail_eq he.live]
     rw [hf]
     refine ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
       Or.inl ⟨rfl, ?_⟩⟩
@@ -125,12 +130,12 @@ theorem evalStep_slot {m : Machine} {lo hi i : Nat} {sub : UInt64}
     slotAt m.heap m.x = m.heap[i]! ∧ subOf (m.heap[i]!).kind = sub := by
   have hi24 : i < 2 ^ 61 := by have := hat.2.2.2.2.1; omega
   refine ⟨by rw [hat.1]; exact slotAt_ref _ hi24, ?_⟩
-  rw [hat.2.2.2.2.2]; exact subOf_mkKind (by decide) hsub (by decide)
+  exact hat.sub_eq hsub
 
 /-- The frame at the allocation index in the arena after the allocation. -/
-theorem frameAt_new {h1 : Array Slot} {t : Nat} {sub : UInt64} {a b c d : UInt64}
-    (hslot : h1[t]! = ⟨mkKind K_FRAME sub 0, a, b, c, d⟩) (hpos : 1 ≤ t) (hlt : t < 2 ^ 24) :
-    FrameAt h1 (t + 1) (ref t) t sub 0 := ⟨⟨rfl, hpos, by omega, hlt⟩, by rw [hslot]⟩
+theorem frameAt_new {h1 : Array Slot} {t : Nat} {sub n : UInt64} {a b c d : UInt64}
+    (hslot : h1[t]! = ⟨mkKind K_FRAME sub n, a, b, c, d⟩) (hpos : 1 ≤ t) (hlt : t < 2 ^ 24) :
+    FrameAt h1 (t + 1) (ref t) t sub n := ⟨⟨rfl, hpos, by omega, hlt⟩, by rw [hslot]⟩
 
 /-- A call evaluates its operator first (§4.1.3), above a frame `E_FN` that holds the operands. -/
 theorem eval_app (names : Array UInt64) (src : LeanExe.Bytes)
@@ -145,8 +150,9 @@ theorem eval_app (names : Array UInt64) (src : LeanExe.Bytes)
   cases hcode with
   | @app _ _ i _ _ hat hf hargs hlen =>
     obtain ⟨hslot, hsub⟩ := evalStep_slot hat (by decide)
-    have hstep : evalStep m = { pushFrame m E_FN (m.heap[i]!).b m.env 0 with x := (m.heap[i]!).a } := by
-      unfold evalStep; simp only [hslot, hsub]; simp [C_CONST, C_LREF, C_GREF, C_APP]
+    have hstep : evalStep m = { pushFrameN m E_FN (locOf m (m.heap[i]!).kind) (m.heap[i]!).b m.env 0
+        with x := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind } := by
+      unfold evalStep locOf; simp only [hslot, hsub]; simp [C_CONST, C_LREF, C_GREF, C_APP]
     refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
     rw [step_EVAL names src hmode, hstep]
     refine stepEnd_push hT he hmode (by decide) rfl ⟨lo, hi, hlohi, hhi, hf⟩ henv
@@ -184,8 +190,9 @@ theorem eval_ite (names : Array UInt64) (src : LeanExe.Bytes)
     · have hfa : fa m.heap (m.heap[i]!).a = (m.heap[j]!).a := by
         unfold fa; rw [hatj.1, slotAt_ref _ (by have := hatj.2.2.2.2.1; omega)]
       have hstep : evalStep m =
-          { pushFrame m E_IF (m.heap[i]!).a m.env 0 with x := (m.heap[j]!).a } := by
-        unfold evalStep; simp only [hslot, hsub, hfa]
+          { pushFrameN m E_IF (locOf m (m.heap[i]!).kind) (m.heap[i]!).a m.env 0
+            with x := (m.heap[j]!).a, loc := locOf m (m.heap[i]!).kind } := by
+        unfold evalStep locOf; simp only [hslot, hsub, hfa]
         simp [C_CONST, C_LREF, C_GREF, C_APP, C_LAMBDA, C_IF]
       refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
       rw [step_EVAL names src hmode, hstep]
@@ -219,8 +226,9 @@ theorem eval_set (names : Array UInt64) (src : LeanExe.Bytes)
   | @lset _ _ i _ n _ hat ha hn24 hsi he' =>
     obtain ⟨hslot, hsub⟩ := evalStep_slot hat (by decide)
     have hstep : evalStep m =
-        { pushFrame m E_LSET (m.heap[i]!).a m.env 0 with x := (m.heap[i]!).b } := by
-      unfold evalStep; simp only [hslot, hsub]
+        { pushFrameN m E_LSET (locOf m (m.heap[i]!).kind) (m.heap[i]!).a m.env 0
+          with x := (m.heap[i]!).b, loc := locOf m (m.heap[i]!).kind } := by
+      unfold evalStep locOf; simp only [hslot, hsub]
       simp [C_CONST, C_LREF, C_GREF, C_APP, C_LAMBDA, C_IF, C_LSET]
     rw [hstep]
     refine stepEnd_push hT he hmode (by decide) rfl ⟨lo, hi, hlohi, hhi, he'⟩ henv
@@ -231,8 +239,9 @@ theorem eval_set (names : Array UInt64) (src : LeanExe.Bytes)
   | @gset _ _ i y _ hat hsym hsi he' =>
     obtain ⟨hslot, hsub⟩ := evalStep_slot hat (by decide)
     have hstep : evalStep m =
-        { pushFrame m E_GSET (m.heap[i]!).a 0 0 with x := (m.heap[i]!).b } := by
-      unfold evalStep; simp only [hslot, hsub]
+        { pushFrameN m E_GSET (locOf m (m.heap[i]!).kind) (m.heap[i]!).a 0 0
+          with x := (m.heap[i]!).b, loc := locOf m (m.heap[i]!).kind } := by
+      unfold evalStep locOf; simp only [hslot, hsub]
       simp [C_CONST, C_LREF, C_GREF, C_APP, C_LAMBDA, C_IF, C_LSET, C_GSET]
     rw [hstep]
     refine stepEnd_push hT he hmode (by decide) rfl ⟨lo, hi, hlohi, hhi, he'⟩ henv

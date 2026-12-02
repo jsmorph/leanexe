@@ -52,19 +52,21 @@ theorem count_chain {h : Array Slot} {t : Nat} {l fuel : UInt64} {is : List Nat}
 def elemWord (h : Array Slot) (is : List Nat) (n j : Nat) : UInt64 :=
   if j < n then (h[is[j]!]!).a else 0
 
-/-- The chunk that the `q`-th step of `listToVector` allocates at slot `t + q`. -/
+/-- The chunk that the `q`-th step of `listToVector` allocates at slot `t + q` for `list->vector`,
+which flags every chunk of the mutable vector. -/
 def chunkSlot (h : Array Slot) (is : List Nat) (t n C q : Nat) : Slot :=
-  ⟨mkKind K_CHUNK CH_VALUES 0, if q = 0 then NONE else ref (t + q - 1),
+  ⟨mkKind K_CHUNK CH_VALUES 0 ||| MUTABLE, if q = 0 then NONE else ref (t + q - 1),
     elemWord h is n (3 * (C - 1 - q)), elemWord h is n (3 * (C - 1 - q) + 1),
     elemWord h is n (3 * (C - 1 - q) + 2)⟩
 
-/-- One step of the loop of `listToVector`. -/
-def chunkStep (lst n chunks : UInt64) (i : UInt64) (st : Machine × UInt64) : Machine × UInt64 :=
+/-- One step of the loop of `listToVector` with the mutability flag `flag`. -/
+def chunkStep (flag lst n chunks : UInt64) (i : UInt64) (st : Machine × UInt64) :
+    Machine × UInt64 :=
   let c := chunks - 1 - i
   let e0 := LeanExe.repeatWhile (3 * c) lst (fun _ => true) fun l => fb st.1.heap l
   let e1 := fb st.1.heap e0
   let e2 := fb st.1.heap e1
-  let m := allocSlot st.1 (mkKind K_CHUNK CH_VALUES 0) st.2 (fa st.1.heap e0)
+  let m := allocSlot st.1 (mkKind K_CHUNK CH_VALUES 0 ||| flag) st.2 (fa st.1.heap e0)
     (if 3 * c + 1 < n then fa st.1.heap e1 else 0) (if 3 * c + 2 < n then fa st.1.heap e2 else 0)
   (m, m.val)
 
@@ -72,7 +74,7 @@ theorem listToVector_eq (m : Machine) (lst flag : UInt64) :
     listToVector m lst flag =
       let n := (LeanExe.repeatWhile m.cap (lst, (0 : UInt64)) (fun s => isPair m.heap s.1)
         (fun s => (fb m.heap s.1, s.2 + 1))).2
-      let st := LeanExe.loop ((n + 2) / 3) (m, NONE) (chunkStep lst n ((n + 2) / 3))
+      let st := LeanExe.loop ((n + 2) / 3) (m, NONE) (chunkStep flag lst n ((n + 2) / 3))
       allocSlot st.1 (mkKind K_VECTOR 0 0 ||| flag) n st.2 0 0 := rfl
 
 theorem ofNat_toNat24 {a : Nat} (ha : a < 2 ^ 24) : (UInt64.ofNat a).toNat = a :=
@@ -144,7 +146,7 @@ space when fewer than `C` slots are free. -/
 theorem chunks_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {lst : UInt64}
     {is : List Nat} (hc : Chain m.heap m.top.toNat lst is) :
     let st := LeanExe.loop ((UInt64.ofNat is.length + 2) / 3) (m, NONE)
-      (chunkStep lst (UInt64.ofNat is.length) ((UInt64.ofNat is.length + 2) / 3))
+      (chunkStep MUTABLE lst (UInt64.ofNat is.length) ((UInt64.ofNat is.length + 2) / 3))
     (((is.length + 2) / 3 = 0 ∨ m.top.toNat + (is.length + 2) / 3 ≤ m.cap.toNat) ∧
       (∃ H T V, st.1 = { m with heap := H, top := T, val := V } ∧
         T.toNat = m.top.toNat + (is.length + 2) / 3 ∧ H.size = m.heap.size ∧
@@ -176,7 +178,7 @@ theorem chunks_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {lst : UInt64
     Or.inl ⟨rfl, m.heap, m.top, m.val, rfl, by omega, rfl, fun _ _ => rfl,
       fun q hq => absurd hq (by omega), Or.inl rfl⟩
   have hs : ∀ j s, j < ((UInt64.ofNat is.length + 2) / 3).toNat → P j s →
-      P (j + 1) (chunkStep lst (UInt64.ofNat is.length) ((UInt64.ofNat is.length + 2) / 3)
+      P (j + 1) (chunkStep MUTABLE lst (UInt64.ofNat is.length) ((UInt64.ofNat is.length + 2) / 3)
         (UInt64.ofNat j) s) := by
     rintro j ⟨M, a⟩ hjK (⟨ha, H, T, V, hM, hT, hHs, hag, hq, _⟩ | ⟨H, T, V, hM, hag, hlt, hle⟩)
     · simp only at ha hM
@@ -237,7 +239,7 @@ theorem chunks_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {lst : UInt64
         fun h => absurd (show T.toNat < m.cap.toNat from h) (by omega)),
         fail_of_status (show (spaceOf m H T V).status ≠ 0 from by show S_SPACE ≠ 0; decide)]
   have hfin := LeanExe.Dialect.loop_induction (n := (UInt64.ofNat is.length + 2) / 3)
-    (f := chunkStep lst (UInt64.ofNat is.length) ((UInt64.ofNat is.length + 2) / 3)) P h0
+    (f := chunkStep MUTABLE lst (UInt64.ofNat is.length) ((UInt64.ofNat is.length + 2) / 3)) P h0
     (fun j s hj hP => hs j s hj hP)
   rw [hK] at hfin
   subst ht hN hC
@@ -295,7 +297,7 @@ theorem listToVector_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {lst : 
         by_cases e : x = T.toNat
         · rw [if_pos e]; show kindByte VECM ≠ K_SYMBOL; decide
         · rw [if_neg e, show x = m.top.toNat + (x - m.top.toNat) by omega, hq _ (by omega)]
-          show kindByte (mkKind K_CHUNK CH_VALUES 0) ≠ K_SYMBOL; decide
+          show kindByte (mkKind K_CHUNK CH_VALUES 0 ||| MUTABLE) ≠ K_SYMBOL; decide
       · show mkRef T = _; rw [mkRef_eq_ref (by omega), hT]
       · show (H.set! _ _)[_]! = _
         rw [set_get hsz, if_pos hT.symm]
@@ -327,7 +329,7 @@ theorem allocAll_eq (s : State) : ∀ xs : List Val,
 
 /-- The chunks that `listToVector` allocated form the vector's chunk list. -/
 theorem chunkList_fresh {h : Array Slot} {T t C : Nat} (hpos : 1 ≤ t)
-    (hslots : ∀ q < C, (h[t + q]!).kind = mkKind K_CHUNK CH_VALUES 0 ∧
+    (hslots : ∀ q < C, (h[t + q]!).kind = mkKind K_CHUNK CH_VALUES 0 ||| MUTABLE ∧
       (h[t + q]!).a = (if q = 0 then NONE else ref (t + q - 1)))
     (h24 : t + C ≤ 2 ^ 24) (hT : t + C ≤ T) : ∀ C', C' ≤ C →
     ChunkList h T (chunkOk CH_VALUES true) (if C' = 0 then NONE else ref (t + C' - 1))
@@ -337,7 +339,7 @@ theorem chunkList_fresh {h : Array Slot} {T t C : Nat} (hpos : 1 ≤ t)
     rw [show freshSlots t (C' + 1) = (t + C') :: freshSlots t C' by
       simp [freshSlots, List.range_succ], if_neg (by omega)]
     obtain ⟨hk, ha⟩ := hslots C' (by omega)
-    refine ⟨⟨by congr 1, by omega, by omega, by omega⟩, by rw [hk]; decide, Or.inl hk, ?_⟩
+    refine ⟨⟨by congr 1, by omega, by omega, by omega⟩, by rw [hk]; decide, Or.inr ⟨rfl, hk⟩, ?_⟩
     rw [ha]; exact chunkList_fresh hpos hslots h24 hT C' (by omega)
 
 /-- The map after `list->vector`: the elements' locations from `L + 1` on the payload fields of the

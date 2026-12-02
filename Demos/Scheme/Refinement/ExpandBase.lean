@@ -116,8 +116,7 @@ theorem expandStep_const {m : Machine} {t : Nat} {d : Datum} (hd : DatumRep m.he
   have hnil : (m.x == NILV) = false := by
     rw [beq_eq_false_iff_ne]; intro e; exact hn (hd.eq_nil.mp e)
   unfold expandStep
-  simp only [isKind_datum hd, isPair_datum hd, hnil]
-  simp [hk, hp, hv]
+  simp [hk, hp, hv, hnil, isKind_datum hd, isPair_datum hd]
 
 /-- An atom or a string expands to the constant that quotes it. -/
 theorem expand_const (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {m : Machine}
@@ -142,7 +141,8 @@ theorem expand_const (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {m 
     have : m.top.toNat < m.cap.toNat := h
     omega
   have hat : CodeAt (node m C_CONST m.x 0 0).heap m.top.toNat (m.top.toNat + 1) (ref m.top.toNat)
-      m.top.toNat C_CONST := ⟨rfl, hs.inv.top_pos, le_rfl, Nat.lt_succ_self _, hlt, by rw [hslot]⟩
+      m.top.toNat C_CONST :=
+    ⟨rfl, hs.inv.top_pos, le_rfl, Nat.lt_succ_self _, hlt, 0, (congrArg Slot.kind hslot).trans rfl⟩
   refine .const hat ?_
   rw [hslot]
   exact hs.data.same hsame
@@ -163,16 +163,14 @@ theorem expand_nil_vec (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {
   · have hn : (m.x == NILV) = true := by rw [beq_iff_eq]; exact hs.data.eq_nil.mpr rfl
     have : expandStep m = syntaxError m M_EMPTY 0 := by
       unfold expandStep
-      simp only [isKind_datum hs.data, isPair_datum hs.data, hn]
-      simp [datumKind, K_SYMBOL, K_PAIR]
+      simp [datumKind, K_SYMBOL, K_PAIR, isKind_datum hs.data, isPair_datum hs.data, hn]
     rw [this]
     exact expEnd_error hs _ _ (by decide) rfl
   · have hn : (m.x == NILV) = false := by
       rw [beq_eq_false_iff_ne]; intro h; exact absurd (hs.data.eq_nil.mp h) (by simp)
     have : expandStep m = syntaxError m M_VECTOR 0 := by
       unfold expandStep
-      simp only [isKind_datum hs.data, isPair_datum hs.data, hn]
-      simp [datumKind, K_SYMBOL, K_PAIR, K_VECTOR]
+      simp [datumKind, K_SYMBOL, K_PAIR, K_VECTOR, isKind_datum hs.data, isPair_datum hs.data, hn]
     rw [this]
     exact expEnd_error hs _ _ (by decide) rfl
 
@@ -187,11 +185,12 @@ theorem expand_sym (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {m : 
   have hsym : SymObj m.heap m.top.toNat m.x s := hs.data.sym_inv
   have hkw := hsym.keywordOf
   have hk : isKind m.heap m.x K_SYMBOL = true := by rw [isKind_datum hs.data]; rfl
+  have hp : isPair m.heap m.x = false := by rw [isPair_datum hs.data]; rfl
   by_cases hkey : Demos.Scheme.Semantics.isKeyword s = true
   · have hne : (kwCode s != 0) = true := by simp [kwCode_keyword hkey]
     have : expandStep m = syntaxError m M_KEYWORD (kwCode s) := by
       unfold expandStep
-      simp only [hk, hkw, hne, ite_true]
+      simp only [hp, Bool.false_eq_true, ↓reduceIte, bne_self_eq_false, hk, hkw, hne]
     rw [this]
     have hex : Demos.Scheme.Semantics.expand (.sym s) = .error (.keyword s) := by
       simp [Demos.Scheme.Semantics.expand, hkey]
@@ -208,8 +207,7 @@ theorem expand_sym (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {m : 
       unfold varCode; rw [hlook]
     have hstep : expandStep m = expanded (varCode m m.x) (varCode m m.x).val := by
       unfold expandStep
-      simp only [hk, hkw, hz, ite_true]
-      rfl
+      simp only [hp, Bool.false_eq_true, ↓reduceIte, bne_self_eq_false, hk, hkw, hz]
     rw [hstep, hvar]
     have hlt : ∀ h : m.top < m.cap, m.top.toNat < 2 ^ 24 := fun h => by
       have := hs.inv.top_le; have := hs.inv.cap_le
@@ -224,16 +222,16 @@ theorem expand_sym (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {m : 
       obtain ⟨_, _, _, hslot, _⟩ := node_end hs.inv h C_LREF (UInt64.ofNat n) 0 0
       have hn24 : n < 2 ^ 24 := by
         have := scopeIndex_lt hsi; have := hs.len; omega
-      exact .lref ⟨rfl, hs.inv.top_pos, le_rfl, Nat.lt_succ_self _, hlt h, by rw [hslot]⟩
-        (by rw [hslot]) hn24 hsi
+      exact .lref ⟨rfl, hs.inv.top_pos, le_rfl, Nat.lt_succ_self _, hlt h, 0,
+        (congrArg Slot.kind hslot).trans rfl⟩ (by rw [hslot]) hn24 hsi
     | none =>
       have hr : scopeResult σ (.id s) = (σ.length, false) := by unfold scopeResult; rw [hsi]
       rw [hr]
       simp only [Bool.false_eq_true, ite_false]
       refine expEnd_node hs _ _ _ _ (by decide) (by unfold expCost datumCost; omega) fun h => ?_
       obtain ⟨_, _, _, hslot, hbelow⟩ := node_end hs.inv h C_GREF m.x 0 0
-      refine .gref ⟨rfl, hs.inv.top_pos, le_rfl, Nat.lt_succ_self _, hlt h, by rw [hslot]⟩
-        ?_ hsi
+      refine .gref ⟨rfl, hs.inv.top_pos, le_rfl, Nat.lt_succ_self _, hlt h, 0,
+        (congrArg Slot.kind hslot).trans rfl⟩ ?_ hsi
       rw [hslot]
       exact hsym.same (DataSame.of_agree hbelow)
 

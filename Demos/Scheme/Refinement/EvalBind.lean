@@ -294,22 +294,23 @@ theorem enterBody_ext {pc : Prim → List Val → State → Nat} {T : TopRel} {�
     · have hlt : M.top.toNat < 2 ^ 24 := by
         have := hM.cap_le; have : M.top.toNat < M.cap.toNat := h; omega
       have hjt : j < M.top.toNat := by have := hatj.2.2.2.1; omega
-      have hxa := Ext.alloc hM hx.live h (kind := mkKind K_FRAME E_SEQ 0) (by decide) M.k
+      have hxa := Ext.alloc hM hx.live h (kind := mkKind K_FRAME E_SEQ M.loc)
+        (by rw [kindByte_frame _ _ (by decide)]; decide) M.k
         (M.heap[j]!).b env 0
-      have hslot := allocSlot_get hM h (mkKind K_FRAME E_SEQ 0) M.k (M.heap[j]!).b env 0 M.top.toNat
+      have hslot := allocSlot_get hM h (mkKind K_FRAME E_SEQ M.loc) M.k (M.heap[j]!).b env 0 M.top.toNat
       rw [if_pos rfl] at hslot
-      have htop := allocSlot_top hM h (mkKind K_FRAME E_SEQ 0) M.k (M.heap[j]!).b env 0
-      have hfa : fa (allocSlot M (mkKind K_FRAME E_SEQ 0) M.k (M.heap[j]!).b env 0).heap body =
+      have htop := allocSlot_top hM h (mkKind K_FRAME E_SEQ M.loc) M.k (M.heap[j]!).b env 0
+      have hfa : fa (allocSlot M (mkKind K_FRAME E_SEQ M.loc) M.k (M.heap[j]!).b env 0).heap body =
           (M.heap[j]!).a := by
         rw [hatj.1, fa_ref _ hj61, allocSlot_get_lt hM _ _ _ _ _ hjt]
       have hstep : enterBody M body env =
-          { allocSlot M (mkKind K_FRAME E_SEQ 0) M.k (M.heap[j]!).b env 0 with
+          { allocSlot M (mkKind K_FRAME E_SEQ M.loc) M.k (M.heap[j]!).b env 0 with
             k := ref M.top.toNat, x := (M.heap[j]!).a, env := env, mode := EVAL } := by
         unfold enterBody
         simp only [hne, Bool.false_eq_true, ite_false]
-        simp only [pushFrame, allocSlot_val hM h, hfa, hfb]
+        simp only [pushFrameN, allocSlot_val hM h, hfa, hfb]
       rw [hstep]
-      generalize allocSlot M (mkKind K_FRAME E_SEQ 0) M.k (M.heap[j]!).b env 0 = M2 at hxa hslot htop
+      generalize allocSlot M (mkKind K_FRAME E_SEQ M.loc) M.k (M.heap[j]!).b env 0 = M2 at hxa hslot htop
       let M3 : Machine := { M2 with
                             k := ref M.top.toNat
                             x := (M.heap[j]!).a
@@ -335,7 +336,7 @@ theorem enterBody_ext {pc : Prim → List Val → State → Nat} {T : TopRel} {�
             env := env } := by
         unfold enterBody
         simp only [hne, Bool.false_eq_true, ite_false]
-        simp only [pushFrame, allocSlot_full h, fail_eq hx.live]
+        simp only [pushFrameN, allocSlot_full h, fail_eq hx.live]
       rw [hstep]
       have hc : M.cap = m.cap := hx.regs.2.2.1
       exact stepEnd_space (fun i hi => hx.agree i hi) rfl hx.regs

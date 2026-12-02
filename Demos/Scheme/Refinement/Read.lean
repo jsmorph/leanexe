@@ -123,7 +123,7 @@ theorem kindByte_flagged (kind : UInt64) (m : Bool) (hk : kind < 256) :
   unfold flagged kindByte
   cases m
   · simp only [Bool.false_eq_true, if_false]
-    exact kindByte_mkKind hk (by decide) (by decide)
+    exact kindByte_mkKind hk (by decide)
   · simp only [if_true]
     apply UInt64.toNat_inj.mp
     rw [UInt64.toNat_and, UInt64.toNat_or, mkKind_toNat _ _ _ (by
@@ -147,7 +147,7 @@ theorem DatumRep.kindAt {h : Array Slot} {t : Nat} {w : UInt64} {d : Datum}
   | str hs _ =>
     rw [kindAt_obj h hs.1, hs.2.1]; exact kindByte_flagged _ _ (by decide)
   | pair ho hk _ _ =>
-    rw [kindAt_obj h ho, hk]; exact (by decide : kindByte (mkKind K_PAIR 0 0) = K_PAIR)
+    rw [kindAt_obj h ho, hk]; exact kindByte_mkKind (by decide) (by decide)
   | vec hs _ => rw [kindAt_obj h hs.1, hs.2.1]; exact kindByte_flagged _ _ (by decide)
 
 theorem ref_ne_of_tag {w : UInt64} {t i : Nat} (ho : Obj t w i) {w' : UInt64} (hw : w' &&& 7 ≠ 1) :
@@ -308,7 +308,7 @@ theorem SymObj.keywordOf {h : Array Slot} {t : Nat} {w : UInt64} {s : Sym}
   have := kwCode_le s
   unfold Demos.Scheme.Machine.keywordOf isKind subAt
   simp only [hkb, hsl, hk, beq_self_eq_true, if_true]
-  exact subOf_mkKind (by decide) (by show (kwCode s).toNat < 256; omega) (by decide)
+  exact subOf_mkKind (by decide) (by show (kwCode s).toNat < 256; omega)
 
 theorem kwCode_eq_zero (s : Sym) : kwCode s = 0 ↔ Demos.Scheme.Semantics.isKeyword s = false := by
   unfold kwCode Demos.Scheme.Semantics.isKeyword
@@ -389,7 +389,7 @@ theorem ValRep.class {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : 
   | undefined => exact ⟨rfl, kindAt_of_tag h (by decide)⟩
   | pair ho hk _ _ =>
     refine ⟨by rw [ho.1]; exact tag_ref ho.lt, ?_⟩
-    rw [kindAt_obj h ho, hk]; show _ = K_PAIR; unfold pairKind; split <;> decide
+    rw [kindAt_obj h ho, hk]; exact kindByte_pairKind _ _
   | vec hs _ _ =>
     refine ⟨by rw [hs.1.1]; exact tag_ref hs.1.lt, ?_⟩
     rw [kindAt_obj h hs.1, hs.2.1]; exact kindByte_flagged _ _ (by decide)

@@ -202,7 +202,7 @@ theorem fc_ref (h : Array Slot) {i : Nat} (hi : i < 2 ^ 61) : fc h (ref i) = (h[
   unfold fc; rw [slotAt_ref h hi]
 
 theorem step_APPLY (names : Array UInt64) (src : LeanExe.Bytes) {m : Machine}
-    (hm : m.mode = APPLY) : step names src m = applyStep m := by
+    (hm : m.mode = APPLY) : step names src m = applyStep names m := by
   unfold step; simp [hm, EVAL, RETURN, APPLY]
 
 theorem ValRep.closure_inv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : UInt64}
@@ -523,7 +523,7 @@ theorem enterBody_failed {M : Machine} (hs : M.status ≠ 0) (hc : ¬ M.top < M.
   unfold enterBody
   split
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · rw [pushFrame_full_eq hc hs]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · rw [pushFrameN_full_eq hc hs]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem Chain.dropWord {h : Array Slot} {t : Nat} {l : UInt64} {is : List Nat}
     (hc : Chain h t l is) (p : Nat) (hp : p ≤ is.length) :
@@ -574,7 +574,7 @@ theorem apply_closure (names : Array UInt64) (src : LeanExe.Bytes)
   rw [step_APPLY names src hmode]
   have hprim : isPrim m.val = false := by unfold isPrim; rw [ho.1, tag_ref hi61]; rfl
   have hk1 : isKind m.heap m.val K_CLOSURE = true := by unfold isKind; rw [hf.kindAt]; rfl
-  have hstep : applyStep m = applyClosure m m.val := by
+  have hstep : applyStep names m = applyClosure m m.val := by
     unfold applyStep; simp only [hprim, hk1, Bool.false_eq_true, ite_false, ite_true]
   have hfa : fa m.heap m.val = ref q := by rw [ho.1, fa_ref _ hi61, hat.1]
   have hfb : fb m.heap m.val = (m.heap[i]!).b := by rw [ho.1, fb_ref _ hi61]

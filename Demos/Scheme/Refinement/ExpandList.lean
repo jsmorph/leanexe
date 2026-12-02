@@ -31,9 +31,9 @@ theorem step_EXPANDED (names : Array UInt64) (src : LeanExe.Bytes) {m : Machine}
     (hm : m.mode = EXPANDED) : step names src m = expandReturn m := by
   unfold step; simp [hm, EVAL, RETURN, APPLY, READ, EXPAND, EXPANDED]
 
-theorem subOf_frame (sub n : UInt64) (hs : sub < 256 := by decide)
-    (hn : n < 4294967296 := by decide) : subOf (mkKind K_FRAME sub n) = sub :=
-  subOf_mkKind (by decide) hs hn
+theorem subOf_frame (sub n : UInt64) (hs : sub < 256 := by decide) :
+    subOf (mkKind K_FRAME sub n) = sub :=
+  subOf_mkKind (by decide) hs
 
 theorem countOf_frame (sub n : UInt64) (hs : sub < 65536 := by decide)
     (hn : n < 4294967296 := by decide) : countOf (mkKind K_FRAME sub n) = n :=
@@ -230,7 +230,11 @@ theorem modeResult_expand {m : Machine} (hm : m.mode = EXPAND) (d : Datum) :
 
 theorem expandReturn_list {M : Machine} {f : Nat} {s : Slot} (hk : M.k = ref f) (hf61 : f < 2 ^ 61)
     (hs : M.heap[f]! = s) (hsub : subOf s.kind = X_LIST) : expandReturn M = listNext M := by
-  unfold expandReturn; simp only [hk, slotAt_ref _ hf61, hs, hsub, beq_self_eq_true, if_true]
+  have hx : (X_LIST == X_ARGS || X_LIST == X_LAMBDA || X_LIST == X_BEGIN || X_LIST == X_LET ||
+      X_LIST == X_LETREC) = false := by decide
+  unfold expandReturn
+  simp only [hk, slotAt_ref _ hf61, hs, hsub, hx, Bool.false_eq_true, ↓reduceIte, bne_self_eq_false,
+    beq_self_eq_true]
 
 theorem expandList_cons {a d : Datum} {x : Expr} {xs : List Expr} {p : Bool}
     (h1 : Demos.Scheme.Semantics.expand a = .ok x) (h2 : expandList d = .ok (xs, p)) :
@@ -330,7 +334,8 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
       show (cellSet W1 c).heap[i]! = _
       rw [hS' i hic, hag1 i hi]
     · refine .cons ⟨rfl, h0, hclo, by show c < W1.top.toNat; omega, by have := hW.top_lt; omega,
-        by show ((cellSet W1 c).heap[c]!).kind = _; rw [hS]; exact hw.cell⟩ ?_
+        0, by show ((cellSet W1 c).heap[c]!).kind = mkKind K_CODE C_CHAIN 0; rw [hS]; exact hw.cell⟩
+        ?_
         (by show ChainRep _ _ _ _ _ ((cellSet W1 c).heap[c]!).b _; rw [hS]; exact .nil)
       show CodeRep _ _ _ _ _ ((cellSet W1 c).heap[c]!).a _
       rw [hS]
@@ -343,7 +348,7 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     rw [listNext_eq hk1' hf1 hw.fc hf61 hc61 hcsz, hw0]; rfl
   by_cases hpr : ∃ b r, rest = .pair b r
   · obtain ⟨b, r, rfl⟩ := hpr
-    obtain ⟨j, hoj, hkj, hdb, hdr⟩ := hw.rest.pair_inv
+    obtain ⟨j, nj, hoj, hkj, hdb, hdr⟩ := hw.rest.pair_inv
     have hjt : j < tc := hoj.2.2.1
     have hne : (wrest == NILV) = false := by
       rw [beq_eq_false_iff_ne]; intro h; exact absurd (hw.rest.eq_nil.mp h) (by simp)
@@ -362,7 +367,7 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
         by_cases e1 : i = f
         · subst e1; rw [hw.frame] at hk
           rcases hk with ⟨_, h2⟩ | h2
-          · exact absurd (kindByte_frame _ _ (by decide) (by decide)) h2
+          · exact absurd (kindByte_frame _ _ (by decide)) h2
           · exact absurd (show mkKind K_FRAME X_LIST 0 = mkKind K_FRAME X_SCOPE 0 from h2)
               (by decide)
         by_cases e2 : i = c
@@ -391,7 +396,7 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
           rw [hun' i (by omega) (by omega) hif, hoth2 i hif hic (by omega), hag1 i hi]
         · have hWc : W'.heap[c]! = W2.heap[c]! := hun' c (by omega) (by omega) (Ne.symm hw.fc)
           refine .cons ⟨rfl, h0, hclo, by omega, by have := hW.top_lt; omega,
-            by rw [hWc, hc2]⟩ ?_ (by rw [hWc, hc2]; exact hch')
+            0, (congrArg Slot.kind (hWc.trans hc2)).trans rfl⟩ ?_ (by rw [hWc, hc2]; exact hch')
           rw [hWc, hc2]
           refine hcode' W' hx'.agree (fun i h1 h2 => ?_) (fun i h1 h2 => hx'.kinds i h1 (by omega))
             (by omega)

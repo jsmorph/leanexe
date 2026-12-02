@@ -122,19 +122,20 @@ theorem arityBounds_test {a : Demos.Scheme.Semantics.Numeric.Arity} (ha : arityB
 
 /-- A call of a standard procedure outside the families with a number of arguments that its
 arity rejects is an error of arity. -/
-theorem applyPrim_arity {m : Machine} {p : Prim} {c : UInt64} (hp : PrimRep p c)
-    (hf : isFamily p = false) {n : Nat} (hn : m.nargs = UInt64.ofNat n) (h24 : n < 2 ^ 24)
-    (ha : p.arity.accepts n = false) : applyPrim m c = runError m M_ARITY 0 := by
+theorem applyPrim_arity {names : Array UInt64} {m : Machine} {p : Prim} {c : UInt64}
+    (hp : PrimRep p c) (hf : isFamily p = false) {n : Nat} (hn : m.nargs = UInt64.ofNat n)
+    (h24 : n < 2 ^ 24) (ha : p.arity.accepts n = false) :
+    applyPrim names m c = runError m M_ARITY 0 := by
   obtain ⟨_, _, har, hb, _⟩ := hp.code hf
   unfold applyPrim
   simp only [har, hn, arityBounds_test hb h24, ha, Bool.not_false, ite_true]
 
 /-- A call of a standard procedure outside the families, other than `apply`, `map`, `for-each`,
 and `call-with-current-continuation`, with a number of arguments that its arity accepts. -/
-theorem applyPrim_simple {m : Machine} {p : Prim} {c : UInt64} (hp : PrimRep p c)
-    (hf : isFamily p = false) {n : Nat} (hn : m.nargs = UInt64.ofNat n) (h24 : n < 2 ^ 24)
-    (ha : p.arity.accepts n = true) (h1 : p ≠ .apply) (h2 : p ≠ .callcc) (h3 : p ≠ .map)
-    (h4 : p ≠ .forEach) : applyPrim m c = applySimple m c := by
+theorem applyPrim_simple {names : Array UInt64} {m : Machine} {p : Prim} {c : UInt64}
+    (hp : PrimRep p c) (hf : isFamily p = false) {n : Nat} (hn : m.nargs = UInt64.ofNat n)
+    (h24 : n < 2 ^ 24) (ha : p.arity.accepts n = true) (h1 : p ≠ .apply) (h2 : p ≠ .callcc)
+    (h3 : p ≠ .map) (h4 : p ≠ .forEach) : applyPrim names m c = applySimple m c := by
   obtain ⟨hc, hlt, har, hb, _, hap⟩ := hp.code hf
   simp only [codeApart, Bool.and_eq_true, beq_iff_eq, ← hc] at hap
   obtain ⟨⟨⟨e1, e2⟩, e3⟩, e4⟩ := hap

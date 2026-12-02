@@ -112,9 +112,9 @@ theorem chain (he : Ext m m') {σ : List Var} {w : UInt64} {es : List Expr}
   hc.keep (he.keep φ) (fun _ _ e => e) he.top
 
 theorem frame (he : Ext m m') {w : UInt64} {i : Nat} {sub n : UInt64}
-    (hf : FrameAt m.heap m.top.toNat w i sub n) (hs : sub < 65536) (hn : n < 4294967296) :
+    (hf : FrameAt m.heap m.top.toNat w i sub n) (hs : sub < 65536) :
     FrameAt m'.heap m'.top.toNat w i sub n ∧ m'.heap[i]! = m.heap[i]! :=
-  hf.keep (he.keep (fun _ => none)) he.top hs hn
+  hf.keep (he.keep (fun _ => none)) he.top hs
 
 theorem evalOk (hT : T.Stable) (he : Ext m m') {s : State} (hev : EvalOk φ T m s) :
     EvalOk φ T m' s :=
@@ -154,13 +154,13 @@ theorem ArgList.fresh {φ : LocMap} {h : Array Slot} {t t' : Nat} {T : TopRel} (
 theorem KontRep.arg_inv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : UInt64}
     {f : Val} {done : List Val} {rest : List Expr} {ρ : Env} {k : List Frame}
     (hk : KontRep φ h t T w (.arg f done rest ρ :: k)) :
-    ∃ i j, FrameAt h t w i E_ARG (UInt64.ofNat done.length) ∧
+    ∃ i j l, FrameAt h t w i E_ARG (UInt64.ofNat done.length) ∧
       done.length + rest.length + 1 < 2 ^ 24 ∧ RunChain φ h t (ρ.map Prod.fst) (h[i]!).b rest ∧
       EnvRep φ h t (h[i]!).c ρ ∧ ArgList φ h t T (h[i]!).d done.reverse ∧
-      FrameAt h t (h[i]!).a j E_FNV 0 ∧ ValRep φ h t T (h[j]!).b f ∧
+      FrameAt h t (h[i]!).a j E_FNV l ∧ ValRep φ h t T (h[j]!).b f ∧
       KontRep φ h t T (h[j]!).a k := by
   cases hk with
-  | arg hf hlen hc he ha hj hv hk => exact ⟨_, _, hf, hlen, hc, he, ha, hj, hv, hk⟩
+  | arg hf hlen hc he ha hj hv hk => exact ⟨_, _, _, hf, hlen, hc, he, ha, hj, hv, hk⟩
 
 theorem pushFrameN_eq (m : Machine) (sub n b c d : UInt64) :
     pushFrameN m sub n b c d =
@@ -179,13 +179,14 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.ret v (.arg f done rest ρ :: k) s)) := by
   obtain ⟨hmode, hv, hkr, he⟩ := hc
-  obtain ⟨i, j, hf, hlen, ⟨lo, hi, hlohi, hhi, hch⟩, henv, hdone, hj, hfv, hk⟩ := hkr.arg_inv
+  obtain ⟨i, j, lj, hf, hlen, ⟨lo, hi, hlohi, hhi, hch⟩, henv, hdone, hj, hfv, hk⟩ := hkr.arg_inv
   have hm := he.inv
   have hdl : UInt64.ofNat done.length < 4294967296 := by
     show (UInt64.ofNat done.length).toNat < 4294967296
     rw [UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega)]; omega
-  obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide) hdl
+  obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
   have hj61 : j < 2 ^ 61 := hj.1.lt
+  have hslotj : slotAt m.heap (m.heap[i]!).a = m.heap[j]! := by rw [hj.1.1]; exact slotAt_ref _ hj61
   have hfnv : fb m.heap (m.heap[i]!).a = (m.heap[j]!).b := by rw [hj.1.1, fb_ref _ hj61]
   have hbelow : fa m.heap (m.heap[i]!).a = (m.heap[j]!).a := by rw [hj.1.1, fa_ref _ hj61]
   have hcount : countOf (m.heap[i]!).kind + 1 = UInt64.ofNat (done.length + 1) := by
@@ -197,7 +198,7 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
   refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_RETURN names src hmode]
   have hcost : stepCost pc (.ret v (.arg f done rest ρ :: k) s) = 8 := rfl
-  let m0 : Machine := { m with k := (m.heap[i]!).a }
+  let m0 : Machine := { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[j]!).kind }
   have hx0 : Ext m m0 := (Ext.refl hm he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
   have hl0 : m0.status = 0 := he.live
   have hm0 : Inv m0 := hx0.inv
@@ -215,7 +216,7 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
         { m1 with val := (m.heap[j]!).b, k := (m.heap[j]!).a, args := m1.val,
                   nargs := UInt64.ofNat (done.length + 1), mode := APPLY } := by
       unfold returnStep
-      simp only [hne, hslot, hsub, hb, hfnv, hbelow, hcount, d1, d2, d3, d4, beq_self_eq_true,
+      simp only [hne, hslot, hsub, hb, hfnv, hbelow, hcount, hslotj, d1, d2, d3, d4, beq_self_eq_true,
         Bool.true_or, Bool.or_true, Bool.false_eq_true, ite_false, ite_true]
       rfl
     rw [hstep, show Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
@@ -267,14 +268,14 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
           env := (m.heap[i]!).c
           mode := EVAL } := by
       unfold returnStep
-      simp only [hne, hslot, hsub, hbne, hfnv, hbelow, hcount, hfirst, hrst, d1, d2, d3, d4,
+      simp only [hne, hslot, hsub, hbne, hfnv, hbelow, hcount, hfirst, hrst, hslotj, d1, d2, d3, d4,
         beq_self_eq_true, Bool.true_or, Bool.or_true, Bool.false_eq_true, ite_false, ite_true]
       rfl
     rw [hstep, show Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
       (.ret v (.arg f done (a :: as) ρ :: k) s) = .eval a ρ (.arg f (done ++ [v]) as ρ :: k) s
       from rfl, pushFrameN_eq]
     have hFk : kindByte (mkKind K_FRAME E_ARG N) ≠ K_SYMBOL := by
-      rw [kindByte_frame E_ARG N (by decide) hN]; decide
+      rw [kindByte_frame E_ARG N (by decide)]; decide
     by_cases h1 : m.top < m.cap
     · have hx1 : Ext m m1 := hx0.trans (Ext.alloc hm0 hl0 h1 hP _ _ _ _)
       have htop1 : m1.top.toNat = m.top.toNat + 1 := allocSlot_top hm0 h1 _ _ _ _ _
@@ -313,8 +314,8 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
           hx.evalOk hT he⟩ (by show m2.top.toNat ≤ _; rw [htop2, hcost]; omega)
         show KontRep φ m2.heap m2.top.toNat T m2.val (.arg f (done ++ [v]) as ρ :: k)
         rw [hval2, htop2]
-        obtain ⟨hj', hjsame⟩ := hx.frame hj (by decide) (by decide)
-        refine .arg (i := m.top.toNat + 1) (j := j)
+        obtain ⟨hj', hjsame⟩ := hx.frame hj (by decide)
+        refine .arg (i := m.top.toNat + 1) (j := j) (l := lj)
           ⟨⟨rfl, by omega, by omega, hlt⟩, by rw [hslot2, hlen1]⟩
           (by simp only [List.length_cons] at hlen; rw [hlen1]; omega) ?_ ?_ ?_ ?_ ?_ ?_
         · rw [hslot2]; exact (htop2 ▸ hx.chain ⟨lo, hi, hlohi, hhi, hrest⟩ : _)

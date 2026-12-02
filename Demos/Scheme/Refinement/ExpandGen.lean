@@ -32,7 +32,7 @@ def NewKind (kind : UInt64) : Prop :=
 /-- A datum, or a list of pairs below `t` whose cars are data below `tc`. -/
 inductive MixRep (h : Array Slot) (tc t : Nat) : UInt64 → Datum → Prop
   | dat {w d} : DatumRep h tc w d → MixRep h tc t w d
-  | pair {w i a d} : Obj t w i → (h[i]!).kind = mkKind K_PAIR 0 0 → DatumRep h tc (h[i]!).a a →
+  | pair {w i n a d} : Obj t w i → (h[i]!).kind = mkKind K_PAIR 0 n → DatumRep h tc (h[i]!).a a →
       MixRep h tc t (h[i]!).b d → MixRep h tc t w (.pair a d)
 
 /-- The start of an expansion with the constants below `tc`. -/
@@ -110,23 +110,32 @@ theorem expanderSpec_of (h : ∀ d, XSpec d) : ExpanderSpec := by
 theorem ExpRegs.iff {m M : Machine} : ExpRegs m M ↔
     (M.out = m.out ∧ M.cap = m.cap ∧ M.outLen = m.outLen ∧ M.outCap = m.outCap ∧
       M.pos = m.pos ∧ M.args = m.args ∧ M.forms = m.forms ∧ M.syms = m.syms ∧ M.aux = m.aux ∧
-      M.runMode = m.runMode) := by
+      M.runMode = m.runMode ∧ M.host = m.host ∧ M.req = m.req ∧ M.reqPort = m.reqPort ∧
+      M.reqStart = m.reqStart ∧ M.reqLen = m.reqLen ∧ M.reqMode = m.reqMode ∧
+      M.outMark = m.outMark ∧ M.inBase = m.inBase ∧ M.lcol = m.lcol ∧ M.lpos = m.lpos ∧
+      M.tloc = m.tloc ∧ M.flags = m.flags) := by
   cases m; cases M
   simp only [ExpRegs, Machine.mk.injEq]
   constructor
   · intro h; simp only [h, and_self]
-  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩; simp only [h1, h2, h3, h4, h5, h6, h7, h8,
-      h9, h10, and_self]
+  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19,
+      h20, h21, h22⟩
+    simp only [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
+      h19, h20, h21, h22, and_self]
 
 theorem ExpRegs.refl (m : Machine) : ExpRegs m m := rfl
 
 theorem ExpRegs.trans {m M M' : Machine} (h1 : ExpRegs m M) (h2 : ExpRegs M M') :
     ExpRegs m M' := by
   rw [ExpRegs.iff] at *
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := h1
-  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10⟩ := h2
-  exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5, b6.trans a6,
-    b7.trans a7, b8.trans a8, b9.trans a9, b10.trans a10⟩
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20,
+    a21, a22⟩ := h1
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18, b19, b20,
+    b21, b22⟩ := h2
+  exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5, b6.trans a6, b7.trans a7,
+    b8.trans a8, b9.trans a9, b10.trans a10, b11.trans a11, b12.trans a12, b13.trans a13,
+    b14.trans a14, b15.trans a15, b16.trans a16, b17.trans a17, b18.trans a18, b19.trans a19,
+    b20.trans a20, b21.trans a21, b22.trans a22⟩
 
 theorem ExpRegs.cap {m M : Machine} (h : ExpRegs m M) : M.cap = m.cap := (ExpRegs.iff.mp h).2.1
 
@@ -206,9 +215,9 @@ end XExt
 theorem NewKind.code (sub : UInt64) (hs : sub < 65536 := by decide) : NewKind (codeKind sub) :=
   Or.inl (kindByte_codeKind sub hs)
 
-theorem NewKind.frame (sub n : UInt64) (hs : sub < 65536 := by decide)
-    (hn : n < 4294967296 := by decide) : NewKind (mkKind K_FRAME sub n) :=
-  Or.inr (Or.inl (kindByte_frame sub n hs hn))
+theorem NewKind.frame (sub n : UInt64) (hs : sub < 65536 := by decide) :
+    NewKind (mkKind K_FRAME sub n) :=
+  Or.inr (Or.inl (kindByte_frame sub n hs))
 
 /-! ## Transfers of the start's relations -/
 
@@ -384,9 +393,9 @@ theorem setC (hs : Spent t0 m B M) (v w : UInt64) : Spent t0 m B (Machine.setC M
 theorem setD (hs : Spent t0 m B M) (v w : UInt64) : Spent t0 m B (Machine.setD M v w) :=
   hs.write _ _ (Or.inr rfl)
 
-theorem setCount (hs : Spent t0 m B M) (fr sub n : UInt64) (hsub : sub < 65536 := by decide)
-    (hn : n < 4294967296 := by decide) : Spent t0 m B (Machine.setCount M fr sub n) :=
-  hs.write _ _ (Or.inl (by show kindByte (mkKind K_FRAME sub n) ≠ _; rw [kindByte_frame sub n hsub hn]; decide))
+theorem setCount (hs : Spent t0 m B M) (fr sub n : UInt64) (hsub : sub < 65536 := by decide) :
+    Spent t0 m B (Machine.setCount M fr sub n) :=
+  hs.write _ _ (Or.inl (by show kindByte (mkKind K_FRAME sub n) ≠ _; rw [kindByte_frame sub n hsub]; decide))
 
 theorem node (hs : Spent t0 m B M) (sub a b c : UInt64) :
     Spent t0 m B (Machine.node M sub a b c) := hs.alloc _ _ _ _ _
@@ -469,20 +478,20 @@ theorem XEnd.error {t0 tc : Nat} {m M : Machine} {σ : List Var} {cost : Nat} {e
 /-! ## Data -/
 
 theorem DatumRep.pair_inv {h : Array Slot} {t : Nat} {w : UInt64} {a d : Datum}
-    (hd : DatumRep h t w (.pair a d)) : ∃ i, Obj t w i ∧ (h[i]!).kind = mkKind K_PAIR 0 0 ∧
+    (hd : DatumRep h t w (.pair a d)) : ∃ i n, Obj t w i ∧ (h[i]!).kind = mkKind K_PAIR 0 n ∧
       DatumRep h t (h[i]!).a a ∧ DatumRep h t (h[i]!).b d := by
   cases hd with
-  | pair ho hk ha hd => exact ⟨_, ho, hk, ha, hd⟩
+  | pair ho hk ha hd => exact ⟨_, _, ho, hk, ha, hd⟩
 
 theorem MixRep.pair_inv {h : Array Slot} {tc t : Nat} {w : UInt64} {a d : Datum}
     (htc : tc ≤ t) (hd : MixRep h tc t w (.pair a d)) :
-    ∃ i, Obj t w i ∧ (h[i]!).kind = mkKind K_PAIR 0 0 ∧ DatumRep h tc (h[i]!).a a ∧
+    ∃ i n, Obj t w i ∧ (h[i]!).kind = mkKind K_PAIR 0 n ∧ DatumRep h tc (h[i]!).a a ∧
       MixRep h tc t (h[i]!).b d := by
   cases hd with
   | dat hd =>
-    obtain ⟨i, ho, hk, ha, hb⟩ := hd.pair_inv
-    exact ⟨i, ho.mono htc, hk, ha, .dat hb⟩
-  | pair ho hk ha hd => exact ⟨_, ho, hk, ha, hd⟩
+    obtain ⟨i, n, ho, hk, ha, hb⟩ := hd.pair_inv
+    exact ⟨i, n, ho.mono htc, hk, ha, .dat hb⟩
+  | pair ho hk ha hd => exact ⟨_, _, ho, hk, ha, hd⟩
 
 theorem fa_at (h : Array Slot) {i : Nat} (hi : i < 2 ^ 61) : fa h (ref i) = (h[i]!).a := by
   unfold fa; rw [slotAt_ref h hi]

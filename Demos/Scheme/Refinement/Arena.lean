@@ -74,20 +74,25 @@ theorem lor_mul_add {a b i : Nat} (hb : b < 2 ^ i) : a * 2 ^ i ||| b = a * 2 ^ i
   rw [Nat.shiftLeft_eq] at this
   exact this.symm
 
-theorem mkKind_toNat (k s n : UInt64) (hk : k < 65536) (hs : s < 65536) (hn : n < 4294967296) :
-    (mkKind k s n).toNat = k.toNat + s.toNat * 65536 + n.toNat * 4294967296 := by
+/-- The number of a kind word: a count of `2^32` or more loses its high bits. -/
+theorem mkKind_toNat_mod (k s n : UInt64) (hk : k < 65536) (hs : s < 65536) :
+    (mkKind k s n).toNat = k.toNat + s.toNat * 65536 + n.toNat % 4294967296 * 4294967296 := by
   unfold mkKind
   have hk' : k.toNat < 65536 := hk
   have hs' : s.toNat < 65536 := hs
-  have hn' : n.toNat < 4294967296 := hn
   simp only [UInt64.toNat_or, UInt64.toNat_shiftLeft, show (16 : UInt64).toNat = 16 from rfl,
     show (32 : UInt64).toNat = 32 from rfl, Nat.shiftLeft_eq]
+  have hn : n.toNat * 2 ^ 32 % 2 ^ 64 = n.toNat % 2 ^ 32 * 2 ^ 32 := by omega
   rw [Nat.mod_eq_of_lt (by omega : 16 < 64), Nat.mod_eq_of_lt (by omega : 32 < 64),
-    Nat.mod_eq_of_lt (by omega : s.toNat * 2 ^ 16 < 2 ^ 64),
-    Nat.mod_eq_of_lt (by omega : n.toNat * 2 ^ 32 < 2 ^ 64), Nat.or_comm k.toNat,
+    Nat.mod_eq_of_lt (by omega : s.toNat * 2 ^ 16 < 2 ^ 64), hn, Nat.or_comm k.toNat,
     lor_mul_add (by omega : k.toNat < 2 ^ 16), Nat.or_comm,
     lor_mul_add (by omega : s.toNat * 2 ^ 16 + k.toNat < 2 ^ 32)]
   omega
+
+theorem mkKind_toNat (k s n : UInt64) (hk : k < 65536) (hs : s < 65536) (hn : n < 4294967296) :
+    (mkKind k s n).toNat = k.toNat + s.toNat * 65536 + n.toNat * 4294967296 := by
+  have hn' : n.toNat < 4294967296 := hn
+  rw [mkKind_toNat_mod k s n hk hs, Nat.mod_eq_of_lt hn']
 
 theorem countOf_mkKind {k s n : UInt64} (hk : k < 65536) (hs : s < 65536) (hn : n < 4294967296) :
     countOf (mkKind k s n) = n := by
@@ -99,26 +104,70 @@ theorem countOf_mkKind {k s n : UInt64} (hk : k < 65536) (hs : s < 65536) (hn : 
   have : s.toNat < 65536 := hs
   omega
 
-theorem subOf_mkKind {k s n : UInt64} (hk : k < 65536) (hs : s < 256) (hn : n < 4294967296) :
+theorem subOf_mkKind {k s n : UInt64} (hk : k < 65536) (hs : s < 256) :
     subOf (mkKind k s n) = s := by
   apply UInt64.toNat_inj.mp
   have hs' : s.toNat < 256 := hs
   unfold subOf
-  rw [UInt64.toNat_and, UInt64.toNat_shiftRight, mkKind_toNat k s n hk (by
-    show s.toNat < 65536; omega) hn, show (16 : UInt64).toNat % 64 = 16 from rfl,
+  rw [UInt64.toNat_and, UInt64.toNat_shiftRight, mkKind_toNat_mod k s n hk (by
+    show s.toNat < 65536; omega), show (16 : UInt64).toNat % 64 = 16 from rfl,
     show (255 : UInt64).toNat = 2 ^ 8 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod,
     Nat.shiftRight_eq_div_pow]
   have : k.toNat < 65536 := hk
   omega
 
-theorem kindByte_mkKind {k s n : UInt64} (hk : k < 256) (hs : s < 65536) (hn : n < 4294967296) :
+theorem kindByte_mkKind {k s n : UInt64} (hk : k < 256) (hs : s < 65536) :
     kindByte (mkKind k s n) = k := by
   apply UInt64.toNat_inj.mp
   have hk' : k.toNat < 256 := hk
   unfold kindByte
-  rw [UInt64.toNat_and, mkKind_toNat k s n (by show k.toNat < 65536; omega) hs hn,
+  rw [UInt64.toNat_and, mkKind_toNat_mod k s n (by show k.toNat < 65536; omega) hs,
     show (255 : UInt64).toNat = 2 ^ 8 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
   omega
+
+/-- The mutability flag leaves the kind byte. -/
+theorem kindByte_or_mutable (x : UInt64) : kindByte (x ||| MUTABLE) = kindByte x := by
+  apply UInt64.toNat_inj.mp
+  unfold kindByte
+  rw [UInt64.toNat_and, UInt64.toNat_and, UInt64.toNat_or]
+  show (x.toNat ||| 2 ^ 8) &&& 255 = x.toNat &&& 255
+  apply Nat.eq_of_testBit_eq
+  intro j
+  rw [Nat.testBit_and, Nat.testBit_and, Nat.testBit_or, Nat.testBit_two_pow]
+  by_cases hj : 8 = j
+  · subst hj
+    have : Nat.testBit 255 8 = false := by decide
+    simp [this]
+  · simp [hj]
+
+theorem or_mutable_and (x : UInt64) : (x ||| MUTABLE) &&& MUTABLE = MUTABLE := by
+  apply UInt64.toNat_inj.mp
+  rw [UInt64.toNat_and, UInt64.toNat_or]
+  show (x.toNat ||| 2 ^ 8) &&& 2 ^ 8 = 2 ^ 8
+  apply Nat.eq_of_testBit_eq
+  intro j
+  rw [Nat.testBit_and, Nat.testBit_or, Nat.testBit_two_pow]
+  by_cases hj : 8 = j
+  · simp [hj]
+  · simp [hj]
+
+/-- A kind word whose kind is below 256 carries no mutability flag. -/
+theorem mkKind_and_mutable {k s n : UInt64} (hk : k < 256) (hs : s < 65536) :
+    mkKind k s n &&& MUTABLE = 0 := by
+  apply UInt64.toNat_inj.mp
+  have hk' : k.toNat < 256 := hk
+  rw [UInt64.toNat_and, mkKind_toNat_mod k s n (by show k.toNat < 65536; omega) hs]
+  show (k.toNat + s.toNat * 65536 + n.toNat % 4294967296 * 4294967296) &&& 2 ^ 8 = 0
+  apply Nat.eq_of_testBit_eq
+  intro j
+  rw [Nat.testBit_and, Nat.testBit_two_pow]
+  by_cases hj : 8 = j
+  · subst hj
+    simp only [decide_true, Bool.and_true, Nat.zero_testBit]
+    rw [Nat.testBit_eq_decide_div_mod_eq]
+    simp only [decide_eq_false_iff_not]
+    omega
+  · simp [hj]
 
 /-! ## The shape of the machine record -/
 
@@ -331,7 +380,7 @@ theorem runFrom_of_reach {names : Array UInt64} {src : LeanExe.Bytes} {n : Nat} 
 theorem runWith_eq_runFrom (names : Array UInt64) (mode cap outCap fuel : UInt64)
     (src : LeanExe.Bytes) :
     runWith names mode cap outCap fuel src =
-      finish names (outSize outCap) (runFrom names src fuel.toNat (initMachine cap outCap mode)) :=
+      finish names (outSize outCap) (runFrom names src fuel.toNat (initMachine H_RUN cap outCap mode)) :=
   rfl
 
 end Demos.Scheme.Refinement

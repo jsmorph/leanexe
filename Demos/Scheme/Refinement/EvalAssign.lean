@@ -35,30 +35,32 @@ theorem EvalOk.write {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT : 
 
 theorem KontRep.assign_inv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : UInt64}
     {x : Var} {ρ : Env} {k : List Frame} (hk : KontRep φ h t T w (.assign x ρ :: k)) :
-    (∃ i n, FrameAt h t w i E_LSET 0 ∧ (h[i]!).b = UInt64.ofNat n ∧ n < 2 ^ 24 ∧
+    (∃ i n l, FrameAt h t w i E_LSET l ∧ (h[i]!).b = UInt64.ofNat n ∧ n < 2 ^ 24 ∧
       scopeIndex (ρ.map Prod.fst) x = some n ∧ EnvRep φ h t (h[i]!).c ρ ∧
       KontRep φ h t T (h[i]!).a k) ∨
-    (∃ i y, x = .id y ∧ FrameAt h t w i E_GSET 0 ∧ SymObj h t (h[i]!).b y ∧
+    (∃ i y l, x = .id y ∧ FrameAt h t w i E_GSET l ∧ SymObj h t (h[i]!).b y ∧
       scopeIndex (ρ.map Prod.fst) (.id y) = none ∧ KontRep φ h t T (h[i]!).a k) := by
   cases hk with
-  | assignL hf hn hn24 hx he hk => exact Or.inl ⟨_, _, hf, hn, hn24, hx, he, hk⟩
-  | assignG hf hs hx hk => exact Or.inr ⟨_, _, rfl, hf, hs, hx, hk⟩
+  | assignL hf hn hn24 hx he hk => exact Or.inl ⟨_, _, _, hf, hn, hn24, hx, he, hk⟩
+  | assignG hf hs hx hk => exact Or.inr ⟨_, _, _, rfl, hf, hs, hx, hk⟩
 
 theorem KontRep.define_inv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : UInt64}
     {x : Sym} {k : List Frame} (hk : KontRep φ h t T w (.define x :: k)) :
-    ∃ i, FrameAt h t w i E_GDEF 0 ∧ SymObj h t (h[i]!).b x ∧ KontRep φ h t T (h[i]!).a k := by
+    ∃ i l, FrameAt h t w i E_GDEF l ∧ SymObj h t (h[i]!).b x ∧ KontRep φ h t T (h[i]!).a k := by
   cases hk with
-  | define hf hs hk => exact ⟨_, hf, hs, hk⟩
+  | define hf hs hk => exact ⟨_, _, hf, hs, hk⟩
 
-/-- A step that writes the value register at a place and returns the unspecified value. -/
+/-- A step that writes the value register at a place, sets `loc` to `lc`, and returns the
+unspecified value. -/
 theorem stepEnd_write {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap}
     {m : Machine} {c : Config} {v : Val} {k : List Frame} {s : State} (hT : T.Stable)
     (he : EvalOk φ T m s) {l : Loc} {j : Nat} {f : Fin 4} (hl : φ l = some (.field j f))
     (hf : storeField (m.heap[j]!).kind f) (hv : ValRep φ m.heap m.top.toNat T m.val v)
-    {nk : UInt64} (hk : KontRep φ m.heap m.top.toNat T nk k) :
+    {nk lc : UInt64} (hk : KontRep φ m.heap m.top.toNat T nk k) :
     StepEnd pc T φ m
       { m with
         k := nk
+        loc := lc
         heap := m.heap.set! j ((m.heap[j]!).set f m.val)
         val := UNSPEC
         mode := RETURN } c (.ret .unspecified k (s.write l v)) := by
@@ -110,16 +112,18 @@ theorem ret_assign (names : Array UInt64) (src : LeanExe.Bytes)
       | some l => .ret .unspecified k (s.write l v)
       | none => .fault (Demos.Scheme.Semantics.unboundError x) := rfl
   rw [hst]
-  rcases hkr.assign_inv with ⟨i, n, hf, hb, hn24, hsi, henv, hk⟩ | ⟨i, y, rfl, hf, hsym, hsi, hk⟩
-  · obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide) (by decide)
+  rcases hkr.assign_inv with ⟨i, n, lf, hf, hb, hn24, hsi, henv, hk⟩ |
+    ⟨i, y, lf, rfl, hf, hsym, hsi, hk⟩
+  · obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
     obtain ⟨j, l, hcell, hlk, hpl, hkc, _, hj24⟩ := henv.cellAt hn24 hsi
     have hstep : returnStep m =
         { m with
           k := (m.heap[i]!).a
+          loc := locOf m (m.heap[i]!).kind
           heap := m.heap.set! j ((m.heap[j]!).set 0 m.val)
           val := UNSPEC
           mode := RETURN } := by
-      unfold returnStep
+      unfold returnStep locOf
       simp only [hne, hslot, hsub, hb, hcell, Bool.false_eq_true, ite_false]
       simp only [E_FN, E_ARG, E_IF, E_SEQ, E_TOP, E_TOPC, E_LSET, E_GSET, E_GDEF]
       simp
@@ -129,7 +133,7 @@ theorem ret_assign (names : Array UInt64) (src : LeanExe.Bytes)
       unfold Demos.Scheme.Semantics.varLoc; rw [hlk]
     rw [hvl]
     exact stepEnd_write hT he hpl (storeField_cell _ hkc) hv hk
-  · obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide) (by decide)
+  · obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
     obtain ⟨jy, hw, hjy, hsa, hkb⟩ := hsym.slot
     have hlk : ρ.lookup (.id y) = none := by
       have := scopeIndex_map_lookup (.id y) ρ
@@ -142,27 +146,30 @@ theorem ret_assign (names : Array UInt64) (src : LeanExe.Bytes)
     rw [hvl]
     have hg : fb m.heap (m.heap[i]!).b = (m.heap[jy]!).b := by rw [hw, fb_ref _ hjy]
     rcases he.globals jy y hsa with ⟨hub, hn, _⟩ | ⟨l, hl, hpl⟩
-    · have hstep :
-          returnStep m = runError { m with k := (m.heap[i]!).a } M_UNBOUND (m.heap[i]!).b := by
-        unfold returnStep
+    · have hstep : returnStep m =
+          runError { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind } M_UNBOUND
+            (m.heap[i]!).b := by
+        unfold returnStep locOf
         simp only [hne, hslot, hsub, hg, hub, Bool.false_eq_true, ite_false]
         simp [E_FN, E_ARG, E_IF, E_SEQ, E_LSET, E_GSET]
       rw [hstep, hn]
       show StepEnd pc T φ m _ _ (.fault (.error (.unbound y)))
-      exact StepEnd.congr (m₁ := { m with k := (m.heap[i]!).a }) rfl rfl rfl rfl rfl rfl
-        (stepEnd_error (m := { m with k := (m.heap[i]!).a }) (he.congr rfl rfl rfl rfl rfl rfl rfl)
+      exact StepEnd.congr (m₁ := { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind })
+        rfl rfl rfl rfl rfl rfl
+        (stepEnd_error (m := { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind })
+          (he.congr rfl rfl rfl rfl rfl rfl rfl)
           (.unbound y) _
           fun y' e => by cases e; exact hsym)
     · have hnu' : (m.heap[jy]!).b ≠ UNBOUND := (he.store l _ hpl).2.ne_unbound
-      have hnu : ((m.heap[jy]!).b == UNBOUND) = false := by rw [beq_eq_false_iff_ne]; exact hnu'
       have hstep : returnStep m =
           { m with
             k := (m.heap[i]!).a
+            loc := locOf m (m.heap[i]!).kind
             heap := m.heap.set! jy ((m.heap[jy]!).set 1 m.val)
             val := UNSPEC
             mode := RETURN } := by
-        unfold returnStep
-        simp only [hne, hslot, hsub, hg, hnu, Bool.false_eq_true, ite_false]
+        unfold returnStep locOf
+        simp only [hne, hslot, hsub, hg, Bool.false_eq_true, ite_false]
         simp [E_FN, E_ARG, E_IF, E_SEQ, E_LSET, E_GSET, hnu']
         rw [hw, setB_slot _ hjy]; rfl
       rw [hstep, hl]
@@ -179,16 +186,17 @@ theorem ret_define (names : Array UInt64) (src : LeanExe.Bytes)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.ret v (.define x :: k) s)) := by
   obtain ⟨hmode, hv, hkr, he⟩ := hc
-  obtain ⟨i, hf, hsym, hk⟩ := hkr.define_inv
-  obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide) (by decide)
+  obtain ⟨i, lf, hf, hsym, hk⟩ := hkr.define_inv
+  obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
   obtain ⟨jy, hw, hjy, hsa, hkb⟩ := hsym.slot
   have hstep : returnStep m =
       { m with
         k := (m.heap[i]!).a
+        loc := locOf m (m.heap[i]!).kind
         heap := m.heap.set! jy ((m.heap[jy]!).set 1 m.val)
         val := UNSPEC
         mode := RETURN } := by
-    unfold returnStep
+    unfold returnStep locOf
     simp only [hne, hslot, hsub, Bool.false_eq_true, ite_false]
     simp [E_FN, E_ARG, E_IF, E_SEQ, E_LSET, E_GSET, E_GDEF]
     rw [hw, setB_slot _ hjy]; rfl

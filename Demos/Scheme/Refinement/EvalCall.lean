@@ -17,10 +17,10 @@ open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env
 
 theorem KontRep.fn_inv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : UInt64}
     {args : List Expr} {ρ : Env} {k : List Frame} (hk : KontRep φ h t T w (.fn args ρ :: k)) :
-    ∃ i, FrameAt h t w i E_FN 0 ∧ RunChain φ h t (ρ.map Prod.fst) (h[i]!).b args ∧
+    ∃ i l, FrameAt h t w i E_FN l ∧ RunChain φ h t (ρ.map Prod.fst) (h[i]!).b args ∧
       args.length < 2 ^ 24 ∧ EnvRep φ h t (h[i]!).c ρ ∧ KontRep φ h t T (h[i]!).a k := by
   cases hk with
-  | fn hf hc hlen he hk => exact ⟨_, hf, hc, hlen, he, hk⟩
+  | fn hf hc hlen he hk => exact ⟨_, _, hf, hc, hlen, he, hk⟩
 
 theorem ArgList.single_inv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : UInt64}
     {v : Val} (ha : ArgList φ h t T w [v]) :
@@ -46,7 +46,7 @@ theorem apply_escape (names : Array UInt64) (src : LeanExe.Bytes)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.apply (.proc tag (.escape k')) args k s)) := by
   obtain ⟨hmode, hf, hargs, hn, hlen, _, he⟩ := hc
-  have hstepA : step names src m = applyStep m := by
+  have hstepA : step names src m = applyStep names m := by
     unfold step; simp [hmode, EVAL, RETURN, APPLY]
   refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [hstepA]
@@ -64,7 +64,7 @@ theorem apply_escape (names : Array UInt64) (src : LeanExe.Bytes)
       | nil =>
         obtain ⟨p, hp, hp61, hv⟩ := hargs.single_inv
         have hn1 : (m.nargs == 1) = true := by rw [hn]; rfl
-        have hstep : applyStep m =
+        have hstep : applyStep names m =
             { m with val := (m.heap[p]!).a, k := (m.heap[e]!).a, mode := RETURN } := by
           unfold applyStep
           simp only [hprim, hk1, hk2, hn1, Bool.false_eq_true, ite_false, ite_true]
@@ -80,7 +80,7 @@ theorem apply_escape (names : Array UInt64) (src : LeanExe.Bytes)
           have := congrArg UInt64.toNat e1
           rw [UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega)] at this
           simp at this
-        have hstep : applyStep m = runError m (errEntry .arity) 0 := by
+        have hstep : applyStep names m = runError m (errEntry .arity) 0 := by
           unfold applyStep
           simp only [hprim, hk1, hk2, hn1, Bool.false_eq_true, ite_false, ite_true]; rfl
         rw [hstep, show Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
@@ -88,7 +88,7 @@ theorem apply_escape (names : Array UInt64) (src : LeanExe.Bytes)
         exact stepEnd_error he .arity 0 (fun _ h => nomatch h)
     | nil =>
       have hn1 : (m.nargs == 1) = false := by rw [hn]; rfl
-      have hstep : applyStep m = runError m (errEntry .arity) 0 := by
+      have hstep : applyStep names m = runError m (errEntry .arity) 0 := by
         unfold applyStep
         simp only [hprim, hk1, hk2, hn1, Bool.false_eq_true, ite_false, ite_true]; rfl
       rw [hstep, show Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
@@ -140,8 +140,8 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.ret v (.fn args ρ :: k) s)) := by
   obtain ⟨hmode, hv, hkr, he⟩ := hc
-  obtain ⟨i, hf, ⟨lo, hi, hlohi, hhi, hch⟩, hlen, henv, hk⟩ := hkr.fn_inv
-  obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide) (by decide)
+  obtain ⟨i, lf, hf, ⟨lo, hi, hlohi, hhi, hch⟩, hlen, henv, hk⟩ := hkr.fn_inv
+  obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
   have hm := he.inv
   have d1 : (E_FN == E_ARG) = false := rfl
   have d2 : (E_FN == E_IF) = false := rfl
@@ -153,8 +153,9 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
   | nil =>
     have hb : (m.heap[i]!).b = NONE := hch.nil_inv
     have hstep : returnStep m =
-        { m with k := (m.heap[i]!).a, args := NILV, nargs := 0, mode := APPLY } := by
-      unfold returnStep
+        { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind, args := NILV, nargs := 0,
+                 mode := APPLY } := by
+      unfold returnStep locOf
       simp only [hne, hslot, hsub, hb, d1, d2, d3, d4, beq_self_eq_true, Bool.true_or,
         Bool.false_eq_true, ite_false, ite_true]
     rw [hstep, show Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
@@ -170,34 +171,37 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
     have hfirst : fa m.heap (m.heap[i]!).b = (m.heap[j]!).a := by rw [hatj.1, fa_ref _ hj61]
     have hrst : fb m.heap (m.heap[i]!).b = (m.heap[j]!).b := by rw [hatj.1, fb_ref _ hj61]
     have hstep : returnStep m =
-        { pushFrameN (pushFrame { m with k := (m.heap[i]!).a } E_FNV m.val 0 0) E_ARG 0
-            (m.heap[j]!).b (m.heap[i]!).c NILV with
+        { pushFrameN (pushFrameN { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind }
+            E_FNV (countOf (m.heap[i]!).kind) m.val 0 0) E_ARG 0 (m.heap[j]!).b (m.heap[i]!).c NILV with
           x := (m.heap[j]!).a
           env := (m.heap[i]!).c
           mode := EVAL } := by
-      unfold returnStep
+      unfold returnStep locOf
       simp only [hne, hslot, hsub, hbne, hfirst, hrst, d1, d2, d3, d4, beq_self_eq_true,
         Bool.true_or, Bool.false_eq_true, ite_false, ite_true]
     rw [hstep, show Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
       (.ret v (.fn (a :: as) ρ :: k) s) = .eval a ρ (.arg v [] as ρ :: k) s from rfl]
-    have hm1 : Inv { m with k := (m.heap[i]!).a } := hm.of_eq rfl rfl rfl rfl rfl rfl
-    have he1 : EvalOk φ T { m with k := (m.heap[i]!).a } s := he.congr rfl rfl rfl rfl rfl rfl rfl
+    let L := locOf m (m.heap[i]!).kind
+    let N := countOf (m.heap[i]!).kind
+    have hm1 : Inv { m with k := (m.heap[i]!).a, loc := L } := hm.of_eq rfl rfl rfl rfl rfl rfl
+    have he1 : EvalOk φ T { m with k := (m.heap[i]!).a, loc := L } s :=
+      he.congr rfl rfl rfl rfl rfl rfl rfl
     let b := (m.heap[j]!).b
     let cc := (m.heap[i]!).c
-    let S1 : Slot := ⟨mkKind K_FRAME E_FNV 0, (m.heap[i]!).a, m.val, 0, 0⟩
-    have hm1k : ({ m with k := (m.heap[i]!).a } : Machine).k = (m.heap[i]!).a := rfl
+    let S1 : Slot := ⟨mkKind K_FRAME E_FNV N, (m.heap[i]!).a, m.val, 0, 0⟩
     by_cases h1 : m.top < m.cap
-    · rw [pushFrame_ok hm1 h1]
+    · rw [pushFrameN_ok hm1 h1]
       have htop1 := top_succ_toNat hm h1
       have ht1 : m.top.toNat < m.cap.toNat := h1
       let M2 : Machine := { m with
                             heap := m.heap.set! m.top.toNat S1
                             val := ref m.top.toNat
                             top := m.top + 1
-                            k := ref m.top.toNat }
+                            k := ref m.top.toNat
+                            loc := L }
       have hinv2 : Inv M2 := by
-        have := allocSlot_inv hm1 (mkKind K_FRAME E_FNV 0) (m.heap[i]!).a m.val 0 0
-        rw [allocSlot_ok (m := { m with k := (m.heap[i]!).a }) h1] at this
+        have := allocSlot_inv hm1 (mkKind K_FRAME E_FNV N) (m.heap[i]!).a m.val 0 0
+        rw [allocSlot_ok (m := { m with k := (m.heap[i]!).a, loc := L }) h1] at this
         exact this.of_eq rfl rfl rfl rfl rfl rfl
       have hsz1 : m.top.toNat < m.heap.size := by rw [hm.size]; exact ht1
       have hget1 : ∀ x, M2.heap[x]! = if x = m.top.toNat then S1 else m.heap[x]! :=
@@ -205,7 +209,8 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
       have hns2 : ∀ x, m.top.toNat ≤ x → x < M2.top.toNat → kindByte (M2.heap[x]!).kind ≠ K_SYMBOL := by
         intro x hx hx'
         have : x = m.top.toNat := by change x < (m.top + 1).toNat at hx'; rw [htop1] at hx'; omega
-        rw [hget1 x, if_pos this]; show kindByte (mkKind K_FRAME E_FNV 0) ≠ K_SYMBOL; decide
+        rw [hget1 x, if_pos this]; show kindByte (mkKind K_FRAME E_FNV N) ≠ K_SYMBOL
+        rw [kindByte_frame _ _ (by decide)]; decide
       have hev2 : EvalOk φ T M2 s :=
         he.extend hT hinv2 he.live (by show _ ≤ (m.top + 1).toNat; omega)
           (fun x hx => by rw [hget1 x, if_neg (by omega)]) hns2
@@ -268,7 +273,7 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
             rw [hget, if_pos rfl]
           have hs1 : (M2.heap.set! (m.top.toNat + 1) S2)[m.top.toNat]! = S1 := by
             rw [hget, if_neg (by omega), if_pos rfl]
-          refine .arg (j := m.top.toNat) ⟨⟨rfl, by omega, by omega, hlt1⟩, by rw [hs2]; rfl⟩
+          refine .arg (j := m.top.toNat) (l := N) ⟨⟨rfl, by omega, by omega, hlt1⟩, by rw [hs2]; rfl⟩
             (by simp at hlen ⊢; omega) ?_ ?_ ?_ ?_ ?_ ?_
           · rw [hs2]
             exact (show RunChain φ m.heap m.top.toNat _ _ as from
@@ -290,16 +295,17 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
         have : ¬ (m.top + 1).toNat < m.cap.toNat := h2
         rw [htop1] at this
         show m.cap.toNat < m.top.toNat + 8; omega
-    · have hf1 : pushFrame { m with k := (m.heap[i]!).a } E_FNV m.val 0 0 =
-          { m with status := S_SPACE, detail := 0, mode := DONE, k := m.val } := by
-        unfold pushFrame
-        rw [allocSlot_full (m := { m with k := (m.heap[i]!).a }) h1, fail_eq he1.live]
-      rw [hf1]
-      have hf2 : pushFrameN { m with status := S_SPACE, detail := 0, mode := DONE, k := m.val }
-          E_ARG 0 b cc NILV =
-          { m with status := S_SPACE, detail := 0, mode := DONE, k := m.val } := by
+    · have hf1 : pushFrameN { m with k := (m.heap[i]!).a, loc := L } E_FNV N m.val 0 0 =
+          { m with status := S_SPACE, detail := 0, mode := DONE, k := m.val, loc := L } := by
         unfold pushFrameN
-        rw [allocSlot_full (m := { m with status := S_SPACE, detail := 0, mode := DONE, k := m.val }) h1,
+        rw [allocSlot_full (m := { m with k := (m.heap[i]!).a, loc := L }) h1, fail_eq he1.live]
+      rw [hf1]
+      have hf2 : pushFrameN { m with status := S_SPACE, detail := 0, mode := DONE, k := m.val, loc := L }
+          E_ARG 0 b cc NILV =
+          { m with status := S_SPACE, detail := 0, mode := DONE, k := m.val, loc := L } := by
+        unfold pushFrameN
+        rw [allocSlot_full
+            (m := { m with status := S_SPACE, detail := 0, mode := DONE, k := m.val, loc := L }) h1,
           fail_of_status (show S_SPACE ≠ 0 by decide)]
       rw [hf2]
       refine ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,

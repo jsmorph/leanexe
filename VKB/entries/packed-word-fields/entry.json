@@ -4,6 +4,8 @@
     "countOf (mkKind k s n) = n",
     "subOf (mkKind k s n) = s",
     "kindByte (mkKind k s n) = k",
+    "subOf (mkKind k s n) = s for a count n without a bound",
+    "mkKind k s n &&& MUTABLE = 0",
     "((i <<< 3) ||| 1) >>> 3 = i",
     "(a ||| b <<< 16 ||| c <<< 32).toNat = a.toNat + b.toNat * 65536 + c.toNat * 4294967296",
     "(mkFix (Int64.ofInt n)).toNat for a word built by a shift of a signed integer",
@@ -14,6 +16,7 @@
   "declarations": [
     "Demos.Scheme.Refinement.lor_mul_add",
     "Demos.Scheme.Refinement.mkKind_toNat",
+    "Demos.Scheme.Refinement.mkKind_toNat_mod",
     "Demos.Scheme.Refinement.ref_toNat",
     "Demos.Scheme.Refinement.fixWord_toNat"
   ],
@@ -26,6 +29,7 @@
     "Demos.Scheme.Refinement.charWord_toNat",
     "Demos.Scheme.Refinement.mkPrim_toNat",
     "Demos.Scheme.Refinement.fixWord_inj",
-    "Demos.Scheme.Refinement.kindByte_flagged"
+    "Demos.Scheme.Refinement.kindByte_flagged",
+    "Demos.Scheme.Refinement.mkKind_and_mutable"
   ]
 }

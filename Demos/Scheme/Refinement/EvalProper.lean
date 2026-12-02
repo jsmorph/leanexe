@@ -70,7 +70,7 @@ theorem ValRep.chain_of_pairs {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopR
         cases hv with
         | pair ho hk _ hd =>
           obtain ⟨is, hc, hf⟩ := ih (hs _ _ hd).2 hq
-          refine ⟨_ :: is, .cons ho (by rw [hk]; unfold pairKind; split <;> decide) hc,
+          refine ⟨_ :: is, .cons ho (by rw [hk]; exact kindByte_pairKind _ _) hc,
             .cons ⟨⟨rfl, ho.2⟩, by rw [← ho.1]; exact hv', rfl⟩ hf⟩
     | _ => change none = some ps at hp; cases hp
 
@@ -228,9 +228,9 @@ theorem ValRep.chain_of_properLength {φ : LocMap} {h : Array Slot} {t : Nat} {T
     cases v' with
     | pair a d m =>
       cases hv' with
-      | @pair _ i _ _ _ ho hk _ hd =>
+      | @pair _ i _ _ _ _ ho hk _ hd =>
         refine ⟨_, by rw [ho.1, fb_ref _ ho.lt]; exact (hs _ _ hd).2, fun is' hc => himp (i :: is') ?_⟩
-        refine .cons ho (by rw [hk]; unfold pairKind; split <;> decide) ?_
+        refine .cons ho (by rw [hk]; exact kindByte_pairKind _ _) ?_
         rw [ho.1, fb_ref _ ho.lt] at hc; exact hc
     | _ => simp [Demos.Scheme.Semantics.isPairVal] at hcond
   obtain ⟨j, _, ⟨v', _, himp⟩, _⟩ := LeanExe.Dialect.repeatWhile_steps I h0 hstep

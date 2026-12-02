@@ -54,9 +54,9 @@ theorem simple_cons {pc : Prim → List Val → State → Nat} {T : TopRel} {φ 
     exact stepEnd_space (fun _ _ => rfl) rfl ⟨rfl, rfl, rfl, rfl⟩
       (by have : ¬ m.top.toNat < m.cap.toNat := h1; omega)
 
-theorem isMutable_pair {h : Array Slot} {i : Nat} (hi : i < 2 ^ 61) {mu : Bool}
-    (hk : (h[i]!).kind = pairKind mu) : isMutable h (ref i) = mu := by
-  unfold isMutable; rw [slotAt_ref h hi, hk]; cases mu <;> decide
+theorem isMutable_pair {h : Array Slot} {i : Nat} (hi : i < 2 ^ 61) {mu : Bool} {n : UInt64}
+    (hk : (h[i]!).kind = pairKind mu n) : isMutable h (ref i) = mu := by
+  unfold isMutable; rw [slotAt_ref h hi, hk]; exact pairKind_mutable mu n
 
 /-- `set-car!` and `set-cdr!` (§6.3) write a field of a mutable pair, and signal an error on an
 immutable pair and an error of type on any other value. -/
@@ -79,7 +79,7 @@ theorem simple_setField {pc : Prim → List Val → State → Nat} {T : TopRel} 
     | pair a d mu =>
       generalize hwy : argY m = wy at hy
       cases hy with
-      | @pair _ i _ _ _ ho hkd hla hld =>
+      | @pair _ i _ _ _ _ ho hkd hla hld =>
       rw [ho.1, isMutable_pair ho.lt hkd]
       simp only [Demos.Scheme.Semantics.isPairVal, Bool.not_true, Bool.false_eq_true, ite_false]
       cases mu with
@@ -89,10 +89,7 @@ theorem simple_setField {pc : Prim → List Val → State → Nat} {T : TopRel} 
       | true =>
         simp only [Bool.not_true, Bool.false_eq_true, ite_false]
         have hsf : ∀ f : Fin 4, f.val < 2 → storeField (m.heap[i]!).kind f := by
-          intro f hf; rw [hkd]
-          match f, hf with
-          | ⟨0, _⟩, _ => rfl
-          | ⟨1, _⟩, _ => rfl
+          intro f hf; rw [hkd]; exact storeField_pair_mutable _ f hf
         have fin : ∀ (l : Loc) (f : Fin 4), f.val < 2 → φ l = some (.field i f) →
             StepEnd pc T φ m
               (returnVal { m with heap := m.heap.set! i ((m.heap[i]!).set f (argX m)) } UNSPEC) c

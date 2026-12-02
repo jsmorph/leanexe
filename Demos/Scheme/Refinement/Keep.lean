@@ -128,7 +128,7 @@ theorem storeField_symbol_a {kind : UInt64} (hk : kindByte kind = K_SYMBOL) :
   unfold storeField; rw [hk]; simp [K_SYMBOL, K_PAIR, K_CELL, K_CHUNK]
 
 theorem kindByte_symbol (kw : UInt64) (hkw : kw < 65536) :
-    kindByte (mkKind K_SYMBOL kw 0) = K_SYMBOL := kindByte_mkKind (by decide) hkw (by decide)
+    kindByte (mkKind K_SYMBOL kw 0) = K_SYMBOL := kindByte_mkKind (by decide) hkw
 
 theorem kwCode_lt (s : Sym) : kwCode s < 65536 := by
   unfold kwCode
@@ -153,7 +153,7 @@ theorem storeField_chunkOk_false {sub kind : UInt64} (hk : chunkOk sub false kin
     have hkb : kindByte (mkKind K_CHUNK sub 0) = K_CHUNK :=
       kindByte_mkKind (by decide) (by
         have : sub.toNat < 256 := hsub
-        show sub.toNat < 65536; omega) (by decide)
+        show sub.toNat < 65536; omega)
     rw [hkb]
     have hm : mkKind K_CHUNK sub 0 &&& MUTABLE = 0 := by
       apply UInt64.toNat_inj.mp
@@ -257,6 +257,21 @@ theorem SymObj.keep {φ : LocMap} {h h' : Array Slot} {t t' : Nat} {w : UInt64} 
     (hs : SymObj h t w s) (hk : Keep φ h t h') (ht : t ≤ t') : SymObj h' t' w s :=
   let ⟨i, hi⟩ := hs; ⟨i, hi.keep hk ht⟩
 
+/-- The car and the cdr of a mutable pair are store fields, whatever its count. -/
+theorem storeField_pair_mutable (n : UInt64) (f : Fin 4) (hf : f.val < 2) :
+    storeField (pairKind true n) f = true := by
+  unfold storeField pairKind
+  simp only [↓reduceIte]
+  rw [kindByte_or_mutable, kindByte_mkKind (by decide) (by decide), or_mutable_and]
+  revert hf; revert f; decide
+
+/-- A pair of the program's text holds no store field, whatever its count. -/
+theorem storeField_pair_immutable (n : UInt64) (f : Fin 4) :
+    storeField (mkKind K_PAIR 0 n) f = false := by
+  unfold storeField
+  rw [kindByte_mkKind (by decide) (by decide), mkKind_and_mutable (by decide) (by decide)]
+  revert f; decide
+
 theorem DatumRep.keep {φ : LocMap} {h h' : Array Slot} {t t' : Nat} {w : UInt64} {d : Datum}
     (hd : DatumRep h t w d) (hk : Keep φ h t h') (ht : t ≤ t') : DatumRep h' t' w d := by
   induction hd with
@@ -269,9 +284,10 @@ theorem DatumRep.keep {φ : LocMap} {h h' : Array Slot} {t t' : Nat} {w : UInt64
     refine .str (hs.keep hk ht) fun k hk' => ?_
     rw [payload_keep (by decide) hs.2.2.2.2.2 hk hk']
     exact hb k hk'
-  | @pair w i a d ho hkind _ _ iha ihd =>
+  | @pair w i n a d ho hkind _ _ iha ihd =>
     have hi := ho.2.2.1
-    have hsf : ∀ f, storeField (h[i]!).kind f = false := fun f => by rw [hkind]; revert f; decide
+    have hsf : ∀ f, storeField (h[i]!).kind f = false := fun f => by
+      rw [hkind]; exact storeField_pair_immutable n f
     refine .pair (ho.mono ht) (by rw [hk.kind hi]; exact hkind) ?_ ?_
     · rw [show (h'[i]!).a = (h[i]!).a from hk.field hi 0 (hsf 0)]; exact iha
     · rw [show (h'[i]!).b = (h[i]!).b from hk.field hi 1 (hsf 1)]; exact ihd
@@ -303,7 +319,17 @@ open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env
 /-! ## Code -/
 
 theorem kindByte_codeKind (sub : UInt64) (hs : sub < 65536) : kindByte (codeKind sub) = K_CODE :=
-  kindByte_mkKind (by decide) hs (by decide)
+  kindByte_mkKind (by decide) hs
+
+theorem CodeAt.kind_byte {h : Array Slot} {lo hi : Nat} {w : UInt64} {i : Nat} {sub : UInt64}
+    (hc : CodeAt h lo hi w i sub) (hsub : sub < 65536 := by decide) :
+    kindByte (h[i]!).kind = K_CODE := by
+  obtain ⟨n, hn⟩ := hc.2.2.2.2.2; rw [hn]; exact kindByte_mkKind (by decide) hsub
+
+theorem CodeAt.sub_eq {h : Array Slot} {lo hi : Nat} {w : UInt64} {i : Nat} {sub : UInt64}
+    (hc : CodeAt h lo hi w i sub) (hsub : sub < 256 := by decide) :
+    subOf (h[i]!).kind = sub := by
+  obtain ⟨n, hn⟩ := hc.2.2.2.2.2; rw [hn]; exact subOf_mkKind (by decide) hsub
 
 /-- The code slots from `lo` below `hi` of `h'` are those of `h`. -/
 def CodeSame (h h' : Array Slot) (lo hi : Nat) : Prop :=
@@ -312,8 +338,9 @@ def CodeSame (h h' : Array Slot) (lo hi : Nat) : Prop :=
 theorem CodeAt.frame {h h' : Array Slot} {lo hi : Nat} {w : UInt64} {i : Nat} {sub : UInt64}
     (hcode : CodeSame h h' lo hi) (hc : CodeAt h lo hi w i sub) (hsub : sub < 65536 := by decide) :
     CodeAt h' lo hi w i sub ∧ h'[i]! = h[i]! := by
-  have e := hcode i hc.2.2.1 hc.2.2.2.1 (by rw [hc.2.2.2.2.2]; exact kindByte_codeKind sub hsub)
-  exact ⟨⟨hc.1, hc.2.1, hc.2.2.1, hc.2.2.2.1, hc.2.2.2.2.1, by rw [e]; exact hc.2.2.2.2.2⟩, e⟩
+  have e := hcode i hc.2.2.1 hc.2.2.2.1 (hc.kind_byte hsub)
+  obtain ⟨n, hn⟩ := hc.2.2.2.2.2
+  exact ⟨⟨hc.1, hc.2.1, hc.2.2.1, hc.2.2.2.1, hc.2.2.2.2.1, n, by rw [e]; exact hn⟩, e⟩
 
 /-- Two slots with the same kind word and fields are equal. -/
 theorem slot_eq_of {s s' : Slot} (hk : s'.kind = s.kind) (hf : ∀ f, s'.field f = s.field f) :
@@ -434,15 +461,15 @@ end
 
 /-! ## The evaluator's relations -/
 
-theorem kindByte_frame (sub n : UInt64) (hs : sub < 65536) (hn : n < 4294967296) :
-    kindByte (mkKind K_FRAME sub n) = K_FRAME := kindByte_mkKind (by decide) hs hn
+theorem kindByte_frame (sub n : UInt64) (hs : sub < 65536) :
+    kindByte (mkKind K_FRAME sub n) = K_FRAME := kindByte_mkKind (by decide) hs
 
 theorem FrameAt.keep {φ : LocMap} {h h' : Array Slot} {t t' : Nat} {w : UInt64} {i : Nat}
     {sub n : UInt64} (hf : FrameAt h t w i sub n) (hk : Keep φ h t h') (ht : t ≤ t')
-    (hs : sub < 65536) (hn : n < 4294967296) :
+    (hs : sub < 65536) :
     FrameAt h' t' w i sub n ∧ h'[i]! = h[i]! := by
   have hi := hf.1.2.2.1
-  have hkb : kindByte (h[i]!).kind = K_FRAME := by rw [hf.2]; exact kindByte_frame sub n hs hn
+  have hkb : kindByte (h[i]!).kind = K_FRAME := by rw [hf.2]; exact kindByte_frame sub n hs
   refine ⟨⟨hf.1.mono ht, by rw [hk.kind hi]; exact hf.2⟩, slot_eq_of (hk.kind hi) fun f =>
     hk.field hi f ?_⟩
   exact storeField_of_kindByte f (by rw [hkb]; decide) (by rw [hkb]; decide) (by rw [hkb]; decide)
@@ -576,46 +603,44 @@ theorem KontRep.keep {φ φ' : LocMap} {h h' : Array Slot} {t t' : Nat} {T : Top
     {k : List Frame} : KontRep φ h t T w k → KontRep φ' h' t' T w k
   | .nil => .nil
   | .fn hf hc hlen he hk' => by
-    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide) (by decide)
+    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide)
     exact .fn hf' (by rw [e]; exact hc.keep hk hg.1 ht) hlen (by rw [e]; exact he.keep hk hg.1 ht)
       (by rw [e]; exact KontRep.keep hT hk hg ht hk')
-  | @KontRep.arg _ _ _ _ w i j f done rest ρ k hf hlen hc he hd hfv hv hk' => by
-    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide) (by
-      show (UInt64.ofNat done.length).toNat < 4294967296
-      rw [UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega)]; omega)
-    obtain ⟨hfv', e'⟩ := hfv.keep hk ht (by decide) (by decide)
+  | @KontRep.arg _ _ _ _ w i j l f done rest ρ k hf hlen hc he hd hfv hv hk' => by
+    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide)
+    obtain ⟨hfv', e'⟩ := hfv.keep hk ht (by decide)
     rw [← e] at hfv'
     exact .arg hf' hlen (by rw [e]; exact hc.keep hk hg.1 ht) (by rw [e]; exact he.keep hk hg.1 ht)
       (by rw [e]; exact ArgList.keep hT hk hg ht hd) hfv'
       (by rw [e']; exact ValRep.keep hT hk hg ht hv)
       (by rw [e']; exact KontRep.keep hT hk hg ht hk')
   | .branch hf hc he hk' => by
-    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide) (by decide)
+    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide)
     exact .branch hf' (by rw [e]; exact hc.keep hk hg.1 ht)
       (by rw [e]; exact he.keep hk hg.1 ht) (by rw [e]; exact KontRep.keep hT hk hg ht hk')
   | .seq hf hc he hk' => by
-    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide) (by decide)
+    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide)
     exact .seq hf' (by rw [e]; exact hc.keep hk hg.1 ht)
       (by rw [e]; exact he.keep hk hg.1 ht) (by rw [e]; exact KontRep.keep hT hk hg ht hk')
   | .assignL hf hn hn24 hx he hk' => by
-    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide) (by decide)
+    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide)
     exact .assignL hf' (by rw [e]; exact hn) hn24 hx (by rw [e]; exact he.keep hk hg.1 ht)
       (by rw [e]; exact KontRep.keep hT hk hg ht hk')
   | .assignG hf hs hx hk' => by
-    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide) (by decide)
+    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide)
     exact .assignG hf' (by rw [e]; exact hs.keep (hk.mono (fun _ _ e => e) le_rfl) ht) hx
       (by rw [e]; exact KontRep.keep hT hk hg ht hk')
   | .define hf hs hk' => by
-    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide) (by decide)
+    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide)
     exact .define hf' (by rw [e]; exact hs.keep (hk.mono (fun _ _ e => e) le_rfl) ht)
       (by rw [e]; exact KontRep.keep hT hk hg ht hk')
   | .map hf hv hl hd hk' => by
-    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide) (by decide)
+    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide)
     exact .map hf' (by rw [e]; exact ValRep.keep hT hk hg ht hv)
       (by rw [e]; exact ArgList.keep hT hk hg ht hl) (by rw [e]; exact ArgList.keep hT hk hg ht hd)
       (by rw [e]; exact KontRep.keep hT hk hg ht hk')
   | .forEach hf hv hl hk' => by
-    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide) (by decide)
+    obtain ⟨hf', e⟩ := hf.keep hk ht (by decide)
     exact .forEach hf' (by rw [e]; exact ValRep.keep hT hk hg ht hv)
       (by rw [e]; exact ArgList.keep hT hk hg ht hl)
       (by rw [e]; exact KontRep.keep hT hk hg ht hk')

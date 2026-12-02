@@ -17,18 +17,18 @@ open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env
 theorem KontRep.map_inv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : UInt64}
     {f : Val} {lists done : List Val} {k : List Frame}
     (hk : KontRep φ h t T w (.map f lists done :: k)) :
-    ∃ i, FrameAt h t w i E_MAP 0 ∧ ValRep φ h t T (h[i]!).b f ∧ ArgList φ h t T (h[i]!).c lists ∧
+    ∃ i l, FrameAt h t w i E_MAP l ∧ ValRep φ h t T (h[i]!).b f ∧ ArgList φ h t T (h[i]!).c lists ∧
       ArgList φ h t T (h[i]!).d done.reverse ∧ KontRep φ h t T (h[i]!).a k := by
   cases hk with
-  | map hf hv hl hd hk => exact ⟨_, hf, hv, hl, hd, hk⟩
+  | map hf hv hl hd hk => exact ⟨_, _, hf, hv, hl, hd, hk⟩
 
 theorem KontRep.forEach_inv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : UInt64}
     {f : Val} {lists : List Val} {k : List Frame}
     (hk : KontRep φ h t T w (.forEach f lists :: k)) :
-    ∃ i, FrameAt h t w i E_FOREACH 0 ∧ ValRep φ h t T (h[i]!).b f ∧
+    ∃ i l, FrameAt h t w i E_FOREACH l ∧ ValRep φ h t T (h[i]!).b f ∧
       ArgList φ h t T (h[i]!).c lists ∧ KontRep φ h t T (h[i]!).a k := by
   cases hk with
-  | forEach hf hv hl hk => exact ⟨_, hf, hv, hl, hk⟩
+  | forEach hf hv hl hk => exact ⟨_, _, hf, hv, hl, hk⟩
 
 /-- The return of a call of `map`'s procedure: the value joins the results, and the next call
 follows (§6.9). -/
@@ -41,18 +41,18 @@ theorem ret_map (names : Array UInt64) (src : LeanExe.Bytes)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.ret v (.map f lists done :: k) s)) := by
   obtain ⟨hmode, hv, hkr, he⟩ := hc
-  obtain ⟨i, hf, hfv, hl, hd, hk⟩ := hkr.map_inv
-  obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide) (by decide)
+  obtain ⟨i, lf, hf, hfv, hl, hd, hk⟩ := hkr.map_inv
+  obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
   have hm := he.inv
   refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_RETURN names src hmode]
   have hstep : returnStep m =
-      mapNext (allocSlot { m with k := (m.heap[i]!).a } (mkKind K_PAIR 0 0) m.val (m.heap[i]!).d
-        0 0) (m.heap[i]!).b (m.heap[i]!).c
-        (allocSlot { m with k := (m.heap[i]!).a } (mkKind K_PAIR 0 0) m.val (m.heap[i]!).d
-          0 0).val true := by
+      mapNext (allocSlot { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind }
+        (mkKind K_PAIR 0 0) m.val (m.heap[i]!).d 0 0) (m.heap[i]!).b (m.heap[i]!).c
+        (allocSlot { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind }
+          (mkKind K_PAIR 0 0) m.val (m.heap[i]!).d 0 0).val true := by
     unfold returnStep
-    simp only [hne, hslot, hsub, show (E_MAP == E_FN) = false from rfl,
+    simp only [hne, hslot, hsub, locOf, show (E_MAP == E_FN) = false from rfl,
       show (E_MAP == E_ARG) = false from rfl, show (E_MAP == E_TOP) = false from rfl,
       show (E_MAP == E_TOPC) = false from rfl, show (E_MAP == E_IF) = false from rfl,
       show (E_MAP == E_SEQ) = false from rfl, show (E_MAP == E_LSET) = false from rfl,
@@ -63,7 +63,7 @@ theorem ret_map (names : Array UInt64) (src : LeanExe.Bytes)
       Demos.Scheme.Semantics.mapNext f lists (done ++ [v]) k s from rfl]
   have hcost : stepCost pc (.ret v (.map f lists done :: k) s) =
       8 * (lists.length + done.length + 2) := rfl
-  let m0 : Machine := { m with k := (m.heap[i]!).a }
+  let m0 : Machine := { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind }
   have hx0 : Ext m m0 := (Ext.refl hm he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
   by_cases h1 : m.top < m.cap
   · have hxa := Ext.alloc hx0.inv hx0.live (m := m0) h1 (kind := mkKind K_PAIR 0 0) (by decide)
@@ -108,15 +108,16 @@ theorem ret_forEach (names : Array UInt64) (src : LeanExe.Bytes)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.ret v (.forEach f lists :: k) s)) := by
   obtain ⟨hmode, _, hkr, he⟩ := hc
-  obtain ⟨i, hf, hfv, hl, hk⟩ := hkr.forEach_inv
-  obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide) (by decide)
+  obtain ⟨i, lf, hf, hfv, hl, hk⟩ := hkr.forEach_inv
+  obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
   have hm := he.inv
   refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_RETURN names src hmode]
   have hstep : returnStep m =
-      mapNext { m with k := (m.heap[i]!).a } (m.heap[i]!).b (m.heap[i]!).c NILV false := by
+      mapNext { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind } (m.heap[i]!).b
+        (m.heap[i]!).c NILV false := by
     unfold returnStep
-    simp only [hne, hslot, hsub, show (E_FOREACH == E_FN) = false from rfl,
+    simp only [hne, hslot, hsub, locOf, show (E_FOREACH == E_FN) = false from rfl,
       show (E_FOREACH == E_ARG) = false from rfl, show (E_FOREACH == E_TOP) = false from rfl,
       show (E_FOREACH == E_TOPC) = false from rfl, show (E_FOREACH == E_IF) = false from rfl,
       show (E_FOREACH == E_SEQ) = false from rfl, show (E_FOREACH == E_LSET) = false from rfl,
@@ -125,7 +126,7 @@ theorem ret_forEach (names : Array UInt64) (src : LeanExe.Bytes)
       Bool.false_eq_true, ite_false, ite_true]
   rw [hstep, show Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
     (.ret v (.forEach f lists :: k) s) = Demos.Scheme.Semantics.forEachNext f lists k s from rfl]
-  have hx0 : Ext m { m with k := (m.heap[i]!).a } :=
+  have hx0 : Ext m { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind } :=
     (Ext.refl hm he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
   have := mapNext_spec (pc := pc) (c := .ret v (.forEach f lists :: k) s) (done := [])
     false hT hx0 (hx0.evalOk hT he) (hx0.val hT hfv) (hx0.args hT hl) .nil (fun _ => rfl)

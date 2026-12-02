@@ -105,26 +105,27 @@ theorem enterBody_end {pc : Prim → List Val → State → Nat} {T : TopRel} {�
         have : m.top.toNat < m.cap.toNat := h
         omega
       have hjt : j < m.top.toNat := by have := hatj.2.2.2.1; omega
-      have hka := keep_alloc φ hm (mkKind K_FRAME E_SEQ 0) m.k (m.heap[j]!).b env 0
-      have hslot := allocSlot_get hm h (mkKind K_FRAME E_SEQ 0) m.k (m.heap[j]!).b env 0
-      have htop := allocSlot_top hm h (mkKind K_FRAME E_SEQ 0) m.k (m.heap[j]!).b env 0
-      have hev := he.alloc0 hT h (mkKind K_FRAME E_SEQ 0) m.k (m.heap[j]!).b env 0 (by decide)
-      have hfa : fa (allocSlot m (mkKind K_FRAME E_SEQ 0) m.k (m.heap[j]!).b env 0).heap body =
+      have hka := keep_alloc φ hm (mkKind K_FRAME E_SEQ m.loc) m.k (m.heap[j]!).b env 0
+      have hslot := allocSlot_get hm h (mkKind K_FRAME E_SEQ m.loc) m.k (m.heap[j]!).b env 0
+      have htop := allocSlot_top hm h (mkKind K_FRAME E_SEQ m.loc) m.k (m.heap[j]!).b env 0
+      have hev := he.alloc0 hT h (mkKind K_FRAME E_SEQ m.loc) m.k (m.heap[j]!).b env 0
+        (by rw [kindByte_frame E_SEQ m.loc (by decide)]; decide)
+      have hfa : fa (allocSlot m (mkKind K_FRAME E_SEQ m.loc) m.k (m.heap[j]!).b env 0).heap body =
           (m.heap[j]!).a := by
         rw [hatj.1, fa_ref _ hj24, hslot, if_neg (by omega)]
       have hstep : enterBody m body env =
-          { allocSlot m (mkKind K_FRAME E_SEQ 0) m.k (m.heap[j]!).b env 0 with
+          { allocSlot m (mkKind K_FRAME E_SEQ m.loc) m.k (m.heap[j]!).b env 0 with
             k := ref m.top.toNat, x := (m.heap[j]!).a, env := env, mode := EVAL } := by
         unfold enterBody
         simp only [hne, Bool.false_eq_true, ite_false]
-        simp only [pushFrame, allocSlot_val hm h, hfa]
+        simp only [pushFrameN, allocSlot_val hm h]
         rw [show fb m.heap body = (m.heap[j]!).b by rw [hatj.1, fb_ref _ hj24]]
         simp only [hfa]
       rw [hstep]
       have hslot1 := hslot m.top.toNat
       rw [if_pos rfl] at hslot1
       have hT' : ∀ w pending rest, T φ m.heap m.top.toNat w pending rest →
-          T φ (allocSlot m (mkKind K_FRAME E_SEQ 0) m.k (m.heap[j]!).b env 0).heap
+          T φ (allocSlot m (mkKind K_FRAME E_SEQ m.loc) m.k (m.heap[j]!).b env 0).heap
             (m.top.toNat + 1) w pending rest :=
         fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hka (Grows.refl φ m.heap _) (by omega) hr
       refine ⟨φ, Grows.refl φ m.heap _, hka, by rw [allocSlot_ok h]; exact ⟨rfl, rfl, rfl, rfl⟩,
@@ -143,46 +144,46 @@ theorem enterBody_end {pc : Prim → List Val → State → Nat} {T : TopRel} {�
             ⟨lo, hi, hlohi, hhi, hrest⟩).keep hka (fun _ _ e => e) (by omega))
           (by rw [hslot1]; exact henv.keep hka (fun _ _ e => e) (by omega))
           (by rw [hslot1]; exact hk.keep hT' hka (Grows.refl φ m.heap _) (by omega))
-      · show (allocSlot m (mkKind K_FRAME E_SEQ 0) m.k (m.heap[j]!).b env 0).top.toNat ≤ _
+      · show (allocSlot m (mkKind K_FRAME E_SEQ m.loc) m.k (m.heap[j]!).b env 0).top.toNat ≤ _
         rw [htop, hcost]; omega
     · have hstep : (enterBody m body env).status = S_SPACE := by
         unfold enterBody
         simp only [hne, Bool.false_eq_true, ite_false]
-        simp only [pushFrame, allocSlot_full h, fail_eq he.live]
+        simp only [pushFrameN, allocSlot_full h, fail_eq he.live]
       refine ⟨φ, Grows.refl φ m.heap _, ?_, ?_, Or.inl ⟨hstep, ?_⟩⟩
       · unfold enterBody
         simp only [hne, Bool.false_eq_true, ite_false]
-        simp only [pushFrame, allocSlot_full h, fail_eq he.live]
+        simp only [pushFrameN, allocSlot_full h, fail_eq he.live]
         exact Keep.refl φ m.heap _
       · unfold enterBody
         simp only [hne, Bool.false_eq_true, ite_false]
-        simp only [pushFrame, allocSlot_full h, fail_eq he.live]
+        simp only [pushFrameN, allocSlot_full h, fail_eq he.live]
         exact ⟨rfl, rfl, rfl, rfl⟩
       · have : ¬ m.top.toNat < m.cap.toNat := h
         rw [hcost]; omega
 
 theorem KontRep.branch_inv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : UInt64}
     {a b : Expr} {ρ : Env} {k : List Frame} (hk : KontRep φ h t T w (.branch a b ρ :: k)) :
-    ∃ i c, FrameAt h t w i E_IF 0 ∧ RunChain φ h t (ρ.map Prod.fst) (h[i]!).b [c, a, b] ∧
+    ∃ i c l, FrameAt h t w i E_IF l ∧ RunChain φ h t (ρ.map Prod.fst) (h[i]!).b [c, a, b] ∧
       EnvRep φ h t (h[i]!).c ρ ∧ KontRep φ h t T (h[i]!).a k := by
   cases hk with
-  | branch hf hch henv hk => exact ⟨_, _, hf, hch, henv, hk⟩
+  | branch hf hch henv hk => exact ⟨_, _, _, hf, hch, henv, hk⟩
 
 theorem KontRep.seq_inv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : UInt64}
     {cmds : List Expr} {last : Expr} {ρ : Env} {k : List Frame}
     (hk : KontRep φ h t T w (.seq cmds last ρ :: k)) :
-    ∃ i, FrameAt h t w i E_SEQ 0 ∧ RunChain φ h t (ρ.map Prod.fst) (h[i]!).b (cmds ++ [last]) ∧
+    ∃ i l, FrameAt h t w i E_SEQ l ∧ RunChain φ h t (ρ.map Prod.fst) (h[i]!).b (cmds ++ [last]) ∧
       EnvRep φ h t (h[i]!).c ρ ∧ KontRep φ h t T (h[i]!).a k := by
   cases hk with
-  | seq hf hch henv hk => exact ⟨_, hf, hch, henv, hk⟩
+  | seq hf hch henv hk => exact ⟨_, _, hf, hch, henv, hk⟩
 
 /-- The frame on top of the continuation of `m` at slot `i` with subkind `sub`. -/
 theorem returnStep_frame {m : Machine} {i : Nat} {sub n : UInt64} {t : Nat}
-    (hf : FrameAt m.heap t m.k i sub n) (hs : sub < 256) (hn : n < 4294967296) :
+    (hf : FrameAt m.heap t m.k i sub n) (hs : sub < 256) :
     (m.k == NONE) = false ∧ slotAt m.heap m.k = m.heap[i]! ∧ subOf (m.heap[i]!).kind = sub := by
   refine ⟨by rw [beq_eq_false_iff_ne]; exact hf.1.ne_none, by rw [hf.1.1]; exact slotAt_ref _ hf.1.lt,
     ?_⟩
-  rw [hf.2]; exact subOf_mkKind (by decide) hs hn
+  rw [hf.2]; exact subOf_mkKind (by decide) hs
 
 /-- The branch of `if` (§4.1.5): the alternative when the test's value is `#f`, and the
 consequent otherwise, with the continuation of `if`. -/
@@ -195,8 +196,8 @@ theorem ret_branch (names : Array UInt64) (src : LeanExe.Bytes)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.ret v (.branch a b ρ :: k) s)) := by
   obtain ⟨hmode, hv, hkr, he⟩ := hc
-  obtain ⟨i, c₀, hf, hch, henv, hk⟩ := hkr.branch_inv
-  · obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide) (by decide)
+  obtain ⟨i, c₀, l, hf, hch, henv, hk⟩ := hkr.branch_inv
+  · obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
     obtain ⟨lo, hi, hlohi, hhi, hch⟩ := hch
     obtain ⟨j0, hat0, _, hr0⟩ := hch.cons_inv
     obtain ⟨j1, hat1, hc1, hr1⟩ := hr0.cons_inv
@@ -210,10 +211,11 @@ theorem ret_branch (names : Array UInt64) (src : LeanExe.Bytes)
       rw [hat0.1, fb_ref _ h0, hat1.1, fb_ref _ h1, hat2.1, fa_ref _ h2]
     have hstep : returnStep m = { m with
         k := (m.heap[i]!).a
+        loc := locOf m (m.heap[i]!).kind
         x := if m.val == FALSE then (m.heap[j2]!).a else (m.heap[j1]!).a
         env := (m.heap[i]!).c
         mode := EVAL } := by
-      unfold returnStep
+      unfold returnStep locOf
       simp only [hne, hslot, hsub, hthen, helse, Bool.false_eq_true, ite_false]
       simp [E_FN, E_ARG, E_IF]
     refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
@@ -240,18 +242,20 @@ theorem ret_seq (names : Array UInt64) (src : LeanExe.Bytes)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.ret v (.seq cmds last ρ :: k) s)) := by
   obtain ⟨hmode, _, hkr, he⟩ := hc
-  obtain ⟨i, hf, hch, henv, hk⟩ := hkr.seq_inv
-  · obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide) (by decide)
-    have hstep : returnStep m =
-        enterBody { m with k := (m.heap[i]!).a } (m.heap[i]!).b (m.heap[i]!).c := by
-      unfold returnStep
+  obtain ⟨i, l, hf, hch, henv, hk⟩ := hkr.seq_inv
+  · obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
+    have hstep : returnStep m = enterBody { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind }
+        (m.heap[i]!).b (m.heap[i]!).c := by
+      unfold returnStep locOf
       simp only [hne, hslot, hsub, Bool.false_eq_true, ite_false]
       simp [E_FN, E_ARG, E_IF, E_SEQ]
     refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
     rw [step_RETURN names src hmode, hstep]
-    have he1 : EvalOk φ T { m with k := (m.heap[i]!).a } s := he.congr rfl rfl rfl rfl rfl rfl rfl
+    have he1 : EvalOk φ T { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind } s :=
+      he.congr rfl rfl rfl rfl rfl rfl rfl
     have hend := enterBody_end (pc := pc) (c := .ret v (.seq cmds last ρ :: k) s) hT he1 rfl hch
       henv hk
-    exact StepEnd.congr (m₁ := { m with k := (m.heap[i]!).a }) rfl rfl rfl rfl rfl rfl hend
+    exact StepEnd.congr (m₁ := { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind }) rfl
+      rfl rfl rfl rfl rfl hend
 
 end Demos.Scheme.Refinement

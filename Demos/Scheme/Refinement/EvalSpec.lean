@@ -14,8 +14,8 @@ environment, and the symbols.  `StepSpec` states the simulation of one rule with
 allocations, so that the composition of part R7 bounds the arena that a terminating run needs.
 The numeric layer is a hypothesis `NumSim` on `Numeric.compute`, which part R5 proves, and each
 family's procedures are a hypothesis `PrimSim`, which the family proves for its own procedures
-with its share of the cost; the families are empty today, and their hypotheses hold by the
-emptiness of their operation types. -/
+with its share of the cost.  The flonum family is empty today, and its hypothesis holds by the
+emptiness of its operation type. -/
 
 namespace Demos.Scheme.Refinement
 
@@ -162,18 +162,10 @@ def StepSpec (pc : Prim → List Val → State → Nat) : Prop :=
 
 /-! ## The families -/
 
-/-- The strings family has no procedures yet, so its hypothesis holds. -/
-theorem strings_sim (pc : Prim → List Val → State → Nat) : PrimSim pc isStrings := by
-  intro _ _ _ _ _ _ p _ _ _ _ hp
-  obtain ⟨op, rfl⟩ := hp
-  exact nomatch op
-
+/-- The flonum family has no procedures yet, so its hypothesis holds.  The strings family and the
+family of ports have procedures, and their hypotheses `PrimSim pc isStrings` and
+`PrimSim pc isPorts` are theirs to prove. -/
 theorem flonum_sim (pc : Prim → List Val → State → Nat) : PrimSim pc isFlonum := by
-  intro _ _ _ _ _ _ p _ _ _ _ hp
-  obtain ⟨op, rfl⟩ := hp
-  exact nomatch op
-
-theorem ports_sim (pc : Prim → List Val → State → Nat) : PrimSim pc isPorts := by
   intro _ _ _ _ _ _ p _ _ _ _ hp
   obtain ⟨op, rfl⟩ := hp
   exact nomatch op

@@ -520,6 +520,10 @@ theorem pushFrame_full_eq {m : Machine} (h : ¬ m.top < m.cap) (hs : m.status �
     (sub b c d : UInt64) : pushFrame m sub b c d = { m with k := m.val } := by
   unfold pushFrame; rw [allocSlot_full h, fail_of_status hs]
 
+theorem pushFrameN_full_eq {m : Machine} (h : ¬ m.top < m.cap) (hs : m.status ≠ 0)
+    (sub n b c d : UInt64) : pushFrameN m sub n b c d = { m with k := m.val } := by
+  unfold pushFrameN; rw [allocSlot_full h, fail_of_status hs]
+
 /-- The next call of `map`'s or `for-each`'s procedure on the cars of the lists, the result when
 every list has ended, or the error of lists that end at different elements (§6.9), from a machine
 `m1` that extends `m`. -/
@@ -563,17 +567,17 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
       by_cases h1 : r.top < r.cap
       · have hrt24 : r.top.toNat < 2 ^ 24 := by
           have := hxr.inv.cap_le; have : r.top.toNat < r.cap.toNat := h1; omega
-        have hgo : ∀ (sub dd : UInt64), kindByte (mkKind K_FRAME sub 0) ≠ K_SYMBOL →
-            let r2 := allocSlot r (mkKind K_FRAME sub 0) r.k wf r.aux dd
+        have hgo : ∀ (sub dd : UInt64), kindByte (mkKind K_FRAME sub r.loc) ≠ K_SYMBOL →
+            let r2 := allocSlot r (mkKind K_FRAME sub r.loc) r.k wf r.aux dd
             Ext r r2 ∧ r2.top.toNat = r.top.toNat + 1 ∧
-            r2.heap[r.top.toNat]! = ⟨mkKind K_FRAME sub 0, r.k, wf, r.aux, dd⟩ ∧
+            r2.heap[r.top.toNat]! = ⟨mkKind K_FRAME sub r.loc, r.k, wf, r.aux, dd⟩ ∧
             r2.val = ref r.top.toNat ∧
-            FrameAt r2.heap r2.top.toNat (ref r.top.toNat) r.top.toNat sub 0 ∧
+            FrameAt r2.heap r2.top.toNat (ref r.top.toNat) r.top.toNat sub r.loc ∧
             r2.args = r.args ∧ r2.nargs = r.nargs := by
           intro sub dd hs
           have hx2 := Ext.alloc hxr.inv hxr.live h1 hs r.k wf r.aux dd
-          have ht2 := allocSlot_top hxr.inv h1 (mkKind K_FRAME sub 0) r.k wf r.aux dd
-          have hsl := allocSlot_get hxr.inv h1 (mkKind K_FRAME sub 0) r.k wf r.aux dd r.top.toNat
+          have ht2 := allocSlot_top hxr.inv h1 (mkKind K_FRAME sub r.loc) r.k wf r.aux dd
+          have hsl := allocSlot_get hxr.inv h1 (mkKind K_FRAME sub r.loc) r.k wf r.aux dd r.top.toNat
           rw [if_pos rfl] at hsl
           refine ⟨hx2, ht2, hsl, allocSlot_val hxr.inv h1 _ _ _ _ _, ?_, by rw [allocSlot_ok h1],
             by rw [allocSlot_ok h1]⟩
@@ -583,10 +587,11 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
           rw [List.length_map, ← hlen]; exact hn24
         cases isMap with
         | true =>
-          obtain ⟨hx2, ht2, hsl, hv2, hfa, ha2, hn2⟩ := hgo E_MAP wd (by decide)
-          simp only [ite_true, pushFrame]
+          obtain ⟨hx2, ht2, hsl, hv2, hfa, ha2, hn2⟩ := hgo E_MAP wd (by rw [kindByte_frame _ _ (by decide)]; decide)
+          simp only [ite_true]
           rw [href.1]
-          generalize allocSlot r (mkKind K_FRAME E_MAP 0) r.k wf r.aux wd = r2 at hx2 ht2 hsl hv2 hfa ha2 hn2
+          unfold pushFrameN
+          generalize allocSlot r (mkKind K_FRAME E_MAP r.loc) r.k wf r.aux wd = r2 at hx2 ht2 hsl hv2 hfa ha2 hn2
           have hx12 := hxr.trans hx2
           have hxm' : Ext m { r2 with k := r2.val, val := wf, mode := APPLY } :=
             (hxmr.trans hx2).congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -602,10 +607,11 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
           · rw [hsl]; exact hx12.args hT hd
           · rw [hsl, hkr]; exact hx12.kont hT hk
         | false =>
-          obtain ⟨hx2, ht2, hsl, hv2, hfa, ha2, hn2⟩ := hgo E_FOREACH 0 (by decide)
-          simp only [Bool.false_eq_true, ite_false, pushFrame]
+          obtain ⟨hx2, ht2, hsl, hv2, hfa, ha2, hn2⟩ := hgo E_FOREACH 0 (by rw [kindByte_frame _ _ (by decide)]; decide)
+          simp only [Bool.false_eq_true, ite_false]
           rw [href.2]
-          generalize allocSlot r (mkKind K_FRAME E_FOREACH 0) r.k wf r.aux 0 = r2 at hx2 ht2 hsl hv2 hfa ha2 hn2
+          unfold pushFrameN
+          generalize allocSlot r (mkKind K_FRAME E_FOREACH r.loc) r.k wf r.aux 0 = r2 at hx2 ht2 hsl hv2 hfa ha2 hn2
           have hx12 := hxr.trans hx2
           have hxm' : Ext m { r2 with k := r2.val, val := wf, mode := APPLY } :=
             (hxmr.trans hx2).congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -620,17 +626,17 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
           · rw [hsl]; exact hx2.args hT haux
           · rw [hsl, hkr]; exact hx12.kont hT hk
       · have hrc : r.cap = m.cap := hxmr.regs.2.2.1
-        have hfull : ∀ (sub dd : UInt64), pushFrame r sub wf r.aux dd =
+        have hfull : ∀ (sub dd : UInt64), pushFrameN r sub r.loc wf r.aux dd =
             { r with status := S_SPACE, detail := 0, mode := DONE, k := r.val } := by
-          intro sub dd; unfold pushFrame; rw [allocSlot_full h1, fail_eq hxr.live]
+          intro sub dd; unfold pushFrameN; rw [allocSlot_full h1, fail_eq hxr.live]
         cases isMap <;> simp only [Bool.false_eq_true, ite_true, ite_false, hfull] <;>
           exact stepEnd_space (fun x hx => hxmr.agree x hx) rfl hxmr.regs
             (by have : ¬ r.top.toNat < r.cap.toNat := h1; rw [htr, hrc] at this; omega)
     · generalize carsAndCdrs m1 wl = r at hst hag hreg hle ⊢
-      have hfull : ∀ (sub dd : UInt64), pushFrame r sub wf r.aux dd = { r with k := r.val } :=
-        fun sub dd => pushFrame_full_eq
+      have hfull : ∀ (sub dd : UInt64), pushFrameN r sub r.loc wf r.aux dd = { r with k := r.val } :=
+        fun sub dd => pushFrameN_full_eq
           (fun h => absurd (show r.top.toNat < r.cap.toNat from h) (by omega))
-          (by rw [hst]; decide) _ _ _ _
+          (by rw [hst]; decide) _ _ _ _ _
       have hc1 : m1.cap = m.cap := hx.regs.2.2.1
       cases isMap <;> simp only [Bool.false_eq_true, ite_true, ite_false, hfull] <;>
         exact stepEnd_space (fun x hx' => by rw [hag x (by have := hx.top; omega), hx.agree x hx'])
@@ -719,7 +725,7 @@ theorem mapNext_failed {m1 : Machine} (hs : m1.status ≠ 0) (hc : ¬ m1.top < m
   · simp only [carsAndCdrs_eq, reverseOnto_eq]
     simp (disch := (apply walkCond_of_status; simpa using hs)) only [repeatWhile_stop0, dropCount]
     cases isMap <;> simp only [Bool.false_eq_true, ite_true, ite_false] <;>
-      simp (disch := first | simpa using hc | simpa using hs) only [pushFrame_full_eq] <;>
+      simp (disch := first | simpa using hc | simpa using hs) only [pushFrameN_full_eq] <;>
       simp [EvalRegs]
   · split
     · cases isMap <;> simp only [Bool.false_eq_true, ite_true, ite_false]

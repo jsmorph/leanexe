@@ -97,7 +97,7 @@ theorem eval_const (names : Array UInt64) (src : LeanExe.Bytes)
     have hi24 : i < 2 ^ 61 := by have := hat.2.2.2.2.1; omega
     have hslot : slotAt m.heap m.x = m.heap[i]! := by rw [hat.1]; exact slotAt_ref _ hi24
     have hsub : subOf (m.heap[i]!).kind = C_CONST := by
-      rw [hat.2.2.2.2.2]; exact subOf_mkKind (by decide) (by decide) (by decide)
+      exact hat.sub_eq
     have hstep : evalStep m = returnVal m (m.heap[i]!).a := by
       unfold evalStep; simp only [hslot, hsub]; simp
     refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
@@ -226,7 +226,7 @@ theorem eval_lam (names : Array UInt64) (src : LeanExe.Bytes)
     have hi24 : i < 2 ^ 61 := by have := hat.2.2.2.2.1; omega
     have hslot : slotAt m.heap m.x = m.heap[i]! := by rw [hat.1]; exact slotAt_ref _ hi24
     have hsub : subOf (m.heap[i]!).kind = C_LAMBDA := by
-      rw [hat.2.2.2.2.2]; exact subOf_mkKind (by decide) (by decide) (by decide)
+      exact hat.sub_eq
     have hstep : evalStep m = returnVal (allocSlot m (mkKind K_CLOSURE 0 0) m.x m.env 0 0)
         (allocSlot m (mkKind K_CLOSURE 0 0) m.x m.env 0 0).val := by
       unfold evalStep; simp only [hslot, hsub]; simp [C_CONST, C_LREF, C_GREF, C_APP, C_LAMBDA]
@@ -380,7 +380,7 @@ theorem eval_var (names : Array UInt64) (src : LeanExe.Bytes)
     have hi24 : i < 2 ^ 61 := by have := hat.2.2.2.2.1; omega
     have hslot : slotAt m.heap m.x = m.heap[i]! := by rw [hat.1]; exact slotAt_ref _ hi24
     have hsub : subOf (m.heap[i]!).kind = C_LREF := by
-      rw [hat.2.2.2.2.2]; exact subOf_mkKind (by decide) (by decide) (by decide)
+      exact hat.sub_eq
     obtain ⟨j, l, hcell, hlk, hpl, _, hjt, hj24⟩ := henv.cellAt hn24 hsi
     have hfa : fa m.heap (cellAt m.heap m.env (m.heap[i]!).a) = (m.heap[j]!).a := by
       rw [ha, hcell]; unfold fa; rw [slotAt_ref _ (by omega)]
@@ -397,7 +397,7 @@ theorem eval_var (names : Array UInt64) (src : LeanExe.Bytes)
     have hi24 : i < 2 ^ 61 := by have := hat.2.2.2.2.1; omega
     have hslot : slotAt m.heap m.x = m.heap[i]! := by rw [hat.1]; exact slotAt_ref _ hi24
     have hsub : subOf (m.heap[i]!).kind = C_GREF := by
-      rw [hat.2.2.2.2.2]; exact subOf_mkKind (by decide) (by decide) (by decide)
+      exact hat.sub_eq
     obtain ⟨j, hj⟩ := hsym
     have hjt' : SymAt m.heap m.top.toNat (m.heap[i]!).a j y :=
       hj.keep (Keep.refl (fun _ => none) m.heap lo) (t' := m.top.toNat)

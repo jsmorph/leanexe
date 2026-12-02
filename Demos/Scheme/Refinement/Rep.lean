@@ -122,7 +122,8 @@ def fixWord (n : Int) : UInt64 := mkFix (Int64.ofInt n)
 def charWord (c : UInt8) : UInt64 := mkChar c.toUInt64
 
 /-- The data of the reader (§7.1.2): `w` represents the datum `d` in the arena `h` below `t`.  The
-pairs, strings, and vectors of the program's text are immutable (§3.5). -/
+pairs, strings, and vectors of the program's text are immutable (§3.5).  The count of a pair's kind
+word holds the source location that the reader records, and the relation leaves it free. -/
 inductive DatumRep (h : Array Slot) (t : Nat) : UInt64 → Datum → Prop
   | bool (b : Bool) : DatumRep h t (boolV b) (.bool b)
   | int {n : Int} : Demos.Scheme.Semantics.Numeric.fixnumMin ≤ n →
@@ -132,7 +133,8 @@ inductive DatumRep (h : Array Slot) (t : Nat) : UInt64 → Datum → Prop
   | sym {w : UInt64} {s : Sym} : SymObj h t w s → DatumRep h t w (.sym s)
   | str {w : UInt64} {i : Nat} {cs : List Nat} {bs : List UInt8} :
       StrShape h t false w i bs.length cs → StrBytes h cs bs → DatumRep h t w (.str bs)
-  | pair {w : UInt64} {i : Nat} {a d : Datum} : Obj t w i → (h[i]!).kind = mkKind K_PAIR 0 0 →
+  | pair {w : UInt64} {i : Nat} {n : UInt64} {a d : Datum} : Obj t w i →
+      (h[i]!).kind = mkKind K_PAIR 0 n →
       DatumRep h t (h[i]!).a a → DatumRep h t (h[i]!).b d → DatumRep h t w (.pair a d)
   | vec {w : UInt64} {i : Nat} {cs : List Nat} {es : List Datum} :
       VecShape h t false w i es.length cs →
@@ -159,9 +161,11 @@ def scopeIndex : List Var → Var → Option Nat
   | [], _ => none
   | y :: σ, x => if y = x then some 0 else (scopeIndex σ x).map (· + 1)
 
-/-- `w` refers to a code node of subkind `sub` at slot `i`, with `lo ≤ i < hi`. -/
+/-- `w` refers to a code node of subkind `sub` at slot `i`, with `lo ≤ i < hi`.  The count of its
+kind word, which holds the source location of a call, an `if`, a `set!`, a `lambda`, a `begin`,
+or a definition, is free. -/
 def CodeAt (h : Array Slot) (lo hi : Nat) (w : UInt64) (i : Nat) (sub : UInt64) : Prop :=
-  w = ref i ∧ 1 ≤ lo ∧ lo ≤ i ∧ i < hi ∧ i < 2 ^ 24 ∧ (h[i]!).kind = codeKind sub
+  w = ref i ∧ 1 ≤ lo ∧ lo ≤ i ∧ i < hi ∧ i < 2 ^ 24 ∧ ∃ n, (h[i]!).kind = mkKind K_CODE sub n
 
 mutual
 
@@ -295,8 +299,23 @@ def Grows (φ φ' : LocMap) (h : Array Slot) (t : Nat) : Prop :=
 
 /-! ## Values, environments, and continuations -/
 
-/-- The kind word of a pair with the mutability flag `m`. -/
-def pairKind (m : Bool) : UInt64 := if m then mkKind K_PAIR 0 0 ||| MUTABLE else mkKind K_PAIR 0 0
+/-- The kind word of a pair with the mutability flag `m` and the count `n`, which holds the source
+location of a pair that the reader builds and is 0 for the evaluator's pairs. -/
+def pairKind (m : Bool) (n : UInt64) : UInt64 :=
+  if m then mkKind K_PAIR 0 n ||| MUTABLE else mkKind K_PAIR 0 n
+
+theorem kindByte_pairKind (m : Bool) (n : UInt64) : kindByte (pairKind m n) = K_PAIR := by
+  unfold pairKind
+  cases m
+  · exact kindByte_mkKind (by decide) (by decide)
+  · simp only [if_true]; rw [kindByte_or_mutable]; exact kindByte_mkKind (by decide) (by decide)
+
+theorem pairKind_mutable (m : Bool) (n : UInt64) : (pairKind m n &&& MUTABLE != 0) = m := by
+  unfold pairKind
+  cases m
+  · simp only [Bool.false_eq_true, if_false]
+    rw [mkKind_and_mutable (by decide) (by decide)]; rfl
+  · simp only [if_true]; rw [or_mutable_and]; rfl
 
 
 /-- An environment: a chain of cells from the innermost variable, each cell the place of its
@@ -347,7 +366,7 @@ inductive ValRep (φ : LocMap) (h : Array Slot) (t : Nat) (T : TopRel) : UInt64 
   | nil : ValRep φ h t T NILV .nil
   | unspecified : ValRep φ h t T UNSPEC .unspecified
   | undefined : ValRep φ h t T UNDEF .undefined
-  | pair {w i la ld m} : Obj t w i → (h[i]!).kind = pairKind m → φ la = some (.field i 0) →
+  | pair {w i la ld m n} : Obj t w i → (h[i]!).kind = pairKind m n → φ la = some (.field i 0) →
       φ ld = some (.field i 1) → ValRep φ h t T w (.pair la ld m)
   | vec {w i cs tag ls m} : VecShape h t m w i ls.length cs → φ tag = some (.obj i) →
       (∀ j < ls.length, φ ls[j]! = some (.field cs[j / 3]! ⟨j % 3 + 1, by omega⟩)) →
@@ -373,36 +392,38 @@ inductive ArgList (φ : LocMap) (h : Array Slot) (t : Nat) (T : TopRel) : UInt64
 
 /-- A continuation: the machine's chain of frames from `w` against the reference's frames.  An
 operand frame of the reference is the machine's `E_ARG` above `E_FNV`, which holds the operator's
-value; the frames of the top level are `T`'s. -/
+value; the frames of the top level are `T`'s.  The count of `E_ARG` is the number of values so
+far, and the count `l` of every other frame holds the source location that the frame restores,
+which the relation leaves free. -/
 inductive KontRep (φ : LocMap) (h : Array Slot) (t : Nat) (T : TopRel) : UInt64 → List Frame → Prop
   | nil : KontRep φ h t T NONE []
-  | fn {w i args ρ k} : FrameAt h t w i E_FN 0 →
+  | fn {w i args ρ k l} : FrameAt h t w i E_FN l →
       RunChain φ h t (ρ.map Prod.fst) (h[i]!).b args → args.length < 2 ^ 24 →
       EnvRep φ h t (h[i]!).c ρ →
       KontRep φ h t T (h[i]!).a k → KontRep φ h t T w (.fn args ρ :: k)
-  | arg {w i j f done rest ρ k} : FrameAt h t w i E_ARG (UInt64.ofNat done.length) →
+  | arg {w i j l f done rest ρ k} : FrameAt h t w i E_ARG (UInt64.ofNat done.length) →
       done.length + rest.length + 1 < 2 ^ 24 → RunChain φ h t (ρ.map Prod.fst) (h[i]!).b rest →
       EnvRep φ h t (h[i]!).c ρ → ArgList φ h t T (h[i]!).d done.reverse →
-      FrameAt h t (h[i]!).a j E_FNV 0 → ValRep φ h t T (h[j]!).b f →
+      FrameAt h t (h[i]!).a j E_FNV l → ValRep φ h t T (h[j]!).b f →
       KontRep φ h t T (h[j]!).a k → KontRep φ h t T w (.arg f done rest ρ :: k)
-  | branch {w i c a b ρ k} : FrameAt h t w i E_IF 0 →
+  | branch {w i c a b ρ k l} : FrameAt h t w i E_IF l →
       RunChain φ h t (ρ.map Prod.fst) (h[i]!).b [c, a, b] → EnvRep φ h t (h[i]!).c ρ →
       KontRep φ h t T (h[i]!).a k → KontRep φ h t T w (.branch a b ρ :: k)
-  | seq {w i cmds last ρ k} : FrameAt h t w i E_SEQ 0 →
+  | seq {w i cmds last ρ k l} : FrameAt h t w i E_SEQ l →
       RunChain φ h t (ρ.map Prod.fst) (h[i]!).b (cmds ++ [last]) → EnvRep φ h t (h[i]!).c ρ →
       KontRep φ h t T (h[i]!).a k → KontRep φ h t T w (.seq cmds last ρ :: k)
-  | assignL {w i x n ρ k} : FrameAt h t w i E_LSET 0 → (h[i]!).b = UInt64.ofNat n → n < 2 ^ 24 →
+  | assignL {w i x n ρ k l} : FrameAt h t w i E_LSET l → (h[i]!).b = UInt64.ofNat n → n < 2 ^ 24 →
       scopeIndex (ρ.map Prod.fst) x = some n → EnvRep φ h t (h[i]!).c ρ →
       KontRep φ h t T (h[i]!).a k → KontRep φ h t T w (.assign x ρ :: k)
-  | assignG {w i s ρ k} : FrameAt h t w i E_GSET 0 → SymObj h t (h[i]!).b s →
+  | assignG {w i s ρ k l} : FrameAt h t w i E_GSET l → SymObj h t (h[i]!).b s →
       scopeIndex (ρ.map Prod.fst) (.id s) = none → KontRep φ h t T (h[i]!).a k →
       KontRep φ h t T w (.assign (.id s) ρ :: k)
-  | define {w i x k} : FrameAt h t w i E_GDEF 0 → SymObj h t (h[i]!).b x →
+  | define {w i x k l} : FrameAt h t w i E_GDEF l → SymObj h t (h[i]!).b x →
       KontRep φ h t T (h[i]!).a k → KontRep φ h t T w (.define x :: k)
-  | map {w i f lists done k} : FrameAt h t w i E_MAP 0 → ValRep φ h t T (h[i]!).b f →
+  | map {w i f lists done k l} : FrameAt h t w i E_MAP l → ValRep φ h t T (h[i]!).b f →
       ArgList φ h t T (h[i]!).c lists → ArgList φ h t T (h[i]!).d done.reverse →
       KontRep φ h t T (h[i]!).a k → KontRep φ h t T w (.map f lists done :: k)
-  | forEach {w i f lists k} : FrameAt h t w i E_FOREACH 0 → ValRep φ h t T (h[i]!).b f →
+  | forEach {w i f lists k l} : FrameAt h t w i E_FOREACH l → ValRep φ h t T (h[i]!).b f →
       ArgList φ h t T (h[i]!).c lists → KontRep φ h t T (h[i]!).a k →
       KontRep φ h t T w (.forEach f lists :: k)
   | top {w pending rest} : T φ h t w pending rest → KontRep φ h t T w [.top pending rest]

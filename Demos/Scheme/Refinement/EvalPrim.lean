@@ -41,7 +41,7 @@ theorem apply_nonproc (names : Array UInt64) (src : LeanExe.Bytes)
     cases f with
     | proc _ _ => simp [Demos.Scheme.Semantics.isProc] at hnp
     | _ => rfl
-  have hstep : applyStep m = runError m (errEntry .notProcedure) 0 := by
+  have hstep : applyStep names m = runError m (errEntry .notProcedure) 0 := by
     unfold applyStep; simp only [hprim, hk1, hk2, Bool.false_eq_true, ite_false]; rfl
   have href : Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
       (.apply f args k s) = .fault (.error .notProcedure) := by
@@ -76,8 +76,8 @@ theorem ValRep.prim_inv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w
   | prim hp htag => exact ⟨_, rfl, hp, htag⟩
 
 /-- The step of `APPLY` on a standard procedure with code `c`. -/
-theorem applyStep_prim {m : Machine} {c : UInt64} (hc : c < 1000) (hv : m.val = mkPrim c) :
-    applyStep m = applyPrim m c := by
+theorem applyStep_prim {names : Array UInt64} {m : Machine} {c : UInt64} (hc : c < 1000)
+    (hv : m.val = mkPrim c) : applyStep names m = applyPrim names m c := by
   have hp : isPrim m.val = true := by
     unfold isPrim; rw [hv, tag_mkPrim hc]; rfl
   have hcode : primCode m.val = c := by

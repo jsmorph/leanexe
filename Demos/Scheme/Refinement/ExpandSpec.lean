@@ -69,11 +69,12 @@ structure ExpStart (t0 : Nat) (m : Machine) (d : Datum) (σ : List Var) : Prop w
   len : σ.length + datumSize d < 2 ^ 24
   depth : m.mode = EXP_QQ → m.nargs.toNat + datumSize d < 2 ^ 32
 
-/-- The registers that an expansion uses: all others keep their values. -/
+/-- The registers that an expansion uses, the source location `loc` of the form under expansion
+among them: all others keep their values. -/
 def ExpRegs (m m' : Machine) : Prop :=
   m' = { m with heap := m'.heap, top := m'.top, x := m'.x, env := m'.env, val := m'.val,
                 nargs := m'.nargs, mode := m'.mode, k := m'.k, status := m'.status,
-                detail := m'.detail }
+                detail := m'.detail, loc := m'.loc }
 
 /-- The end of an expansion from `m` with the reference result `r`.  Every slot below the start
 is unchanged unless the run ran out of space: after a failed allocation the rest of the step may

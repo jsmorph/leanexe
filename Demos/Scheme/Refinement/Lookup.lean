@@ -94,8 +94,10 @@ theorem DatumRep.same {h h' : Array Slot} {t : Nat} {w : UInt64} {d : Datum}
   | str hs hb =>
     have ⟨hs', hsame⟩ := hs.same hdd
     exact .str hs' (hb.same hsame)
-  | @pair w i a d ho hkind _ _ iha ihd =>
-    have e := hdd.data ho.2.2.1 (by rw [hkind]; decide) (by rw [hkind]; decide)
+  | @pair w i n a d ho hkind _ _ iha ihd =>
+    have hkb : kindByte (h[i]!).kind = K_PAIR := by
+      rw [hkind]; exact kindByte_mkKind (by decide) (by decide)
+    have e := hdd.data ho.2.2.1 (by rw [hkb]; decide) (by rw [hkb]; decide)
     exact .pair ho (by rw [e]; exact hkind) (by rw [e]; exact iha) (by rw [e]; exact ihd)
   | @vec w i cs es hs _ ih =>
     obtain ⟨ho, hkind, ha, hn, hlen, hcl⟩ := hs
