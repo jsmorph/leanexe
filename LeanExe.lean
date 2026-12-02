@@ -490,6 +490,11 @@ public import LeanExe.Requests.Reads
 public import LeanExe.Requests.Records
 public import LeanExe.Requests.Windows
 public import LeanExe.RV32.Encode
+public import LeanExe.RV32.Isla.Arith
+public import LeanExe.RV32.Isla.Check
+public import LeanExe.RV32.Isla.Profile
+public import LeanExe.RV32.Isla.Trace
+public import LeanExe.RV32.Isla.TraceDef
 public import LeanExe.RV32.Machine
 public import LeanExe.Runtime.Defs
 public import LeanExe.Runtime.FreeList
