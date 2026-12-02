@@ -3,7 +3,9 @@
   "goals": [
     "verified_compile: the type T is not UInt64, Bool, Float, Float32, Bytes, a structure with a `Flat` instance, an array, or a pair",
     "instance : Flat T (A × B × C) for a structure or enumeration of a verified_compile program",
-    "two verified_compile commands whose programs share a structure type and its Flat instance"
+    "two verified_compile commands whose programs share a structure type and its Flat instance",
+    "verified_compile: Lean has no `Represent` instance for LeanExe.Pipeline.Moved T × UInt64, so no theorem can be stated for it",
+    "verified_compile of a record with three array fields takes many times longer than with two"
   ],
   "modules": [
     "LeanExe.Pipeline.Implements",
