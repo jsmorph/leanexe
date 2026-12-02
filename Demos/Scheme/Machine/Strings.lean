@@ -12,8 +12,8 @@ A string is a slot of kind `K_STRING` with its length in field `a` and its first
 `b`, and each chunk holds 24 bytes in its last three words, eight to a word with the lowest byte
 first.  The bytes of the last chunk past the length are 0, as the reader and `spellingString`
 leave them and as every function here keeps them.  A string made at run time is mutable, and a
-string that `symbol->string` returns is immutable and shares the chunks of the symbol's spelling,
-which no procedure changes.  The mutability flag of a string or a vector that the family makes is
+string that `symbol->string` returns is a fresh immutable copy of the symbol's spelling, whose
+slot and chunks carry no flag.  The mutability flag of a string or a vector that the family makes is
 on its slot and on each of its chunks, and a literal's slot and chunks carry none.  A cursor into a string is a chunk and an offset from 0 to 23 in it.
 
 `equal?`, `member`, and `assoc` compare one pair of values at each step, as the reference does,
@@ -624,15 +624,15 @@ def applySymbols (names : Array UInt64) (m : Machine) (p : UInt64) : Machine :=
   let radix := if m.nargs == 2 then x else mkFix 10
   let spelling := if isKind h x K_SYMBOL then fa h x else 0
   let len := fa h spelling
-  let chunk := fb h spelling
   let isSym := isKind h x K_SYMBOL
   let isStr := isKind h first K_STRING
   if p == S_ISSYMBOL then { m with val := boolV isSym, mode := RETURN }
   else if p == S_SYMBOLTOSTRING then
     if !isSym then fail m (S_ERROR + M_TYPE) 0
     else
-      let m := allocSlot m (mkKind K_STRING 0 0) len chunk 0 0
+      let m := newString m len 0 0
       let v := m.val
+      let m := copyBytes m spelling 0 v 0 len
       { m with val := v, mode := RETURN }
   else if p == S_STRINGTOSYMBOL then
     if !isStr then fail m (S_ERROR + M_TYPE) 0 else stringToSymbol names m x

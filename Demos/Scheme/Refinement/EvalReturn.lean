@@ -51,6 +51,7 @@ theorem ValRep.eq_false {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w
   | nil => rfl
   | unspecified => rfl
   | undefined => rfl
+  | eof => rfl
   | _ =>
     simp only [Demos.Scheme.Semantics.isFalse, beq_eq_false_iff_ne]
     intro e
@@ -63,7 +64,8 @@ the same way from `m`. -/
 theorem StepEnd.congr {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap}
     {m m₁ m' : Machine} {c c' : Config} (h1 : m₁.heap = m.heap) (h2 : m₁.top = m.top)
     (h3 : m₁.cap = m.cap) (h4 : m₁.forms = m.forms) (h5 : m₁.runMode = m.runMode)
-    (h6 : m₁.outCap = m.outCap) (he : StepEnd pc T φ m₁ m' c c') : StepEnd pc T φ m m' c c' := by
+    (h6 : consoleRegs m₁ = consoleRegs m) (he : StepEnd pc T φ m₁ m' c c') :
+    StepEnd pc T φ m m' c c' := by
   obtain ⟨φ', hg, hk, ⟨r1, r2, r3, r4⟩, hout⟩ := he
   rw [h1, h2] at hg hk
   refine ⟨φ', hg, hk, ⟨r1.trans h4, r2.trans h5, r3.trans h3, r4.trans h6⟩, ?_⟩
@@ -92,7 +94,7 @@ theorem enterBody_end {pc : Prim → List Val → State → Nat} {T : TopRel} {�
       rw [hatj.1, fa_ref _ hj24]
     rw [hstep]
     exact ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
-      Or.inr ⟨⟨rfl, ⟨lo, hi, hlohi, hhi, hcj⟩, henv, hk, he.congr rfl rfl rfl rfl rfl rfl rfl⟩,
+      Or.inr ⟨⟨rfl, ⟨lo, hi, hlohi, hhi, hcj⟩, henv, hk, he.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩,
         by show m.top.toNat ≤ _; omega⟩⟩
   | cons c₀ cs =>
     obtain ⟨j, hatj, hcj, hrest⟩ := hch.cons_inv
@@ -130,7 +132,7 @@ theorem enterBody_end {pc : Prim → List Val → State → Nat} {T : TopRel} {�
         fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hka (Grows.refl φ m.heap _) (by omega) hr
       refine ⟨φ, Grows.refl φ m.heap _, hka,
         by rw [allocSlot_ok hm.free h]; exact ⟨rfl, rfl, rfl, rfl⟩,
-        Or.inr ⟨⟨rfl, ?_, ?_, ?_, hev.congr rfl rfl rfl rfl rfl rfl rfl⟩, ?_⟩⟩
+        Or.inr ⟨⟨rfl, ?_, ?_, ?_, hev.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩, ?_⟩⟩
       · show RunCode φ (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat _ _ c₀
         rw [htop]
         exact (show RunCode φ m.heap m.top.toNat _ _ c₀ from ⟨lo, hi, hlohi, hhi, hcj⟩).keep hka
@@ -228,9 +230,9 @@ theorem ret_branch (names : Array UInt64) (src : LeanExe.Bytes)
       rw [hst, hv.eq_false]
       cases Demos.Scheme.Semantics.isFalse v with
       | true =>
-        exact ⟨rfl, ⟨lo, hi, hlohi, hhi, hc2⟩, henv, hk, he.congr rfl rfl rfl rfl rfl rfl rfl⟩
+        exact ⟨rfl, ⟨lo, hi, hlohi, hhi, hc2⟩, henv, hk, he.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩
       | false =>
-        exact ⟨rfl, ⟨lo, hi, hlohi, hhi, hc1⟩, henv, hk, he.congr rfl rfl rfl rfl rfl rfl rfl⟩
+        exact ⟨rfl, ⟨lo, hi, hlohi, hhi, hc1⟩, henv, hk, he.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩
     · show m.top.toNat ≤ _; omega
 
 /-- The next command of a body (§4.2.3), or its last expression with the body's continuation. -/
@@ -253,7 +255,7 @@ theorem ret_seq (names : Array UInt64) (src : LeanExe.Bytes)
     refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
     rw [step_RETURN names src hmode, hstep]
     have he1 : EvalOk φ T { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind } s :=
-      he.congr rfl rfl rfl rfl rfl rfl rfl
+      he.congr rfl rfl rfl rfl rfl rfl rfl rfl
     have hend := enterBody_end (pc := pc) (c := .ret v (.seq cmds last ρ :: k) s) hT he1 rfl hch
       henv hk
     exact StepEnd.congr (m₁ := { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind }) rfl

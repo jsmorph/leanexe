@@ -102,7 +102,11 @@ theorem tag_mkPrim {c : UInt64} (hc : c < 1000) : mkPrim c &&& 7 = 4 := by
 theorem tag_boolV (b : Bool) : boolV b &&& 7 = 2 := by cases b <;> decide
 
 theorem PrimRep.lt {p : Prim} {c : UInt64} (hp : PrimRep p c) : c < 1000 := by
-  obtain ⟨_, _, _, _, h⟩ := hp; exact h
+  rcases hp with ⟨_, _, _, _, h⟩ | h
+  · exact h
+  · simp only [unnamedCodes, List.mem_cons, Prod.mk.injEq, List.not_mem_nil] at h
+    rcases h with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | h
+    all_goals first | decide | exact h.elim
 
 theorem Obj.lt {t : Nat} {w : UInt64} {i : Nat} (h : Obj t w i) : i < 2 ^ 61 := by
   have := h.2.2.2; omega
@@ -368,7 +372,7 @@ open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env
 
 /-- The tag of the word of a value. -/
 def valTag : Val → UInt64
-  | .bool _ | .nil | .unspecified | .undefined => 2
+  | .bool _ | .nil | .unspecified | .undefined | .eof => 2
   | .int _ => 0
   | .char _ => 3
   | .proc _ (.prim _) => 4
@@ -387,6 +391,7 @@ theorem ValRep.class {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : 
   | nil => exact ⟨rfl, kindAt_of_tag h (by decide)⟩
   | unspecified => exact ⟨rfl, kindAt_of_tag h (by decide)⟩
   | undefined => exact ⟨rfl, kindAt_of_tag h (by decide)⟩
+  | eof => exact ⟨rfl, kindAt_of_tag h (by decide)⟩
   | pair ho hk _ _ =>
     refine ⟨by rw [ho.1]; exact tag_ref ho.lt, ?_⟩
     rw [kindAt_obj h ho, hk]; exact kindByte_pairKind _ _
@@ -474,6 +479,7 @@ theorem ValRep.eqv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} (hφ : 
     | nil => cases b <;> rfl
     | unspecified => cases b <;> rfl
     | undefined => cases b <;> rfl
+    | eof => cases b <;> rfl
     | _ => exact (ValRep.ne_of_class (.bool b) hv2 (by class_ne)).trans rfl
   | int h1 h2 =>
     cases hv' with
@@ -493,6 +499,7 @@ theorem ValRep.eqv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} (hφ : 
     | bool b => cases b <;> rfl
     | unspecified => rfl
     | undefined => rfl
+    | eof => rfl
     | _ => exact (ValRep.ne_of_class .nil hv2 (by class_ne)).trans rfl
   | unspecified =>
     cases hv' with
@@ -500,6 +507,7 @@ theorem ValRep.eqv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} (hφ : 
     | bool b => cases b <;> rfl
     | nil => rfl
     | undefined => rfl
+    | eof => rfl
     | _ => exact (ValRep.ne_of_class .unspecified hv2 (by class_ne)).trans rfl
   | undefined =>
     cases hv' with
@@ -507,7 +515,16 @@ theorem ValRep.eqv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} (hφ : 
     | bool b => cases b <;> rfl
     | nil => rfl
     | unspecified => rfl
+    | eof => rfl
     | _ => exact (ValRep.ne_of_class .undefined hv2 (by class_ne)).trans rfl
+  | eof =>
+    cases hv' with
+    | eof => rfl
+    | bool b => cases b <;> rfl
+    | nil => rfl
+    | unspecified => rfl
+    | undefined => rfl
+    | _ => exact (ValRep.ne_of_class .eof hv2 (by class_ne)).trans rfl
   | pair ho hk ha hd =>
     cases hv' with
     | pair ho' hk' ha' hd' => exact eqv_pair (T := T) hinj (.pair ho hk ha hd) hv2

@@ -22,13 +22,18 @@ open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env
 the free list. -/
 theorem Inv.of_eq {m m' : Machine} (hm : Inv m) (h1 : m'.heap = m.heap) (h2 : m'.cap = m.cap)
     (h3 : m'.top = m.top) (h4 : m'.out = m.out) (h5 : m'.outLen = m.outLen)
-    (h6 : m'.outCap = m.outCap) (h7 : m'.free = m.free) : Inv m' :=
+    (h6 : m'.outCap = m.outCap) (h7 : m'.free = m.free := by rfl)
+    (h8 : m'.nfree = m.nfree := by rfl) : Inv m' :=
   ⟨by rw [h1, h2]; exact hm.size, by rw [h2]; exact hm.cap_le, by rw [h3]; exact hm.top_pos,
     by rw [h3, h2]; exact hm.top_le, by rw [h4, h6, h2]; exact hm.out_size,
-    by rw [h5, h6]; exact hm.len_le, by rw [h6]; exact hm.outCap_le, by rw [h7]; exact hm.free⟩
+    by rw [h5, h6]; exact hm.len_le, by rw [h6]; exact hm.outCap_le, by rw [h7]; exact hm.free,
+    by rw [h8]; exact hm.nfree⟩
 
 theorem fail_eq {m : Machine} (h : m.status = 0) (st d : UInt64) :
     fail m st d = { m with status := st, detail := d, mode := DONE } := fail_of_zero h st d
+
+/-- The kind byte of a slot that links to no chunk: no string, vector, or chunk. -/
+abbrev NoLink (kb : UInt64) : Prop := kb ≠ K_STRING ∧ kb ≠ K_VECTOR ∧ kb ≠ K_CHUNK
 
 /-- An expansion that ends with a syntax error and changes nothing else. -/
 theorem expEnd_error {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {err : SyntaxError}
@@ -39,7 +44,7 @@ theorem expEnd_error {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {err 
       { m with status := S_SYNTAX + entry, detail := detail, mode := DONE } := fail_eq hs.live _ _
   rw [e]
   exact ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl rfl, rfl, le_rfl, hs.noSyms,
-    Or.inr (Or.inr ⟨err, rfl, hne, fun _ _ => rfl, he⟩)⟩
+    fun i h1 h2 => absurd h2 (Nat.not_lt.mpr h1), Or.inr (Or.inr ⟨err, rfl, hne, fun _ _ => rfl, he⟩)⟩
 
 /-- An expansion whose one step allocates the node of the code and returns it. -/
 theorem expEnd_node {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {e : Expr}
@@ -61,8 +66,9 @@ theorem expEnd_node {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {e : E
       unfold node; rw [allocSlot_ok hm.free h]
     rw [hn]
     refine ⟨⟨hinv.size, hinv.cap_le, hinv.top_pos, hinv.top_le, hinv.out_size, hinv.len_le,
-      hinv.outCap_le, hinv.free⟩, ?_, by show _ ≤ (node m sub a b c).top.toNat; rw [htop]; omega,
-      ?_, ?_⟩
+      hinv.outCap_le, hinv.free, hinv.nfree⟩, ?_,
+      by show _ ≤ (node m sub a b c).top.toNat; rw [htop]; omega,
+      ?_, ?_, ?_⟩
     · show { node m sub a b c with mode := EXPANDED } = _
       rw [hnode]
     · intro i hi hi'
@@ -73,6 +79,12 @@ theorem expEnd_node {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {e : E
       · subst e; rw [hslot]; show kindByte (codeKind sub) ≠ _
         rw [kindByte_codeKind sub hsub]; decide
       · rw [hbelow i (by omega)]; exact hs.noSyms i hi (by omega)
+    · intro i hi hi'
+      show NoLink (kindByte ((node m sub a b c).heap[i]!).kind)
+      change i < (node m sub a b c).top.toNat at hi'
+      rw [htop] at hi'
+      rw [show i = m.top.toNat by omega, hslot]; show NoLink (kindByte (codeKind sub))
+      rw [kindByte_codeKind sub hsub]; decide
     · refine Or.inr (Or.inl ⟨e, rfl, ?_, rfl, ?_, ?_, hbelow, ?_⟩)
       · show (node m sub a b c).status = 0
         rw [hnode]; exact hs.live
@@ -89,7 +101,8 @@ theorem expEnd_node {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {e : E
         { m with status := S_SPACE, detail := 0, mode := EXPANDED, val := m.val } := by
       rw [hn]; rfl
     rw [hn']
-    refine ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl rfl, rfl, le_rfl, hs.noSyms, Or.inl ⟨rfl, ?_⟩⟩
+    refine ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl rfl, rfl, le_rfl, hs.noSyms,
+      fun i h1 h2 => absurd h2 (Nat.not_lt.mpr h1), Or.inl ⟨rfl, ?_⟩⟩
     have : ¬ m.top.toNat < m.cap.toNat := h
     show m.cap.toNat < m.top.toNat + cost
     omega

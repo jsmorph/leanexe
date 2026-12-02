@@ -25,13 +25,18 @@ theorem EvalOk.write {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT : 
   have hk : Keep φ m.heap m.top.toNat (m.heap.set! j ((m.heap[j]!).set f w)) :=
     keep_set_place hf ⟨l, Or.inl hl⟩
   refine ⟨inv_set hm _ _, he.live, he.map, he.store.write hT he.map hl hf hw,
-    he.globals.write he.map hl hf, ?_, ?_⟩
+    he.globals.write he.map hl hf, ?_, ?_, ?_, ?_,
+    he.links.keep hk le_rfl fun i c h1 h2 => absurd h2 (Nat.not_lt.mpr h1)⟩
   · intro a b x ha hb
     exact he.syms a b x (ha.keep hk.symm le_rfl) (hb.keep hk.symm le_rfl)
   · intro i hi hkb
     rw [hk.kind hi] at hkb
-    obtain ⟨x, hx⟩ := he.symsWf i hi hkb
-    exact ⟨x, hx.keep hk le_rfl⟩
+    obtain ⟨x, hx, hb⟩ := he.symsWf i hi hkb
+    exact ⟨x, hx.keep hk le_rfl, hb⟩
+  · exact he.chain.keep hk le_rfl fun i h1 h2 => absurd h2 (Nat.not_lt.mpr h1)
+  · refine he.fresh.step hk le_rfl (fun _ _ => rfl) fun l' _ hn => ⟨hn, ?_⟩
+    have hne : l' ≠ l := by rintro rfl; rw [hl] at hn; cases hn
+    rw [State.read_write s (he.store l _ hl).1, ite_eq_right hne]
 
 theorem KontRep.assign_inv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : UInt64}
     {x : Var} {ρ : Env} {k : List Frame} (hk : KontRep φ h t T w (.assign x ρ :: k)) :
@@ -68,7 +73,7 @@ theorem stepEnd_write {pc : Prim → List Val → State → Nat} {T : TopRel} {�
     keep_set_place hf ⟨l, Or.inl hl⟩
   have hev := he.write hT hl hf hv
   refine ⟨φ, Grows.refl φ m.heap _, hkp, ⟨rfl, rfl, rfl, rfl⟩, Or.inr ⟨⟨rfl, .unspecified, ?_,
-    hev.congr rfl rfl rfl rfl rfl rfl rfl⟩, by show m.top.toNat ≤ _; omega⟩⟩
+    hev.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩, by show m.top.toNat ≤ _; omega⟩⟩
   exact hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp (Grows.refl φ m.heap _) le_rfl hr) hkp
     (Grows.refl φ m.heap _) le_rfl
 

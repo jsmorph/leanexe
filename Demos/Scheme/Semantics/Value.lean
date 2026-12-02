@@ -257,18 +257,27 @@ def allocTops (s : State) : List TopForm → List TopForm × State
     let (fs, s) := allocTops s fs
     (.define x e :: fs, s)
 
+/-- The standard procedures without names, which continue `equal?`, `member`, and `assoc`. -/
+def unnamedPrims : List Prim :=
+  [.strings .equalNext, .strings .memberNext, .strings .assocNext]
+
 /-- The identity location of a standard procedure: the position of its first name in
-`primNames`. -/
-def primTag (p : Prim) : Loc := (primNames.findIdx? (·.2 == p)).getD 0
+`primNames`, or for a procedure without a name, its location after the locations of the names. -/
+def primTag (p : Prim) : Loc :=
+  match primNames.findIdx? (·.2 == p) with
+  | some i => i
+  | none => ((unnamedPrims.findIdx? (· == p)).map (2 * primNames.length + ·)).getD 0
 
 /-- The value of a standard procedure. -/
 def primVal (p : Prim) : Val := .proc (primTag p) (.prim p)
 
-/-- The initial state: the identity locations of the standard procedures, then the location of
-each name of `primNames`, which holds its procedure. -/
+/-- The initial state: the identity locations of the standard procedures with names, then the
+location of each name of `primNames`, which holds its procedure, then the identity locations of
+the procedures without names. -/
 def initState : State :=
   let n := primNames.length
-  { store := List.replicate n .unspecified ++ primNames.map (fun (_, p) => primVal p)
+  { store := List.replicate n .unspecified ++ primNames.map (fun (_, p) => primVal p) ++
+      unnamedPrims.map fun _ => .unspecified
     globals := (List.range n).zip primNames |>.map fun (i, (name, _)) => (name, n + i) }
 
 def isFalse : Val → Bool

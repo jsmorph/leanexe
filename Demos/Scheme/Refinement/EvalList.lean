@@ -48,9 +48,8 @@ theorem MapOk.set_new {φ : LocMap} {t t' : Nat} (hφ : MapOk φ t) (ht : t ≤ 
       cases ha; exact hnob b k hb
     · rw [if_pos e2] at hb; cases hb
     · rw [if_neg e1] at ha; rw [if_neg e2] at hb; exact hφ.sep a b j g k ha hb
-  · intro n q hq
-    obtain ⟨c, hc, e⟩ := hφ.prims n q hq
-    refine ⟨c, hc, ?_⟩
+  · intro q c hq
+    have e := hφ.prims q c hq
     unfold LocMap.set
     have : Demos.Scheme.Semantics.primTag q ≠ l := by
       rintro h; rw [h] at e; rw [hl] at e; cases e
@@ -64,13 +63,14 @@ theorem StoreRep.none_of_ge {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel
   | some q => exact absurd (Nat.lt_of_lt_of_le (hs _ q e).1 hl) (Nat.lt_irrefl _)
 
 /-- The invariants of evaluation after allocations that extend the arena and add locations whose
-places lie on fresh slots and hold their values. -/
+places lie on fresh slots and hold their values; the locations in use before gain no places. -/
 theorem EvalOk.grow {φ φ' : LocMap} {T : TopRel} {m m' : Machine} {s s' : State} (hT : T.Stable)
     (he : EvalOk φ T m s) (hx : Ext m m') (hg : Grows φ φ' m.heap m.top.toNat)
     (hmap : MapOk φ' m'.top.toNat) (hpre : s.store <+: s'.store) (hglob : s'.globals = s.globals)
     (hnew : ∀ l p, φ' l = some p → φ l = none →
       l < s'.store.length ∧ PlaceVal φ' m'.heap m'.top.toNat T p (s'.read l) ∧
-      ∀ i, p.slot = some i → m.top.toNat ≤ i) :
+      ∀ i, p.slot = some i → m.top.toNat ≤ i)
+    (hold : ∀ l : Nat, l < s.store.length → φ l = none → φ' l = none) :
     EvalOk φ' T m' s' := by
   have he' := hx.evalOk hT he
   have hk : Keep φ m.heap m.top.toNat m'.heap := hx.keep φ
@@ -83,14 +83,15 @@ theorem EvalOk.grow {φ φ' : LocMap} {T : TopRel} {m m' : Machine} {s s' : Stat
     have hlt : i < m.top.toNat := by
       by_contra hn; exact hx.noSym i (by omega) hit hkb
     rw [hx.agree i hlt] at hkb
-    obtain ⟨x', hx''⟩ := he.symsWf i hlt hkb
+    obtain ⟨x', hx'', -⟩ := he.symsWf i hlt hkb
     have : x' = x := SymObj.unique ⟨i, hx''.keep hk hx.top⟩ ⟨i, hx'⟩
     rw [← this]; exact hx''
-  refine ⟨hx.inv, hx.live, hmap, ?_, ?_, he'.syms, he'.symsWf⟩
+  refine ⟨hx.inv, hx.live, hmap, ?_, ?_, he'.syms, he'.symsWf, he'.chain, ?_, he'.links⟩
   · exact StoreRep.grow hT he.store hx.agree hg hx.top he.map hpre
       fun l p e e' => ⟨(hnew l p e e').1, (hnew l p e e').2.1⟩
   · exact GlobalsRep.grow he.globals hx.agree hg hsym hglob
       fun l p e e' => (hnew l p e e').2.2
+  · exact he.fresh.grow hk hx.top hpre hglob hold
 
 /-- The kind word of a fresh mutable pair. -/
 abbrev PAIRM : UInt64 := mkKind K_PAIR 0 0 ||| MUTABLE
@@ -170,7 +171,11 @@ theorem EvalOk.consAt {φ : LocMap} {T : TopRel} {m m' : Machine} {s : State} (h
     have := he.inv.top_le
     rw [htop] at *; rw [hc] at *; omega
   refine ⟨hg, ?_, ?_⟩
-  · refine he.grow hT hx hg (by rw [htop]; exact hm2) (by rw [hs2]; simp) rfl ?_
+  · refine he.grow hT hx hg (by rw [htop]; exact hm2) (by rw [hs2]; simp) rfl ?_ ?_
+    swap
+    · intro l hl hn
+      show (if l = L + 1 then _ else (if l = L then _ else φ l)) = none
+      rw [ite_eq_right (show l ≠ L + 1 by omega), ite_eq_right (show l ≠ L by omega)]; exact hn
     intro l p e e'
     rcases hnew l p e e' with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     · refine ⟨by rw [hs2]; simp [L], ?_, fun i hi => by cases hi; exact le_rfl⟩
@@ -507,8 +512,14 @@ theorem walk_spec (g : Array Slot → UInt64 → UInt64) {m : Machine} (hm : Inv
     · rw [hst1]
       refine ⟨⟨by simp [hHs, hsize], hcap, by show 1 ≤ T.toNat; omega,
           by show T.toNat ≤ max m.cap.toNat 1; rcases hjc with h | h <;> omega,
-          hm.out_size, hm.len_le, hm.outCap_le, hm.free⟩, hl,
-          by show _ ≤ T.toNat; omega, hag', ?_, ⟨rfl, rfl, rfl, rfl⟩⟩
+          hm.out_size, hm.len_le, hm.outCap_le, hm.free, hm.nfree⟩, hl,
+          by show _ ≤ T.toNat; omega, hag', ?_, ⟨rfl, rfl, rfl, rfl⟩, rfl,
+          fun hlk => hlk.keep (keep_of_agree (fun _ => none) hag') (by show _ ≤ T.toNat; omega)
+            fun x c hx hx' =>
+            LinksTo.of_plain (by
+              have hx'' : x - t < is.length := by change x < T.toNat at hx'; omega
+              show Plain (kindByte (H[x]!).kind)
+              rw [show x = t + (x - t) by omega, hq _ hx'']; show Plain (kindByte PAIRM); decide)⟩
       intro x hx hx'
       have hx'' : x - t < is.length := by change x < T.toNat at hx'; omega
       show kindByte (H[x]!).kind ≠ K_SYMBOL

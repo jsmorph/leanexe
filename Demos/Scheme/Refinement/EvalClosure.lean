@@ -52,9 +52,8 @@ theorem MapOk.extend {φ φ' : LocMap} {t t' : Nat} (hφ : MapOk φ t) (hsub : �
         have := hφ.below b _ i hb' rfl; omega
     · obtain ⟨j, g, e, _, _⟩ := hnew b _ hb hb'
       cases e
-  · intro n p hp
-    obtain ⟨c, hc, e⟩ := hφ.prims n p hp
-    exact ⟨c, hc, hsub _ _ e⟩
+  · intro p c hp
+    exact hsub _ _ (hφ.prims p c hp)
 
 /-- The rest part of the values that a call appends to the store. -/
 def restCells : Option Var → Nat → List Val → List Val
@@ -467,6 +466,13 @@ theorem closure_finish {pc : Prim → List Val → State → Nat} {T : TopRel} {
   have he' : EvalOk (closureMap φ L fs.length p t t2 r.isSome) T M2
       { s with store := s.store ++ bindCells L fs r args } :=
     he.grow hT hx hg (by rw [htop2]; exact hmap) (List.prefix_append _ _) rfl hnew
+      fun (l : Nat) hl hn => by
+        unfold closureMap
+        rw [ite_eq_right (show ¬ (L ≤ l ∧ l < L + fs.length) by omega),
+          ite_eq_right
+            (show ¬ (r.isSome = true ∧ L + fs.length ≤ l ∧ l < L + fs.length + 2 * p) by omega),
+          ite_eq_right (show ¬ (r.isSome = true ∧ l = L + fs.length + 2 * p) by omega)]
+        exact hn
   have hsub := hg.1
   have hkeep := hx.keep (closureMap φ L fs.length p t t2 r.isSome)
   have h24 : t2 + fs.length ≤ 2 ^ 24 := by
@@ -614,7 +620,7 @@ theorem apply_closure (names : Array UInt64) (src : LeanExe.Bytes)
     simp only [Option.isSome_none, Bool.false_eq_true, ite_false, loop_zero,
       show ((0 : UInt64) == 1) = false from rfl]
     have hx0 : Ext m { m with val := (m.heap[i]!).b } :=
-      (Ext.refl hm he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      (Ext.refl hm he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl
     have hw := loopWalk_spec (mkKind K_CELL 0 0) (by decide) hx0.inv hx0.live (l := m.args)
       (acc := (m.heap[i]!).b) hc (K := UInt64.ofNat fs.length)
       (by rw [UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega)]; omega)
@@ -666,7 +672,7 @@ theorem apply_closure (names : Array UInt64) (src : LeanExe.Bytes)
     rw [hK1] at hw1
     generalize LeanExe.loop (UInt64.ofNat args.length - UInt64.ofNat fs.length)
       (m, m.args, NILV) (fun _ s => loopStep PAIRM s) = st1 at hw1 ⊢
-    have hCk : kindByte (mkKind K_CELL 0 0) ≠ K_SYMBOL := by decide
+    have hCk : Plain (kindByte (mkKind K_CELL 0 0)) := by decide
     rcases hw1 with ⟨_, hx1, hs1, ht1, hfr1, hw1, hh1⟩ | ⟨hcp, hst, hag, hle, heq⟩
     · by_cases hc1 : st1.1.top < st1.1.cap
       · have hxa := Ext.alloc hx1.inv hx1.live hc1 hCk st1.2.2 (m.heap[i]!).b 0 0

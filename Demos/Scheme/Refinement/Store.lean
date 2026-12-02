@@ -258,9 +258,8 @@ theorem MapOk.set_fresh {φ : LocMap} {t t' : Nat} (hφ : MapOk φ t) (ht : t �
       have := hφ.below a _ j ha rfl
       rw [show j = i from Option.some.inj hp] at this; omega
     · rw [if_neg e1] at ha; rw [if_neg e2] at hb; exact hφ.sep a b j f k ha hb
-  · intro n q hq
-    obtain ⟨c, hc, e⟩ := hφ.prims n q hq
-    refine ⟨c, hc, ?_⟩
+  · intro q c hq
+    have e := hφ.prims q c hq
     unfold LocMap.set
     have : Demos.Scheme.Semantics.primTag q ≠ l := by
       rintro h; rw [h] at e; rw [hl] at e; cases e
@@ -356,9 +355,8 @@ theorem define_new {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {s : St
         rw [hkb] at hkc; exact absurd hkc (by decide)
       · rw [if_neg e1] at ha; rw [if_pos e2] at hb; cases hb
       · rw [if_neg e1] at ha; rw [if_neg e2] at hb; exact hφ.sep a b j f k ha hb
-    · intro n q hq
-      obtain ⟨c, hc, e⟩ := hφ.prims n q hq
-      exact ⟨c, hc, hsub _ _ e⟩
+    · intro q c hq
+      exact hsub _ _ (hφ.prims q c hq)
   have hφl : φ' s.store.length = some (.field i 1) := by
     show φ.set s.store.length (.field i 1) s.store.length = _
     unfold LocMap.set; rw [if_pos rfl]

@@ -171,7 +171,7 @@ theorem listNext_pair {m0 W1 : Machine} {f c j : Nat} {K wrest envw : UInt64}
   have htop := top_succ_toNat hm hsp
   refine ⟨_, rfl, XExt.of_heap hx ⟨by simp [hm.size], hm.cap_le,
     by show 1 ≤ (W1.top + 1).toNat; omega, by show (W1.top + 1).toNat ≤ max W1.cap.toNat 1; omega, hm.out_size,
-    hm.len_le, hm.outCap_le, hm.free⟩ hx.live (by show _ ≤ (W1.top + 1).toNat; omega) rfl ?_,
+    hm.len_le, hm.outCap_le, hm.free, hm.nfree⟩ hx.live (by show _ ≤ (W1.top + 1).toNat; omega) rfl ?_,
     htop, rfl, hk, rfl, rfl, ?_, ?_, ?_, ?_⟩
   · intro i hi
     change i < (W1.top + 1).toNat at hi

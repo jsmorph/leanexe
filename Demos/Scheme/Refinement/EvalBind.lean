@@ -151,7 +151,7 @@ def loopStep (kd : UInt64) (s : Machine × UInt64 × UInt64) : Machine × UInt64
 
 /-- A counted walk of `K` steps along a chain of at least `K` pairs allocates `K` fresh slots, or
 runs out of space when fewer slots are free. -/
-theorem loopWalk_spec (kd : UInt64) (hkd : kindByte kd ≠ K_SYMBOL) {m : Machine} (hm : Inv m)
+theorem loopWalk_spec (kd : UInt64) (hkd : Plain (kindByte kd)) {m : Machine} (hm : Inv m)
     (hl : m.status = 0) {l acc : UInt64} {is : List Nat} (hc : Chain m.heap m.top.toNat l is)
     {K : UInt64} (hK : K.toNat ≤ is.length) :
     let st := LeanExe.loop K (m, l, acc) fun _ s => loopStep kd s
@@ -246,12 +246,18 @@ theorem loopWalk_spec (kd : UInt64) (hkd : kindByte kd ≠ K_SYMBOL) {m : Machin
     · rw [hst1]
       refine ⟨⟨by simp [hHs, hsize], hcap, by show 1 ≤ T.toNat; omega,
           by show T.toNat ≤ max m.cap.toNat 1; rcases hjc with h | h <;> omega,
-          hm.out_size, hm.len_le, hm.outCap_le, hm.free⟩, hl,
-          by show _ ≤ T.toNat; omega, hag', ?_, ⟨rfl, rfl, rfl, rfl⟩⟩
+          hm.out_size, hm.len_le, hm.outCap_le, hm.free, hm.nfree⟩, hl,
+          by show _ ≤ T.toNat; omega, hag', ?_, ⟨rfl, rfl, rfl, rfl⟩, rfl,
+          fun hlk => hlk.keep (keep_of_agree (fun _ => none) hag') (by show _ ≤ T.toNat; omega)
+            fun x c hx hx' =>
+            LinksTo.of_plain (by
+              have hx'' : x - t < K.toNat := by change x < T.toNat at hx'; omega
+              show Plain (kindByte (H[x]!).kind)
+              rw [show x = t + (x - t) by omega, hq _ hx'']; exact hkd)⟩
       intro x hx hx'
       have hx'' : x - t < K.toNat := by change x < T.toNat at hx'; omega
       show kindByte (H[x]!).kind ≠ K_SYMBOL
-      rw [show x = t + (x - t) by omega, hq _ hx'']; exact hkd
+      rw [show x = t + (x - t) by omega, hq _ hx'']; exact hkd.1
     · rw [hst1, ← ht]; intro q hq'; exact hq q hq'
   · right
     have hst1 : st.1 = spaceOf m H T V := hst
@@ -283,8 +289,8 @@ theorem enterBody_ext {pc : Prim → List Val → State → Nat} {T : TopRel} {�
       unfold enterBody; simp only [hnone, beq_self_eq_true, ite_true]
       rw [hatj.1, fa_ref _ hj61]
     rw [hstep]
-    exact stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl) hg
-      ⟨rfl, ⟨lo, hi, hlohi, hhi, hcj⟩, henv, hk, he.congr rfl rfl rfl rfl rfl rfl rfl⟩
+    exact stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
+      ⟨rfl, ⟨lo, hi, hlohi, hhi, hcj⟩, henv, hk, he.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩
       (by show M.top.toNat ≤ _; omega)
   | cons c₀ cs =>
     obtain ⟨j, hatj, hcj, hrest⟩ := hch.cons_inv
@@ -318,8 +324,8 @@ theorem enterBody_ext {pc : Prim → List Val → State → Nat} {T : TopRel} {�
                             x := (M.heap[j]!).a
                             env := env
                             mode := EVAL }
-      have hx2 : Ext m M3 := (hx.trans hxa).congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      have hxM : Ext M M3 := hxa.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      have hx2 : Ext m M3 := (hx.trans hxa).congr rfl rfl rfl rfl rfl rfl rfl rfl
+      have hxM : Ext M M3 := hxa.congr rfl rfl rfl rfl rfl rfl rfl rfl
       refine stepEnd_grow hx2 hg ⟨rfl, hxM.code ⟨lo, hi, hlohi, hhi, hcj⟩, hxM.env henv, ?_,
         hxM.evalOk hT he⟩ (by show M2.top.toNat ≤ _; omega)
       show KontRep φ' M2.heap M2.top.toNat T (ref M.top.toNat) _

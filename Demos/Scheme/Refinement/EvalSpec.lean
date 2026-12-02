@@ -1,21 +1,26 @@
 module
 
 public import Demos.Scheme.Refinement.ExpandSpec
+public import Demos.Scheme.Semantics.Console
+public import Demos.Scheme.Machine.Names
 
 @[expose] public section
 
-/-! The statements of part R3: each rule of the reference machine's `step` that consumes no frame
-of the top level is matched by one or more steps of the machine's evaluator.
+/-! The statements of part R3: each rule of the reference machine that consumes no frame of the top
+level is matched by one or more steps of the machine's evaluator.
 
 `ConfigRep φ T m c` relates the machine to a configuration: the mode, the registers of the
 evaluator against the configuration's expression, value, arguments, environment, and
 continuation, and `EvalOk`, the invariants of the arena, the map, the store, the top-level
-environment, and the symbols.  `StepSpec` states the simulation of one rule with the cost of its
-allocations, so that the composition of part R7 bounds the arena that a terminating run needs.
-The numeric layer is a hypothesis `NumSim` on `Numeric.compute`, which part R5 proves, and each
-family's procedures are a hypothesis `PrimSim`, which the family proves for its own procedures
-with its share of the cost.  The flonum family is empty today, and its hypothesis holds by the
-emptiness of its operation type. -/
+environment, and the symbols.  `WorldRep src m w` relates the machine of the export `run` to the
+console's world of `Demos/Scheme/Semantics/Console.lean`: the output so far in the output buffer,
+after the status byte, and an empty console input.  `StepSpec` states the simulation of one rule
+of the console's semantics, `Console.stepIO`, with the cost of its allocations, so that the
+composition of part R7 bounds the arena that a terminating run needs; the output limit is a
+resource outcome like out of space.  The numeric layer is a hypothesis `NumSim` on
+`Numeric.compute`, which part R5 proves, and each family's procedures are a hypothesis
+`PrimSim`, which the family proves for its own procedures with its share of the cost and which
+`StepSpec` requires only for a call of one of them.  The machine's table is `Machine.names`. -/
 
 namespace Demos.Scheme.Refinement
 
@@ -23,9 +28,43 @@ open Demos.Scheme.Machine
 open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env State Loc
   SyntaxError Prim Config Fault RunError)
 
+/-- The chain of interned symbols from `w` through the slots `is`, each a symbol below `t`, linked
+by field `c` and ending at `NONE`. -/
+def SymList (h : Array Slot) (t : Nat) : UInt64 → List Nat → Prop
+  | w, [] => w = NONE
+  | w, i :: is => Obj t w i ∧ kindByte (h[i]!).kind = K_SYMBOL ∧ SymList h t (h[i]!).c is
+
+/-- The chain of interned symbols from `w` holds every symbol below `t` once. -/
+def SymChain (h : Array Slot) (t : Nat) (w : UInt64) : Prop :=
+  ∃ is, SymList h t w is ∧ is.Nodup ∧
+    ∀ i, 1 ≤ i → i < t → kindByte (h[i]!).kind = K_SYMBOL → i ∈ is
+
+/-- Slot `i` links to slot `c`: `i` is a string or a vector whose first chunk is `c`, or a chunk
+whose next chunk is `c`. -/
+def LinksTo (h : Array Slot) (i c : Nat) : Prop :=
+  ((kindByte (h[i]!).kind = K_STRING ∨ kindByte (h[i]!).kind = K_VECTOR) ∧ (h[i]!).b = ref c) ∨
+    (kindByte (h[i]!).kind = K_CHUNK ∧ (h[i]!).a = ref c)
+
+/-- The links of the slots below `t` stay below `t`, and no two slots below `t` link to one slot
+other than slot 0: every chunk is the first chunk of one string or vector or the next chunk of one
+chunk, so that the chunks of a string or a vector are distinct and belong to it alone, and the
+element locations of distinct vectors are distinct.  The bound `2 ^ 61` keeps `ref c` injective. -/
+def ChunkLinks (h : Array Slot) (t : Nat) : Prop :=
+  (∀ i c, i < t → c < 2 ^ 61 → LinksTo h i c → c < t) ∧
+    ∀ i j c, i < t → j < t → 1 ≤ c → c < 2 ^ 61 → LinksTo h i c → LinksTo h j c → i = j
+
+/-- A spelling that no symbol below `t` has keeps its initial top-level location, which no place
+holds and whose content is the initial one. -/
+def FreshGlobals (φ : LocMap) (h : Array Slot) (t : Nat) (s : State) : Prop :=
+  ∀ x, (∀ i, ¬ SymAt h t (ref i) i x) →
+    s.global x = Demos.Scheme.Semantics.initState.global x ∧
+    ∀ l, s.global x = some l → φ l = none ∧ s.read l = Demos.Scheme.Semantics.initState.read l
+
 /-- The invariants of evaluation: the shape of the record, no decided outcome, the map, the
-store, the top-level environment, interned symbols, and every symbol slot a symbol with a
-spelling. -/
+store, the top-level environment, interned symbols, every symbol slot a symbol with a spelling of
+ASCII bytes,
+the chain of interned symbols from `syms`, the initial top-level locations of the spellings
+without symbols, and the links of chunks. -/
 structure EvalOk (φ : LocMap) (T : TopRel) (m : Machine) (s : State) : Prop where
   inv : Inv m
   live : m.status = 0
@@ -34,7 +73,10 @@ structure EvalOk (φ : LocMap) (T : TopRel) (m : Machine) (s : State) : Prop whe
   globals : GlobalsRep φ m.heap m.top.toNat s
   syms : SymsUnique m.heap m.top.toNat
   symsWf : ∀ i < m.top.toNat, kindByte (m.heap[i]!).kind = K_SYMBOL →
-    ∃ x, SymAt m.heap m.top.toNat (ref i) i x
+    ∃ x, SymAt m.heap m.top.toNat (ref i) i x ∧ ∀ b ∈ x, b < 128
+  chain : SymChain m.heap m.top.toNat m.syms
+  fresh : FreshGlobals φ m.heap m.top.toNat s
+  links : ChunkLinks m.heap m.top.toNat
 
 /-- The entry of the text of a run-time error. -/
 def errEntry : RunError → UInt64
@@ -108,34 +150,93 @@ def stepCost (pc : Prim → List Val → State → Nat) : Config → Nat
   | .ret _ (.forEach _ lists :: _) _ => 8 * (lists.length + 2)
   | _ => 8
 
-/-- The registers that the evaluator and every family keep: the program's data, the mode of the
-run, and the capacities. -/
-def EvalRegs (m m' : Machine) : Prop :=
+/-- The registers of the console's world: the output buffer's capacity, its bytes, its length,
+and the mark after the output, the kind of session, the flags, and the reader's offset. -/
+def consoleRegs (m : Machine) :
+    UInt64 × Array UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 :=
+  (m.outCap, m.out, m.outLen, m.outMark, m.host, m.flags, m.pos)
+
+/-- The registers that every rule keeps: the program's data, the mode of the run, and the
+capacities. -/
+def RunRegs (m m' : Machine) : Prop :=
   m'.forms = m.forms ∧ m'.runMode = m.runMode ∧ m'.cap = m.cap ∧ m'.outCap = m.outCap
 
-/-- The end of the simulation of the rule of `c` from `m`: out of space, only when the arena lacks
-the rule's cost in free slots, or the machine represents the configuration after the rule. -/
+/-- The registers that the evaluator and every procedure but those of ports, input, and output
+keep: those of `RunRegs` and the registers of the console's world. -/
+def EvalRegs (m m' : Machine) : Prop :=
+  m'.forms = m.forms ∧ m'.runMode = m.runMode ∧ m'.cap = m.cap ∧ consoleRegs m' = consoleRegs m
+
+/-- The end of the simulation of a rule of `step` from `m`, the configuration `c` before it and
+`c'` after it, that leaves the registers of the console's world: out of space, only when the
+arena lacks the rule's cost in free slots, or the machine represents the configuration after the
+rule.  The rules of the evaluator end so, and `StepEndIO` follows. -/
 def StepEnd (pc : Prim → List Val → State → Nat) (T : TopRel) (φ : LocMap) (m m' : Machine)
     (c c' : Config) : Prop :=
   ∃ φ', Grows φ φ' m.heap m.top.toNat ∧ Keep φ' m.heap m.top.toNat m'.heap ∧ EvalRegs m m' ∧
     ((m'.status = S_SPACE ∧ m.cap.toNat < m.top.toNat + stepCost pc c) ∨
      (ConfigRep φ' T m' c' ∧ m'.top.toNat ≤ m.top.toNat + stepCost pc c))
 
-/-- The simulation of the calls of the standard procedures that `F` selects: from a machine that
-represents a call of such a procedure, the run reaches the configuration of the reference's rule,
-the check of the arity included. -/
+/-- The console's world in the machine of the export `run`: the session `H_RUN` with its flags,
+the console input empty and the program's text read, and the output so far in the output buffer
+after the status byte 0, with the mark after it. -/
+def WorldRep (src : LeanExe.Bytes) (m : Machine) (w : Demos.Scheme.Semantics.Ports.World) : Prop :=
+  m.host = H_RUN ∧ m.flags = F_CIN_EOF ∧ src.size ≤ m.pos ∧ w.inp = [] ∧
+    m.outMark = m.outLen ∧ m.outLen.toNat = w.out.length + 1 ∧ m.out[0]! = 0 ∧
+    ∀ i < w.out.length, m.out[i + 1]! = (w.out[i]!).toUInt64
+
+/-- The end of the simulation of the rule of `c` in the world `w` from `m`, whose configuration and
+world after the rule are `r`: out of space, only when the arena lacks the rule's cost in free
+slots; the output limit, only when the output after the rule and the status byte exceed the output
+buffer; either of them when the rule leaves its configuration and world unchanged, so that the
+reference run repeats the rule without end; or the machine represents the configuration and the
+world after the rule.  The registers of `RunRegs` stay in every case, and out of space keeps the
+mark and the bytes of the output before the rule, which the outcome's bytes hold. -/
+def StepEndIO (pc : Prim → List Val → State → Nat) (T : TopRel) (src : LeanExe.Bytes)
+    (φ : LocMap) (m m' : Machine) (c : Config) (w : Demos.Scheme.Semantics.Ports.World)
+    (r : Config × Demos.Scheme.Semantics.Ports.World) : Prop :=
+  RunRegs m m' ∧
+    ((m'.status = S_SPACE ∧ m'.outMark = m.outMark ∧ (∀ i < m.outMark.toNat, m'.out[i]! = m.out[i]!) ∧
+       (m.cap.toNat < m.top.toNat + stepCost pc c ∨ r = (c, w))) ∨
+     (m'.status = S_OUTPUT ∧ (m.outCap.toNat < r.2.out.length + 1 ∨ r = (c, w))) ∨
+     (∃ φ', Grows φ φ' m.heap m.top.toNat ∧ Keep φ' m.heap m.top.toNat m'.heap ∧
+       ConfigRep φ' T m' r.1 ∧ WorldRep src m' r.2 ∧ m'.top.toNat ≤ m.top.toNat + stepCost pc c))
+
+/-- The frame at the bottom of a continuation that `T` relates is a frame below the bound that is no
+frame of the printer, so that the printer of an output procedure stops at the continuation of its
+call. -/
+def TopRel.Bottom (T : TopRel) : Prop :=
+  ∀ φ h t w pending rest, T φ h t w pending rest →
+    ∃ i sub n, FrameAt h t w i sub n ∧ sub < 256 ∧ sub ≠ P_TAIL ∧ sub ≠ P_VEC ∧ sub ≠ P_CLOSE
+
+/-- The configuration and the world after a rule of the console's semantics. -/
+abbrev stepIO (c : Config) (w : Demos.Scheme.Semantics.Ports.World) :
+    Config × Demos.Scheme.Semantics.Ports.World :=
+  Demos.Scheme.Semantics.Console.stepIO Demos.Scheme.Semantics.Numeric.fixnum (c, w)
+
+/-- The simulation of the calls of the standard procedures that `F` selects: from a machine of the
+export `run` that represents a call of such a procedure and the console's world, the run reaches
+the configuration and the world of the rule of the console's semantics, the check of the arity
+included. -/
 def PrimSim (pc : Prim → List Val → State → Nat) (F : Prim → Prop) : Prop :=
-  ∀ (T : TopRel) (names : Array UInt64) (src : LeanExe.Bytes) (φ : LocMap) (m : Machine)
-    (tag : Loc) (p : Prim) (args : List Val) (k : List Frame) (s : State), T.Stable → F p →
-    ConfigRep φ T m (.apply (.proc tag (.prim p)) args k s) →
+  ∀ (T : TopRel) (src : LeanExe.Bytes) (φ : LocMap) (m : Machine) (tag : Loc) (p : Prim)
+    (args : List Val) (k : List Frame) (s : State) (w : Demos.Scheme.Semantics.Ports.World),
+    T.Stable → T.Bottom → F p → ConfigRep φ T m (.apply (.proc tag (.prim p)) args k s) →
+    WorldRep src m w →
     ∃ n m', 0 < n ∧ Reach names src n m m' ∧
-      StepEnd pc T φ m m' (.apply (.proc tag (.prim p)) args k s)
-        (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
-          (.apply (.proc tag (.prim p)) args k s))
+      StepEndIO pc T src φ m m' (.apply (.proc tag (.prim p)) args k s) w
+        (stepIO (.apply (.proc tag (.prim p)) args k s) w)
 
 def isStrings (p : Prim) : Prop := ∃ op, p = .strings op
 def isFlonum (p : Prim) : Prop := ∃ op, p = .flonum op
 def isPorts (p : Prim) : Prop := ∃ op, p = .ports op
+
+/-- The families' hypotheses that the rule of `c` needs: that of the family of the standard
+procedure that `c` calls, and none for any other configuration. -/
+def FamilySim (pc : Prim → List Val → State → Nat) : Config → Prop
+  | .apply (.proc _ (.prim (.strings _))) _ _ _ => PrimSim pc isStrings
+  | .apply (.proc _ (.prim (.flonum _))) _ _ _ => PrimSim pc isFlonum
+  | .apply (.proc _ (.prim (.ports _))) _ _ _ => PrimSim pc isPorts
+  | _ => True
 
 /-- The status of a fault that the numeric layer signals. -/
 def faultStatus : Fault → UInt64
@@ -155,22 +256,21 @@ def NumSim : Prop :=
     | .error f => r.1 ≠ 0 ∧ r.1 = faultStatus f
 
 /-- The main statement of part R3: every rule that the evaluator's part covers is matched by one
-or more steps of the machine, given the numeric layer and the simulation of the families'
-procedures with their share `pc` of the cost. -/
+or more steps of the machine of the export `run` in the console's world, given the numeric layer
+and, for a call of a family's procedure, the simulation of that family's procedures with their
+share `pc` of the cost. -/
 def StepSpec (pc : Prim → List Val → State → Nat) : Prop :=
-  NumSim → PrimSim pc isStrings → PrimSim pc isFlonum → PrimSim pc isPorts →
-  ∀ (T : TopRel) (names : Array UInt64) (src : LeanExe.Bytes) (φ : LocMap) (m : Machine)
-    (c : Config), T.Stable → ConfigRep φ T m c → EvalRule c →
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
-      StepEnd pc T φ m m' c (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum c)
+  NumSim →
+  ∀ (T : TopRel) (src : LeanExe.Bytes) (φ : LocMap) (m : Machine) (c : Config)
+    (w : Demos.Scheme.Semantics.Ports.World), T.Stable → T.Bottom → ConfigRep φ T m c →
+    WorldRep src m w → EvalRule c → FamilySim pc c →
+    ∃ n m', 0 < n ∧ Reach names src n m m' ∧ StepEndIO pc T src φ m m' c w (stepIO c w)
 
 /-! ## The families -/
 
-/-- The flonum family has no procedures yet, so its hypothesis holds.  The strings family and the
-family of ports have procedures, and their hypotheses `PrimSim pc isStrings` and
-`PrimSim pc isPorts` are theirs to prove. -/
+/-- The flonum family has no procedures yet, so its hypothesis holds. -/
 theorem flonum_sim (pc : Prim → List Val → State → Nat) : PrimSim pc isFlonum := by
-  intro _ _ _ _ _ _ p _ _ _ _ hp
+  intro _ _ _ _ _ p _ _ _ _ _ _ hp
   obtain ⟨op, rfl⟩ := hp
   exact nomatch op
 

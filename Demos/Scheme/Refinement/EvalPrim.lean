@@ -66,7 +66,7 @@ theorem codeOf_callcc : codeOfName (Demos.Scheme.Semantics.bytes "call/cc") = so
   decide +kernel
 
 theorem primRep_callcc : PrimRep .callcc P_CALLCC :=
-  ⟨Demos.Scheme.Semantics.bytes "call/cc", by decide +kernel, codeOf_callcc, by decide,
+  Or.inl ⟨Demos.Scheme.Semantics.bytes "call/cc", by decide +kernel, codeOf_callcc, by decide,
     by decide⟩
 
 theorem ValRep.prim_inv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : UInt64}
@@ -148,7 +148,7 @@ theorem apply_callcc (names : Array UInt64) (src : LeanExe.Bytes)
         simp only [hpx, Bool.not_true, Bool.false_eq_true, ite_false]
         have hcost : stepCost pc (.apply (.proc tag (.prim .callcc)) [x] k s) =
             8 * ([x].length + 1) + 4 * copyLen s [x] + pc .callcc [x] s := rfl
-        have hE : kindByte (mkKind K_ESCAPE 0 0) ≠ K_SYMBOL := by decide
+        have hE : Plain (kindByte (mkKind K_ESCAPE 0 0)) := by decide
         by_cases h1 : m.top < m.cap
         · let L := s.store.length
           have hpl : (Place.obj m.top.toNat).slot = some m.top.toNat := rfl
@@ -190,10 +190,10 @@ theorem apply_callcc (names : Array UInt64) (src : LeanExe.Bytes)
                                   args := m2.val
                                   nargs := 1
                                   mode := APPLY }
-            have hxm : Ext m M' := hx12.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+            have hxm : Ext m M' := hx12.congr rfl rfl rfl rfl rfl rfl rfl rfl
             refine stepEnd_grow hxm hg1 ⟨rfl, hx.keep hT' hkp hg1 hx12.top, ?_, rfl, by simp,
               by show KontRep _ _ _ T m2.k k; rw [hk2, hk1]; exact hk.keep hT' hkp hg1 hx12.top,
-              (hx2.evalOk hT he1).congr rfl rfl rfl rfl rfl rfl rfl⟩
+              (hx2.evalOk hT he1).congr rfl rfl rfl rfl rfl rfl rfl rfl⟩
               (by show m2.top.toNat ≤ _; rw [ht2, ht1, hcost]; simp; omega)
             show ArgList _ m2.heap m2.top.toNat T m2.val [.proc L (.escape k)]
             rw [hv2, ht2]

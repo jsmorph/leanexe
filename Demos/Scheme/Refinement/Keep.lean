@@ -147,35 +147,34 @@ theorem kwCode_lt (s : Sym) : kwCode s < 65536 := by
 /-- The chunks of an immutable string or vector hold no store field. -/
 theorem storeField_chunkOk_false {sub kind : UInt64} (hk : chunkOk sub false kind)
     (hsub : sub < 256) (f : Fin 4) : storeField kind f = false := by
-  rcases hk with hk | ⟨h, _⟩
-  · subst hk
-    unfold storeField
-    have hkb : kindByte (mkKind K_CHUNK sub 0) = K_CHUNK :=
-      kindByte_mkKind (by decide) (by
-        have : sub.toNat < 256 := hsub
-        show sub.toNat < 65536; omega)
-    rw [hkb]
-    have hm : mkKind K_CHUNK sub 0 &&& MUTABLE = 0 := by
-      apply UInt64.toNat_inj.mp
-      rw [UInt64.toNat_and, mkKind_toNat _ _ _ (by decide) (by
-        have : sub.toNat < 256 := hsub
-        show sub.toNat < 65536; omega) (by decide)]
+  have hk' : kind = mkKind K_CHUNK sub 0 := hk
+  subst hk'
+  unfold storeField
+  have hkb : kindByte (mkKind K_CHUNK sub 0) = K_CHUNK :=
+    kindByte_mkKind (by decide) (by
       have : sub.toNat < 256 := hsub
-      show (K_CHUNK.toNat + sub.toNat * 65536 + (0 : UInt64).toNat * 4294967296) &&& 256 = 0
-      rw [show K_CHUNK.toNat = 5 from rfl, show (0 : UInt64).toNat = 0 from rfl]
-      rw [Nat.and_comm, show (256 : Nat) = 2 ^ 8 from rfl]
-      apply Nat.eq_of_testBit_eq
-      intro j
-      rw [Nat.testBit_and, Nat.testBit_two_pow]
-      by_cases hj : 8 = j
-      · subst hj
-        simp only [decide_true, Bool.true_and, Nat.zero_testBit]
-        rw [Nat.testBit_eq_decide_div_mod_eq]
-        simp only [decide_eq_false_iff_not]
-        omega
-      · simp [hj]
-    rw [hm]; simp [K_SYMBOL, K_PAIR, K_CELL, K_CHUNK]
-  · exact absurd h (by decide)
+      show sub.toNat < 65536; omega)
+  rw [hkb]
+  have hm : mkKind K_CHUNK sub 0 &&& MUTABLE = 0 := by
+    apply UInt64.toNat_inj.mp
+    rw [UInt64.toNat_and, mkKind_toNat _ _ _ (by decide) (by
+      have : sub.toNat < 256 := hsub
+      show sub.toNat < 65536; omega) (by decide)]
+    have : sub.toNat < 256 := hsub
+    show (K_CHUNK.toNat + sub.toNat * 65536 + (0 : UInt64).toNat * 4294967296) &&& 256 = 0
+    rw [show K_CHUNK.toNat = 5 from rfl, show (0 : UInt64).toNat = 0 from rfl]
+    rw [Nat.and_comm, show (256 : Nat) = 2 ^ 8 from rfl]
+    apply Nat.eq_of_testBit_eq
+    intro j
+    rw [Nat.testBit_and, Nat.testBit_two_pow]
+    by_cases hj : 8 = j
+    · subst hj
+      simp only [decide_true, Bool.true_and, Nat.zero_testBit]
+      rw [Nat.testBit_eq_decide_div_mod_eq]
+      simp only [decide_eq_false_iff_not]
+      omega
+    · simp [hj]
+  rw [hm]; simp [K_SYMBOL, K_PAIR, K_CELL, K_CHUNK]
 
 /-! ## Objects and chunks -/
 
@@ -558,6 +557,7 @@ theorem ValRep.keep {φ φ' : LocMap} {h h' : Array Slot} {t t' : Nat} {T : TopR
   | .nil => .nil
   | .unspecified => .unspecified
   | .undefined => .undefined
+  | .eof => .eof
   | .pair ho hkind ha hd => by
     exact .pair (ho.mono ht) (by rw [hk.kind ho.2.2.1]; exact hkind) (hg.1 _ _ ha) (hg.1 _ _ hd)
   | .vec hs htag hls =>

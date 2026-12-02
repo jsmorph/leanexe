@@ -7,7 +7,8 @@ public import Demos.Scheme.Refinement.EvalCall
 /-! Steps that only allocate, and the rule of an operand's value (§4.1.3).
 
 `Ext m m'` states that `m'` extends `m`: the arena of `m` below its allocation index, fresh slots
-that are no symbols, no decided outcome, and the registers that every step keeps.  Every relation
+that are no symbols, no decided outcome, the registers that every step keeps, and the start of the
+chain of symbols.  Every relation
 and the invariants of evaluation survive it, so a rule that allocates several slots composes its
 allocations with `Ext.trans` and states the contents of the fresh slots alone.
 
@@ -24,7 +25,8 @@ open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env
 /-! ## Extensions of the arena -/
 
 /-- `m'` extends `m`: the shape, no decided outcome, the arena of `m` below its allocation index,
-fresh slots that are no symbols, and the registers that every step keeps. -/
+fresh slots that are no symbols, the registers that every step keeps, and the start of the chain
+of symbols. -/
 structure Ext (m m' : Machine) : Prop where
   inv : Inv m'
   live : m'.status = 0
@@ -32,11 +34,14 @@ structure Ext (m m' : Machine) : Prop where
   agree : ∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!
   noSym : ∀ i, m.top.toNat ≤ i → i < m'.top.toNat → kindByte (m'.heap[i]!).kind ≠ K_SYMBOL
   regs : EvalRegs m m'
+  syms : m'.syms = m.syms
+  links : ChunkLinks m.heap m.top.toNat → ChunkLinks m'.heap m'.top.toNat
 
 namespace Ext
 
 theorem refl {m : Machine} (hm : Inv m) (hl : m.status = 0) : Ext m m :=
-  ⟨hm, hl, le_rfl, fun _ _ => rfl, fun _ h1 h2 => absurd h2 (by omega), ⟨rfl, rfl, rfl, rfl⟩⟩
+  ⟨hm, hl, le_rfl, fun _ _ => rfl, fun _ h1 h2 => absurd h2 (by omega), ⟨rfl, rfl, rfl, rfl⟩, rfl,
+    id⟩
 
 theorem trans {m₁ m₂ m₃ : Machine} (h₁ : Ext m₁ m₂) (h₂ : Ext m₂ m₃) : Ext m₁ m₃ where
   inv := h₂.inv
@@ -51,34 +56,45 @@ theorem trans {m₁ m₂ m₃ : Machine} (h₁ : Ext m₁ m₂) (h₂ : Ext m₂
     obtain ⟨a1, b1, c1, d1⟩ := h₁.regs
     obtain ⟨a2, b2, c2, d2⟩ := h₂.regs
     exact ⟨a2.trans a1, b2.trans b1, c2.trans c1, d2.trans d1⟩
+  syms := h₂.syms.trans h₁.syms
+  links hl := h₂.links (h₁.links hl)
 
 /-- A change of the registers that the invariants do not read.  The free list, which no step
 changes, keeps its equation by `rfl` at every use. -/
 theorem congr {m m' m'' : Machine} (he : Ext m m') (h1 : m''.heap = m'.heap)
-    (h2 : m''.cap = m'.cap) (h3 : m''.top = m'.top) (h4 : m''.out = m'.out)
-    (h5 : m''.outLen = m'.outLen) (h6 : m''.outCap = m'.outCap) (h7 : m''.status = m'.status)
-    (h8 : m''.forms = m'.forms) (h9 : m''.runMode = m'.runMode)
-    (h10 : m''.free = m'.free := by rfl) : Ext m m'' where
-  inv := he.inv.of_eq h1 h2 h3 h4 h5 h6 h10
+    (h2 : m''.cap = m'.cap) (h3 : m''.top = m'.top) (h4 : consoleRegs m'' = consoleRegs m')
+    (h7 : m''.status = m'.status) (h8 : m''.forms = m'.forms) (h9 : m''.runMode = m'.runMode)
+    (h10 : m''.syms = m'.syms) (h11 : m''.free = m'.free := by rfl)
+    (h12 : m''.nfree = m'.nfree := by rfl) : Ext m m'' where
+  inv := he.inv.of_eq h1 h2 h3 (congrArg (·.2.1) h4) (congrArg (·.2.2.1) h4)
+    (congrArg Prod.fst h4) h11 h12
   live := by rw [h7]; exact he.live
   top := by rw [h3]; exact he.top
   agree i hi := by rw [h1]; exact he.agree i hi
   noSym i hi hi' := by rw [h1]; exact he.noSym i hi (by rw [h3] at hi'; exact hi')
   regs := by
     obtain ⟨a, b, c, d⟩ := he.regs
-    exact ⟨h8.trans a, h9.trans b, h2.trans c, h6.trans d⟩
+    exact ⟨h8.trans a, h9.trans b, h2.trans c, h4.trans d⟩
+  syms := h10.trans he.syms
+  links hl := by rw [h1, h3]; exact he.links hl
 
 /-- An allocation of a slot that is no symbol. -/
 theorem alloc {m : Machine} (hm : Inv m) (hl : m.status = 0) (h : m.top < m.cap) {kind : UInt64}
-    (hk : kindByte kind ≠ K_SYMBOL) (a b c d : UInt64) : Ext m (allocSlot m kind a b c d) where
+    (hk : Plain (kindByte kind)) (a b c d : UInt64) : Ext m (allocSlot m kind a b c d) where
   inv := allocSlot_inv hm _ _ _ _ _
   live := by rw [allocSlot_ok hm.free h]; exact hl
   top := by rw [allocSlot_top hm h]; omega
   agree i hi := allocSlot_get_lt hm _ _ _ _ _ hi
   noSym i h1 h2 := by
     rw [allocSlot_top hm h] at h2
-    rw [allocSlot_get hm h, if_pos (by omega)]; exact hk
+    rw [allocSlot_get hm h, if_pos (by omega)]; exact hk.1
   regs := by rw [allocSlot_ok hm.free h]; exact ⟨rfl, rfl, rfl, rfl⟩
+  syms := by rw [allocSlot_ok hm.free h]
+  links hl := by
+    rw [allocSlot_top hm h]
+    exact hl.keep (keep_alloc (fun _ => none) hm kind a b c d) (by omega) fun i c h1 h2 =>
+      LinksTo.of_plain (by
+      rw [allocSlot_get hm h, ite_eq_left (show i = m.top.toNat by omega)]; exact hk)
 
 variable {φ : LocMap} {T : TopRel} {m m' : Machine}
 
@@ -120,7 +136,7 @@ theorem frame (he : Ext m m') {w : UInt64} {i : Nat} {sub n : UInt64}
 
 theorem evalOk (hT : T.Stable) (he : Ext m m') {s : State} (hev : EvalOk φ T m s) :
     EvalOk φ T m' s :=
-  hev.extend hT he.inv he.live he.top he.agree he.noSym
+  hev.extend hT he.inv he.live he.top he.agree he.noSym he.syms he.links
 
 end Ext
 
@@ -201,11 +217,11 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
   rw [step_RETURN names src hmode]
   have hcost : stepCost pc (.ret v (.arg f done rest ρ :: k) s) = 8 := rfl
   let m0 : Machine := { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[j]!).kind }
-  have hx0 : Ext m m0 := (Ext.refl hm he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  have hx0 : Ext m m0 := (Ext.refl hm he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl
   have hl0 : m0.status = 0 := he.live
   have hm0 : Inv m0 := hx0.inv
   let P := mkKind K_PAIR 0 0
-  have hP : kindByte P ≠ K_SYMBOL := by decide
+  have hP : Plain (kindByte P) := by decide
   have hPk : kindByte P = K_PAIR := by decide
   let m1 := allocSlot m0 P m.val (m.heap[i]!).d 0 0
   have hlt24 : m.top.toNat < 2 ^ 24 + 1 := hm.top_lt
@@ -231,7 +247,7 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
                             args := m1.val
                             nargs := UInt64.ofNat (done.length + 1)
                             mode := APPLY }
-      have hx : Ext m m' := hx1.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      have hx : Ext m m' := hx1.congr rfl rfl rfl rfl rfl rfl rfl rfl
       have htop1 : m1.top.toNat = m.top.toNat + 1 := allocSlot_top hm0 h1 _ _ _ _ _
       have hslot1 : m1.heap[m.top.toNat]! = ⟨P, m.val, (m.heap[i]!).d, 0, 0⟩ := by
         rw [allocSlot_get hm0 h1, if_pos rfl]
@@ -276,7 +292,7 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
     rw [hstep, show Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
       (.ret v (.arg f done (a :: as) ρ :: k) s) = .eval a ρ (.arg f (done ++ [v]) as ρ :: k) s
       from rfl, pushFrameN_eq]
-    have hFk : kindByte (mkKind K_FRAME E_ARG N) ≠ K_SYMBOL := by
+    have hFk : Plain (kindByte (mkKind K_FRAME E_ARG N)) := by
       rw [kindByte_frame E_ARG N (by decide)]; decide
     by_cases h1 : m.top < m.cap
     · have hx1 : Ext m m1 := hx0.trans (Ext.alloc hm0 hl0 h1 hP _ _ _ _)
@@ -296,9 +312,9 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
                               x := (m.heap[c]!).a
                               env := (m.heap[i]!).c
                               mode := EVAL }
-        have hx : Ext m m' := hx2.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        have hx : Ext m m' := hx2.congr rfl rfl rfl rfl rfl rfl rfl rfl
         have hx12 : Ext m1 m' :=
-          (Ext.alloc hm1 hl1 h2 hFk _ _ _ _).congr rfl rfl rfl rfl rfl rfl rfl rfl rfl
+          (Ext.alloc hm1 hl1 h2 hFk _ _ _ _).congr rfl rfl rfl rfl rfl rfl rfl rfl
         have htop2 : m2.top.toNat = m.top.toNat + 2 := by
           rw [allocSlot_top hm1 h2, htop1]
         have hslot2 : m2.heap[m.top.toNat + 1]! =

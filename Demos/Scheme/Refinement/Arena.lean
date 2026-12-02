@@ -174,7 +174,8 @@ theorem mkKind_and_mutable {k s n : UInt64} (hk : k < 256) (hs : s < 65536) :
 /-- The shape that every machine of a run keeps before its first collection: the arena holds `cap`
 slots, at most `2^24`, the allocation index `top` lies from 1 to `cap` (or is 1 when `cap` is 0),
 the output buffer holds `outCap` bytes, at least `outLen`, before the mark stack's `cap` words, and
-the free list is empty.  Part G5 of the plan restates the invariant with the free list. -/
+the free list is empty, with the count 0.  Part G5 of the plan restates the invariant with the free
+list. -/
 structure Inv (m : Machine) : Prop where
   size : m.heap.size = m.cap.toNat
   cap_le : m.cap.toNat ≤ 2 ^ 24
@@ -184,6 +185,7 @@ structure Inv (m : Machine) : Prop where
   len_le : m.outLen.toNat ≤ m.outCap.toNat
   outCap_le : m.outCap.toNat ≤ 2 ^ 24
   free : m.free = NONE
+  nfree : m.nfree = 0
 
 theorem Inv.top_lt {m : Machine} (hm : Inv m) : m.top.toNat < 2 ^ 24 + 1 := by
   have := hm.top_le; have := hm.cap_le; omega
@@ -232,7 +234,7 @@ theorem allocSlot_inv {m : Machine} (hm : Inv m) (kind a b c d : UInt64) :
   by_cases h : m.top < m.cap
   · rw [allocSlot_ok hm.free h]
     have hlt : m.top.toNat < m.cap.toNat := h
-    refine ⟨?_, hm.cap_le, ?_, ?_, hm.out_size, hm.len_le, hm.outCap_le, hm.free⟩
+    refine ⟨?_, hm.cap_le, ?_, ?_, hm.out_size, hm.len_le, hm.outCap_le, hm.free, hm.nfree⟩
     · simp [hm.size]
     · show 1 ≤ (m.top + 1).toNat
       rw [top_succ_toNat hm h]; omega
@@ -241,7 +243,7 @@ theorem allocSlot_inv {m : Machine} (hm : Inv m) (kind a b c d : UInt64) :
   · rw [allocSlot_full hm.free h]
     unfold fail; split
     · exact ⟨hm.size, hm.cap_le, hm.top_pos, hm.top_le, hm.out_size, hm.len_le, hm.outCap_le,
-        hm.free⟩
+        hm.free, hm.nfree⟩
     · exact hm
 
 /-- The slots of the arena after a successful allocation. -/
@@ -308,7 +310,7 @@ theorem setCount_eq (m : Machine) {i : Nat} (hi : i < 2 ^ 61) (sub n : UInt64) :
 theorem inv_set {m : Machine} (hm : Inv m) (i : Nat) (s' : Slot) :
     Inv { m with heap := m.heap.set! i s' } :=
   ⟨by simp [hm.size], hm.cap_le, hm.top_pos, hm.top_le, hm.out_size, hm.len_le, hm.outCap_le,
-    hm.free⟩
+    hm.free, hm.nfree⟩
 
 theorem pushFrame_eq (m : Machine) (sub b c d : UInt64) :
     pushFrame m sub b c d =

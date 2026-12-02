@@ -111,6 +111,7 @@ theorem ValRep.isBool {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w :
   | nil => rfl
   | unspecified => rfl
   | undefined => rfl
+  | eof => rfl
   | _ => exact bool_test_of_tag hc.1 (by simp only [valTag]; decide)
 
 theorem ValRep.isVector {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : UInt64}
