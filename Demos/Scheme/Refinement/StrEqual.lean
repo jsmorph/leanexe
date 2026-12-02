@@ -6,9 +6,8 @@ public import Demos.Scheme.Refinement.StrText
 
 /-! `equal?`, `member`, and `assoc` (§6.3) and their continuations `equalNext`, `memberNext`, and
 `assocNext`, which compare one pair of values at each call: `StrSim` for `equal?`, `member`,
-`assoc`, and `equalNext`, and for `memberNext` and `assocNext` the statement of `StrSim` for the
-arguments that `member`, `assoc`, and the continuations give them (`StrSimOn` with `MemberArgs`
-and `AssocArgs`).
+`assoc`, and `equalNext`, and for `memberNext` and `assocNext` the statement of `StrSim` under
+the conditions `MemberArgs` and `AssocArgs` on their arguments (`StrSimOn`).
 
 The reference's `listTail` allocates the pending comparisons in fresh mutable pairs from the last
 value, and the machine builds the same list.  `pushPairs` builds a list from its last value, which
@@ -1513,8 +1512,10 @@ def MemberArgs : List Val → State → Prop
   | [_, p, _], _ => Demos.Scheme.Semantics.isPairVal p = true
   | _, _ => True
 
-/-- The arguments of `assocNext` that `assoc` and `assocNext` give it: the second is a pair, and
-when its cdr is a pair, the car of that cdr is a pair. -/
+/-- A condition on the arguments of `assocNext`: the second is a pair, and when its cdr is a pair,
+the car of that cdr is a pair.  Every call in a run meets it, since `assoc` checks that every
+element of its list is a pair and the later calls of `assocNext` move along that list, but the
+condition alone does not survive the move, so an invariant of runs must state the whole list. -/
 def AssocArgs : List Val → State → Prop
   | [_, p, _], s => Demos.Scheme.Semantics.isPairVal p = true ∧
       (Demos.Scheme.Semantics.isPairVal (Demos.Scheme.Semantics.Strings.cdrVal s p) = true →

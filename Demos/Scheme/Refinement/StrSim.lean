@@ -12,10 +12,11 @@ public import Demos.Scheme.Refinement.StrVectors
 procedures in `StrChars.lean`, `StrReads.lean`, `StrBuilds.lean`, `StrVectors.lean`,
 `StrEqual.lean`, and `StrSymbols.lean`.  The machine's `memberNext` reads the fields of its
 argument `p` and of the car of the next pair without testing for pairs, where the reference reads
-`.undefined`, so `StrSim .memberNext` and `StrSim .assocNext` hold only for the arguments that
-`member`, `assoc`, and the two procedures themselves produce (`StrSimOn` with `MemberArgs` and
-`AssocArgs`).  The hypothesis is therefore stated given `StrSim` of those two procedures, which
-question 14 of the development journal leaves to the user. -/
+`.undefined`, so the body of `StrSim .memberNext` and of `StrSim .assocNext` fails for some
+arguments that no program produces, and today's machine meets neither; `StrEqual.lean` proves
+both under the conditions `MemberArgs` and `AssocArgs` (`StrSimOn`).  The hypothesis is therefore
+stated given `StrSim` of those two procedures, which question 14 of the development journal
+leaves to the user. -/
 
 namespace Demos.Scheme.Refinement
 
