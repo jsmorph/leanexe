@@ -552,4 +552,157 @@ theorem sim_constI64 (F : Nat) (v : UInt64) : InstrSim P σ code F (.constI64 v)
       · simp [instrSize, movConst_length, constSize, st2]
         omega
 
+/-! ## Operations on the two values on top -/
+
+theorem gen_bin {E : Env} {ctl : List Ctl} {σs : List ValueType} {ops : List Instr}
+    {res : Fin 8 × Fin 8} {t : ValueType} {is : List Instr} {fin : Option (List ValueType)}
+    (hg : genBin E ctl σs ops res t = .ok (is, fin)) :
+    curBase ctl + 2 ≤ σs.length ∧ σs.length - 1 < E.frame.height ∧
+      E.bias ≤ E.frame.opAt (σs.length - 2) + 2048 ∧
+      E.frame.opAt (σs.length - 2) + 4 < E.bias + 2048 ∧
+      E.bias ≤ E.frame.opAt (σs.length - 1) + 2048 ∧
+      E.frame.opAt (σs.length - 1) + 4 < E.bias + 2048 ∧
+      is = ld2 E.bias 3 4 (E.frame.opAt (σs.length - 2)) ++
+        ld2 E.bias 5 6 (E.frame.opAt (σs.length - 1)) ++ ops ++
+        st2 E.bias res.1 res.2 (E.frame.opAt (σs.length - 2)) ∧
+      fin = some (t :: σs.drop 2) := by
+  unfold genBin at hg
+  by_cases hc : σs.length < curBase ctl + 2
+  · simp only [hc, ↓reduceIte, except_bind_ok] at hg
+    obtain ⟨_, h, -⟩ := hg
+    exact absurd h except_throw_ok
+  · simp only [hc, ↓reduceIte, except_bind_ok, except_pure_ok, Prod.mk.injEq] at hg
+    obtain ⟨x, hx, y, hy, l1, hl1, l2, hl2, l3, hl3, rfl, rfl⟩ := hg
+    obtain ⟨-, rfl⟩ := Env.op_ok hx
+    obtain ⟨hlt, rfl⟩ := Env.op_ok hy
+    obtain ⟨h0, h1, rfl⟩ := ldPair_ld2 hl1
+    obtain ⟨h2, h3, rfl⟩ := ldPair_ld2 hl2
+    obtain ⟨-, -, rfl⟩ := stPair_st2 hl3
+    exact ⟨by omega, hlt, h0, h1, h2, h3, rfl, rfl⟩
+
+theorem getElem?_reverse_cons {β : Type} {x : β} {l : List β} {h : Nat} (hh : h < l.length) :
+    (x :: l).reverse[h]? = l.reverse[h]? := by
+  rw [List.reverse_cons, List.getElem?_append_left (by simpa using hh)]
+
+theorem getElem?_reverse_lt {β : Type} {l : List β} {h : Nat} {v : β}
+    (hv : l.reverse[h]? = some v) : h < l.length := by
+  have := (List.getElem?_eq_some_iff.mp hv).1
+  simpa using this
+
+theorem stack_top2 {vs : List Value} {x y : Value} :
+    (y :: x :: vs).reverse[vs.length]? = some x ∧
+      (y :: x :: vs).reverse[vs.length + 1]? = some y := by
+  simp [List.reverse_cons]
+
+/-- The words of the two `i64`s on top of a related stack. -/
+theorem Inv.top2 {E : Env} {σs : List ValueType} {sl : Locals} {ms : State} {b a : UInt64}
+    {vs : List Value} (hinv : Inv P E σs sl ms) (hv : sl.values = .i64 b :: .i64 a :: vs) :
+    vs.length = σs.length - 2 ∧ 2 ≤ σs.length ∧
+      load32 ms.mem (ms.base E.bias + UInt32.ofNat (E.frame.opAt (σs.length - 2))) =
+        a.toUInt32 ∧
+      load32 ms.mem (ms.base E.bias + UInt32.ofNat (E.frame.opAt (σs.length - 2) + 4)) =
+        (a >>> 32).toUInt32 ∧
+      load32 ms.mem (ms.base E.bias + UInt32.ofNat (E.frame.opAt (σs.length - 1))) =
+        b.toUInt32 ∧
+      load32 ms.mem (ms.base E.bias + UInt32.ofNat (E.frame.opAt (σs.length - 1) + 4)) =
+        (b >>> 32).toUInt32 := by
+  have hh := hinv.len
+  have hvl : vs.length = σs.length - 2 := by rw [hv] at hh; simp at hh; omega
+  have h2 : 2 ≤ σs.length := by rw [hv] at hh; simp at hh; omega
+  have hst := hinv.stack
+  rw [hv] at hst
+  have ha := hst vs.length (.i64 a) stack_top2.1
+  have hbv := hst (vs.length + 1) (.i64 b) stack_top2.2
+  rw [hvl] at ha
+  rw [show vs.length + 1 = σs.length - 1 by omega] at hbv
+  exact ⟨hvl, h2, ha.1, ha.2, hbv.1, hbv.2⟩
+
+/-- The simulation of a form that the generator compiles with `genBin`: the loads of the value
+below the top into x3:x4 and of the top into x5:x6, the register code `ops`, and the store of the
+pair `res`, when Talos replaces the two `i64`s on top by `op a b` for the lower `a` and the top
+`b` and `ops` computes the words of `op a b`.  The form costs the instructions of its code. -/
+theorem sim_binary {inst : Instruction} {ops : List Instr} {res : Fin 8 × Fin 8} {t : ValueType}
+    {op : UInt64 → UInt64 → Value}
+    (hgen : ∀ E ctl σs a, genInstr E ctl σs a inst = genBin E ctl σs ops res t)
+    (hops : ops.all Instr.opForm = true)
+    (hfall : ∀ f {α : Type} (m : Module) (st : Store α) (sl : Locals) (b a : UInt64)
+      (vs : List Value), sl.values = .i64 b :: .i64 a :: vs →
+      execOne (f + 1) m st sl inst = .Fallthrough st { sl with values := op a b :: vs })
+    (hinvalid : ∀ f {α : Type} (m : Module) (st : Store α) (sl : Locals),
+      (∀ b a vs, sl.values ≠ .i64 b :: .i64 a :: vs) →
+      ∃ msg, execOne (f + 1) m st sl inst = .Invalid msg)
+    (hval : ∀ (u : State) (a b : UInt64), u.x 3 = a.toUInt32 → u.x 4 = (a >>> 32).toUInt32 →
+      u.x 5 = b.toUInt32 → u.x 6 = (b >>> 32).toUInt32 →
+      SlotRel (op a b) ((slotRun P σ ops u).x res.1) ((slotRun P σ ops u).x res.2))
+    (htype : ∀ a b, HasType t (op a b)) (hplain : plainForm inst = true)
+    (hcost : ∀ ar, ops.length + 6 = (instrSize (fun _ => none) ar 0 inst).1) (F : Nat) :
+    InstrSim P σ code F inst := by
+  intro E ctl σs a is fin hg hcode _ _ hb _ α m st sl ms hinv hsr hpc _ need D _ _ _
+  rw [hgen] at hg
+  obtain ⟨hb2, hlt, h0, h1, h2, h3, rfl, rfl⟩ := gen_bin hg
+  cases F with
+  | zero => simp only [execOne.eq_def, Outcome]
+  | succ f =>
+      by_cases hshape : ∃ b a vs, sl.values = .i64 b :: .i64 a :: vs
+      · obtain ⟨b, a', vs, hv⟩ := hshape
+        rw [hfall f m st sl b a' vs hv]
+        obtain ⟨hvl, -, ha0, ha1, hb0, hb1⟩ := hinv.top2 hv
+        obtain ⟨hk8, hklr, -⟩ := E.frame.opAt_bounds (k := σs.length - 2) (by omega)
+        obtain ⟨hj8, hjlr, hlrs⟩ := E.frame.opAt_bounds hlt
+        have hst := hinv.stack
+        rw [hv] at hst
+        have hok := slotsOk_append (slotsOk_append (slotsOk_append
+          (slotsOk_lw (t := 3) (by decide) h0 (by omega) (hinv.frame.word (by omega) (by omega))
+          (slotsOk_lw (t := 4) (by decide) (by omega) h1 (hinv.frame.word (by omega) (by omega))
+          (slotsOk_nil _)))
+          (slotsOk_lw (P := P) (t := 5) (by decide) h2 (by omega)
+            (hinv.frame.word (by omega) (by omega))
+          (slotsOk_lw (t := 6) (by decide) (by omega) h3 (hinv.frame.word (by omega) (by omega))
+          (slotsOk_nil _)))) (slotsOk_ops hops))
+          (slotsOk_sw (t := res.1) h0 (by omega) (hinv.frame.word (by omega) (by omega))
+          (slotsOk_sw (t := res.2) (by omega) h1 (hinv.frame.word (by omega) (by omega))
+          (slotsOk_nil _)))
+        obtain ⟨m1, s1, x31, x41, -⟩ := slotRun_ld34 (P := P) (σ := σ) ms h0 h1
+        generalize hu1 : slotRun P σ (ld2 E.bias 3 4 (E.frame.opAt (σs.length - 2))) ms = u1
+          at m1 s1 x31 x41
+        obtain ⟨m2, s2, x52, x62, x32, x42, -⟩ := slotRun_ld56 (P := P) (σ := σ) u1 h2 h3
+        generalize hu2 : slotRun P σ (ld2 E.bias 5 6 (E.frame.opAt (σs.length - 1))) u1 = u2
+          at m2 s2 x52 x62 x32 x42
+        obtain ⟨m3, s3⟩ := slotRun_ops (P := P) (σ := σ) hops u2
+        have hb1' : u1.base E.bias = ms.base E.bias := by unfold State.base; rw [s1]
+        have hb3 : (slotRun P σ ops u2).base E.bias = ms.base E.bias := by
+          unfold State.base; rw [s3, s2, s1]
+        have hval' := hval u2 a' b (by rw [x32, x31, ha0]) (by rw [x42, x41, ha1])
+          (by rw [x52, hb1', m1, hb0]) (by rw [x62, hb1', m1, hb1])
+        refine Outcome.mono (outcome_write (w0 := (slotRun P σ ops u2).x res.1)
+          (w1 := (slotRun P σ ops u2).x res.2) hinv hsr hpc hcode hok ?_ (by omega) (by omega)
+          hvl (fun h v hv' => ?_) hval' (Typed.cons (htype a' b) ?_))
+          (le_costOne_plain hplain ?_)
+        · rw [slotRun_append, slotRun_append, slotRun_append, hu1, hu2,
+            slotRun_st2 _ _ _ h0 h1, m3, m2, m1, hb3]
+        · have hl := getElem?_reverse_lt hv'
+          exact hst h v (by
+            rw [getElem?_reverse_cons (by simp; omega), getElem?_reverse_cons hl]; exact hv')
+        · have := hinv.types.drop 2
+          rw [hv] at this
+          simpa using this
+        · rw [← hcost]
+          simp only [ld2, st2, List.length_append, List.length_cons, List.length_nil]
+          omega
+      · obtain ⟨msg, he⟩ := hinvalid f m st sl (fun b a vs h => hshape ⟨b, a, vs, h⟩)
+        rw [he]
+        trivial
+
+/-- Talos's `Invalid` for an operand stack whose shape the form does not accept. -/
+macro "invalid_tac" : tactic =>
+  `(tactic| (
+    intro f α m st sl hn
+    simp only [execOne.eq_def]
+    first
+    | (split
+       · rename_i b a vs hv
+         exact absurd hv (hn b a vs)
+       · exact ⟨_, rfl⟩)
+    | exact ⟨_, rfl⟩))
+
 end LeanExe.RV32
