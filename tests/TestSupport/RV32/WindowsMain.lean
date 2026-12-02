@@ -6,7 +6,7 @@ public import TestSupport.RV32.SifiveSigned
 public import TestSupport.RV32.SifiveDelim
 public import TestSupport.RV32.SifiveGw
 public import TestSupport.RV32.SifiveBms
-public import TestSupport.RV32.Esp32c3
+public import TestSupport.RV32.Esp32c3Oled
 
 @[expose] public section
 
@@ -23,7 +23,9 @@ most instructions of each kind of window, and exits with status 1 on a differenc
 `tests/TestSupport/RV32/Sifive.lean` and the modules `SifiveSigned`, `SifiveDelim`, `SifiveGw`, and
 `SifiveBms` beside it, and the ESP32-C3's direct-boot images of the echo of `esp32Tick`
 (`echo-esp32c3`) and of the diagnostic program (`diag-esp32c3`) from
-`tests/TestSupport/RV32/Esp32c3.lean`.
+`tests/TestSupport/RV32/Esp32c3.lean`, and of the display's probe (`probe-esp32c3`) and the display
+(`oled-esp32c3`) and of the last line (`num-esp32c3`, and `num-sram-esp32c3` through I2C0 and run
+from SRAM) from `tests/TestSupport/RV32/Esp32c3Oled.lean`.
 -/
 
 open TestSupport.RV32.Windows
@@ -83,6 +85,18 @@ def main (args : List String) : IO UInt32 := do
   | ["image", "diag-esp32c3", file] =>
       writeImage "diag-esp32c3" file TestSupport.RV32.Esp32c3.diagImage
         TestSupport.RV32.Esp32c3.entry
+  | ["image", "probe-esp32c3", file] =>
+      writeImage "probe-esp32c3" file TestSupport.RV32.Esp32c3Oled.probeImage
+        TestSupport.RV32.Esp32c3Oled.probeHead
+  | ["image", "oled-esp32c3", file] =>
+      writeImage "oled-esp32c3" file TestSupport.RV32.Esp32c3Oled.oledImage
+        TestSupport.RV32.Esp32c3Oled.oledHead
+  | ["image", "num-esp32c3", file] =>
+      writeImage "num-esp32c3" file TestSupport.RV32.Esp32c3Oled.numImage
+        TestSupport.RV32.Esp32c3Oled.numHead
+  | ["image", "num-sram-esp32c3", file] =>
+      writeImage "num-sram-esp32c3" file TestSupport.RV32.Esp32c3Oled.numSramImage
+        TestSupport.RV32.Esp32c3Oled.numSramHead
   | ["echo"] => report echoProg 2000000
   | ["gateway"] => report (gwProg 6) 100000000
   | _ =>
