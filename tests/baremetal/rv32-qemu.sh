@@ -35,7 +35,7 @@ esac
 lake env .lake/build/bin/rv32-windows image $image $out/$image.bin
 if [ -n "$file" ]; then tests/axioms.sh tests/TestSupport/RV32/$file.lean $out; fi
 printf '  .text\n  .incbin "%s"\n' $out/$image.bin > $out/$image.s
-riscv64-unknown-elf-as -march=rv32im -mabi=ilp32 -o $out/$image.o $out/$image.s
+riscv64-unknown-elf-as -march=rv32im_zifencei -mabi=ilp32 -o $out/$image.o $out/$image.s
 riscv64-unknown-elf-ld -m elf32lriscv -Ttext=0x20400000 -e 0x20400000 -o $out/$image.elf \
   $out/$image.o
 riscv64-unknown-elf-objcopy -O binary -j .text $out/$image.elf $out/$image.back

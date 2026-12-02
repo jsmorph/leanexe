@@ -11,7 +11,7 @@ and the samples of every form that `make rv32-encode` assembles with `riscv64-un
 relative to `.`, the address of the instruction, so the assembler computes each split field
 itself.  The samples set each register field to x0 and to x7, each immediate to 0, to its
 smallest and largest values, and to values between, each shift amount to 0, 1, and 31, and the
-branch offsets to their limits.
+branch offsets to their limits, and include `FENCE.I`, which has no field.
 -/
 
 namespace TestSupport.RV32
@@ -35,6 +35,7 @@ def formName : Instr → String
   | .srli .. => "srli" | .srai .. => "srai" | .lui .. => "lui" | .lw .. => "lw" | .sw .. => "sw"
   | .beq .. => "beq" | .bne .. => "bne" | .blt .. => "blt" | .bge .. => "bge"
   | .bltu .. => "bltu" | .bgeu .. => "bgeu" | .jal .. => "jal" | .jalr .. => "jalr"
+  | .fencei => "fence.i"
 
 /-- The 12-bit immediate `imm` read as a signed number. -/
 def simm (imm : Fin 4096) : Int := sint (sext 12 imm.val)
@@ -82,6 +83,7 @@ def asm : Instr → String
       s!"bgeu {reg rs1}, {reg rs2}, {target (sint (bOffset b12 imm6 imm4 b11))}"
   | .jal rd b20 imm10 b11 imm8 => s!"jal {reg rd}, {target (sint (jOffset b20 imm10 b11 imm8))}"
   | .jalr rd rs1 imm => s!"jalr {reg rd}, {simm imm}({reg rs1})"
+  | .fencei => "fence.i"
 
 /-- The register numbers of the samples: every field x0, every field x7, and two mixtures. -/
 def triples : List (Fin 8 × Fin 8 × Fin 8) := [(0, 0, 0), (7, 7, 7), (1, 2, 3), (6, 5, 4)]
@@ -95,7 +97,7 @@ def bForms : List (Fin 8 → Fin 8 → Fin 2 → Fin 64 → Fin 16 → Fin 2 →
 
 /-- The samples of every form. -/
 def samples : List Instr :=
-  triples.flatMap fun (d, n, m) =>
+  [Instr.fencei] ++ triples.flatMap fun (d, n, m) =>
     [Instr.add d n m, .sub d n m, .and d n m, .or d n m, .xor d n m, .sll d n m, .srl d n m,
       .sra d n m, .slt d n m, .sltu d n m, .mul d n m, .mulhu d n m, .divu d n m, .remu d n m] ++
     (imms.flatMap fun v =>

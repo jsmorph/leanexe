@@ -1,11 +1,11 @@
 # The RV32IM back end
 
-The RV32IM back end will compile a step function, the Lean function of a program with requests, to machine code for a 32-bit RISC-V core with the base integer instructions and the M extension, aimed at the ESP32-C3 microcontroller, as [the Cortex-M7 back end](m7-bare-metal.md) does for the STM32F767ZI.  This document covers its first part: a Lean model of the RV32IM instructions that an integer back end needs, an encoder and decoder with the theorem `decode_encode`, a comparison of the encoder with the GNU assembler, Isla's traces of each form in the RISC-V Sail model with Lean proofs that the 34 forms agree with them, and co-simulation of the model against QEMU.  It also covers the second part: the code generator, the routine `udivmod64`, `main`'s reactive loop, the layout of an image, and the setup of a program's area at boot, with the proofs of the simulation theorem, of `step_call`, of `main`'s loop, and of the run from an image's first instruction through the setup to the loop.  The images run on QEMU's `sifive_e` machine, since [the UART of QEMU's `virt` machine](#the-uart-of-qemus-virt-machine) has no register that `main`'s word accesses reach for its status, and the ESP32-C3's board is not yet written.
+The RV32IM back end will compile a step function, the Lean function of a program with requests, to machine code for a 32-bit RISC-V core with the base integer instructions and the M extension, aimed at the ESP32-C3 microcontroller, as [the Cortex-M7 back end](m7-bare-metal.md) does for the STM32F767ZI.  This document covers its first part: a Lean model of the RV32IM instructions that an integer back end needs, an encoder and decoder with the theorem `decode_encode`, a comparison of the encoder with the GNU assembler, Isla's traces of each form in the RISC-V Sail model with Lean proofs that the 35 forms agree with them, and co-simulation of the model against QEMU.  It also covers the second part: the code generator, the routine `udivmod64`, `main`'s reactive loop, the layout of an image, and the setup of a program's area at boot, with the proofs of the simulation theorem, of `step_call`, of `main`'s loop, and of the run from an image's first instruction through the setup to the loop.  The images run on QEMU's `sifive_e` machine, since [the UART of QEMU's `virt` machine](#the-uart-of-qemus-virt-machine) has no register that `main`'s word accesses reach for its status, and on [the ESP32-C3 board](#the-esp32-c3-board), whose theorems are not yet written.
 
 | Link | What it states | Established by | Status |
 |---|---|---|---|
 | Encoding | The model's decoder reads every encoded instruction back as itself | `decode_encode`, and a comparison with the GNU assembler | Proved, and tested |
-| Model to specification | Each form's decode and execution in the model agree with the RISC-V Sail model for every value of its fields and registers | Lean proofs against Isla's traces of `sail-riscv` | Proved for the 34 forms |
+| Model to specification | Each form's decode and execution in the model agree with the RISC-V Sail model for every value of its fields and registers | Lean proofs against Isla's traces of `sail-riscv` | Proved for the 35 forms |
 | Model to processor | QEMU executes each form as the model does | Co-simulation on QEMU's `virt` machine | Tested |
 | Generated code | The generator's code for the forms on operand slots and `udivmod64` compute Lean's `UInt64` operations and Talos's results | `make rv32-gen`, on QEMU's `virt` machine and in the model | Tested |
 | The loop | Each window of `main` calls the step and performs its request as one device access | `main_run`, and `make rv32-windows`, the echo and the gateway in the model against native Lean | Proved, and tested in the model |
@@ -14,7 +14,7 @@ The RV32IM back end will compile a step function, the Lean function of a program
 
 ## The machine model
 
-`LeanExe/RV32/Machine.lean` models 34 forms of RV32IM, executed in sequence by one hart, after the RISC-V unprivileged specification, The RISC-V Instruction Set Manual, Volume I, version 20260120.  Its state holds x1 to x31, the program counter, memory as a map from 32-bit addresses to bytes, the list of device accesses, and the number of device reads so far, as the Cortex-M7 model's does.  A step fetches the word at the program counter from a fixed map of code words, decodes it, and executes it, and it stops the model when the fetch, the decoding, or the execution fails.  `step` takes the sequence `σ : Nat → UInt32` of the values that device reads return, so the run from a state is a function of `σ`.  The model has no CSRs, privilege modes, interrupts, or exceptions, and the decoder accepts no compressed (C extension) encoding: every form is 32 bits wide.
+`LeanExe/RV32/Machine.lean` models 35 forms: 34 of RV32IM and `FENCE.I` of Zifencei, executed in sequence by one hart, after the RISC-V unprivileged specification, The RISC-V Instruction Set Manual, Volume I, version 20260120.  Its state holds x1 to x31, the program counter, memory as a map from 32-bit addresses to bytes, the list of device accesses, and the number of device reads so far, as the Cortex-M7 model's does.  A step fetches the word at the program counter from a fixed map of code words, decodes it, and executes it, and it stops the model when the fetch, the decoding, or the execution fails.  `step` takes the sequence `σ : Nat → UInt32` of the values that device reads return, so the run from a state is a function of `σ`.  The model has no CSRs, privilege modes, interrupts, or exceptions, and the decoder accepts no compressed (C extension) encoding: every form is 32 bits wide.
 
 | Group | Forms | Uses |
 |---|---|---|
@@ -23,8 +23,9 @@ The RV32IM back end will compile a step function, the Lean function of a program
 | Multiply and divide | `MUL`, `MULHU`, `DIVU`, and `REMU` | products and quotients of words |
 | Memory | `LW` and `SW` at a register plus a 12-bit offset | slots, device accesses, and the return address |
 | Control | `BEQ`, `BNE`, `BLT`, `BGE`, `BLTU`, `BGEU`, `JAL`, and `JALR` | constructs, calls, and returns |
+| Fence | `FENCE.I` | the jump into code that an image copied to memory |
 
-The forms are those of the task's list: the register forms of the base set and their immediate forms where RV32I has them, `LUI`, the word load and store, the six conditional branches, `JAL`, `JALR`, and four forms of the M extension.  RV32I has no immediate form of `SUB`, and `SLLI`, `SRLI`, and `SRAI` are the immediate forms of the three shifts.  No form was added beyond the list.
+The forms are those of the task's list: the register forms of the base set and their immediate forms where RV32I has them, `LUI`, the word load and store, the six conditional branches, `JAL`, `JALR`, and four forms of the M extension.  RV32I has no immediate form of `SUB`, and `SLLI`, `SRLI`, and `SRAI` are the immediate forms of the three shifts.  No form was added beyond the list but `FENCE.I`, which the ESP32-C3's images that copy their program to SRAM execute between the copy and the jump into it, and which the model executes as a step to the next instruction, since it fetches from a fixed map of code words.
 
 A register field of type `Fin 8` names x0 to x7: x0, the zero register, x1 and x2, which the calling convention uses as the return address and the stack pointer, and x3 to x7.  The restriction keeps Isla's traces small, as the Cortex-M7 model's restriction to r0 to r7 does, and [the Isla check](#the-isla-check) gives the measurements.  x0 reads as 0, and a write to it has no effect.  Where an encoding splits an immediate, the constructor carries the parts, such as `b12`, `imm6`, `imm4`, and `b11` of the branches and `b20`, `imm10`, `b11`, and `imm8` of `JAL`, and `exec` joins them.
 
@@ -42,7 +43,7 @@ The code is a list of words, each stored with its low byte first.  `encodeNat` g
 theorem decode_encode (i : Instr) : decode (encode i) = some i
 ```
 
-`decode_encode` states that the decoder reads every encoded instruction back as itself, for every form and every value of its fields.  `decode_sound` states that a decoded instruction's encoding is the word that the decoder read, and `encodeNat_injective` that no two instructions share an encoding.  The proofs split on the forms and decide every field with `omega`, and `LeanExe/RV32/Encode.lean` elaborates in 51 seconds.  `make rv32-encode` compares the encoder with the GNU assembler: 560 samples of the 34 forms, with every register field at x0 and at x7 and two mixtures, each 12-bit immediate at −2048, −1, 0, 1, 2047, and two values between, the shift amounts 0, 1, and 31, five values of `LUI`, and the branch offsets at −4096 and 4094 and the `JAL` offsets at −2^20 and 2^20 − 2, assemble with `riscv64-unknown-elf-as -march=rv32im` of GNU binutils 2.44 to the encoder's words, and the decoder reads each sample back from the assembler's words.  With one bit of the assembled bytes changed, the comparison reports that sample.
+`decode_encode` states that the decoder reads every encoded instruction back as itself, for every form and every value of its fields.  `decode_sound` states that a decoded instruction's encoding is the word that the decoder read, and `encodeNat_injective` that no two instructions share an encoding.  The proofs split on the forms and decide every field with `omega`, and `LeanExe/RV32/Encode.lean` elaborates in 51 seconds.  `make rv32-encode` compares the encoder with the GNU assembler: 561 samples of the 35 forms, with every register field at x0 and at x7 and two mixtures, each 12-bit immediate at −2048, −1, 0, 1, 2047, and two values between, the shift amounts 0, 1, and 31, five values of `LUI`, and the branch offsets at −4096 and 4094 and the `JAL` offsets at −2^20 and 2^20 − 2, and `FENCE.I`, assemble with `riscv64-unknown-elf-as -march=rv32im_zifencei` of GNU binutils 2.44 to the encoder's words, and the decoder reads each sample back from the assembler's words.  With one bit of the assembled bytes changed, the comparison reports that sample.
 
 ## The code generator
 
@@ -197,9 +198,9 @@ The check compares each form of the model with Isla's trace of the form in the R
 
 | Traces | Size | Forks |
 |---|---|---|
-| 38: one for each form, two for each memory form, and `rx` and `wx`, in 55 seconds | 18 KB (`LUI`) to 52 KB (`MUL`) for the forms other than the loads and stores, 185 KB to 287 KB for those, 2.2 MB in all | 6 to 31 `cases` nodes a trace |
+| 39: one for each form, two for each memory form, and `rx` and `wx`, in 55 seconds, and `FENCE.I`'s, 2.4 KB, in 1 second | 18 KB (`LUI`) to 52 KB (`MUL`) for the forms other than the loads and stores, 185 KB to 287 KB for those, 2.2 MB in all | 6 to 31 `cases` nodes a trace |
 
-`tests/TestSupport/RV32/Isla/Register.lean`, `MulDiv.lean`, `Immediate.lean`, `Branch.lean`, `LoadRam.lean`, `LoadDev.lean`, `StoreRam.lean`, and `StoreDev.lean` prove `Agrees` of `LeanExe/RV32/Isla/Check.lean` for the 34 forms, with two theorems for each of `LW` and `SW`, one for an address in RAM and one in the MMIO window, which take the reset constraint of their trace as a premise.  Each holds for every register of x0 to x7 in each field, every immediate or offset, every state, every platform, and every sequence of device values, under the profile `sys` of `LeanExe/RV32/Isla/Profile.lean`.  A branch's or jump's theorem covers the targets that are multiples of 4, since the model stops at the others.  `make rv32-isla` elaborates the nine modules and accepts only the axioms `propext`, `Classical.choice`, and `Quot.sound`.  On minideb3 `make -j4 rv32-isla` took 723 seconds, with at most 4.8 GB in one process.  One form's theorem takes about 20 seconds and 1.8 GB alone, `rx_runs` 64 seconds and 2.8 GB, and `wx_runs` 123 seconds and 5.2 GB.
+`tests/TestSupport/RV32/Isla/Register.lean`, `MulDiv.lean`, `Immediate.lean`, `Branch.lean`, `LoadRam.lean`, `LoadDev.lean`, `StoreRam.lean`, `StoreDev.lean`, and `Fence.lean` prove `Agrees` of `LeanExe/RV32/Isla/Check.lean` for the 35 forms, with two theorems for each of `LW` and `SW`, one for an address in RAM and one in the MMIO window, which take the reset constraint of their trace as a premise.  Each holds for every register of x0 to x7 in each field, every immediate or offset, every state, every platform, and every sequence of device values, under the profile `sys` of `LeanExe/RV32/Isla/Profile.lean`.  A branch's or jump's theorem covers the targets that are multiples of 4, since the model stops at the others.  `make rv32-isla` elaborates the ten modules and accepts only the axioms `propext`, `Classical.choice`, and `Quot.sound`.  On a host of 8 cores, `make -j3 rv32-isla` took 973 seconds, with at most 4.8 GB in one process.  One form's theorem takes about 20 seconds and 1.8 GB alone, `rx_runs` 64 seconds and 2.8 GB, and `wx_runs` 123 seconds and 5.2 GB.
 
 `rv_eval` evaluates a trace with one call of `simp` over an equation of `run` for each kind of event, `rv_cases` splits the resulting formula into its paths for the forward direction, and the existence of an outcome follows from the evaluation of the statement that one exists, whose remaining conditions `rv_tree` splits.  The equations `run_done` to `run_abstractCall` are theorems that `simp` uses as rewrites.  With `simp`'s own unfolding of `run`, a definition by structural recursion, the kernel checked each step by reducing `run` on the rest of the trace, and for `SLT` it multiplied a sign-extended word by a constant near 2^128 one unit at a time, until 8 GB ran out.  With `-L rX` on every form the traces took about 11 MB, `ADD`'s 365 KB, and the evaluation of `ADD`'s trace 143 seconds and 3.4 GB.
 
@@ -230,6 +231,7 @@ The checker runs `exec` from each printed state, with the instruction's address 
 | Run | Cases | Result |
 |---|---|---|
 | Seed 1, 5 cases of each of the 34 forms and the 68 fixed cases | 238 | All agree |
+| Seed 20261202, 200 cases of each of the 35 forms, `FENCE.I` among them, and the 68 fixed cases | 7,068 | All agree |
 | Seed 20261201, 1,000 cases of each form and the 68 fixed cases | 34,068 | All agree, in 60 seconds |
 
 The runs test QEMU's emulation of RV32IM, not a processor, and only in the states in which the model runs, with branches within 16 words.  Longer branches rest on `decode_encode`, the GNU assembler's encodings, and the Isla check.
@@ -238,13 +240,77 @@ The runs test QEMU's emulation of RV32IM, not a processor, and only in the state
 
 | Command | What it checks | Needs |
 |---|---|---|
-| `make rv32-encode` | The encoder's words and the decoder against the GNU assembler on 560 samples | `riscv64-unknown-elf-as`, `riscv64-unknown-elf-objcopy`, and `riscv64-unknown-elf-readelf` |
+| `make rv32-encode` | The encoder's words and the decoder against the GNU assembler on 561 samples | `riscv64-unknown-elf-as`, `riscv64-unknown-elf-objcopy`, and `riscv64-unknown-elf-readelf` |
 | `make rv32-cosim SEED=S PER_FORM=N` | The model against QEMU's `virt` machine on every form | `riscv64-unknown-elf-as`, `riscv64-unknown-elf-ld`, and `qemu-system-riscv32` |
 | `make rv32-isla` | The theorems of `tests/TestSupport/RV32/Isla` against the committed traces, with only the three standard axioms | Lean |
 | `make rv32-gen SEED=S N=N` | The generator's code for 36 forms and 32 constants, and `udivmod64`, against Lean's `UInt64` operations and Talos's `execOne` on QEMU's `virt` machine and in the model | `lake build rv32-gen`, `riscv64-unknown-elf-as`, `riscv64-unknown-elf-ld`, and `qemu-system-riscv32` |
 | `make rv32-qemu-NAME`, for `NAME` one of `echo`, `signed`, `delim`, `gateway`, and `bms` | The kernel's check of the image's file for the first three, and the run on QEMU's `sifive_e` with the step's far end | `riscv64-unknown-elf-as`, `-ld`, and `-objcopy`, `qemu-system-riscv32`, `uv`, the built `rv32-windows`, for the gateway `SERIES` and the built `native-bare`, and for the BMS step the built `bms-replay` |
 | `make rv32-windows` | The images of the echo, the gateway, and the CRC-32 step with areas of 1 and 5 pages in the model against native Lean's `usart3Tick`, `gwTickUsart3`, and `crcUsart3Tick` | `lake build rv32-windows` |
-| `tests/isla/rv32-traces.sh` | Writes the traces of `tests/isla/rv32` | The patched Isla, the IR `~/isla-probe/ir/rv32imc.ir` that the script's header describes, Z3, and `uv` |
+| `tests/isla/rv32-traces.sh` | Writes the traces of `tests/isla/rv32` | The patched Isla, the IR of `sail-riscv` that the script's header describes, Z3, and `uv` |
+
+## The ESP32-C3 board
+
+The board is an ESP32-C3 Super Mini with a 0.42 inch OLED: an ESP32-C3 (QFN32) of revision v0.4 with 4 MB of embedded flash and a 40 MHz crystal, a USB-C connector wired to the chip's USB Serial/JTAG controller, UART0 on GPIO21 (TX) and GPIO20 (RX), and an SSD1306-compatible display controller at the I2C address `0x3C` on GPIO5 (SDA) and GPIO6 (SCL).  The references are the ESP32-C3 Technical Reference Manual, version 1.4 (the TRM), the ESP32-C3 datasheet, version 2.5, and the SSD1306 datasheet, Rev 1.1.  The modules are test support: `tests/TestSupport/RV32/Esp32c3.lean`, `Oled.lean`, `Font5x7.lean`, `Esp32c3Oled.lean`, `IntSumSpec.lean`, `IntSum.lean`, and `IntSumProof.lean`.  The board's theorems after the Cortex-M7's `Boot.lean` and `Board.lean` are not yet written.
+
+### Direct boot and the state at the image's entry
+
+When the first 8 bytes of flash are the word `0xAEDB041D` twice, the ROM of a chip of revision v0.3 or later runs the image without a second-stage bootloader: it maps flash through the cache at `0x42000000` for instruction fetches and at `0x3C000000` for data, and jumps to `0x42000008` (TRM section 7.2).  A diagnostic image, `diagProgram`, recorded the registers at that jump; the table gives what the image's initialization and the model rely on.
+
+| Fact | Value at the entry | Source |
+|---|---|---|
+| Program counter | `0x42000008` | TRM section 7.2; the diagnostic image's run |
+| Flash mapping | MMU entries 0, 1, 63, and 64 map pages 0, 1, 63, and 64; `EXTMEM_ICACHE_CTRL_REG` 1 | Measured |
+| CPU and APB clocks | Crystal divided by 2, 20 MHz (`SYSTEM_SYSCLK_CONF_REG` `0x000A8001`) | TRM section 6.2.4.1 and Table 6.2-4; measured |
+| Watchdog of timer group 0 | Flash boot mode, resets the chip after 26,000,000 APB cycles, 1.3 s (`TIMG_WDTCONFIG0` `0x0004C000`, stage 0 hold `0x018CBA80`, prescaler 1) | TRM section 12.2.2.4; measured, with reset cause 7 and 12 resets in 15 s |
+| RTC watchdog | Disabled (`RTC_CNTL_WDTCONFIG0` 0) | Measured; TRM section 12.2.2.4 states that the ROM enables it for a flash boot |
+| Super watchdog | Feeds itself (`RTC_CNTL_SWD_CONF` `0x84B00000`, bit 31) | TRM section 12.3; measured |
+| UART0 | 8N1 at 115,212 baud from the 40 MHz crystal (`UART_CLKDIV` `0x0030015B`, `UART_CLK_CONF` `0x03700000`) | TRM chapter 26; measured |
+| SRAM 1 | 384 KiB at `0x3FC80000` (data) and `0x40380000` (instructions), the same bytes | TRM section 3.3.2 and Table 3.3-1 |
+| Interrupts | `mstatus` 9 (MIE set), `mtvec` `0x40001D01` | Measured; no interrupt source is enabled by the images |
+
+### Image layouts
+
+An image in flash places the magic at offset 0, then `Boot.start` (SP to `0x3FCDC000`), the initialization, and the generator's program, all fetched through the cache.  The cache holds 16 KB (TRM section 3.3.3.2) and the ROM leaves SPI0 in single-line slow read with a divider of 4 (`SPI_MEM_CTRL_REG` `0x00200000`, `SPI_MEM_CLOCK_REG` `0x00030103`), so a program whose window's code exceeds the cache fetches every 32-byte line from flash, about 29 us a line: the display program from flash ran at 60 cycles an instruction.  An image whose program runs from SRAM (`sramImage`) places after the initialization a copy of the program's words to `0x3FC80000`, one `SW` of an immediate for each word (`copyWords`), `FENCE.I`, and `JALR x0` to `0x40380000`, where the generator placed the program; its stack runs from `0x3FCDC000` down to `0x3FCA0000`, above the program's 128 KiB, and `sramPlatform` names only those bytes as Normal memory, so no store of the program reaches its code.  The copy runs once from flash, about 0.2 s for the display programs.
+
+### Initialization
+
+The watchdogs' initialization, `init`, writes the write-protect key `0x50D83AA1` to `RTC_CNTL_WDTWPROTECT_REG`, 0 to `RTC_CNTL_WDTCONFIG0_REG`, and 0 to the key; the key `0x8F1D312A` to `RTC_CNTL_SWD_WPROTECT_REG`, `RTC_CNTL_SWD_AUTO_FEED_EN` into `RTC_CNTL_SWD_CONF_REG` by a read-modify-write, and 0 to the key; and the key to timer group 0's `TIMG_WDTWPROTECT_REG`, `0x00400000` to its `TIMG_WDTCONFIG0_REG`, which clears the enable and the flash boot mode and sets `TIMG_WDT_CONF_UPDATE_EN`, and 0 to the key (TRM sections 12.2.2.3, 12.2.2.4, and 12.3).  With it, the echo ran for minutes with no reset; without it, timer group 0 reset the chip every 1.3 s.  The display's initialization, `i2cInit` of `Oled.lean`, enables I2C0's clock and configures it, as that module's header describes with the TRM's sections.  UART0 keeps the ROM's configuration.
+
+Both initializations are lists of the `InitOp`s of `LeanExe/RV32/Init.lean`, after the Cortex-M7's: `wdtOps` of `Esp32c3.lean` and `i2cOps` of `Oled.lean`, whose code `initCode` gives as `init` and `i2cInit`.  An access places the register's address in x5 with `LUI` and `ADDI`, a write's value in x6, and a read-modify-write's masks in x7, so a write takes five instructions and a read-modify-write ten, and the two lists take 185 instructions, where the hand-written code that they replace took 85.  The lists perform the same accesses in the same order with the same values: two read-modify-writes, of `RTC_CNTL_SWD_CONF_REG` at `0x600080AC` with bit 31 set and of `SYSTEM_PERIP_CLK_EN0_REG` at `0x600C0010` with bit 7 set, and 33 writes.  `init_runs` of `LeanExe/RV32/Proof/Init.lean` proves that the code of a list whose registers are device words appends `initTrace ops σ` to the trace with `initReads ops` reads, where the reads return the values of `σ` in order, and keeps SP and memory.  `wdt_ok` and `i2c_ok` of `tests/TestSupport/RV32/Esp32c3Boot.lean` state that every register of the two lists is an aligned word of the device space, and `wdt_trace` and `i2c_trace` give their accesses.
+
+### Platform and the reset statement
+
+`platform` names the first 368 KiB of SRAM 1 as Normal memory for an image in flash, `sramPlatform` the bytes from `0x3FCA0000` to `0x3FCDC000` for an image whose program runs from SRAM, and both name the peripheral space `0x60000000` to `0x600D0FFF` as devices (TRM Figure 3.2-1).  Requests reach the 65,536 words from `0x60000000`: UART0, GPIO, the IO MUX, the RTC controller, timer group 0, and I2C0, but not the system registers at `0x600C0000`, which only the initialization writes.  The reset statement to prove against, after the Cortex-M7's `Reset`, is a state at `0x42000008` with an empty trace and no read done, every register and byte of memory arbitrary, and a code map that holds the file's bytes from `0x42000000`; for an image run from SRAM, the boot theorem runs the copy in the model under a platform whose Normal memory includes the program's room, shows that the bytes at `0x3FC80000` are then the program's words, and continues with a code map that holds those words at `0x40380000`, under `sramPlatform`.  The link between the two code maps, that the CPU fetches at `0x40380000 + k` the byte that a store wrote at `0x3FC80000 + k`, is TRM section 3.3.2 and belongs to the trusted base.
+
+### The device
+
+The programs talk through UART0 and its PL2303 cable, with requests at index 0 (`UART_FIFO_REG`) and 7 (`UART_STATUS_REG`).  The USB Serial/JTAG controller at `0x60043000` needs no cable but was rejected: its FIFO holds written bytes until a write of `USB_SERIAL_JTAG_WR_DONE` or the 64th byte (TRM section 30.3.2), so every step's write would need a second request; its index lies beyond the requests' window; the host's CDC port, on the workstation's VM, stopped passing the device's data after its first close until a USB port reset; and the same controller resets the chip and carries the debugger.  UART0 has word registers with status and data, as USART3 has on the Cortex-M7 board.
+
+### Trusted base of the board
+
+| Item | What is trusted | Evidence |
+|---|---|---|
+| Direct boot | The ROM maps the image's bytes at `0x42000000` and jumps to `0x42000008`, with the watchdogs as the table above gives | TRM section 7.2; the diagnostic image's record; every run |
+| The copy to SRAM | The C3's alias of SRAM 1: the byte at `0x40380000 + k` on the instruction bus is the byte at `0x3FC80000 + k` on the data bus.  The ordering of the copy's stores before the fetches is `FENCE.I`'s, which the Zifencei chapter states and the Isla check covers | TRM section 3.3.2; every run of the SRAM images |
+| UART0 | The ROM's configuration of UART0, and its FIFO and status registers as TRM chapter 26 states | The echo's 5,433 bytes and the integer test's replies |
+| I2C0 and the display | I2C0 as TRM chapter 28 states, the display's controller as the SSD1306 datasheet states, and the bus at 20 kHz with the pads' pull-ups only | The display's runs, seen by the camera; an I2C read of the status `0x05`, which rules out an SH1106 |
+
+### Tests on the board
+
+| Run | Result |
+|---|---|
+| `echo-esp32c3.bin`, UART0 at 115,200 baud | 4,096 bytes in lockstep and bursts of 2 to 1,000 bytes, all 5,433 replies the byte with bit 5 flipped |
+| `num-sram-esp32c3.bin`, the display | All transactions acknowledged; a line of 80 bytes in about 72 ms, the 8 pages cleared at about 1,050 bytes/s; the line received on UART0 shown on line 2 |
+| `int-sram-esp32c3.bin`, the integer sum, `tests/baremetal/esp32c3_int.py` with seed 20261202 | 120 lines, one every 2 s, among them 26 that are not integers, 23 negative, 15 above 63, and 22 with CRLF: every reply equal to the model's, within 2 to 11 ms; the display's frames after every 10th line showed the model's count and sum, 94 and 60 at the end |
+| `int-sram-esp32c3.bin` with `FENCE.I` before the jump into SRAM, seed 20261203 | 120 lines, every reply equal to the model's |
+
+### The integer sum and its theorem
+
+`intTick` of `IntSum.lean` reads one decimal integer per line on UART0, clips it to [0, 63], replies "OK", the count, and the sum modulo 64, or "ERR" for a line that is not an integer, and shows "N" and the count and "S" and the sum on the display.  Its parser `feed` of `IntSumSpec.lean` is the only code that changes the count and the sum, one byte read from `UART_FIFO_REG` at a time.  `feed_correct` of `IntSumProof.lean` states that `feed` over the bytes of any list of lines without line feeds, fewer than 2^64 of them, each followed by a line feed, gives at each line's end the verdict, count, and sum of `specRun`, the specification of `IntSumSpec.lean` (one trailing carriage return removed, an optional minus sign and one or more digits, `clip` to [0, 63], the count, and the sum modulo 64), and ends at a line's start with the count and sum of `specFinal`.  It depends only on `propext`, `Classical.choice`, and `Quot.sound`, and `lake build TestSupport.RV32.IntSumProof` checks it in 2.4 s and 0.8 GB.  The theorem does not cover the replies' or the display's decimal text, nor the windows' requests, which [the reactive loop's theorems](#the-reactive-loop-and-the-image) would join to it on a board theorem.
+
+### Open questions
+
+The board's theorems after the Cortex-M7's `Boot.lean` and `Board.lean`: the reset statement, the copy's boot theorem, and the initializations' traces.  A peripheral reset of I2C0 after an error, which needs the system registers in the requests' window or an initialization step.  The flash's read mode and clock, which the SRAM copy makes unnecessary for speed.
 
 ## References
 
@@ -255,3 +321,7 @@ The runs test QEMU's emulation of RV32IM, not a processor, and only in the state
 - [Isla](https://github.com/rems-project/isla)
 - [QEMU, the RISC-V `virt` board](https://www.qemu.org/docs/master/system/riscv/virt.html)
 - [GNU assembler, RISC-V dependent features](https://sourceware.org/binutils/docs/as/RISC_002dV_002dDependent.html)
+- [ESP32-C3 Technical Reference Manual, version 1.4](https://www.espressif.com/sites/default/files/documentation/esp32-c3_technical_reference_manual_en.pdf)
+- [ESP32-C3 datasheet, version 2.5](https://www.espressif.com/sites/default/files/documentation/esp32-c3_datasheet_en.pdf)
+- [SSD1306 datasheet, Rev 1.1](https://cdn-shop.adafruit.com/datasheets/SSD1306.pdf)
+- [Espressif's direct boot example](https://github.com/espressif/esp32c3-direct-boot-example)

@@ -13,7 +13,7 @@ set -euo pipefail
 out=build/baremetal/rv32-gen
 mkdir -p $out
 lake env .lake/build/bin/rv32-gen gen $1 $2 $out/gen.s
-riscv64-unknown-elf-as -march=rv32im -mabi=ilp32 -o $out/gen.o $out/gen.s
+riscv64-unknown-elf-as -march=rv32im_zifencei -mabi=ilp32 -o $out/gen.o $out/gen.s
 riscv64-unknown-elf-ld -m elf32lriscv -Ttext=0x80000000 --section-start=.genops=0x80800000 \
   --section-start=.genarea=0x80900000 -e _start -o $out/gen.elf $out/gen.o
 timeout 600 qemu-system-riscv32 -M virt -bios none -display none -monitor none \

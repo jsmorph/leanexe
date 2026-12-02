@@ -3,6 +3,7 @@ module
 public import LeanExe.RV32.Boot
 public import LeanExe.RV32.Proof.Setup
 public import LeanExe.RV32.Proof.Main
+public import LeanExe.RV32.Proof.Init
 
 @[expose] public section
 
@@ -201,16 +202,6 @@ theorem setup_boot {B : Boot} {am m : Module} {pages : Nat} {gts : List ValueTyp
 
 /-! ## The run from the first instruction -/
 
-/-- The initialization `init`, placed at the program counter, a multiple of 4, runs to its end
-with SP and memory unchanged, `r` device reads, and the accesses `t0 τ` appended to the trace,
-where `τ` gives the values of its reads in order: `τ j` is the value of the read numbered `j` from
-the reads before it. -/
-def InitRuns (P : Platform) (σ : Nat → UInt32) (code : UInt32 → Option UInt32)
-    (init : List Instr) (t0 : (Nat → UInt32) → List Access) (r : Nat) : Prop :=
-  ∀ s : State, CodeAt code s.pc init → s.pc.toNat % 4 = 0 → ∃ t, Reach P σ code s t ∧
-    t.pc = after s.pc init.length ∧ t.sp = s.sp ∧
-    t.trace = s.trace ++ t0 (fun j => σ (j + s.reads)) ∧ t.reads = s.reads + r ∧ t.mem = s.mem
-
 /-- The image of step `k` of `m`, whose program has an area, in a layout `B.setup` with the setup
 of the area of `pages` pages at `header` for the store of `m`, whose file of the words `pre` and
 the instructions the kernel's check `hk` finds in the code map from `a`, run from its first
@@ -251,9 +242,9 @@ theorem setupBoot_run_steps {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
   obtain ⟨prog, hprog, -, hcp⟩ := boot_program (B := B.setup (setupCode header pages m)) hg hc
   obtain ⟨t, rt, pt, ct, spt, trt, rdt, hsr⟩ := setup_boot (P := P) (σ := σ) hok hgt hal hram
     hbelow hk hf horg ho b hb
-  obtain ⟨t1, r1, p1, sp1, tr1, rd1, mm1⟩ := hinit t ct (by rw [pt]; exact after_mod4 ho _)
+  obtain ⟨t1, r1, p1, sp1, tr1, rd1, mm1⟩ := hinit t ct
   have hp1 : t1.pc = (B.setup (setupCode header pages m)).base := by
-    rw [p1, pt, after_after]
+    rw [p1, ← after_eq, pt, after_after]
     show _ = after B.org (2 + (setupCode header pages m ++ B.init).length)
     rw [List.length_append, Nat.add_assoc]
   have hsp1 : t1.sp = B.sp := sp1.trans spt

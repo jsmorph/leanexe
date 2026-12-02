@@ -620,7 +620,7 @@ m7-encode:
 rv32-encode:
 	mkdir -p build/rv32-encode
 	lake env $(BIN)/rv32-encode gen build/rv32-encode/samples.s
-	riscv64-unknown-elf-as -march=rv32im -mabi=ilp32 -o build/rv32-encode/samples.o build/rv32-encode/samples.s
+	riscv64-unknown-elf-as -march=rv32im_zifencei -mabi=ilp32 -o build/rv32-encode/samples.o build/rv32-encode/samples.s
 	! riscv64-unknown-elf-readelf -r build/rv32-encode/samples.o | grep '^Relocation section'
 	riscv64-unknown-elf-objcopy -O binary -j .text build/rv32-encode/samples.o build/rv32-encode/samples.bin
 	lake env $(BIN)/rv32-encode check build/rv32-encode/samples.bin

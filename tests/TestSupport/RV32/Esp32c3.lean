@@ -1,6 +1,7 @@
 module
 
 public import LeanExe.RV32.Image
+public import LeanExe.RV32.Init
 public import TestSupport.Bare.Req
 
 @[expose] public section
@@ -27,7 +28,8 @@ again, writes the key `0x8F1D312A` to `RTC_CNTL_SWD_WPROTECT_REG`, sets
 clears the key, and writes the key to `TIMG_WDTWPROTECT_REG` of timer group 0, `0x00400000` to
 its `TIMG_WDTCONFIG0_REG`, which clears `TIMG_WDT_EN` and `TIMG_WDT_FLASHBOOT_MOD_EN` and sets
 `TIMG_WDT_CONF_UPDATE_EN` so that the change takes effect, and 0 to the key.  The register
-addresses are those of ESP-IDF v5.4.1's `rtc_cntl_reg.h` and `timer_group_reg.h`.
+addresses are those of ESP-IDF v5.4.1's `rtc_cntl_reg.h` and `timer_group_reg.h`.  `wdtOps` lists
+these accesses as the `InitOp`s of `LeanExe/RV32/Init.lean`, and `init` is their code.
 
 UART0 keeps the configuration in which the ROM printed its boot messages: 8 data bits, 1 stop bit,
 no parity, and the crystal's 40 MHz divided by 347 3/16, 115,212 baud, on the pins GPIO21 (TX) and
@@ -38,9 +40,21 @@ byte from the receive FIFO and whose write puts one in the transmit FIFO, and `U
 status at index 7, a byte waiting while bits 9 to 0 are not 0, and room to send while bits 25 to
 16 are 0, an empty transmit FIFO.
 
-`platform` names the 368 KiB of SRAM 1 as Normal memory and the 65,536 words from `0x60000000` as
-devices: UART0, the RTC controller at `0x60008000`, and timer group 0 at `0x6001F000` lie among
-them.
+`platform` names the 368 KiB of SRAM 1 as Normal memory and the peripheral space from `0x60000000`
+to `0x600D0FFF` as devices: UART0, the RTC controller at `0x60008000`, timer group 0 at
+`0x6001F000`, I2C0 at `0x60013000`, and the system registers at `0x600C0000` lie among them.
+
+A program that runs from SRAM: SRAM 1 holds the same bytes at `0x3FC80000` on the data bus and at
+`0x40380000` on the instruction bus, in the same order (TRM section 3.3.2 and Table 3.3-1), and the
+CPU fetches from it without the cache.  `sramImage` writes, after the setting of SP and the
+initialization, a copy of the program's words to `0x3FC80000` by stores of immediates, `copyWords`,
+one `SW` for each word with x5 at the middle of its 4 KiB block and the word built in x6, then
+`FENCE.I`, which makes the later instruction fetches observe the copy (the Zifencei chapter of the
+unprivileged specification), and `JALR x0` to `0x40380000`, where the generator placed the
+program.  The program's 128 KiB,
+`0x3FC80000` to `0x3FC9FFFF`, lie below its stack's limit `sramLimit`, `0x3FCA0000`, and
+`sramPlatform` names only the bytes from that limit to `stackTop` as Normal memory, so that no
+store of the program reaches its code.
 -/
 
 namespace TestSupport.RV32.Esp32c3
@@ -55,9 +69,10 @@ verified_compile (pages := 1) (cap := 1) esp32Compiled := [readReq, writeReq, ec
 /-- The device window of the requests: UART0's base. -/
 def devBase : UInt32 := 0x60000000
 
-/-- The first 368 KiB of SRAM 1 as Normal memory, and the 65,536 words from `devBase` as devices. -/
+/-- The first 368 KiB of SRAM 1 as Normal memory, and the peripheral space from `devBase`,
+`0x60000000` to `0x600D0FFF` (TRM Figure 3.2-1), as devices. -/
 def platform : Platform :=
-  { normal := fun b => b - 0x3FC80000 < 0x5C000, device := fun a => a - devBase < 0x40000 }
+  { normal := fun b => b - 0x3FC80000 < 0x5C000, device := fun a => a - devBase < 0xD1000 }
 
 /-- The stack's limit, the base of SRAM 1. -/
 def stackLimit : UInt32 := 0x3FC80000
@@ -72,28 +87,21 @@ def entry : UInt32 := 0x42000008
 def magic : List UInt32 := [0xAEDB041D, 0xAEDB041D]
 
 /-- The write-protect key of the RTC watchdog and of the timer groups' watchdogs. -/
-def wdtKey : Nat := 0x50D83AA1
+def wdtKey : UInt32 := 0x50D83AA1
 
 /-- The write-protect key of the super watchdog. -/
-def swdKey : Nat := 0x8F1D312A
+def swdKey : UInt32 := 0x8F1D312A
 
-/-- The initialization: the RTC watchdog and timer group 0's watchdog disabled, and the super
-watchdog set to feed itself.  x5 holds a block's base, and x6 and x7 the values. -/
-def init : List Instr :=
-  liWord 5 0x60008000 ++ liWord 6 wdtKey ++
-  [swImm 6 5 0xA8, swImm 0 5 0x90, swImm 0 5 0xA8] ++
-  liWord 6 swdKey ++
-  [swImm 6 5 0xB0, .lw 6 5 0xAC, .lui 7 0x80000, .or 6 6 7, swImm 6 5 0xAC, swImm 0 5 0xB0] ++
-  liWord 5 0x6001F000 ++ liWord 6 wdtKey ++
-  [swImm 6 5 0x64, .lui 6 0x400, swImm 6 5 0x48, swImm 0 5 0x64]
+/-- The watchdogs' accesses: the RTC watchdog disabled, the super watchdog set to feed itself by a
+read-modify-write of `RTC_CNTL_SWD_CONF_REG`, and timer group 0's watchdog disabled, each between
+writes of its write-protect key and of 0. -/
+def wdtOps : List InitOp :=
+  [.write 0x600080A8 wdtKey, .write 0x60008090 0, .write 0x600080A8 0,
+    .write 0x600080B0 swdKey, .rmw 0x600080AC 0 0x80000000, .write 0x600080B0 0,
+    .write 0x6001F064 wdtKey, .write 0x6001F048 0x00400000, .write 0x6001F064 0]
 
-/-- The device accesses of the initialization, where `v` is the value that its read of
-`RTC_CNTL_SWD_CONF_REG` returns. -/
-def initTrace (v : UInt32) : List Access :=
-  [.write 0x600080A8 0x50D83AA1, .write 0x60008090 0, .write 0x600080A8 0,
-    .write 0x600080B0 0x8F1D312A, .read 0x600080AC v, .write 0x600080AC (v ||| 0x80000000),
-    .write 0x600080B0 0,
-    .write 0x6001F064 0x50D83AA1, .write 0x6001F048 0x00400000, .write 0x6001F064 0]
+/-- The initialization: the code of the watchdogs' accesses. -/
+def init : List Instr := initCode wdtOps
 
 /-- The image's layout: at the direct boot's entry, SP 368 KiB above the base of SRAM 1, and the
 watchdogs' initialization. -/
@@ -138,6 +146,54 @@ def diagRegs : List Nat :=
     0x60004038,
     0x60008830, 0x60008834, 0x60008838, 0x6000883C, 0x60008840,
     0x600C4000, 0x600C5000, 0x600C5004, 0x600C50FC, 0x600C5100]
+
+/-- The program's address on the instruction bus in SRAM 1. -/
+def sramCode : UInt32 := 0x40380000
+
+/-- The same bytes on the data bus, through which the copy writes the program. -/
+def sramCodeData : UInt32 := 0x3FC80000
+
+/-- The room of the program's code: 128 KiB. -/
+def sramCodeSize : Nat := 0x20000
+
+/-- The stack's limit of a program in SRAM: the end of its code's room on the data bus. -/
+def sramLimit : UInt32 := 0x3FCA0000
+
+/-- The Normal memory of a program in SRAM: from `sramLimit` to `stackTop`. -/
+def sramPlatform : Platform :=
+  { normal := fun b => b - sramLimit < stackTop - sramLimit, device := platform.device }
+
+/-- Stores of the words `ws` from the data-bus address `a + 4 i` on, `a` a multiple of 4096: for
+each word, its value in x6 by `movConst`, or x0 for 0, and `SW` at its offset from x5, which holds
+the middle of the word's 4 KiB block, set once for each block. -/
+def copyWords (a : Nat) : Nat → Option Nat → List UInt32 → List Instr
+  | _, _, [] => []
+  | i, cur, w :: ws =>
+      let addr := a + 4 * i
+      let blk := addr / 4096
+      let set := if cur = some blk then [] else liWord 5 (blk * 4096 + 2048)
+      set ++ movConst 6 w.toNat ++
+        [swImm (constReg 6 w.toNat) 5 (imm12 ((addr % 4096 : Nat) - 2048 : Int))] ++
+        copyWords a (i + 1) (some blk) ws
+
+/-- The instructions of a direct-boot image whose program runs from SRAM: the setting of SP and the
+initialization of `B`, the copy of the program `prog` to `sramCodeData`, `FENCE.I`, and `JALR x0`
+to `sramCode`. -/
+def sramBoot (B : Boot) (prog : List Instr) : List Instr :=
+  B.start ++ B.init ++ copyWords sramCodeData.toNat 0 none (prog.map encode) ++
+    [.fencei] ++ liWord 5 sramCode.toNat ++ [.jalr 0 5 0]
+
+/-- The direct-boot image of step `k` of `m` from the state `s0`, run from SRAM, with the device
+window from `devBase` and no area. -/
+def sramImage (B : Boot) (m : Wasm.Module) (k : Nat) (s0 : List UInt64) : GenM (List UInt8) := do
+  let prog ← genProgram m k s0 sramCode sramLimit devBase 0 0 udivmod64
+  if 4 * prog.length > sramCodeSize then
+    throw s!"a program of {4 * prog.length} bytes exceeds the {sramCodeSize} bytes of its room"
+  return directBytes (sramBoot B prog)
+
+/-- The address of the loop's head of step `k` of `m` from `s0` run from SRAM. -/
+def sramHead (m : Wasm.Module) (k : Nat) (s0 : List UInt64) : UInt32 :=
+  after sramCode (mainStart s0 (biasOf m k s0))
 
 /-- The diagnostic image, which no theorem covers: at the entry it stores x1 to x6 at the base of
 SRAM 1, then each register of `diagRegs` after them, adds 1 to the word at the base of RTC FAST

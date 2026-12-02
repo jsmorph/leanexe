@@ -3,6 +3,7 @@ module
 public import LeanExe.RV32.Setup
 public import LeanExe.RV32.Proof.Access
 public import LeanExe.RV32.Proof.Prologue
+public import LeanExe.RV32.Proof.Init
 public import LeanExe.Proof.Area
 
 @[expose] public section
@@ -143,16 +144,6 @@ theorem run_ops {s : State} {ops rest : List Instr} (h : ops.all Instr.opForm = 
   obtain ⟨c1, c2⟩ := CodeAt.append.mp hc
   obtain ⟨r, p, k⟩ := steps_slots (P := P) (σ := σ) (slotsOk_ops (P := P) (x2 := s.sp) h) c1
   exact ⟨r.reach, c2.at_eq p.symm, p, k, (slotRun_ops h s).1⟩
-
-/-- `liWord d w` placed at the program counter sets `d`, one of x3 to x7, to `w` in two steps, and
-keeps the memory, the other registers, and what `Keeps` names. -/
-theorem run_liWord {s : State} {d : Fin 8} {w : Nat} {rest : List Instr} (hd : 3 ≤ d.val)
-    (hw : w < 4294967296) (hc : CodeAt code s.pc (liWord d w ++ rest)) :
-    ∃ t, Reach P σ code s t ∧ CodeAt code t.pc rest ∧ t.pc = s.pc + UInt32.ofNat (4 * 2) ∧
-      Keeps s t ∧ t.mem = s.mem ∧ t.x d = UInt32.ofNat w ∧ ∀ e, e ≠ d → t.x e = s.x e := by
-  obtain ⟨r, c, p, k, m⟩ := run_ops (P := P) (σ := σ) (liWord_ops d (by omega) w) hc
-  obtain ⟨hx, he⟩ := slotRun_liWord (P := P) (σ := σ) d (by omega) hw s
-  exact ⟨_, r, c, p, k, m, hx, he⟩
 
 /-- `movConst d w` placed at the program counter, for a nonzero `w`, sets `d`, one of x3 to x7, to
 `w`, and keeps the memory, the other registers, and what `Keeps` names. -/
@@ -305,7 +296,7 @@ theorem run_base {s : State} {header q : Nat} {cur : Option Nat} {rest : List In
     exact (UInt32.add_zero _).symm
   · rw [ite_eq_right h] at hc ⊢
     obtain ⟨t, r, c, p, k, m, h5, -⟩ := run_liWord (P := P) (σ := σ) (d := 5) (by decide) hq hc
-    exact ⟨t, r, c, p, k, m, by rw [h5, UInt32.ofNat_add]⟩
+    exact ⟨t, r, c, by rw [p]; rfl, k, m, by rw [h5, UInt32.ofNat_add]⟩
 
 theorem getElem?_cons_div {α : Type} {w : α} {ws : List α} {j : Nat} {x : α} (hj : j < 4)
     (h : (w :: ws)[j / 4]? = some x) : x = w := by
@@ -569,7 +560,7 @@ theorem setup_run {header lim : UInt32} {pages : Nat} {m : Module} {gts : List V
       header.toNat + areaSize pages := by
     rw [UInt32.toNat_ofNat']; omega
   have hsz4 : areaSize pages % 4 = 0 := by unfold areaSize; omega
-  have hp2 : t2.pc = s.pc + UInt32.ofNat 16 := by rw [p2, p1, add_ofNat_add] <;> rfl
+  have hp2 : t2.pc = s.pc + UInt32.ofNat 16 := by rw [p2, p1, UInt32.add_assoc]; rfl
   have hal2 : t2.pc % 4 = 0 := by rw [hp2]; exact mod4_add (mod4_of_toNat hpc) rfl
   obtain ⟨t5, r5, p5, k5, z5, o5⟩ := run_clearLoop (P := P) (σ := σ)
     (lo := header) (hi := UInt32.ofNat (header.toNat + areaSize pages)) cl hal2

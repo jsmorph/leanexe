@@ -8,8 +8,9 @@ public import LeanExe.Base
 A model of the RV32IM instructions that an integer back end for a 32-bit RISC-V core needs, after
 the RISC-V unprivileged specification (The RISC-V Instruction Set Manual, Volume I, 20260120):
 register and immediate arithmetic, logic, shifts, and comparisons, `LUI`, word loads and stores,
-conditional branches, `JAL`, `JALR`, and the multiplications and unsigned divisions of the M
-extension.  A register field of type `Fin 8` names x0 to x7.
+conditional branches, `JAL`, `JALR`, the multiplications and unsigned divisions of the M
+extension, and `FENCE.I` of the Zifencei extension.  A register field of type `Fin 8` names x0 to
+x7.
 
 The code lies in a fixed map from addresses to 32-bit words, which a theorem derives from the
 image's bytes, so a store never changes what the processor fetches.  `step` fetches the word at the
@@ -31,6 +32,11 @@ map.  A taken branch, `JAL`, or `JALR` whose target is not a multiple of 4 also 
 without the C extension it raises an instruction-address-misaligned exception, and with it the
 processor continues at the target.  A theorem about a run that never stops the model therefore
 excludes those states.  The model has no CSRs, privilege modes, interrupts, or exceptions.
+
+`FENCE.I` makes the hart's later instruction fetches observe its earlier stores (the Zifencei
+chapter).  The model fetches from its fixed map of code words, so `FENCE.I` advances the program
+counter by 4 and changes nothing else; a theorem that joins a copy of code into memory to the map
+from which the model fetches places it between the copy and the jump to the copied code.
 -/
 
 namespace LeanExe.RV32
@@ -132,6 +138,9 @@ inductive Instr where
   | jal (rd : Fin 8) (b20 : Fin 2) (imm10 : Fin 1024) (b11 : Fin 2) (imm8 : Fin 256)
   /-- `JALR rd, imm(rs1)`, to rs1 plus the sign-extended immediate with bit 0 cleared. -/
   | jalr (rd rs1 : Fin 8) (imm : Fin 4096)
+  /-- `FENCE.I`, with its fields rd, rs1, and imm 0, the only encoding that the Zifencei chapter
+  defines for standard software. -/
+  | fencei
 
 /-- The word `funct7:rs2:rs1:funct3:rd:opcode` of an R-type form. -/
 def rType (f7 f3 op : Nat) (rd rs1 rs2 : Fin 8) : Nat :=
@@ -188,6 +197,7 @@ def encodeNat : Instr → Nat
       b20.val * 2147483648 + imm10.val * 2097152 + b11.val * 1048576 + imm8.val * 4096 +
         rd.val * 128 + 0x6F
   | .jalr rd rs1 imm => iType 0 0x67 rd rs1 imm.val
+  | .fencei => 0x100F
 
 /-- The field `x % n` as an element of `Fin n`. -/
 def field (n x : Nat) (h : 0 < n := by decide) : Fin n := ⟨x % n, Nat.mod_lt x h⟩
@@ -214,7 +224,7 @@ def forms (w : Nat) : List Instr :=
     .blt rs1 rs2 b12 imm6 imm4 b11, .bge rs1 rs2 b12 imm6 imm4 b11,
     .bltu rs1 rs2 b12 imm6 imm4 b11, .bgeu rs1 rs2 b12 imm6 imm4 b11,
     .jal rd b12 (field 1024 (w / 2097152)) (field 2 (w / 1048576)) (field 256 (w / 4096)),
-    .jalr rd rs1 imm]
+    .jalr rd rs1 imm, .fencei]
 
 /-- The instruction whose encoding is the word `w`, or `none` when no form's `encodeNat` equals
 it. -/
@@ -347,6 +357,7 @@ def exec (P : Platform) (σ : Nat → UInt32) (i : Instr) (s : State) : Option S
       else some { s with pc := next }
   | .jal rd b20 imm10 b11 imm8 => jump (s.setX rd next) (s.pc + jOffset b20 imm10 b11 imm8)
   | .jalr rd rs1 imm => jump (s.setX rd next) ((s.x rs1 + sext 12 imm.val) &&& 0xFFFFFFFE)
+  | .fencei => some { s with pc := next }
 
 /-- One step from `s` with the code `code` and the device values `σ`: the fetch of the word at the
 program counter, the decoding, and the execution. -/
