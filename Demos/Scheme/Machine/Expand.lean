@@ -422,6 +422,7 @@ def expandStep (m : Machine) : Machine :=
   let d := m.x
   let l := if isPair h d then countOf (slotAt h d).kind else 0
   let m := if l != 0 then { m with loc := l } else m
+  let h := m.heap
   if isKind h d K_SYMBOL then
     if keywordOf h d != 0 then syntaxError m M_KEYWORD (keywordOf h d)
     else
