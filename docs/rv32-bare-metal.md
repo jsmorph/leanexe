@@ -212,7 +212,7 @@ The runs test QEMU's emulation of RV32IM, not a processor, and only in the state
 
 ## The ESP32-C3 board
 
-The board is an ESP32-C3 Super Mini with a 0.42 inch OLED: an ESP32-C3 (QFN32) of revision v0.4 with 4 MB of embedded flash and a 40 MHz crystal, a USB-C connector wired to the chip's USB Serial/JTAG controller, UART0 on GPIO21 (TX) and GPIO20 (RX), and an SSD1306-compatible display controller at the I2C address `0x3C` on GPIO5 (SDA) and GPIO6 (SCL).  The references are the ESP32-C3 Technical Reference Manual, version 1.4 (the TRM), the ESP32-C3 datasheet, version 2.5, and the SSD1306 datasheet, Rev 1.1.  The modules are test support: `tests/TestSupport/RV32/Esp32c3.lean`, `Oled.lean`, `Font5x7.lean`, `Esp32c3Oled.lean`, `IntSumSpec.lean`, and `IntSum.lean`.  The board's theorems after the Cortex-M7's `Boot.lean` and `Board.lean` are not yet written.
+The board is an ESP32-C3 Super Mini with a 0.42 inch OLED: an ESP32-C3 (QFN32) of revision v0.4 with 4 MB of embedded flash and a 40 MHz crystal, a USB-C connector wired to the chip's USB Serial/JTAG controller, UART0 on GPIO21 (TX) and GPIO20 (RX), and an SSD1306-compatible display controller at the I2C address `0x3C` on GPIO5 (SDA) and GPIO6 (SCL).  The references are the ESP32-C3 Technical Reference Manual, version 1.4 (the TRM), the ESP32-C3 datasheet, version 2.5, and the SSD1306 datasheet, Rev 1.1.  The modules are test support: `tests/TestSupport/RV32/Esp32c3.lean`, `Oled.lean`, `Font5x7.lean`, `Esp32c3Oled.lean`, `IntSumSpec.lean`, `IntSum.lean`, and `IntSumProof.lean`.  The board's theorems after the Cortex-M7's `Boot.lean` and `Board.lean` are not yet written.
 
 ### Direct boot and the state at the image's entry
 
@@ -262,6 +262,10 @@ The programs talk through UART0 and its PL2303 cable, with requests at index 0 (
 | `echo-esp32c3.bin`, UART0 at 115,200 baud | 4,096 bytes in lockstep and bursts of 2 to 1,000 bytes, all 5,433 replies the byte with bit 5 flipped |
 | `num-sram-esp32c3.bin`, the display | All transactions acknowledged; a line of 80 bytes in about 72 ms, the 8 pages cleared at about 1,050 bytes/s; the line received on UART0 shown on line 2 |
 | `int-sram-esp32c3.bin`, the integer sum, `tests/baremetal/esp32c3_int.py` with seed 20261202 | 120 lines, one every 2 s, among them 26 that are not integers, 23 negative, 15 above 63, and 22 with CRLF: every reply equal to the model's, within 2 to 11 ms; the display's frames after every 10th line showed the model's count and sum, 94 and 60 at the end |
+
+### The integer sum and its theorem
+
+`intTick` of `IntSum.lean` reads one decimal integer per line on UART0, clips it to [0, 63], replies "OK", the count, and the sum modulo 64, or "ERR" for a line that is not an integer, and shows "N" and the count and "S" and the sum on the display.  Its parser `feed` of `IntSumSpec.lean` is the only code that changes the count and the sum, one byte read from `UART_FIFO_REG` at a time.  `feed_correct` of `IntSumProof.lean` states that `feed` over the bytes of any list of lines without line feeds, fewer than 2^64 of them, each followed by a line feed, gives at each line's end the verdict, count, and sum of `specRun`, the specification of `IntSumSpec.lean` (one trailing carriage return removed, an optional minus sign and one or more digits, `clip` to [0, 63], the count, and the sum modulo 64), and ends at a line's start with the count and sum of `specFinal`.  It depends only on `propext`, `Classical.choice`, and `Quot.sound`, and `lake build TestSupport.RV32.IntSumProof` checks it in 2.4 s and 0.8 GB.  The theorem does not cover the replies' or the display's decimal text, nor the windows' requests, which [the reactive loop's theorems](#the-reactive-loop-and-the-image) would join to it on a board theorem.
 
 ### Open questions
 
