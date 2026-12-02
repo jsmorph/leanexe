@@ -1,0 +1,181 @@
+module
+
+public import Demos.Scheme.Refinement.ExpandSpec
+
+@[expose] public section
+
+/-! The statements of part R3: each rule of the reference machine's `step` that consumes no frame
+of the top level is matched by one or more steps of the machine's evaluator.
+
+`ConfigRep φ T m c` relates the machine to a configuration: the mode, the registers of the
+evaluator against the configuration's expression, value, arguments, environment, and
+continuation, and `EvalOk`, the invariants of the arena, the map, the store, the top-level
+environment, and the symbols.  `StepSpec` states the simulation of one rule with the cost of its
+allocations, so that the composition of part R7 bounds the arena that a terminating run needs.
+The numeric layer is a hypothesis `NumSim` on `Numeric.compute`, which part R5 proves, and each
+family's procedures are a hypothesis `PrimSim`, which the family proves for its own procedures
+with its share of the cost; the families are empty today, and their hypotheses hold by the
+emptiness of their operation types. -/
+
+namespace Demos.Scheme.Refinement
+
+open Demos.Scheme.Machine
+open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env State Loc
+  SyntaxError Prim Config Fault RunError)
+
+/-- The invariants of evaluation: the shape of the record, no decided outcome, the map, the
+store, the top-level environment, interned symbols, and every symbol slot a symbol with a
+spelling. -/
+structure EvalOk (φ : LocMap) (T : TopRel) (m : Machine) (s : State) : Prop where
+  inv : Inv m
+  live : m.status = 0
+  map : MapOk φ m.top.toNat
+  store : StoreRep φ m.heap m.top.toNat T s
+  globals : GlobalsRep φ m.heap m.top.toNat s
+  syms : SymsUnique m.heap m.top.toNat
+  symsWf : ∀ i < m.top.toNat, kindByte (m.heap[i]!).kind = K_SYMBOL →
+    ∃ x, SymAt m.heap m.top.toNat (ref i) i x
+
+/-- The entry of the text of a run-time error. -/
+def errEntry : RunError → UInt64
+  | .unbound _ => M_UNBOUND
+  | .undefinedVariable => M_UNDEFINED
+  | .notProcedure => M_NOTPROC
+  | .arity => M_ARITY
+  | .wrongType => M_TYPE
+  | .immutable => M_IMMUTABLE
+  | .divideByZero => M_DIVZERO
+  | .index => M_INDEX
+
+/-- The entry of the text of a restriction. -/
+def restrEntry : Demos.Scheme.Semantics.Numeric.Restriction → UInt64
+  | .range => M_RANGE
+  | .notInteger => M_NOTINT
+  | .number => M_NUMBER
+
+/-- A fault as the machine's status and irritant.  A read error belongs to the reader's part. -/
+def FaultRep (m : Machine) : Fault → Prop
+  | .error e => m.status = S_ERROR + errEntry e ∧
+      ∀ s, e = .unbound s → SymObj m.heap m.top.toNat m.detail s
+  | .restriction r => m.status = S_RESTRICTION + restrEntry r
+  | .syntax e => m.status ≠ 0 ∧ SynErr m.heap m.top.toNat m.status m.detail e
+  | .read _ _ => False
+
+/-- The machine represents the configuration. -/
+def ConfigRep (φ : LocMap) (T : TopRel) (m : Machine) : Config → Prop
+  | .eval e ρ k s => m.mode = EVAL ∧ RunCode φ m.heap m.top.toNat (ρ.map Prod.fst) m.x e ∧
+      EnvRep φ m.heap m.top.toNat m.env ρ ∧
+      KontRep φ m.heap m.top.toNat T m.k k ∧ EvalOk φ T m s
+  | .ret v k s => m.mode = RETURN ∧ ValRep φ m.heap m.top.toNat T m.val v ∧
+      KontRep φ m.heap m.top.toNat T m.k k ∧ EvalOk φ T m s
+  | .apply f args k s => m.mode = APPLY ∧ ValRep φ m.heap m.top.toNat T m.val f ∧
+      ArgList φ m.heap m.top.toNat T m.args args.reverse ∧ m.nargs = UInt64.ofNat args.length ∧
+      args.length < 2 ^ 24 ∧ KontRep φ m.heap m.top.toNat T m.k k ∧ EvalOk φ T m s
+  | .halt v s => m.mode = PRINT ∧ m.aux = DONE ∧ ValRep φ m.heap m.top.toNat T m.x v ∧
+      EvalOk φ T m s
+  | .fault f => FaultRep m f
+
+/-- The configurations whose rule the evaluator's part covers: every rule but those of the frames
+of the top level and of an empty continuation. -/
+def EvalRule : Config → Prop
+  | .eval .. => True
+  | .apply .. => True
+  | .ret _ (.top .. :: _) _ => False
+  | .ret _ [] _ => False
+  | .ret .. => True
+  | _ => False
+
+/-- The lengths of the arguments that are proper lists, which bound the pairs that a standard
+procedure copies: the list of `apply`, the lists of `append`, and the list of `reverse` and of
+`list->vector`. -/
+def copyLen (s : State) (args : List Val) : Nat :=
+  (args.map fun v => ((s.elems? v).map List.length).getD 0).sum
+
+/-- A bound on the slots that the machine allocates for one rule: a call allocates cells, a rest
+list, frames, and copies of the lists among its arguments, a call of a standard procedure also
+the slots that `pc` gives for it, and the next call of `map` and `for-each` allocates the lists of
+cars and cdrs and, at the end, the list of results.  `pc` is the share of the families, whose
+procedures may allocate in proportion to an argument's value, such as `make-vector`; the
+procedures of milestones 1 and 2 need none of it. -/
+def stepCost (pc : Prim → List Val → State → Nat) : Config → Nat
+  | .apply (.proc _ (.prim p)) args _ s => 8 * (args.length + 1) + 4 * copyLen s args + pc p args s
+  | .apply _ args _ _ => 8 * (args.length + 1)
+  | .ret _ (.map _ lists done :: _) _ => 8 * (lists.length + done.length + 2)
+  | .ret _ (.forEach _ lists :: _) _ => 8 * (lists.length + 2)
+  | _ => 8
+
+/-- The registers that the evaluator and every family keep: the program's data, the mode of the
+run, and the capacities. -/
+def EvalRegs (m m' : Machine) : Prop :=
+  m'.forms = m.forms ∧ m'.runMode = m.runMode ∧ m'.cap = m.cap ∧ m'.outCap = m.outCap
+
+/-- The end of the simulation of the rule of `c` from `m`: out of space, only when the arena lacks
+the rule's cost in free slots, or the machine represents the configuration after the rule. -/
+def StepEnd (pc : Prim → List Val → State → Nat) (T : TopRel) (φ : LocMap) (m m' : Machine)
+    (c c' : Config) : Prop :=
+  ∃ φ', Grows φ φ' m.heap m.top.toNat ∧ Keep φ' m.heap m.top.toNat m'.heap ∧ EvalRegs m m' ∧
+    ((m'.status = S_SPACE ∧ m.cap.toNat < m.top.toNat + stepCost pc c) ∨
+     (ConfigRep φ' T m' c' ∧ m'.top.toNat ≤ m.top.toNat + stepCost pc c))
+
+/-- The simulation of the calls of the standard procedures that `F` selects: from a machine that
+represents a call of such a procedure, the run reaches the configuration of the reference's rule,
+the check of the arity included. -/
+def PrimSim (pc : Prim → List Val → State → Nat) (F : Prim → Prop) : Prop :=
+  ∀ (T : TopRel) (names : Array UInt64) (src : LeanExe.Bytes) (φ : LocMap) (m : Machine)
+    (tag : Loc) (p : Prim) (args : List Val) (k : List Frame) (s : State), T.Stable → F p →
+    ConfigRep φ T m (.apply (.proc tag (.prim p)) args k s) →
+    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+      StepEnd pc T φ m m' (.apply (.proc tag (.prim p)) args k s)
+        (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
+          (.apply (.proc tag (.prim p)) args k s))
+
+def isStrings (p : Prim) : Prop := ∃ op, p = .strings op
+def isFlonum (p : Prim) : Prop := ∃ op, p = .flonum op
+def isPorts (p : Prim) : Prop := ∃ op, p = .ports op
+
+/-- The status of a fault that the numeric layer signals. -/
+def faultStatus : Fault → UInt64
+  | .error e => S_ERROR + errEntry e
+  | .restriction r => S_RESTRICTION + restrEntry r
+  | _ => 0
+
+/-- The numeric layer (part R5): `Numeric.compute` on the argument list of a numeric procedure
+gives the word of the reference's result, or the status of its fault. -/
+def NumSim : Prop :=
+  ∀ (φ : LocMap) (h : Array Slot) (t : Nat) (T : TopRel) (op : Demos.Scheme.Semantics.Numeric.Op)
+    (c : UInt64) (args : List Val) (w : UInt64), PrimRep (.num op) c →
+    ArgList φ h t T w args.reverse → args.length < 2 ^ 24 → op.arity.accepts args.length →
+    let r := Numeric.compute h c w (UInt64.ofNat args.length)
+    match Demos.Scheme.Semantics.applyNumeric Demos.Scheme.Semantics.Numeric.fixnum op args with
+    | .ok v => r.1 = 0 ∧ ValRep φ h t T r.2 v
+    | .error f => r.1 ≠ 0 ∧ r.1 = faultStatus f
+
+/-- The main statement of part R3: every rule that the evaluator's part covers is matched by one
+or more steps of the machine, given the numeric layer and the simulation of the families'
+procedures with their share `pc` of the cost. -/
+def StepSpec (pc : Prim → List Val → State → Nat) : Prop :=
+  NumSim → PrimSim pc isStrings → PrimSim pc isFlonum → PrimSim pc isPorts →
+  ∀ (T : TopRel) (names : Array UInt64) (src : LeanExe.Bytes) (φ : LocMap) (m : Machine)
+    (c : Config), T.Stable → ConfigRep φ T m c → EvalRule c →
+    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+      StepEnd pc T φ m m' c (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum c)
+
+/-! ## The families -/
+
+/-- The strings family has no procedures yet, so its hypothesis holds. -/
+theorem strings_sim (pc : Prim → List Val → State → Nat) : PrimSim pc isStrings := by
+  intro _ _ _ _ _ _ p _ _ _ _ hp
+  obtain ⟨op, rfl⟩ := hp
+  exact nomatch op
+
+theorem flonum_sim (pc : Prim → List Val → State → Nat) : PrimSim pc isFlonum := by
+  intro _ _ _ _ _ _ p _ _ _ _ hp
+  obtain ⟨op, rfl⟩ := hp
+  exact nomatch op
+
+theorem ports_sim (pc : Prim → List Val → State → Nat) : PrimSim pc isPorts := by
+  intro _ _ _ _ _ _ p _ _ _ _ hp
+  obtain ⟨op, rfl⟩ := hp
+  exact nomatch op
+
+end Demos.Scheme.Refinement
