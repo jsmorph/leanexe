@@ -513,6 +513,8 @@ public import LeanExe.RV32.Proof.Function
 public import LeanExe.RV32.Proof.Gens
 public import LeanExe.RV32.Proof.Layout
 public import LeanExe.RV32.Proof.Machine
+public import LeanExe.RV32.Proof.Main
+public import LeanExe.RV32.Proof.MainParts
 public import LeanExe.RV32.Proof.Memory
 public import LeanExe.RV32.Proof.Ops
 public import LeanExe.RV32.Proof.Pair
