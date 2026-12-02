@@ -2,8 +2,10 @@ module
 
 public import Std.Data.HashMap
 public import LeanExe.RV32.Image
+public import LeanExe.RV32.Setup
 public import LeanExe.RV32.Proof.Step
 public import TestSupport.Bare.Req
+public import TestSupport.M7.Crc
 public import TestSupport.RV32.Cosim
 public import Demos.Energy.Loop
 
@@ -13,19 +15,24 @@ public import Demos.Energy.Loop
 Runs of programs that `LeanExe/RV32/Gen.lean` generates, in the model of
 `LeanExe/RV32/Machine.lean`, with a far end that plays a UART's registers, and the instruction
 counts of their windows, after the Cortex-M7's `tests/TestSupport/M7/Windows.lean`.  The programs
-are the echo `usart3Tick`, function 9 of `reqCompiled.module`, from the state 3, and the gateway
-`gwTickUsart3`, function 34 of `gwCompiled.module`, from `gwInit`, whose requests name USART3's
-registers `USART_ISR`, `USART_RDR`, and `USART_TDR` by their indices `0x1207`, `0x1209`, and
-`0x120A` in a window of words from `devBase`.  The gateway's frames take more than 2 KiB, so its
-program has the bias 2,048, and the echo's has the bias 0.
+are the echo `usart3Tick`, function 9 of `reqCompiled.module`, from the state 3, the gateway
+`gwTickUsart3`, function 34 of `gwCompiled.module`, from `gwInit`, and the CRC-32 step
+`crcUsart3Tick` of `tests/TestSupport/M7/Crc.lean`, function 5 of `crcStepCompiled.module`, from
+`crcInit`, whose requests name USART3's registers `USART_ISR`, `USART_RDR`, and `USART_TDR` by their
+indices `0x1207`, `0x1209`, and `0x120A` in a window of words from `devBase`.  The gateway's frames
+take more than 2 KiB, so its program has the bias 2,048, and the others have the bias 0.  The
+CRC-32 step's table lies in linear memory, so its program has an area.
 
 `boot` places an image at `0x80000000`, with SP at `stackTop`, and the platform names the 1 MiB
-below `stackTop` as Normal memory and the 65,536 words from `devBase` as devices.  The run executes
-the image from its first instruction with `exec`, the model's step after its fetch and decoding,
-with the decoding of every address computed once.  The model's registers and memory are functions,
-so the run keeps them in an array and a byte array and writes each step's result back, the four
-bytes of a store among them.  For a load from a device word, the run passes `exec` the far end's
-answer as the device value.  The far end shows a received byte in `USART_ISR` while input bytes
+below `stackTop` as Normal memory and the 65,536 words from `devBase` as devices.  A program with
+an area of `pages` pages has it at `areaHeader`, the base of the Normal memory, with the stack's
+limit at its end, and its layout places the area's setup of `LeanExe/RV32/Setup.lean` after the
+setting of SP.  The run executes the image from its first instruction with `exec`, the model's
+step after its fetch and decoding, with the decoding of every address computed once, from a
+memory whose bytes are not 0, so that the setup's clearing of the area shows in the run.  The
+model's registers and memory are functions, so the run keeps them in an array and a byte array and
+writes each step's result back, the four bytes of a store among them.  For a load from a device
+word, the run passes `exec` the far end's answer as the device value.  The far end shows a received byte in `USART_ISR` while input bytes
 remain and room in the transmitter, except that the first status read before the first byte of
 each input record and the first before the first byte of each output record show neither, and
 every fifth status read shows no room, so that every kind of window occurs.  A read of `USART_RDR` takes the next input byte, and a write of
@@ -35,12 +42,15 @@ At each arrival at the loop's head after the first, the run compares the words i
 outgoing area, read at x2 less the program's bias, with the words of the state that the step
 computes in native Lean from the state and the value before the window, followed by the value that
 the window's request read, or 0 after a write.  The run ends when the far end has sent every input
-byte and received the expected number of output bytes, and for the echo it compares the output
-with the input with bit 5 of each byte flipped.
+byte and received the expected number of output bytes.  For the echo it compares the output with
+the input with bit 5 of each byte flipped, and for the CRC-32 step, on the bytes of `123456789`,
+with the replies that `crc_check` states.
 
 `echo_covered`, `echo_noArea`, and `echo_stackBound` state, by the kernel's evaluation, that the
 functions that the echo's step reaches use only the forms that the simulation's statement covers,
 that its program has no area, and that a call of the step needs 360 bytes of stack.
+`crc_covered` and `crc_setupOk` state that the CRC-32 step's functions use only the covered forms
+and that its module fits the setup of an area of 1 page and of 5 pages.
 -/
 
 namespace TestSupport.RV32.Windows
@@ -53,6 +63,9 @@ def devBase : UInt32 := 0x40000000
 
 /-- The image's layout: at `0x80000000`, with SP at `stackTop` and no initialization. -/
 def boot : Boot := { org := 0x80000000, sp := stackTop, init := [] }
+
+/-- The address of the area of a program with one: the base of the Normal memory. -/
+def areaHeader : UInt32 := stackLimit
 
 /-- The 1 MiB below `stackTop` as Normal memory, and the 65,536 device words from `devBase`. -/
 def platform : Platform :=
@@ -77,8 +90,9 @@ def regAddr (r : UInt64) : UInt32 := devBase + 4 * r.toUInt32
 
 /-- A program with requests: its name, module, step's index, the step's state type, initial
 state, words, and native step, its UART, the kind of a window from the state and the last value,
-the bytes of an input record and of an output record, the input, and the number of output bytes
-at which the run ends, with the expected output when it is known. -/
+the bytes of an input record and of an output record, the input, the number of output bytes at
+which the run ends, with the expected output when it is known, and the pages of the area of a
+program with one, or 0. -/
 structure Prog where
   name : String
   module : Module
@@ -94,6 +108,22 @@ structure Prog where
   input : Array UInt8
   outBytes : Nat
   expected : Option (Array UInt8)
+  pages : Nat := 0
+
+/-- The stack's limit of `P`'s image: the end of the area for a program with one, and the base of
+the Normal memory otherwise. -/
+def Prog.limit (P : Prog) : UInt32 :=
+  if P.pages = 0 then stackLimit else areaHeader + UInt32.ofNat (LeanExe.areaSize P.pages)
+
+/-- The layout of `P`'s image: `boot`, with the setup of the area before the initialization for a
+program with one. -/
+def Prog.layout (P : Prog) : Boot :=
+  if P.pages = 0 then boot else boot.setup (setupCode areaHeader P.pages P.module)
+
+/-- The instructions of `P`'s image. -/
+def Prog.program (P : Prog) : GenM (List Instr) :=
+  bootProgram P.layout P.module P.k (P.words P.s0) P.limit devBase
+    (if P.pages = 0 then 0 else areaHeader) P.pages
 
 /-- The kind of a window of the echo from its state and value. -/
 def echoKind (p : Port) (s v : UInt64) : String :=
@@ -134,6 +164,16 @@ def gwProg (n : Nat) : Prog :=
     tick := Demos.Energy.gwTickUsart3, port := usart3, kind := gwKind usart3, inRec := 144,
     outRec := 48, input, outBytes := 48 * n, expected := none }
 
+/-- The CRC-32 step `crcUsart3Tick` with an area of `pages` pages on the bytes of `123456789`, whose
+replies `crc_check` states: the low bytes of the CRC-32 of each prefix. -/
+def crcProg (pages : Nat) : Prog :=
+  let input : Array UInt8 := #[0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39]
+  { name := s!"crc-usart3-{pages}", module := TestSupport.M7.Crc.crcStepCompiled.module, k := 5,
+    G := UInt64, s0 := TestSupport.M7.Crc.crcInit, words := fun s => [s],
+    tick := TestSupport.M7.Crc.crcUsart3Tick, port := usart3, kind := echoKind usart3, inRec := 1,
+    outRec := 1, input, outBytes := input.size,
+    expected := some #[0xB7, 0xCD, 0xD2, 0xA3, 0x1C, 0x61, 0x9F, 0xAF, 0x26], pages }
+
 /-- The far end: the input, the next input byte, the output, the input and output positions at
 which a status read has shown neither a byte nor room, the number of status reads, and the value
 that the last device read returned. -/
@@ -166,8 +206,9 @@ def FarEnd.read (P : Prog) (f : FarEnd) (a : UInt32) : UInt32 × FarEnd :=
   else (0, { f with last := 0 })
 
 /-- The counts of a run: the instructions of each kind of window, as the least and the most, the
-number of windows and of steps, the output, the number of instructions of the image, and its
-bias. -/
+number of windows and of steps, the output, the number of instructions of the image, its bias, the
+number of instructions of the area's setup, and the steps from the first instruction to `main`'s
+entry. -/
 structure Counts where
   kinds : Std.HashMap String (Nat × Nat) := {}
   windows : Nat := 0
@@ -175,25 +216,29 @@ structure Counts where
   output : Array UInt8 := #[]
   instrs : Nat := 0
   bias : Nat := 0
+  setup : Nat := 0
+  entry : Nat := 0
 
 /-- The run of `P`'s image for at most `limit` steps, or the first difference from native Lean. -/
 def runProg (P : Prog) (limit : Nat) : Except String Counts := do
   let s0 := P.words P.s0
-  let is ← bootProgram boot P.module P.k s0 stackLimit devBase 0 0
+  let is ← P.program
   let mut code : Std.HashMap UInt32 Instr := {}
   for (i, k) in is.zipIdx do
-    code := code.insert (boot.org + 4 * UInt32.ofNat k) i
+    code := code.insert (P.layout.org + 4 * UInt32.ofNat k) i
   let b := biasOf P.module P.k s0
-  let head := boot.loopHead P.module P.k s0
+  let head := P.layout.loopHead P.module P.k s0
   let size := (stackTop - stackLimit).toNat
-  let mut ram := ByteArray.mk (Array.replicate size 0)
+  let mut ram := ByteArray.mk ((Array.range size).map fun j => (j * 167 + 89).toUInt8)
   let mut regs : Array UInt32 := Array.replicate 31 0
-  let mut pc := boot.org
+  let mut pc := P.layout.org
   let mut far : FarEnd := { input := P.input }
-  let mut counts : Counts := { instrs := is.length, bias := b }
+  let setup := if P.pages = 0 then 0 else (setupCode areaHeader P.pages P.module).length
+  let mut counts : Counts := { instrs := is.length, bias := b, setup }
   let mut native : Option (P.G × UInt64) := none
   let mut since := 0
   for _ in [0:limit] do
+    if pc = P.layout.base then counts := { counts with entry := counts.steps }
     if pc = head then
       let base := regs[1]! - UInt32.ofNat b
       let word (o : Nat) : UInt64 :=
@@ -263,5 +308,14 @@ theorem echo_noArea : usesArea reqCompiled.module 9 = false := by decide +kernel
 
 /-- A call of the echo's step needs 360 bytes of stack. -/
 theorem echo_stackBound : stackBound reqCompiled.module 9 = 360 := by decide +kernel
+
+/-- The functions that the CRC-32 step reaches use only the forms that the simulation covers. -/
+theorem crc_covered : reachCovered TestSupport.M7.Crc.crcStepCompiled.module 5 = true := by
+  decide +kernel
+
+/-- The CRC-32 step's module fits the setup of an area of 1 page and of 5 pages. -/
+theorem crc_setupOk : setupOk TestSupport.M7.Crc.crcStepCompiled.module 1 = true ∧
+    setupOk TestSupport.M7.Crc.crcStepCompiled.module 5 = true := by
+  decide +kernel
 
 end TestSupport.RV32.Windows

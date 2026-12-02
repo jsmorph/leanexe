@@ -13,10 +13,13 @@ public import TestSupport.RV32.Esp32c3
 /-!
 The command `rv32-windows` of the runs of the RV32IM back end's programs in the model.
 `rv32-windows echo` runs the image of `usart3Tick` from `tests/TestSupport/RV32/Windows.lean` on
-the 256 byte values and 44 more, and `rv32-windows gateway` the image of `gwTickUsart3` on six
-input records.  Each compares every window's results with native Lean, the echo's output also with
-the input with bit 5 of each byte flipped, prints the image's size and bias and the least and the
-most instructions of each kind of window, and exits with status 1 on a difference.
+the 256 byte values and 44 more, `rv32-windows gateway` the image of `gwTickUsart3` on six input
+records, and `rv32-windows crc PAGES` the image of `crcUsart3Tick` with the setup of an area of
+PAGES pages on the bytes of `123456789`.  Each compares every window's results with native Lean, the
+echo's output also with the input with bit 5 of each byte flipped and the CRC-32 step's with the
+replies that `crc_check` states, prints the image's size and bias, the setup's size and the steps
+to `main`'s entry for a program with an area, and the least and the most instructions of each kind
+of window, and exits with status 1 on a difference.
 `rv32-windows image NAME FILE` writes to FILE the image for QEMU's `sifive_e` of the echo of
 `sifiveTick` (`echo-sifive`), the signed step (`signed-sifive`), the echo of records
 (`delim-sifive`), the gateway (`gateway-sifive`), or the BMS step (`bms-sifive`), from
@@ -39,6 +42,10 @@ def report (P : Prog) (limit : Nat) : IO UInt32 := do
       IO.println (s!"rv32-windows: {P.name}: an image of {c.instrs} instructions with the bias " ++
         s!"{c.bias}, {c.windows} windows, {c.steps} steps, {c.output.size} bytes written for " ++
         s!"{P.input.size} read")
+      if P.pages ≠ 0 then
+        IO.println (s!"rv32-windows: {P.name}: a setup of {c.setup} instructions for an area of " ++
+          s!"{P.pages} {if P.pages = 1 then "page" else "pages"}, and main's entry after " ++
+          s!"{c.entry} steps")
       match P.expected with
       | some want =>
           if c.output ≠ want then
@@ -85,6 +92,12 @@ def main (args : List String) : IO UInt32 := do
         TestSupport.RV32.Esp32c3.entry
   | ["echo"] => report echoProg 2000000
   | ["gateway"] => report (gwProg 6) 100000000
-  | _ =>
-      IO.eprintln "usage: rv32-windows echo | gateway | image NAME FILE"
-      return 2
+  | ["crc", pages] =>
+      match pages.toNat? with
+      | some n => if n = 0 then usage else report (crcProg n) 2000000
+      | none => usage
+  | _ => usage
+where
+  usage : IO UInt32 := do
+    IO.eprintln "usage: rv32-windows echo | gateway | crc PAGES | image NAME FILE"
+    return 2
