@@ -214,7 +214,8 @@ theorem steps_lw34 {s : State} {o : Nat} (h0 : o < 2048) (h1 : o + 4 < 2048)
   rw [show sext 12 (⟨o, by omega⟩ : Fin 4096).val = UInt32.ofNat o from sext_small h0] at e0
   generalize hu1 : ({ s.setX 3 (load32 s.mem (s.x 5 + UInt32.ofNat o)) with pc := s.pc + 4 } :
     State) = u1 at e0
-  have k1 : Keeps s u1 := by rw [← hu1]; exact ((Keeps.refl s).setX _ (by decide) (by decide)).withPc _
+  have k1 : Keeps s u1 := by
+    rw [← hu1]; exact ((Keeps.refl s).setX _ (by decide) (by decide)).withPc _
   have u15 : u1.x 5 = s.x 5 := by rw [← hu1, State.x_withPc, State.x_setX_ne _ _ (by decide)]
   have u1m : u1.mem = s.mem := by rw [← hu1]; rfl
   have u1p : u1.pc = s.pc + 4 := by rw [← hu1]
