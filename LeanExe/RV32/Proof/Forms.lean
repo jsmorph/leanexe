@@ -705,4 +705,137 @@ macro "invalid_tac" : tactic =>
        · exact ⟨_, rfl⟩)
     | exact ⟨_, rfl⟩))
 
+/-! ## `extendUI32` -/
+
+theorem extend_slot {x lo hi : UInt32} (h : SlotRel (.i32 x) lo hi) :
+    SlotRel (.i64 (UInt64.ofNat x.toNat)) lo hi := by
+  obtain ⟨rfl, rfl⟩ := h
+  have hx := toNat_lt32 lo
+  constructor <;> apply UInt32.toNat_inj.mp
+  · rw [UInt64.toNat_toUInt32, UInt64.toNat_ofNat']
+    simp only [Nat.reducePow]
+    omega
+  · rw [toNat_hi64, UInt64.toNat_ofNat']
+    simp only [Nat.reducePow, show (0 : UInt32).toNat = 0 from rfl]
+    omega
+
+theorem gen_extendUI32 {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UInt32}
+    {is : List Instr} {fin : Option (List ValueType)}
+    (hg : genInstr E ctl σs a .extendUI32 = .ok (is, fin)) :
+    curBase ctl + 1 ≤ σs.length ∧ is = [] ∧ fin = some (.i64 :: σs.tail) := by
+  unfold genInstr at hg
+  by_cases hc : σs.length < curBase ctl + 1 ∨ σs.head? ≠ some .i32
+  · simp only [hc, ↓reduceIte, except_bind_ok] at hg
+    obtain ⟨_, h, -⟩ := hg
+    exact absurd h except_throw_ok
+  · simp only [hc, ↓reduceIte, except_pure_ok, Prod.mk.injEq] at hg
+    obtain ⟨rfl, rfl⟩ := hg
+    exact ⟨by omega, rfl, rfl⟩
+
+theorem sim_extendUI32 (F : Nat) : InstrSim P σ code F .extendUI32 := by
+  intro E ctl σs a is fin hgen hcode _ _ hb _ α m st sl ms hinv hsr hpc _ need D _ _ _
+  obtain ⟨hb1, rfl, rfl⟩ := gen_extendUI32 hgen
+  cases F with
+  | zero => simp only [execOne.eq_def, Outcome]
+  | succ f =>
+      have hh := hinv.len
+      by_cases hshape : ∃ x vs, sl.values = .i32 x :: vs
+      · obtain ⟨x, vs, hv⟩ := hshape
+        simp only [execOne.eq_def, hv]
+        have hvl : vs.length = σs.length - 1 := by rw [hv] at hh; simp at hh; omega
+        refine ⟨_, rfl, ms, (Steps.refl _).mono (Nat.zero_le _), by rw [hpc, after_eq]; simp, rfl,
+          rfl, rfl,
+          BodyKeeps.refl _ _ _, Below.refl _ _ _ _,
+          ⟨by have h := hinv.height; rw [hv] at h; simpa using h, fun h v hv' => ?_,
+            hinv.count, hinv.locals, hinv.ltypes, hinv.frame, ?_⟩, hsr⟩
+        · simp only [List.reverse_cons] at hv'
+          by_cases hl : h < vs.length
+          · rw [List.getElem?_append_left (by simpa using hl)] at hv'
+            exact hinv.stack h v (by
+              rw [hv, List.reverse_cons, List.getElem?_append_left (by simpa using hl)]
+              exact hv')
+          · rw [List.getElem?_append_right (by simp; omega)] at hv'
+            simp only [List.length_reverse] at hv'
+            by_cases he : h = vs.length
+            · subst he
+              simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq] at hv'
+              subst hv'
+              exact extend_slot (hinv.stack vs.length (.i32 x) (by
+                rw [hv, List.reverse_cons, List.getElem?_append_right (by simp),
+                  List.length_reverse, Nat.sub_self, List.getElem?_cons_zero]))
+            · rw [List.getElem?_eq_none (by simp; omega)] at hv'
+              cases hv'
+        · have := hinv.types.tail
+          rw [hv] at this
+          exact Typed.cons trivial this
+      · simp only [execOne.eq_def]
+        split
+        · rename_i x vs hv
+          exact absurd ⟨x, vs, hv⟩ hshape
+        · trivial
+
+/-! ## `wrapI64` -/
+
+theorem gen_wrapI64 {E : Env} {ctl : List Ctl} {σs : List ValueType} {a : UInt32}
+    {is : List Instr} {fin : Option (List ValueType)}
+    (hg : genInstr E ctl σs a .wrapI64 = .ok (is, fin)) :
+    curBase ctl + 1 ≤ σs.length ∧ σs.length - 1 < E.frame.height ∧
+      E.bias ≤ E.frame.opAt (σs.length - 1) + 4 + 2048 ∧
+      E.frame.opAt (σs.length - 1) + 4 < E.bias + 2048 ∧
+      is = [swImm 0 sp (imm12 (((E.frame.opAt (σs.length - 1) + 4 : Nat) : Int) - E.bias))] ∧
+      fin = some (.i32 :: σs.tail) := by
+  unfold genInstr at hg
+  by_cases hc : σs.length < curBase ctl + 1
+  · simp only [hc, ↓reduceIte, except_bind_ok] at hg
+    obtain ⟨_, h, -⟩ := hg
+    exact absurd h except_throw_ok
+  · simp only [hc, ↓reduceIte, except_bind_ok, except_pure_ok, Prod.mk.injEq] at hg
+    obtain ⟨x, hx, c, hcc, rfl, rfl⟩ := hg
+    obtain ⟨hlt, rfl⟩ := Env.op_ok hx
+    obtain ⟨h1, h2, rfl⟩ := spOff_ok hcc
+    exact ⟨by omega, hlt, h1, h2, rfl, rfl⟩
+
+theorem sim_wrapI64 (F : Nat) : InstrSim P σ code F .wrapI64 := by
+  intro E ctl σs a is fin hgen hcode _ _ hb _ α m st sl ms hinv hsr hpc _ need D _ _ _
+  obtain ⟨hb1, hlt, h1, h2, rfl, rfl⟩ := gen_wrapI64 hgen
+  cases F with
+  | zero => simp only [execOne.eq_def, Outcome]
+  | succ f =>
+      have hh := hinv.len
+      by_cases hshape : ∃ x vs, sl.values = .i64 x :: vs
+      · obtain ⟨x, vs, hv⟩ := hshape
+        simp only [execOne.eq_def, hv]
+        have hvl : vs.length = σs.length - 1 := by rw [hv] at hh; simp at hh; omega
+        have htop := hinv.stack vs.length (.i64 x) (by
+          rw [hv, List.reverse_cons, List.getElem?_append_right (by simp), List.length_reverse,
+            Nat.sub_self, List.getElem?_cons_zero])
+        rw [hvl] at htop
+        obtain ⟨hx0, -⟩ := htop
+        obtain ⟨hk8, hklr, hlrs⟩ := E.frame.opAt_bounds hlt
+        have hok : SlotsOk P ms.sp
+            [swImm 0 sp (imm12 (((E.frame.opAt (σs.length - 1) + 4 : Nat) : Int) - E.bias))] :=
+          slotsOk_sw h1 h2 (hinv.frame.word (by omega) (by omega)) (slotsOk_nil _)
+        refine Outcome.mono (outcome_write
+          (w0 := load32 ms.mem (ms.base E.bias + UInt32.ofNat (E.frame.opAt (σs.length - 1))))
+          (w1 := 0) hinv hsr hpc hcode hok ?_ hlt (by omega) hvl (fun h v hv' => ?_) ?_
+          (Typed.cons trivial ?_)) (le_costOne_plain rfl rfl)
+        · rw [store32_load32]
+          simp only [slotRun, List.foldl, swImm, slotStep, swImm_imm, sp_add_spOff h1 h2,
+            State.x_zero]
+        · have hl := getElem?_reverse_lt hv'
+          exact hinv.stack h v (by rw [hv, getElem?_reverse_cons hl]; exact hv')
+        · refine ⟨?_, rfl⟩
+          rw [hx0]
+          apply UInt32.toNat_inj.mp
+          rw [UInt64.toNat_toUInt32, UInt32.toNat_ofNat']
+          simp only [Nat.reducePow, Nat.mod_mod]
+        · have := hinv.types.tail
+          rw [hv] at this
+          exact this
+      · simp only [execOne.eq_def]
+        split
+        · rename_i x vs hv
+          exact absurd ⟨x, vs, hv⟩ hshape
+        · trivial
+
 end LeanExe.RV32
