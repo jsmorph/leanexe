@@ -29,11 +29,12 @@ computation takes from 0.3 to about 12 million instructions, so it runs only in 
 the display's driver is between I2C transactions: inside a transaction, I2C0 holds SCL low
 between two chunks, and a computation there outlasts the controller's timeout and aborts the
 transfer.
-The image runs from SRAM 1.  The program from `pumpInit` takes 64,648 instructions, more than the
-128 KiB room of `sramImage`, so its room is the 256 KiB from `sramCodeData`, `0x40380000` on the
-instruction bus.  The area of the program's linear memory, one page and its header, follows from
-`0x3FCC0000`, and the stack runs from `stackTop` down to the area's end at `0x3FCD1000`, 45,056
-bytes.
+
+The image runs from SRAM 1, into which its boot code copies the program from the flash's data
+bus.  The program from `pumpInit` takes 65,368 instructions, more than the default 128 KiB room of
+`sramImage`, so its room is the 256 KiB from `sramCodeData`, `0x40380000` on the instruction bus.
+The area of the program's linear memory, one page and its header, follows from `0x3FCC0000`, and
+the stack runs from `stackTop` down to the area's end at `0x3FCD1000`, 45,056 bytes.
 -/
 
 namespace TestSupport.RV32.Pump
@@ -193,26 +194,23 @@ def pumpPages : Nat := 1
 def pumpCodeRoom : Nat := 0x40000
 
 /-- The area's header: the end of the room of the program's code on the data bus. -/
-def pumpHeader : UInt32 := sramCodeData + UInt32.ofNat pumpCodeRoom
+def pumpHeader : UInt32 := sramHeader pumpCodeRoom pumpPages
 
 /-- The stack's limit: the end of the area. -/
-def pumpLimit : UInt32 := pumpHeader + UInt32.ofNat (LeanExe.areaSize pumpPages)
+def pumpLimit : UInt32 := sramLimitOf pumpCodeRoom pumpPages
 
 /-- The layout: the setup of the area, then the watchdogs' initialization and I2C0's. -/
 def pumpBoot : Boot :=
   { boot with init := setupCode pumpHeader pumpPages pumpCompiled.module ++ init ++ i2cInit }
 
-/-- The program from `s0`, placed at `sramCode`. -/
+/-- The program from `s0`, placed at `sramCode`, which `pumpImage` holds. -/
 def pumpProgram (s0 : PumpState) : GenM (List Instr) :=
   genProgram pumpCompiled.module pumpIndex (pumpWords s0) sramCode pumpLimit devBase pumpHeader
     pumpPages udivmod64
 
-/-- The bytes of the image from `s0`, run from SRAM. -/
-def pumpImage (s0 : PumpState) : GenM (List UInt8) := do
-  let prog ← pumpProgram s0
-  if 4 * prog.length > pumpCodeRoom then
-    throw s!"a program of {4 * prog.length} bytes exceeds the {pumpCodeRoom} bytes of its room"
-  return directBytes (sramBoot pumpBoot prog)
+/-- The bytes of the image from `s0`, run from SRAM with the room `pumpCodeRoom` and the area. -/
+def pumpImage (s0 : PumpState) : GenM (List UInt8) :=
+  sramImage pumpBoot pumpCompiled.module pumpIndex (pumpWords s0) pumpCodeRoom pumpPages
 
 /-- The address of the loop's head of the image from `s0`. -/
 def pumpHead (s0 : PumpState) : UInt32 :=

@@ -62,23 +62,23 @@ theorem int_ready {α : Type} (st : Wasm.Store α) (t : State) (hsp : t.sp = sta
   sram_ready int_noArea (by rw [int_bias])
     (by rw [intWords_length, int_stackBound]; decide) st t hsp
 
-
 /-- The image of the integer sum whose bytes the kernel's check `hk` finds in flash, run from
-reset under `platform`: the model reaches `sramCode` with SP at `stackTop`, the accesses of
+reset under `bootPlatform` with memory that holds the file's bytes at the data bus's mapping: the
+model reaches `sramCode` with SP at `stackTop`, the accesses of
 `intOps` in the trace, whose two reads take `σ 0` and `σ 1`, and the program's words in memory
 from `sramCodeData`. -/
 theorem int_boot {n len : Nat}
     (hk : sramFileOk intBoot intCompiled.module 15 (intWords intInit) n len = true)
     {σ : Nat → UInt32} {code : UInt32 → Option UInt32} (hf : Flash code n len) (b : State)
-    (hb : Reset entry b) :
+    (hb : Reset entry b) (hd : FlashData b n len) :
     ∃ prog, genProgram intCompiled.module 15 (intWords intInit) sramCode sramLimit devBase 0
         0 udivmod64 = .ok prog ∧
-      ∃ t, Reach platform σ code b t ∧ t.pc = sramCode ∧ t.sp = stackTop ∧
+      ∃ t, Reach bootPlatform σ code b t ∧ t.pc = sramCode ∧ t.sp = stackTop ∧
         t.trace = initTrace intOps σ ∧ t.reads = 2 ∧
         ∀ i (hi : i < prog.length),
           load32 t.mem (sramCodeData + UInt32.ofNat (4 * i)) = encode prog[i] := by
   obtain ⟨prog, hg, -, t, r, p, sp, tr, rd, hm⟩ :=
-    sram_boot (σ := σ) intOps_ok intBoot_init rfl hk hf b hb
+    sram_boot (σ := σ) intOps_ok intBoot_init rfl hk hf b hb hd
   exact ⟨prog, hg, t, r, p, sp, tr, rd, hm⟩
 
 /-- The boot of `int_boot` hands over to the program: at the state that it reaches, for every
@@ -87,10 +87,10 @@ step hold under `sramPlatform`. -/
 theorem int_handover {n len : Nat}
     (hk : sramFileOk intBoot intCompiled.module 15 (intWords intInit) n len = true)
     {σ : Nat → UInt32} {code : UInt32 → Option UInt32} (hf : Flash code n len) (b : State)
-    (hb : Reset entry b) :
+    (hb : Reset entry b) (hd : FlashData b n len) :
     ∃ prog, genProgram intCompiled.module 15 (intWords intInit) sramCode sramLimit devBase 0
         0 udivmod64 = .ok prog ∧
-      ∃ t, Reach platform σ code b t ∧ t.pc = sramCode ∧ t.trace = initTrace intOps σ ∧
+      ∃ t, Reach bootPlatform σ code b t ∧ t.pc = sramCode ∧ t.trace = initTrace intOps σ ∧
         t.reads = 2 ∧
         ∀ (code' : UInt32 → Option UInt32), CodeAt code' sramCode prog →
           ∀ {α : Type} (st : Wasm.Store α),
@@ -101,7 +101,7 @@ theorem int_handover {n len : Nat}
               (t.setX LeanExe.RV32.sp (t.sp - UInt32.ofNat (8 * ((intWords intInit).length + 1)) +
                 UInt32.ofNat (biasOf intCompiled.module 15 (intWords intInit)))) ∧
             AreaHolds sramPlatform intCompiled.module 15 0 0 sramLimit st t := by
-  obtain ⟨prog, hg, t, r, p, sp, tr, rd, -⟩ := int_boot (σ := σ) hk hf b hb
+  obtain ⟨prog, hg, t, r, p, sp, tr, rd, -⟩ := int_boot (σ := σ) hk hf b hb hd
   exact ⟨prog, hg, t, r, p, tr, rd, fun _ _ _ st => int_ready st t sp⟩
 
 end TestSupport.RV32.IntSum

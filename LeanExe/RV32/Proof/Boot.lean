@@ -2,6 +2,7 @@ module
 
 public import LeanExe.RV32.Image
 public import LeanExe.RV32.Proof.Memory
+public import LeanExe.RV32.Proof.Store
 
 @[expose] public section
 
@@ -13,7 +14,10 @@ empty trace and no device read done, every register and every byte of memory arb
 the number `n` that `file_nat%` reads from a file: at `org + 4 j` the word of bytes `4 j` to
 `4 j + 3`, the lowest byte at the lowest address, as the processor fetches a word from the
 little-endian memory.  `code_of_file` turns the equality of the file's number with the bytes of a
-list of words, as `wordBytes` lays them out, into each word at its address.
+list of words, as `wordBytes` lays them out, into each word at its address, and
+`code_of_file_prefix` does the same for the words at the file's start.  `MemAt mem n len org`
+states that memory holds the file's bytes from `org`, as it does where a bus maps the flash for
+loads, and `load32_memAt` reads a word of the file there.
 -/
 
 namespace LeanExe.RV32
@@ -84,6 +88,28 @@ theorem natOfBytes_words : ∀ (ws : List UInt32) (k : Nat) (hk : k < ws.length)
       simp only [Nat.reducePow]
       omega
 
+/-- The bytes of words form the number whose base-2^32 digits are the words. -/
+theorem natOfBytes_flatMap_wordBytes : ∀ ws : List UInt32,
+    natOfBytes (ws.flatMap wordBytes) = digitsVal 4294967296 (ws.map UInt32.toNat)
+  | [] => rfl
+  | w :: ws => by
+      rw [List.flatMap_cons, natOfBytes_append, natOfBytes_wordBytes,
+        show (wordBytes w).length = 4 from rfl, natOfBytes_flatMap_wordBytes ws, List.map_cons,
+        digitsVal]
+
+theorem imageBytes_eq (is : List Instr) : imageBytes is = (is.map encode).flatMap wordBytes := by
+  simp only [imageBytes, List.flatMap_map]
+
+/-- The bytes of instructions form the number whose base-2^32 digits are the instructions'
+words, which `pairVal` computes in rounds. -/
+theorem natOfBytes_imageBytes (is : List Instr) :
+    natOfBytes (imageBytes is) = pairVal 64 4294967296 (is.map encodeNat) := by
+  rw [imageBytes_eq, natOfBytes_flatMap_wordBytes, pairVal_eq, List.map_map]
+  congr 1
+  apply List.map_congr_left
+  intro i _
+  exact toNat_encode i
+
 /-- A code map that holds the bytes of a file holds the words whose bytes the file holds, each at
 its address. -/
 theorem code_of_file {ws : List UInt32} {n len : Nat} {org : UInt32}
@@ -92,5 +118,60 @@ theorem code_of_file {ws : List UInt32} {n len : Nat} {org : UInt32}
     code (org + UInt32.ofNat (4 * k)) = some ws[k] := by
   rw [length_wordBytes] at hl
   rw [hf k (by omega), wordAt, ← hn, natOfBytes_words ws k hk, UInt32.ofNat_toNat]
+
+/-- The number of `l` lies below `256 ^ l.length`. -/
+theorem natOfBytes_lt : ∀ l : List UInt8, natOfBytes l < 256 ^ l.length
+  | [] => by simp [natOfBytes]
+  | b :: l => by
+      have hb : b.toNat < 256 := b.toNat_lt
+      have ih := natOfBytes_lt l
+      simp only [natOfBytes, List.length_cons, Nat.pow_succ]
+      have : 256 * natOfBytes l + 256 ≤ 256 ^ l.length * 256 := by
+        rw [Nat.mul_comm (256 ^ l.length)]
+        exact Nat.mul_le_mul_left 256 ih
+      omega
+
+/-- A code map that holds the bytes of a file holds each word of the words with which the file's
+bytes start at its address. -/
+theorem code_of_file_prefix {ws : List UInt32} {rest : List UInt8} {n len : Nat} {org : UInt32}
+    (hn : natOfBytes (ws.flatMap wordBytes ++ rest) = n) (hl : 4 * ws.length ≤ len)
+    (hf : FileAt code n len org) (k : Nat) (hk : k < ws.length) :
+    code (org + UInt32.ofNat (4 * k)) = some ws[k] := by
+  have hA := natOfBytes_words ws k hk
+  rw [hf k (by omega), wordAt, ← hn, natOfBytes_append, length_wordBytes]
+  congr 1
+  apply UInt32.toNat_inj.mp
+  rw [UInt32.toNat_ofNat', ← hA]
+  have hX : 256 ^ (4 * ws.length) * natOfBytes rest = 256 ^ (4 * k) *
+      (4294967296 * (256 ^ (4 * (ws.length - k - 1)) * natOfBytes rest)) := by
+    rw [show 4 * ws.length = 4 * k + 4 + 4 * (ws.length - k - 1) by omega, Nat.pow_add,
+      Nat.pow_add, Nat.mul_assoc, Nat.mul_assoc]
+  rw [hX, Nat.add_mul_div_left _ _ (Nat.pow_pos (by decide)), Nat.add_mul_mod_self_left]
+  simp only [Nat.reducePow, Nat.mod_mod]
+
+/-- Memory holds from `org` the `len` bytes of the number `n`. -/
+def MemAt (mem : UInt32 → UInt8) (n len : Nat) (org : UInt32) : Prop :=
+  ∀ k < len, mem (org + UInt32.ofNat k) = byteAt n k
+
+/-- A word of memory that holds a file's bytes is the file's word. -/
+theorem load32_memAt {mem : UInt32 → UInt8} {n len : Nat} {org : UInt32}
+    (h : MemAt mem n len org) {j : Nat} (hj : j + 4 ≤ len) :
+    load32 mem (org + UInt32.ofNat j) = wordAt n j := by
+  apply UInt32.toNat_inj.mp
+  rw [toNat_load32_of (f := fun k => byteAt n (j + k))
+    (fun k hk => by rw [add_ofNat_add]; exact h (j + k) (by omega))]
+  simp only [byteAt, wordAt, UInt8.toNat_ofNat', UInt32.toNat_ofNat', Nat.add_zero, Nat.pow_succ,
+    ← Nat.div_div_eq_div_mul]
+  simp only [Nat.reducePow] at *
+  omega
+
+/-- The word `k` of the words that follow the bytes `head` in a file is that word. -/
+theorem wordAt_after {head : List UInt8} {ws : List UInt32} {n : Nat}
+    (hn : natOfBytes (head ++ ws.flatMap wordBytes) = n) (k : Nat) (hk : k < ws.length) :
+    wordAt n (head.length + 4 * k) = ws[k] := by
+  have hlt := natOfBytes_lt head
+  rw [wordAt, ← hn, natOfBytes_append, Nat.pow_add, ← Nat.div_div_eq_div_mul,
+    Nat.add_mul_div_left _ _ (Nat.pow_pos (by decide)), Nat.div_eq_of_lt hlt,
+    Nat.zero_add, natOfBytes_words ws k hk, UInt32.ofNat_toNat]
 
 end LeanExe.RV32

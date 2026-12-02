@@ -46,15 +46,20 @@ to `0x600D0FFF` as devices: UART0, the RTC controller at `0x60008000`, timer gro
 
 A program that runs from SRAM: SRAM 1 holds the same bytes at `0x3FC80000` on the data bus and at
 `0x40380000` on the instruction bus, in the same order (TRM section 3.3.2 and Table 3.3-1), and the
-CPU fetches from it without the cache.  `sramImage` writes, after the setting of SP and the
-initialization, a copy of the program's words to `0x3FC80000` by stores of immediates, `copyWords`,
-one `SW` for each word with x5 at the middle of its 4 KiB block and the word built in x6, then
-`FENCE.I`, which makes the later instruction fetches observe the copy (the Zifencei chapter of the
-unprivileged specification), and `JALR x0` to `0x40380000`, where the generator placed the
-program.  The program's 128 KiB,
-`0x3FC80000` to `0x3FC9FFFF`, lie below its stack's limit `sramLimit`, `0x3FCA0000`, and
-`sramPlatform` names only the bytes from that limit to `stackTop` as Normal memory, so that no
-store of the program reaches its code.
+CPU fetches from it without the cache.  The image `sramImage` holds the program's words from the
+file's offset `sramProgOffset`, `0x400`, after the magic, the boot code, and zeros.  The boot code
+sets SP, runs the initialization, and copies the program's words from the flash's data-bus mapping
+at `0x3C000400` to `0x3FC80000` with a loop of `LW` and `SW`, `copyLoop`.  The data bus reads
+byte `k` of the flash at `0x3C000000 + k` through the same mapping as the instruction bus at
+`0x42000000 + k` (TRM section 3.3.3.1 and Table 3.3-2).  `FENCE.I` then makes the later
+instruction fetches observe the copy (the Zifencei chapter of the unprivileged specification), and
+`JALR x0` jumps to `0x40380000`, where the generator placed the program.  `sramImage` takes the
+room of the program's code, 128 KiB by default, and the pages of an area, none by default.  The
+room starts at `0x3FC80000` and ends at `sramEnd room`, which for the default room is `sramLimit`,
+`0x3FCA0000`.  Without an area the stack's limit is the room's end, and with one the area's
+header lies at the room's end and the stack's limit at the area's end.  `sramPlatform room` names
+only the bytes from the room's end to `stackTop` as Normal memory, so that no store of the program
+reaches its code.
 -/
 
 namespace TestSupport.RV32.Esp32c3
@@ -156,43 +161,77 @@ def sramCode : UInt32 := 0x40380000
 /-- The same bytes on the data bus, through which the copy writes the program. -/
 def sramCodeData : UInt32 := 0x3FC80000
 
-/-- The room of the program's code: 128 KiB. -/
+/-- The default room of the program's code: 128 KiB. -/
 def sramCodeSize : Nat := 0x20000
 
-/-- The stack's limit of a program in SRAM: the end of its code's room on the data bus. -/
+/-- The end on the data bus of a room of `room` bytes for the program's code. -/
+def sramEnd (room : Nat) : UInt32 := sramCodeData + UInt32.ofNat room
+
+/-- The stack's limit of a program in SRAM in the default room without an area: the end of the
+room on the data bus. -/
 def sramLimit : UInt32 := 0x3FCA0000
 
-/-- The Normal memory of a program in SRAM: from `sramLimit` to `stackTop`. -/
-def sramPlatform : Platform :=
-  { normal := fun b => b - sramLimit < stackTop - sramLimit, device := platform.device }
+theorem sramEnd_codeSize : sramEnd sramCodeSize = sramLimit := rfl
 
-/-- Stores of the words `ws` from the data-bus address `a + 4 i` on, `a` a multiple of 4096: for
-each word, its value in x6 by `movConst`, or x0 for 0, and `SW` at its offset from x5, which holds
-the middle of the word's 4 KiB block, set once for each block. -/
-def copyWords (a : Nat) : Nat → Option Nat → List UInt32 → List Instr
-  | _, _, [] => []
-  | i, cur, w :: ws =>
-      let addr := a + 4 * i
-      let blk := addr / 4096
-      let set := if cur = some blk then [] else liWord 5 (blk * 4096 + 2048)
-      set ++ movConst 6 w.toNat ++
-        [swImm (constReg 6 w.toNat) 5 (imm12 ((addr % 4096 : Nat) - 2048 : Int))] ++
-        copyWords a (i + 1) (some blk) ws
+/-- The Normal memory of a program in SRAM whose code has a room of `room` bytes: from the room's
+end to `stackTop`. -/
+def sramPlatform (room : Nat := sramCodeSize) : Platform :=
+  { normal := fun b => b - sramEnd room < stackTop - sramEnd room, device := platform.device }
 
-/-- The instructions of a direct-boot image whose program runs from SRAM: the setting of SP and the
-initialization of `B`, the copy of the program `prog` to `sramCodeData`, `FENCE.I`, and `JALR x0`
-to `sramCode`. -/
-def sramBoot (B : Boot) (prog : List Instr) : List Instr :=
-  B.start ++ B.init ++ copyWords sramCodeData.toNat 0 none (prog.map encode) ++
-    [.fencei] ++ liWord 5 sramCode.toNat ++ [.jalr 0 5 0]
+/-- The area's header of a program in SRAM whose code has a room of `room` bytes, for an area of
+`pages` pages: the room's end, and 0 without an area. -/
+def sramHeader (room pages : Nat) : UInt32 := if pages = 0 then 0 else sramEnd room
+
+/-- The stack's limit of that program: the area's end, and the room's end without an area. -/
+def sramLimitOf (room pages : Nat) : UInt32 :=
+  if pages = 0 then sramEnd room else sramEnd room + UInt32.ofNat (LeanExe.areaSize pages)
+
+theorem sramHeader_zero (room : Nat) : sramHeader room 0 = 0 := rfl
+
+theorem sramLimitOf_zero (room : Nat) : sramLimitOf room 0 = sramEnd room := rfl
+
+/-- The address at which the data bus maps the flash's first byte, read-only (TRM section 3.3.3.1
+and Table 3.3-2). -/
+def flashData : UInt32 := 0x3C000000
+
+/-- The offset of the program's first byte in the file of an image whose program runs from SRAM,
+after the magic and the boot code. -/
+def sramProgOffset : Nat := 0x400
+
+/-- The copy of `n` words from the flash's data bus at `flashData + sramProgOffset` to
+`sramCodeData`: x5 holds the source, x6 the destination, and x7 the destination's end, and each
+pass loads a word into x4, stores it, advances x5 and x6 by 4, and branches back while x6 differs
+from x7, so the loop copies at least one word. -/
+def copyLoop (n : Nat) : List Instr :=
+  liWord 5 (flashData.toNat + sramProgOffset) ++ liWord 6 sramCodeData.toNat ++
+    liWord 7 (sramCodeData.toNat + 4 * n) ++
+    [.lw 4 5 0, swImm 4 6 0, .addi 5 5 4, .addi 6 6 4, Instr.bTo (.bne 6 7) (-16)]
+
+/-- The boot code of a direct-boot image whose program of `n` words runs from SRAM: the setting of
+SP and the initialization of `B`, the copy of the program to `sramCodeData`, `FENCE.I`, and
+`JALR x0` to `sramCode`. -/
+def sramBoot (B : Boot) (n : Nat) : List Instr :=
+  B.start ++ B.init ++ copyLoop n ++ [.fencei] ++ liWord 5 sramCode.toNat ++ [.jalr 0 5 0]
+
+/-- The bytes of a direct-boot image whose program `prog` runs from SRAM: the magic and the boot
+code, zeros up to `sramProgOffset`, and the program's words. -/
+def sramBytes (B : Boot) (prog : List Instr) : List UInt8 :=
+  directBytes (sramBoot B prog.length) ++
+    List.replicate (sramProgOffset - (directBytes (sramBoot B prog.length)).length) 0 ++
+    imageBytes prog
 
 /-- The direct-boot image of step `k` of `m` from the state `s0`, run from SRAM, with the device
-window from `devBase` and no area. -/
-def sramImage (B : Boot) (m : Wasm.Module) (k : Nat) (s0 : List UInt64) : GenM (List UInt8) := do
-  let prog ← genProgram m k s0 sramCode sramLimit devBase 0 0 udivmod64
-  if 4 * prog.length > sramCodeSize then
-    throw s!"a program of {4 * prog.length} bytes exceeds the {sramCodeSize} bytes of its room"
-  return directBytes (sramBoot B prog)
+window from `devBase`, a room of `room` bytes for the program's code, and an area of `pages`
+pages, none when `pages` is 0. -/
+def sramImage (B : Boot) (m : Wasm.Module) (k : Nat) (s0 : List UInt64)
+    (room : Nat := sramCodeSize) (pages : Nat := 0) : GenM (List UInt8) := do
+  let prog ← genProgram m k s0 sramCode (sramLimitOf room pages) devBase (sramHeader room pages)
+    pages udivmod64
+  if 4 * prog.length > room then
+    throw s!"a program of {4 * prog.length} bytes exceeds the {room} bytes of its room"
+  if sramProgOffset < (directBytes (sramBoot B prog.length)).length then
+    throw s!"boot code beyond the program's offset {sramProgOffset}"
+  return sramBytes B prog
 
 /-- The bytes of `sramImage B m k s0` have the number `n` and the length `len`. -/
 def sramFileOk (B : Boot) (m : Wasm.Module) (k : Nat) (s0 : List UInt64) (n len : Nat) : Bool :=

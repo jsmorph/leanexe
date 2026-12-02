@@ -502,6 +502,7 @@ public import LeanExe.RV32.Isla.Profile
 public import LeanExe.RV32.Isla.Trace
 public import LeanExe.RV32.Isla.TraceDef
 public import LeanExe.RV32.Machine
+public import LeanExe.RV32.Parts
 public import LeanExe.RV32.Proof.Access
 public import LeanExe.RV32.Proof.Area
 public import LeanExe.RV32.Proof.Boot
@@ -523,6 +524,7 @@ public import LeanExe.RV32.Proof.Memory
 public import LeanExe.RV32.Proof.Ops
 public import LeanExe.RV32.Proof.Pages
 public import LeanExe.RV32.Proof.Pair
+public import LeanExe.RV32.Proof.Parts
 public import LeanExe.RV32.Proof.Program
 public import LeanExe.RV32.Proof.Prologue
 public import LeanExe.RV32.Proof.Relation

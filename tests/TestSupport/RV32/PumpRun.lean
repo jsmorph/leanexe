@@ -7,7 +7,8 @@ public import TestSupport.RV32.Pump
 /-!
 The run of the pump's image for the ESP32-C3 in the RV32 model, with the board's layout: the boot
 code at the direct-boot entry, the program's words where the copy places them at `sramCode`, SRAM 1
-from `sramCodeData` to the stack's top as memory, and the device space of the C3.  The far end
+from `sramCodeData` to the stack's top and the image file's bytes at the flash's data-bus mapping
+`flashData`, from which the copy loads, as memory, and the device space of the C3.  The far end
 plays UART0 and I2C0: a status read shows the input bytes not yet read, up to 127, and an empty
 transmit FIFO, except every fifth, which shows no input and 120 bytes to send.  A read of
 `I2C_INT_RAW_REG` shows TRANS_COMPLETE, and every other read 0.  At each pass of `main`'s loop
@@ -16,8 +17,8 @@ It counts the instructions of each kind of window and of each window that comput
 records the highest byte of the area that a store of `main` or the step reaches and the lowest SP.
 It also records the most instructions from the start of a chunk of an I2C transaction that ends
 with END to the start of the next chunk, the time in which I2C0 holds SCL low on the board and
-which its timeout of 32.8 ms bounds.  A jump to
-a trap stub, a `JAL x0` to itself, ends the run with an error.
+which its timeout of 32.8 ms bounds.  A jump to a trap stub, a `JAL x0` to itself, ends the run
+with an error.
 -/
 
 namespace TestSupport.RV32.PumpRun
@@ -28,9 +29,11 @@ open LeanExe.RV32 TestSupport.RV32.Esp32c3 TestSupport.RV32.Pump TestSupport.RV3
 def ramBase : UInt32 := sramCodeData
 
 /-- SRAM 1 from `ramBase` to `stackTop` as Normal memory, so that the copy's stores reach the
-program's room, and the devices of `platform`. -/
+program's room, the 8 MiB of the flash's data-bus mapping from `flashData`, from which the copy
+loads, and the devices of `platform`. -/
 def runPlatform : Platform :=
-  { normal := fun b => b - ramBase < stackTop - ramBase, device := platform.device }
+  { normal := fun b => b - ramBase < stackTop - ramBase || b - flashData < 0x800000
+    device := platform.device }
 
 def uartFifo : UInt32 := 0x60000000
 def uartStatus : UInt32 := 0x6000001C
@@ -92,8 +95,10 @@ def kind (s s' : PumpState) (v : UInt64) : String :=
 head at which the step has read all input or stopped, has no output pending, and shows its lines
 on the display, or the first difference from native Lean. -/
 def run (s0 : PumpState) (input : Array UInt8) (limit : Nat) : Except String Counts := do
+  let file ← pumpImage s0
   let prog ← pumpProgram s0
-  let boot := sramBoot pumpBoot prog
+  let flash := ByteArray.mk file.toArray
+  let boot := sramBoot pumpBoot prog.length
   let words := pumpWords s0
   let mut code : Std.HashMap UInt32 Instr := {}
   for (i, k) in boot.zipIdx do
@@ -155,6 +160,7 @@ def run (s0 : PumpState) (input : Array UInt8) (limit : Nat) : Except String Cou
     let st : State :=
       { regs := fun r => regs[r.val]!, pc,
         mem := fun a => if a - ramBase < UInt32.ofNat size then ram.get! (a - ramBase).toNat
+          else if a - flashData < UInt32.ofNat flash.size then flash.get! (a - flashData).toNat
           else 0,
         trace := [], reads := 0 }
     let (dev, far') := match i with
