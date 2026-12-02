@@ -101,4 +101,82 @@ decreasing_by
 
 end
 
+/-- The forms that `costOne` charges their instructions from `instrSize`: every form but a construct, a
+call, and a division. -/
+def plainForm : Instruction → Bool
+  | .block .. | .loop .. | .iff .. | .call _ | .divUI64 | .remUI64 => false
+  | _ => true
+
+theorem costOne_plain {f : Nat} {m : Module} {st : Store α} {s : Locals} {ar : List Nat}
+    {inst : Instruction} {env : HostEnv α} (h : plainForm inst = true) :
+    costOne (f + 1) m st s ar inst env = (instrSize (fun _ => none) ar 0 inst).1 := by
+  rw [costOne.eq_def]
+  split <;> simp_all [plainForm]
+
+theorem costExec_nil {fuel : Nat} {m : Module} {st : Store α} {s : Locals} {ar : List Nat}
+    {env : HostEnv α} : costExec fuel m st s ar [] env = 0 := by
+  rw [costExec.eq_def]
+
+theorem costExec_cons {fuel : Nat} {m : Module} {st : Store α} {s : Locals} {ar : List Nat}
+    {i : Instruction} {rest : Program} {env : HostEnv α} :
+    costExec fuel m st s ar (i :: rest) env = costOne fuel m st s ar i env +
+      match Wasm.execOne fuel m st s i env with
+      | .Fallthrough st' s' => costExec fuel m st' s' ar rest env
+      | _ => 0 := by
+  rw [costExec.eq_def]
+
+theorem costOne_block {f pa ra : Nat} {m : Module} {st : Store α} {s : Locals} {ar : List Nat}
+    {body : Program} {pt rt : List ValueType} {env : HostEnv α} :
+    costOne (f + 1) m st s ar (.block pa ra body pt rt) env =
+      costExec f m st s (ra :: ar) body env := by
+  rw [costOne.eq_def]
+
+theorem costOne_loop {f pa ra : Nat} {m : Module} {st : Store α} {s : Locals} {ar : List Nat}
+    {body : Program} {pt rt : List ValueType} {env : HostEnv α} :
+    costOne (f + 1) m st s ar (.loop pa ra body pt rt) env = costExec f m st s (0 :: ar) body env +
+      match Wasm.exec f m st s body env with
+      | .Break 0 r' s' =>
+        costOne f m r' { s' with values := s'.values.take pa ++ s.values.drop pa } ar
+          (.loop pa ra body pt rt) env
+      | _ => 0 := by
+  rw [costOne.eq_def]
+
+theorem costOne_iff {f pa ra : Nat} {m : Module} {st : Store α} {s : Locals} {ar : List Nat}
+    {thn els : Program} {pt rt : List ValueType} {env : HostEnv α} {c : UInt32}
+    {vs : List Value} (hv : s.values = .i32 c :: vs) :
+    costOne (f + 1) m st s ar (.iff pa ra thn els pt rt) env =
+      3 + if c ≠ 0 then costExec f m st { s with values := vs } (ra :: ar) thn env + 1
+        else costExec f m st { s with values := vs } (ra :: ar) els env := by
+  rw [costOne.eq_def]
+  simp only [hv]
+
+theorem costOne_call {f id : Nat} {m : Module} {st : Store α} {s : Locals} {ar : List Nat}
+    {env : HostEnv α} :
+    costOne (f + 1) m st s ar (.call id) env = callCost m id + costRun f m id st s.values env := by
+  rw [costOne.eq_def]
+
+theorem costRun_some {fuel id : Nat} {m : Module} {st : Store α} {params : List Value}
+    {env : HostEnv α} {f : Function} (hi : m.imports[id]? = none)
+    (hf : m.funcs[id - m.imports.length]? = some f) :
+    costRun fuel m id st params env = frameCost f +
+      costExec fuel m st (f.toLocals (params.take f.numParams).reverse) [f.results.length] f.body
+        env := by
+  rw [costRun.eq_def]
+  simp only [hi, hf]
+
+theorem costOne_divUI64 {f : Nat} {m : Module} {st : Store α} {s : Locals} {ar : List Nat}
+    {env : HostEnv α} : costOne (f + 1) m st s ar .divUI64 env = 9 + divBound := by
+  rw [costOne.eq_def]
+
+theorem costOne_remUI64 {f : Nat} {m : Module} {st : Store α} {s : Locals} {ar : List Nat}
+    {env : HostEnv α} : costOne (f + 1) m st s ar .remUI64 env = 9 + divBound := by
+  rw [costOne.eq_def]
+
+theorem le_costOne_plain {n f : Nat} {m : Module} {st : Store α} {s : Locals} {ar : List Nat}
+    {inst : Instruction} {env : HostEnv α} (h : plainForm inst = true)
+    (hn : n = (instrSize (fun _ => none) ar 0 inst).1) :
+    n ≤ costOne (f + 1) m st s ar inst env := by
+  rw [costOne_plain h, hn]
+  exact Nat.le_refl _
+
 end LeanExe.RV32

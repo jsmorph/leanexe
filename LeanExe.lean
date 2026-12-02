@@ -500,12 +500,14 @@ public import LeanExe.RV32.Isla.Profile
 public import LeanExe.RV32.Isla.Trace
 public import LeanExe.RV32.Isla.TraceDef
 public import LeanExe.RV32.Machine
+public import LeanExe.RV32.Proof.Forms
 public import LeanExe.RV32.Proof.Machine
 public import LeanExe.RV32.Proof.Memory
 public import LeanExe.RV32.Proof.Relation
 public import LeanExe.RV32.Proof.Slots
 public import LeanExe.RV32.Proof.Sim
 public import LeanExe.RV32.Proof.Step
+public import LeanExe.RV32.Proof.Store
 public import LeanExe.RV32.Proof.Straight
 public import LeanExe.Runtime.Defs
 public import LeanExe.Runtime.FreeList
