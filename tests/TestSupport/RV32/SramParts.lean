@@ -58,7 +58,8 @@ theorem sramFileOk_parts {B : Boot} {m : Wasm.Module} {k : Nat} {s0 : List UInt6
   have ho : ¬ sramProgOffset < (directBytes (sramBoot B is.length)).length := by omega
   have himg : sramImage B m k s0 = .ok (sramBytes B is) := by
     unfold sramImage
-    simp [hg, hs, ho, bind, Except.bind, pure, Except.pure]
+    simp [sramLimitOf_zero, sramEnd_codeSize, sramHeader_zero, hg, hs, ho, bind, Except.bind, pure,
+      Except.pure]
   have hhlen : (sramHeadBytes B is.length).length = sramProgOffset := by
     rw [sramHeadBytes, List.length_append, List.length_replicate]
     omega

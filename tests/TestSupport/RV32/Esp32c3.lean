@@ -53,10 +53,13 @@ at `0x3C000400` to `0x3FC80000` with a loop of `LW` and `SW`, `copyLoop`.  The d
 byte `k` of the flash at `0x3C000000 + k` through the same mapping as the instruction bus at
 `0x42000000 + k` (TRM section 3.3.3.1 and Table 3.3-2).  `FENCE.I` then makes the later
 instruction fetches observe the copy (the Zifencei chapter of the unprivileged specification), and
-`JALR x0` jumps to `0x40380000`, where the generator placed the program.  The program's 128 KiB,
-`0x3FC80000` to `0x3FC9FFFF`, lie below its stack's limit `sramLimit`, `0x3FCA0000`, and
-`sramPlatform` names only the bytes from that limit to `stackTop` as Normal memory, so that no
-store of the program reaches its code.
+`JALR x0` jumps to `0x40380000`, where the generator placed the program.  `sramImage` takes the
+room of the program's code, 128 KiB by default, and the pages of an area, none by default.  The
+room starts at `0x3FC80000` and ends at `sramEnd room`, which for the default room is `sramLimit`,
+`0x3FCA0000`.  Without an area the stack's limit is the room's end, and with one the area's
+header lies at the room's end and the stack's limit at the area's end.  `sramPlatform room` names
+only the bytes from the room's end to `stackTop` as Normal memory, so that no store of the program
+reaches its code.
 -/
 
 namespace TestSupport.RV32.Esp32c3
@@ -158,15 +161,34 @@ def sramCode : UInt32 := 0x40380000
 /-- The same bytes on the data bus, through which the copy writes the program. -/
 def sramCodeData : UInt32 := 0x3FC80000
 
-/-- The room of the program's code: 128 KiB. -/
+/-- The default room of the program's code: 128 KiB. -/
 def sramCodeSize : Nat := 0x20000
 
-/-- The stack's limit of a program in SRAM: the end of its code's room on the data bus. -/
+/-- The end on the data bus of a room of `room` bytes for the program's code. -/
+def sramEnd (room : Nat) : UInt32 := sramCodeData + UInt32.ofNat room
+
+/-- The stack's limit of a program in SRAM in the default room without an area: the end of the
+room on the data bus. -/
 def sramLimit : UInt32 := 0x3FCA0000
 
-/-- The Normal memory of a program in SRAM: from `sramLimit` to `stackTop`. -/
-def sramPlatform : Platform :=
-  { normal := fun b => b - sramLimit < stackTop - sramLimit, device := platform.device }
+theorem sramEnd_codeSize : sramEnd sramCodeSize = sramLimit := rfl
+
+/-- The Normal memory of a program in SRAM whose code has a room of `room` bytes: from the room's
+end to `stackTop`. -/
+def sramPlatform (room : Nat := sramCodeSize) : Platform :=
+  { normal := fun b => b - sramEnd room < stackTop - sramEnd room, device := platform.device }
+
+/-- The area's header of a program in SRAM whose code has a room of `room` bytes, for an area of
+`pages` pages: the room's end, and 0 without an area. -/
+def sramHeader (room pages : Nat) : UInt32 := if pages = 0 then 0 else sramEnd room
+
+/-- The stack's limit of that program: the area's end, and the room's end without an area. -/
+def sramLimitOf (room pages : Nat) : UInt32 :=
+  if pages = 0 then sramEnd room else sramEnd room + UInt32.ofNat (LeanExe.areaSize pages)
+
+theorem sramHeader_zero (room : Nat) : sramHeader room 0 = 0 := rfl
+
+theorem sramLimitOf_zero (room : Nat) : sramLimitOf room 0 = sramEnd room := rfl
 
 /-- The address at which the data bus maps the flash's first byte, read-only (TRM section 3.3.3.1
 and Table 3.3-2). -/
@@ -199,11 +221,14 @@ def sramBytes (B : Boot) (prog : List Instr) : List UInt8 :=
     imageBytes prog
 
 /-- The direct-boot image of step `k` of `m` from the state `s0`, run from SRAM, with the device
-window from `devBase` and no area. -/
-def sramImage (B : Boot) (m : Wasm.Module) (k : Nat) (s0 : List UInt64) : GenM (List UInt8) := do
-  let prog ← genProgram m k s0 sramCode sramLimit devBase 0 0 udivmod64
-  if 4 * prog.length > sramCodeSize then
-    throw s!"a program of {4 * prog.length} bytes exceeds the {sramCodeSize} bytes of its room"
+window from `devBase`, a room of `room` bytes for the program's code, and an area of `pages`
+pages, none when `pages` is 0. -/
+def sramImage (B : Boot) (m : Wasm.Module) (k : Nat) (s0 : List UInt64)
+    (room : Nat := sramCodeSize) (pages : Nat := 0) : GenM (List UInt8) := do
+  let prog ← genProgram m k s0 sramCode (sramLimitOf room pages) devBase (sramHeader room pages)
+    pages udivmod64
+  if 4 * prog.length > room then
+    throw s!"a program of {4 * prog.length} bytes exceeds the {room} bytes of its room"
   if sramProgOffset < (directBytes (sramBoot B prog.length)).length then
     throw s!"boot code beyond the program's offset {sramProgOffset}"
   return sramBytes B prog

@@ -166,29 +166,23 @@ def pumpPages : Nat := 1
 def pumpCodeRoom : Nat := 0x40000
 
 /-- The area's header: the end of the room of the program's code on the data bus. -/
-def pumpHeader : UInt32 := sramCodeData + UInt32.ofNat pumpCodeRoom
+def pumpHeader : UInt32 := sramHeader pumpCodeRoom pumpPages
 
 /-- The stack's limit: the end of the area. -/
-def pumpLimit : UInt32 := pumpHeader + UInt32.ofNat (LeanExe.areaSize pumpPages)
+def pumpLimit : UInt32 := sramLimitOf pumpCodeRoom pumpPages
 
 /-- The layout: the setup of the area, then the watchdogs' initialization and I2C0's. -/
 def pumpBoot : Boot :=
   { boot with init := setupCode pumpHeader pumpPages pumpCompiled.module ++ init ++ i2cInit }
 
-/-- The program from `s0`, placed at `sramCode`. -/
+/-- The program from `s0`, placed at `sramCode`, which `pumpImage` holds. -/
 def pumpProgram (s0 : PumpState) : GenM (List Instr) :=
   genProgram pumpCompiled.module pumpIndex (pumpWords s0) sramCode pumpLimit devBase pumpHeader
     pumpPages udivmod64
 
-/-- The bytes of the image from `s0`, run from SRAM: the boot code, which copies the program from
-the flash's data bus, and the program's words from `sramProgOffset`. -/
-def pumpImage (s0 : PumpState) : GenM (List UInt8) := do
-  let prog ← pumpProgram s0
-  if 4 * prog.length > pumpCodeRoom then
-    throw s!"a program of {4 * prog.length} bytes exceeds the {pumpCodeRoom} bytes of its room"
-  if sramProgOffset < (directBytes (sramBoot pumpBoot prog.length)).length then
-    throw s!"boot code beyond the program's offset {sramProgOffset}"
-  return sramBytes pumpBoot prog
+/-- The bytes of the image from `s0`, run from SRAM with the room `pumpCodeRoom` and the area. -/
+def pumpImage (s0 : PumpState) : GenM (List UInt8) :=
+  sramImage pumpBoot pumpCompiled.module pumpIndex (pumpWords s0) pumpCodeRoom pumpPages
 
 /-- The address of the loop's head of the image from `s0`. -/
 def pumpHead (s0 : PumpState) : UInt32 :=

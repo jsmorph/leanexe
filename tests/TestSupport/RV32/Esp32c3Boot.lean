@@ -126,6 +126,7 @@ theorem sramFileOk_ok {B : Boot} {m : Wasm.Module} {k : Nat} {s0 : List UInt64} 
     unfold sramImage at hb
     rw [except_bind_ok] at hb
     obtain ⟨prog, hg, hb⟩ := hb
+    rw [sramLimitOf_zero, sramEnd_codeSize, sramHeader_zero] at hg
     by_cases hs : 4 * prog.length > sramCodeSize
     · simp [hs, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at hb
     · by_cases ho : sramProgOffset < (directBytes (sramBoot B prog.length)).length
@@ -516,8 +517,8 @@ theorem ram_sram {b : UInt32} (h1 : 0x3FCA0000 ≤ b.toNat) (h2 : b.toNat < 0x3F
     Ram sramPlatform b := by
   have := toNat_lt32 b
   refine ⟨?_, ?_⟩
-  · simp only [sramPlatform, sramLimit, stackTop, decide_eq_true_eq, UInt32.lt_iff_toNat_lt,
-      UInt32.toNat_sub, UInt32.reduceToNat, UInt32.reduceSub]
+  · simp only [sramPlatform, sramEnd_codeSize, sramLimit, stackTop, decide_eq_true_eq,
+      UInt32.lt_iff_toNat_lt, UInt32.toNat_sub, UInt32.reduceToNat, UInt32.reduceSub]
     omega
   · simp only [sramPlatform, platform, devBase, decide_eq_false_iff_not, UInt32.lt_iff_toNat_lt,
       UInt32.toNat_sub, UInt32.reduceToNat]
