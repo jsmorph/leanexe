@@ -17,7 +17,8 @@ premise of `int_replies`.
 `int_board_prefix` holds for every image whose bytes pass the kernel's check `hk`.  For every
 sequence `σ` of the values that device reads return, every number `N` of windows below `2 ^ 64`,
 every code map that holds the file's words in flash and the program's words at `sramCode`, and
-every state at the direct boot's entry, the model reaches `sramCode` under `platform` with the
+every state at the direct boot's entry whose memory holds the file's bytes at the flash's
+data-bus mapping, the model reaches `sramCode` under `bootPlatform` with the
 initialization's accesses, and from there, under `sramPlatform`, the loop's head with the accesses
 `w` of the first `N` windows appended, whose reads take the values of `σ` after the
 initialization's two.  The bytes that `w` writes to `UART_FIFO_REG` begin the replies of `specRun`
@@ -89,7 +90,8 @@ theorem devBus_writeOf_ne (dev : UInt32) (r r' : UInt64) (v : UInt32) (hr : r.to
 /-- The integer sum on the ESP32-C3 board from reset, for every image whose bytes pass the
 kernel's check `hk`: for every sequence `σ` of the values that device reads return, every number
 `N` of windows below `2 ^ 64`, every code map that holds the file's words in flash and the
-program's words at `sramCode`, and every state at the direct boot's entry, the model reaches
+program's words at `sramCode`, and every state at the direct boot's entry whose memory holds the
+file's bytes at the flash's data-bus mapping, the model reaches
 `sramCode` with the initialization's accesses and then the loop's head with the accesses `w` of
 the first `N` windows appended.  The bytes that `w` writes to `UART_FIFO_REG` begin the replies to
 the complete lines of the bytes that it reads there, the replies not yet written are a suffix of
@@ -101,12 +103,12 @@ theorem int_board_prefix {n len : Nat}
     ∃ prog, genProgram intCompiled.module 15 (intWords intInit) sramCode sramLimit devBase 0
         udivmod64 = .ok prog ∧
       ∀ code : UInt32 → Option UInt32, Flash code n len → CodeAt code sramCode prog →
-      ∀ b : State, Reset entry b →
+      ∀ b : State, Reset entry b → FlashData b n len →
         let w := windows (reqTrace (devBus devBase) intTick intInit (fun j => σ (j + 2))) N
         let bs := (dataIn (devBus devBase) intUart w).map UInt64.toUInt8
         let replies := (specRun (0, 0) (completeLines bs)).map replyOf
         let st := (reqRun intTick intInit (fun j => σ (j + 2)) (N + 1)).state
-        ∃ t, Reach platform σ code b t ∧ t.pc = sramCode ∧ t.trace = initTrace intOps σ ∧
+        ∃ t, Reach bootPlatform σ code b t ∧ t.pc = sramCode ∧ t.trace = initTrace intOps σ ∧
           ∃ s, Reach sramPlatform σ code t s ∧ s.pc = intHead ∧
             s.trace = initTrace intOps σ ++ w ∧
             dataOut (devBus devBase) intUart w <+: replies.flatten ∧
@@ -116,9 +118,9 @@ theorem int_board_prefix {n len : Nat}
             ∃ rest, dataOut (devBus devBase) intUart w ++ rest = replies.flatten ∧
               rest <:+ replies.getLastD [] := by
   obtain ⟨prog, hg, -, -, -⟩ := sramFileOk_ok hk
-  refine ⟨prog, hg, fun code hf hcode b hb => ?_⟩
+  refine ⟨prog, hg, fun code hf hcode b hb hd => ?_⟩
   intro w bs replies st
-  obtain ⟨prog', hg', t, r, p, sp, tr, rd, -⟩ := int_boot (σ := σ) hk hf b hb
+  obtain ⟨prog', hg', t, r, p, sp, tr, rd, -⟩ := int_boot (σ := σ) hk hf b hb hd
   rw [hg, Except.ok.injEq] at hg'
   subst hg'
   obtain ⟨hal, hdev, hfit, hstk, hsr⟩ :=
