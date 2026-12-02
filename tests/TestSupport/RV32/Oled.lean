@@ -39,14 +39,31 @@ driver writes its bytes to `I2C_DATA_REG`, then the commands to `I2C_COMD0_REG` 
 `I2C_CTR_REG` with `I2C_TRANS_START`, reads `I2C_INT_RAW_REG` until END_DETECT, TRANS_COMPLETE,
 or an error bit (NACK, ARBITRATION_LOST, TIME_OUT, SCL_ST_TO, SCL_MAIN_ST_TO) is set (Register
 28.22), and clears the interrupt bits.  Before the first chunk it resets the TX FIFO and writes
-`I2C_CONF_UPGATE` (section 28.5.4.2, steps 4 to 7).  At its start the driver clears the bus: it
-resets I2C0's SCL state machine and sends 9 SCL pulses so that a slave that holds SDA low releases
-it (section 28.4.4).  After a chunk that ended with an error bit, it starts again from the
-controller's initialization.  ESP-IDF and esp-hal reset the whole peripheral after an error on the
-C3, since its `I2C_FSM_RST` does not reliably reset the state machine.  The system register of that
-reset lies beyond the requests' window, so this driver cannot.  The position `t` within the
-transaction is `64 c + s` for chunk `c` and step `s`: `s < 32` a byte, 32 to 34 the commands, 35
-the start, 36 the reads, 37 the clearing, 40 and 41 the FIFO reset, and 42 the update bit.
+`I2C_CONF_UPGATE` (section 28.5.4.2, steps 4 to 7).
+
+At its start and after every chunk that ended with an error bit, the driver clears the bus,
+transaction 1, whose requests `clearReq` gives.  It starts 9 SCL pulses so that a slave that holds
+SDA low releases it (section 28.4.4), reads `I2C_SCL_SP_CONF_REG` 256 times as a wait, and ends the
+pulses with the count 0 and `I2C_CONF_UPGATE`, as esp-hal v1.2.0 does when its bus clear does not
+finish.  It then sends a flush from the byte `0xFF` in the reset FIFO: RSTART, WRITE of one byte
+without the acknowledgment check, and STOP, followed by another 256 reads.  The pulses take 0.45 ms
+and the flush about 1 ms at 20 kHz, and 256 windows take at least 1.3 ms when a window takes 5 us,
+where the integer sum's windows take about 0.45 ms.  ESP-IDF and esp-hal reset the whole peripheral
+after an error on the C3, since its `I2C_FSM_RST` does not reliably reset the state machine, but the
+system register of that reset lies beyond the requests' window.  Tests on the board determined the
+sequence.  After an error that left SDA held low, `I2C_SCL_RST_SLV_EN` stayed 1, and the next
+transaction hung without an end or error bit until the count 0 ended the pulses, so the driver waits
+a fixed number of reads instead of reading until that bit is 0.  With `I2C_FSM_RST` before the
+pulses of every restart, every transaction failed, so the driver does not use it.  After a NACK, the
+controller kept the next byte of the aborted chunk and sent it first in every later transaction, so
+that the display saw a wrong address.  Neither the FIFO reset nor `I2C_FSM_RST` cleared that byte,
+and a transaction of two bytes without the acknowledgment check took only one from the FIFO.  The
+flush sends the kept byte, or, when no byte is kept, the byte `0xFF`, a read of the reserved address
+`0x7F`.
+
+The position `t` within a transaction from 2 is `64 c + s` for chunk `c` and step `s`:
+`s < 32` a byte, 32 to 34 the commands, 35 the start, 36 the reads, 37 the clearing, 40 and 41 the
+FIFO reset, and 42 the update bit.
 
 The interface: a program keeps an `Oled`, from `oledInit`, in its state and gives the driver three
 lines of 12 characters, each as two words, characters 0 to 7 in the first from its low byte and 8
@@ -210,14 +227,13 @@ SCL_MAIN_ST_TO. -/
 @[inline] def errBits : UInt64 := 0x6520
 
 /-- The value `v` that the last request read, when that request was the driver's read: in the bus
-clear, `I2C_SCL_SP_CONF_REG`, whose `I2C_SCL_RST_SLV_EN` is 0 once the pulses are sent, which
-moves to the next step; in a transaction, `I2C_INT_RAW_REG`, where a bit of `endBits` moves to the
-clearing step and an error bit also sets `err`, with the chunk counted in `acks`. -/
+clear, `I2C_SCL_SP_CONF_REG`, whose value the driver does not use; in a transaction,
+`I2C_INT_RAW_REG`, where a bit of `endBits` moves to the clearing step and an error bit also sets
+`err`, with the chunk counted in `acks`. -/
 @[inline] def oledTake (d : Oled) (v : UInt64) : Oled :=
   if d.rd == 1 then
     let c := d.ctl ^^^ 0x1000000
-    if d.job == 1 then
-      if v &&& 1 == 0 then { d with ctl := c + 0x100 } else { d with ctl := c }
+    if d.job == 1 then { d with ctl := c }
     else if v &&& errBits != 0 then
       { d with ctl := (c + 0x100) ||| 0x20000000, acks := d.acks + 0x100000000 }
     else if v &&& endBits != 0 then { d with ctl := c + 0x100, acks := d.acks + 1 }
@@ -227,18 +243,41 @@ clearing step and an error bit also sets `err`, with the chunk counted in `acks`
 /-- The number of bytes of chunk `c` of a transaction of `len` bytes. -/
 @[inline] def chunkLen (len c : UInt64) : UInt64 := if len - 32 * c < 32 then len - 32 * c else 32
 
+/-- The request at the position `t` of the bus clear's pulses: it starts 9 SCL pulses
+(`I2C_SCL_SP_CONF_REG` `0x13`, TRM section 28.4.4) and synchronizes at the positions 40 and 41,
+waits through 256 reads of `I2C_SCL_SP_CONF_REG` at 42 to 297, and ends the pulses with the count
+0 and synchronizes again at 298 and 299. -/
+@[inline] def clearPulse (t : UInt64) : UInt64 :=
+  if t == 40 then writeReq 0x4C20 0x13
+  else if t == 41 then writeReq 0x4C01 0xB1B
+  else if t < 298 then readReq 0x4C20
+  else if t == 298 then writeReq 0x4C20 0x10
+  else writeReq 0x4C01 0xB1B
+
+/-- The request at the position `t` of the bus clear's flush: it resets the TX FIFO, writes the
+byte `0xFF`, the commands RSTART, WRITE 1 without the acknowledgment check, and STOP,
+synchronizes, and starts the flush at the positions 300 to 307, waits through 256 reads of
+`I2C_SCL_SP_CONF_REG` at 308 to 563, and clears the interrupt bits at 564. -/
+@[inline] def clearFlush (t : UInt64) : UInt64 :=
+  if t == 300 then writeReq 0x4C06 0x608B
+  else if t == 301 then writeReq 0x4C06 0x408B
+  else if t == 302 then writeReq 0x4C07 0xFF
+  else if t == 303 then writeReq 0x4C16 0x3000
+  else if t == 304 then writeReq 0x4C17 0x801
+  else if t == 305 then writeReq 0x4C18 0x1000
+  else if t == 306 then writeReq 0x4C01 0xB1B
+  else if t == 307 then writeReq 0x4C01 0x33B
+  else if t < 564 then readReq 0x4C20
+  else writeReq 0x4C09 0x3FFFF
+
+/-- The request at the position `t` of the bus clear, transaction 1: the pulses, then the
+flush. -/
+@[inline] def clearReq (t : UInt64) : UInt64 := if t < 300 then clearPulse t else clearFlush t
+
 /-- The request at the position `t` of transaction `j` of `len` bytes whose line's text is `ta`,
-`tb`.  The bus clear, transaction 1, resets I2C0's SCL state machine (`I2C_FSM_RST`), sends 9 SCL
-pulses (`I2C_SCL_SP_CONF_REG` `0x13`, TRM section 28.4.4), synchronizes, reads until the pulses
-are sent, synchronizes again, and clears the interrupt bits, at the positions 40 to 45. -/
+`tb`, with the bus clear's requests from `clearReq`. -/
 def hwReq (j ta tb len t : UInt64) : UInt64 :=
-  if j == 1 then
-    if t == 40 then writeReq 0x4C01 0x71B
-    else if t == 41 then writeReq 0x4C20 0x13
-    else if t == 42 then writeReq 0x4C01 0xB1B
-    else if t == 43 then readReq 0x4C20
-    else if t == 44 then writeReq 0x4C01 0xB1B
-    else writeReq 0x4C09 0x3FFFF
+  if j == 1 then clearReq t
   else
     let c := t >>> 6
     let s := t &&& 63
@@ -260,7 +299,7 @@ def hwReq (j ta tb len t : UInt64) : UInt64 :=
 when the chunk ended with an error bit; `0xFFFF` after the transaction's last step.  A read's step
 stays, since `oledTake` moves past it. -/
 def hwNext (j len t err : UInt64) : UInt64 :=
-  if j == 1 then (if t == 43 then t else if t == 45 then 0xFFFF else t + 1)
+  if j == 1 then (if t == 564 then 0xFFFF else t + 1)
   else
     let c := t >>> 6
     let s := t &&& 63
@@ -300,7 +339,7 @@ starts again from the bus clear, with no line shown. -/
   let t' := hwNext j len t d.err
   if t' == 0xFFFF then
     let c := d.ctl &&& (0xE000000 : UInt64)
-    if d.err == 1 then ({ d with ctl := withJob 0 2 }, r)
+    if d.err == 1 then ({ d with ctl := withJob 0 1 }, r)
     else if j < 10 then ({ d with ctl := withJob c (j + 1) }, r)
     else if j == 10 then ({ d with ctl := c }, r)
     else if j == 11 then ({ d with ctl := c ||| 0x2000000, s1a := d.ta, s1b := d.tb }, r)

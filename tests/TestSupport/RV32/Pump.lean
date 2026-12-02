@@ -31,10 +31,10 @@ between two chunks, and a computation there outlasts the controller's timeout an
 transfer.
 
 The image runs from SRAM 1, into which its boot code copies the program from the flash's data
-bus.  The program from `pumpInit` takes 65,368 instructions, more than the default 128 KiB room of
-`sramImage`, so its room is the 256 KiB from `sramCodeData`, `0x40380000` on the instruction bus.
-The area of the program's linear memory, one page and its header, follows from `0x3FCC0000`, and
-the stack runs from `stackTop` down to the area's end at `0x3FCD1000`, 45,056 bytes.
+bus.  The program from `pumpInit` takes 65,646 instructions, more than the default 128 KiB room of
+`sramImage`, so its room is the 272 KiB from `sramCodeData`, `0x40380000` on the instruction bus.
+The area of the program's linear memory, one page and its header, follows from `0x3FCC4000`, and
+the stack runs from `stackTop` down to the area's end at `0x3FCD5000`, 28,672 bytes.
 -/
 
 namespace TestSupport.RV32.Pump
@@ -193,8 +193,9 @@ def pumpIndex : Nat := 45
 /-- The area's pages. -/
 def pumpPages : Nat := 1
 
-/-- The room of the program's code: 256 KiB. -/
-def pumpCodeRoom : Nat := 0x40000
+/-- The room of the program's code: 272 KiB, which holds the program with about 15 KiB to spare
+and leaves 28,672 bytes for the stack above the area. -/
+def pumpCodeRoom : Nat := 0x44000
 
 /-- The area's header: the end of the room of the program's code on the data bus. -/
 def pumpHeader : UInt32 := sramHeader pumpCodeRoom pumpPages

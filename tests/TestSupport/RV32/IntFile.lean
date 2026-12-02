@@ -38,12 +38,13 @@ def intFns : List Nat := [15, 2, 7, 8, 14, 3, 13, 6, 10, 11, 12, 5, 4, 9]
 
 /-- The functions that the reached functions' calls name, in the order of `callTargets`. -/
 def intTargets : List Nat :=
-  [2, 7, 8, 2, 7, 8, 2, 2, 14, 14, 3, 13, 13, 2, 2, 3, 3, 3, 3, 2, 3, 3, 3, 3, 6, 3, 3, 3, 2, 3,
-    3, 3, 10, 10, 11, 11, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 5, 4, 10, 9, 10, 11]
+  [2, 7, 8, 2, 7, 8, 2, 2, 14, 14, 3, 13, 13, 2, 2, 3, 3, 3, 3, 2, 3, 3, 3, 3, 6, 3, 3, 2, 3, 3,
+    3, 3, 3, 3, 3, 3, 3, 3, 2, 3, 3, 10, 10, 11, 11, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12,
+    12, 5, 4, 10, 9, 10, 11]
 
 /-- The sizes of the functions of `intFns` in instructions. -/
 def intSizes : List Nat :=
-  [14351, 33, 1378, 1040, 735, 111, 643, 1222, 897, 173, 204, 4163, 1159, 877]
+  [14141, 33, 1909, 997, 735, 111, 643, 1222, 897, 173, 204, 4163, 1159, 877]
 
 theorem int_reached :
     reachedOk intCompiled.moduleStated 15 intFns intTargets = true := by

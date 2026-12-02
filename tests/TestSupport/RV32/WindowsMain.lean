@@ -9,6 +9,7 @@ public import TestSupport.RV32.SifiveBms
 public import TestSupport.RV32.Esp32c3Oled
 public import TestSupport.RV32.IntSum
 public import TestSupport.RV32.PumpRun
+public import TestSupport.RV32.OledNack
 
 @[expose] public section
 
@@ -31,8 +32,9 @@ of window, and exits with status 1 on a difference.
 `tests/TestSupport/RV32/Esp32c3.lean`, and of the display's probe (`probe-esp32c3`) and the display
 (`oled-esp32c3`) and of the last line (`num-esp32c3`, and `num-sram-esp32c3` through I2C0 and run
 from SRAM) from `tests/TestSupport/RV32/Esp32c3Oled.lean`, of the integer sum
-(`int-sram-esp32c3`) from `tests/TestSupport/RV32/IntSum.lean`, and of the pump's posterior
-(`pump-esp32c3`, and `pump-bound-esp32c3` from the counts of 249 lines) from
+(`int-sram-esp32c3`) from `tests/TestSupport/RV32/IntSum.lean`, of the test of the display's
+restart (`nack-sram-esp32c3`) from `tests/TestSupport/RV32/OledNack.lean`, and of the pump's
+posterior (`pump-esp32c3`, and `pump-bound-esp32c3` from the counts of 249 lines) from
 `tests/TestSupport/RV32/Pump.lean`.
 `rv32-windows pump INPUT OUTPUT LIMIT [C0 C1]` runs the pump's image on the bytes of INPUT for at
 most LIMIT steps, from the counts C0 and C1 when given, with the run of
@@ -148,6 +150,9 @@ def main (args : List String) : IO UInt32 := do
   | ["image", "int-sram-esp32c3", file] =>
       writeImage "int-sram-esp32c3" file TestSupport.RV32.IntSum.intImage
         TestSupport.RV32.IntSum.intHead
+  | ["image", "nack-sram-esp32c3", file] =>
+      writeImage "nack-sram-esp32c3" file TestSupport.RV32.Esp32c3Oled.nackImage
+        TestSupport.RV32.Esp32c3Oled.nackHead
   | ["image", "pump-esp32c3", file] =>
       writeImage "pump-esp32c3" file
         (TestSupport.RV32.Pump.pumpImage TestSupport.RV32.Pump.pumpInit)
