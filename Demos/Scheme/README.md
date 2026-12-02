@@ -58,12 +58,11 @@ The theorems leave these points open.  The machine meets the reference semantics
 
 ## The command line
 
-`Demos/Scheme/leanscheme` runs the compiled interpreter on the program that standard input holds and prints the value of its last form after the program's output.  It calls the export `run` of `build/verified/scheme.wasm` in mode 2 in the Wasmtime host, and the file theorems of [`File.lean`](File.lean) state that the file holds the compiled module.  The host and the file come from these commands:
+`Demos/Scheme/leanscheme` runs the compiled interpreter on the program that standard input holds and prints the value of its last form after the program's output.  It calls the export `run` of `build/verified/scheme.wasm` in mode 2 in the Wasmtime host.  The file theorems of [`File.lean`](File.lean), which `make file-scheme` checks, state that the file holds the compiled module.  `make build` builds the Wasmtime host with the repository's other targets, and `make emit-scheme` writes the module to `build/verified/scheme.wasm` and validates it with `wasm-tools`:
 
 ```sh
-tools/build-wasmtime-host.sh
-lake build Demos.Scheme.Verified
-lake env lean --run tools/Emit.lean Demos.Scheme.Verified Demos.Scheme.Machine.compiled.module build/verified/scheme.wasm
+make build
+make emit-scheme
 echo '(list 1 2)' | Demos/Scheme/leanscheme
 ```
 
