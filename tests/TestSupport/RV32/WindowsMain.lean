@@ -6,6 +6,7 @@ public import TestSupport.RV32.SifiveSigned
 public import TestSupport.RV32.SifiveDelim
 public import TestSupport.RV32.SifiveGw
 public import TestSupport.RV32.SifiveBms
+public import TestSupport.RV32.Esp32c3
 
 @[expose] public section
 
@@ -20,7 +21,9 @@ most instructions of each kind of window, and exits with status 1 on a differenc
 `sifiveTick` (`echo-sifive`), the signed step (`signed-sifive`), the echo of records
 (`delim-sifive`), the gateway (`gateway-sifive`), or the BMS step (`bms-sifive`), from
 `tests/TestSupport/RV32/Sifive.lean` and the modules `SifiveSigned`, `SifiveDelim`, `SifiveGw`, and
-`SifiveBms` beside it.
+`SifiveBms` beside it, and the ESP32-C3's direct-boot images of the echo of `esp32Tick`
+(`echo-esp32c3`) and of the diagnostic program (`diag-esp32c3`) from
+`tests/TestSupport/RV32/Esp32c3.lean`.
 -/
 
 open TestSupport.RV32.Windows
@@ -74,6 +77,12 @@ def main (args : List String) : IO UInt32 := do
   | ["image", "bms-sifive", file] =>
       writeImage "bms-sifive" file TestSupport.RV32.SifiveBms.image
         TestSupport.RV32.SifiveBms.head
+  | ["image", "echo-esp32c3", file] =>
+      writeImage "echo-esp32c3" file TestSupport.RV32.Esp32c3.echoImage
+        TestSupport.RV32.Esp32c3.echoHead
+  | ["image", "diag-esp32c3", file] =>
+      writeImage "diag-esp32c3" file TestSupport.RV32.Esp32c3.diagImage
+        TestSupport.RV32.Esp32c3.entry
   | ["echo"] => report echoProg 2000000
   | ["gateway"] => report (gwProg 6) 100000000
   | _ =>
