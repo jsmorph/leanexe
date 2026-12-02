@@ -5380,7 +5380,7 @@ def reflectDefinition (base name : Name) (sigs funs prog : Lean.Expr) (callees :
     -- parameter has its table's entry as `base.cost` and the credits plus it as `base.bound`.
     let flags := mkApp2 (mkConst ``Prog.flags) sigs prog
     let pf ← evalBoolList m!"the parameter flags of {name}"
-      (mkAppN (mkConst ``Func.paidParams) #[sigs, f, flags])
+      (mkAppN (mkConst ``Func.paidParams) #[sigs, f, ← flagsFor sigs prog])
     let paid := pf.any id
     let cost : Name := if paid then `cost else `bound
     let costName := base ++ cost
@@ -5706,15 +5706,17 @@ def reflectRecursive (base name eqName : Name) (sigs funs rest hRest : Lean.Expr
     let flagsOf (modes : List Mode) (src : Lean.Expr) : MetaM (List Bool × Bool) := do
       let g := sigExpr (selfSig modes)
       let sigs' := mkApp3 (mkConst ``List.cons [Level.zero]) (mkConst ``Sig) g sigs
+      let restLiteral ← flagsFor sigs rest
       let off := mkAppN (mkConst ``Flags.cons) #[sigs, g, toExpr ([] : List Bool),
-        toExpr false, restFlags]
+        toExpr false, restLiteral]
       let grows ← evalBool m!"whether the body of {name} extends an array"
         (mkAppN (mkConst ``Expr.grows) #[sigs', off, ctx, tyExpr result, src])
       let pf := (paramModes types modes).map fun m => m == .owned && grows
       if result.scalar then return (pf, false)
       let live := Lean.mkLambda `i .default (mkConst ``Nat) (mkConst ``Bool.false)
       let paidV ← evalBool m!"whether the body of {name} is paid"
-        (mkAppN (mkConst ``Expr.paid) #[sigs', flagsWith modes pf true,
+        (mkAppN (mkConst ``Expr.paid) #[sigs', mkAppN (mkConst ``Flags.cons)
+            #[sigs, g, toExpr pf, toExpr true, restLiteral],
           modesExpr (paramModes types modes), toExpr pf, live, ctx, tyExpr result, src])
       return (pf, paidV)
     let mut modes : List Mode := types.map fun _ => .borrowed

@@ -182,6 +182,21 @@ def congr2 (op a a' b b' : Lean.Expr) (ha? hb? : Option Lean.Expr) : MetaM Lean.
   let hb ← match hb? with | some h => pure h | none => mkEqRefl b
   congrOn (mkApp op a) (mkApp op a') b b' (← congrArgOn op a a' ha) hb
 
+/-- The flags of the program prefixes that the reflector has reflected, as literals, by the name of
+the prefix: `Flags.cons` of the literal parameter flags and result flag of the prefix's last
+function and the literal of the prefix before it. -/
+initialize flagsLiterals : EnvExtension (NameMap Lean.Expr) ← registerEnvExtension (pure {})
+
+/-- The flags of the prefix `p` with signatures `S`, for an evaluation by the kernel: the literal of
+`flagsLiterals` when `p` is a prefix that it holds, and `Prog.flags S p` otherwise.  An evaluation
+of a term that holds `Prog.flags S p` computes the flags of `p`'s functions again from their
+bodies, 18 s for the 162 functions of the Scheme interpreter.  A proof states `Prog.flags S p`,
+which the kernel checks when it adds the proof. -/
+def flagsFor (S p : Lean.Expr) : MetaM Lean.Expr := do
+  if let .const n _ := p then
+    if let some literal := (flagsLiterals.getState (← getEnv)).find? n then return literal
+  return mkApp2 (mkConst ``Prog.flags) S p
+
 /-- The weak head normal form of `e` by the kernel: a constructor or a literal for a closed term of
 an inductive type.  The reflector evaluates the compiler's functions of a source body this way:
 Meta's `reduce` would recurse once per level of the body and exceed the elaborator's recursion
@@ -214,12 +229,24 @@ def evalBool (what : MessageData) (e : Lean.Expr) : MetaM Bool := do
   if v.isConstOf ``Bool.false then return false
   throwError "verified_compile: {what} does not evaluate to a Boolean:{indentExpr v}"
 
-/-- The Booleans of the closed `List Bool` term `e`, which the kernel evaluates. -/
-partial def evalBoolList (what : MessageData) (e : Lean.Expr) : MetaM (List Bool) := do
-  match (← kernelWhnf e).getAppFnArgs with
-  | (``List.nil, _) => return []
-  | (``List.cons, #[_, b, rest]) => return (← evalBool what b) :: (← evalBoolList what rest)
-  | _ => throwError "verified_compile: {what} does not evaluate to a list:{indentExpr e}"
+/-- The number whose binary digits below its top digit are `bs`, the first lowest. -/
+def boolsCode : List Bool → Nat
+  | [] => 1
+  | b :: bs => 2 * boolsCode bs + cond b 1 0
+
+/-- The Booleans of the closed `List Bool` term `e`, which the kernel evaluates in one evaluation
+of `boolsCode e`, so that the elements share the work that they have in common, such as the flags
+of the functions that a body calls. -/
+def evalBoolList (what : MessageData) (e : Lean.Expr) : MetaM (List Bool) := do
+  let some n := natOf (← kernelWhnf (mkApp (mkConst ``boolsCode) e))
+    | throwError "verified_compile: {what} does not evaluate to a list:{indentExpr e}"
+  return decode n
+where
+  /-- The Booleans of the number `n` of `boolsCode`. -/
+  decode (n : Nat) : List Bool :=
+    if h : n ≤ 1 then [] else (n % 2 == 1) :: decode (n / 2)
+  termination_by n
+  decreasing_by omega
 
 /-- Whether the closed `Mode` term `e` evaluates to `Mode.owned`, with an error that names `what`
 when it evaluates to neither mode. -/

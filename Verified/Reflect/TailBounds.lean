@@ -18,7 +18,7 @@ def addTailBounds (base : Name) (sigs funs prog k : Lean.Expr) (callees : List C
   let body := mkConst (base ++ `body)
   let flags := mkApp2 (mkConst ``Prog.flags) sigs prog
   let pf ← evalBoolList m!"the tail parameter flags of {r.name}"
-    (← mkAppM ``TailFunc.paidParams #[func, flags])
+    (← mkAppM ``TailFunc.paidParams #[func, ← flagsFor sigs prog])
   let paid := pf.any id
   let cost : Name := if paid then `cost else `bound
   let fuel := if r.depth then k else mkNatLit 0
