@@ -12,8 +12,11 @@ plays UART0 and I2C0: a status read shows the input bytes not yet read, up to 12
 transmit FIFO, except every fifth, which shows no input and 120 bytes to send.  A read of
 `I2C_INT_RAW_REG` shows TRANS_COMPLETE, and every other read 0.  At each pass of `main`'s loop
 head the run compares the state and the value in `main`'s frame with native Lean's `pumpTick`.
-It counts the instructions of each kind of window and of each window at an LF, and it records the
-highest byte of the area that a store of `main` or the step reaches and the lowest SP.  A jump to
+It counts the instructions of each kind of window and of each window that computes a line, and it
+records the highest byte of the area that a store of `main` or the step reaches and the lowest SP.
+It also records the most instructions from the start of a chunk of an I2C transaction that ends
+with END to the start of the next chunk, the time in which I2C0 holds SCL low on the board and
+which its timeout of 32.8 ms bounds.  A jump to
 a trap stub, a `JAL x0` to itself, ends the run with an error.
 -/
 
@@ -32,6 +35,9 @@ def runPlatform : Platform :=
 def uartFifo : UInt32 := 0x60000000
 def uartStatus : UInt32 := 0x6000001C
 def i2cIntRaw : UInt32 := 0x60013020
+def i2cCtr : UInt32 := 0x60013004
+def i2cComd1 : UInt32 := 0x6001305C
+def i2cComd2 : UInt32 := 0x60013060
 
 /-- The far end: the input, the next input byte, the output, the number of status reads, and the
 value that the last device read returned. -/
@@ -57,12 +63,14 @@ def Far.read (f : Far) (a : UInt32) : UInt32 × Far :=
     (v, { f with last := v })
 
 /-- The counts of a run: the least and the most instructions of each kind of window, the
-instructions of each window at an LF, the windows, the steps, the output, the instructions of the
-program, the steps to `main`'s entry, the bytes of the area up to the highest that a store of
-`main` or the step reached, the lowest SP, and the final state. -/
+instructions of each window that computes a line, the most instructions from the start of a chunk
+of an I2C transaction that ends with END to the start of the next chunk, the windows, the steps,
+the output, the instructions of the program, the steps to `main`'s entry, the bytes of the area up
+to the highest that a store of `main` or the step reached, the lowest SP, and the final state. -/
 structure Counts where
   kinds : Std.HashMap String (Nat × Nat) := {}
-  lfs : Array Nat := #[]
+  lines : Array Nat := #[]
+  maxGap : Nat := 0
   windows : Nat := 0
   steps : Nat := 0
   output : Array UInt8 := #[]
@@ -72,9 +80,11 @@ structure Counts where
   minSp : UInt32 := stackTop
   final : Option PumpState := none
 
-/-- The kind of a window from the state and the value that the last request read. -/
-def kind (s : PumpState) (v : UInt64) : String :=
+/-- The kind of a window from the states before and after it and the value that the last request
+read. -/
+def kind (s s' : PumpState) (v : UInt64) : String :=
   if s.pend == 1 then (if v &&& 255 == 10 then "lf" else "byte")
+  else if s.lf == 1 && s'.lf == 0 then "line"
   else if s.pend == 0 then "status" else if s.pend == 2 then "bus"
   else if s.pend == 3 then "read" else "sent"
 
@@ -103,6 +113,8 @@ def run (s0 : PumpState) (input : Array UInt8) (limit : Nat) : Except String Cou
   let mut counts : Counts := { instrs := prog.length }
   let mut native : Option (PumpState × UInt64) := none
   let mut inMain := false
+  let mut term : UInt32 := 0
+  let mut held : Option Nat := none
   let mut since := 0
   for _ in [0:limit] do
     if pc = sramCode ∧ !inMain then
@@ -126,11 +138,11 @@ def run (s0 : PumpState) (input : Array UInt8) (limit : Nat) : Except String Cou
           let v' := if q >>> 63 = 1 then 0 else far.last.toUInt64
           if got ≠ pumpWords g' ++ [v'] then
             throw s!"window {counts.windows}: {got}, native {pumpWords g' ++ [v']}"
-          let k := kind g v
+          let k := kind g g' v
           let (lo, hi) := counts.kinds.getD k (since, since)
           let kinds := counts.kinds.insert k (min lo since, max hi since)
-          let lfs := if k = "lf" then counts.lfs.push since else counts.lfs
-          counts := { counts with kinds, lfs, windows := counts.windows + 1 }
+          let lines := if k = "line" then counts.lines.push since else counts.lines
+          counts := { counts with kinds, lines, windows := counts.windows + 1 }
           native := some (g', v')
           if (far.pos = input.size ∨ g'.stop ≠ 0) ∧ g'.busy = 0 ∧ g'.pend = 0 ∧
               oledIdle g'.disp l1a l1b g'.l2a 0x20202020 g'.l3a g'.l3b then
@@ -168,7 +180,13 @@ def run (s0 : PumpState) (input : Array UInt8) (limit : Nat) : Except String Cou
     | _ => pure ()
     for e in t.trace do
       match e with
-      | .write a v => if a = uartFifo then far := { far with output := far.output.push v.toUInt8 }
+      | .write a v =>
+          if a = uartFifo then far := { far with output := far.output.push v.toUInt8 }
+          else if (a = i2cComd1 ∨ a = i2cComd2) ∧ (v = 0x1000 ∨ v = 0x2000) then term := v
+          else if a = i2cCtr ∧ v = 0x33B then
+            if let some t0 := held then
+              counts := { counts with maxGap := max counts.maxGap (counts.steps - t0) }
+            held := if term = 0x2000 then some counts.steps else none
       | .read _ _ => pure ()
     pc := t.pc
     since := since + 1

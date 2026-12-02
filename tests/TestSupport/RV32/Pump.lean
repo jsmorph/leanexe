@@ -23,8 +23,12 @@ The display, through the driver of `tests/TestSupport/RV32/Oled.lean`, shows "LE
 number of lines, and the last line's flags, or "ERR" and the line's number after an error line.
 
 `pumpTick` is the step.  It reads UART0's status, reads the received byte when one waits and no
-output line is pending, and writes each byte of an output line after a status read that shows
-fewer than 120 bytes in the transmit FIFO.  A window that has neither gives the display its turn.
+line is pending, and writes each byte of an output line after a status read that shows fewer than
+120 bytes in the transmit FIFO.  A window that has neither gives the display its turn.  A line's
+computation takes from 0.3 to about 12 million instructions, so it runs only in a window in which
+the display's driver is between I2C transactions: inside a transaction, I2C0 holds SCL low
+between two chunks, and a computation there outlasts the controller's timeout and aborts the
+transfer.
 The image runs from SRAM 1.  The program from `pumpInit` takes 64,648 instructions, more than the
 128 KiB room of `sramImage`, so its room is the 256 KiB from `sramCodeData`, `0x40380000` on the
 instruction bus.  The area of the program's linear memory, one page and its header, follows from
@@ -79,8 +83,9 @@ def line3 (e n p : UInt64) : UInt64 × UInt64 :=
 
 /-- The step's state: the last request, 0 UART0's status, 1 its FIFO, 2 a bus transition, 3 the
 driver's read, and 4 a byte of an output line; the counts `c0` and `c1`; the line reader's state;
-1 while an output line is pending; 1 after an error line, when the step reads no more input; the
-output line of `Step.lean`; the first word of line 2 and the words of line 3; and the driver. -/
+1 while an output line is pending; 1 after an error line, when the step reads no more input; 1
+while a line's LF waits for the line's computation; the output line of `Step.lean`; the first word
+of line 2 and the words of line 3; and the driver. -/
 structure PumpState where
   pend : UInt64
   c0 : UInt64
@@ -88,6 +93,7 @@ structure PumpState where
   rd : UInt64
   busy : UInt64
   stop : UInt64
+  lf : UInt64
   out : UInt64
   l2a : UInt64
   l3a : UInt64
@@ -95,8 +101,14 @@ structure PumpState where
   disp : Oled
 
 instance : Flat PumpState (UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 ×
-    UInt64 × UInt64 × UInt64 × Oled) :=
-  ⟨fun s => (s.pend, s.c0, s.c1, s.rd, s.busy, s.stop, s.out, s.l2a, s.l3a, s.l3b, s.disp)⟩
+    UInt64 × UInt64 × UInt64 × UInt64 × Oled) :=
+  ⟨fun s => (s.pend, s.c0, s.c1, s.rd, s.busy, s.stop, s.lf, s.out, s.l2a, s.l3a, s.l3b, s.disp)⟩
+
+/-- Whether the driver is between transactions: no transaction is in progress, or one is at its
+first step, before any access that reaches the bus.  Inside a transaction, I2C0 holds SCL low
+after a chunk that ends with END until the next chunk starts, and it aborts the transfer when
+that takes longer than its timeout, so a line's computation waits for this. -/
+@[inline] def between (d : Oled) : Bool := d.job == 0 || d.t == 40
 
 /-- The display's turn: the driver's next request, or UART0's status when the display shows its
 lines. -/
@@ -106,31 +118,41 @@ lines. -/
     let (d, r) := oledTurn s.disp l1a l1b s.l2a 0x20202020 s.l3a s.l3b
     ({ s with pend := 2 + d.rd, disp := d }, r)
 
-/-- The state after the byte `b` of a line. -/
+/-- The state after the byte `b` of a line: at an LF, the line waits for its computation. -/
 @[inline] def received (s : PumpState) (b : UInt64) : PumpState :=
-  if b == 10 then
-    let r := lineDone lineBound s.c0 s.c1 s.rd
-    let c0 := r.1
-    let c1 := r.2.1
-    let e := r.2.2.1
-    let out := r.2.2.2
-    let l2a := if e == 1 then s.l2a else posLine (out >>> 8)
-    let l3 := line3 e (if e == 1 then out >>> 8 &&& 65535 else total c0 c1) (lineEndW s.rd - 8)
-    { s with
-      pend := 0, c0 := c0, c1 := c1, rd := 0, busy := 1, stop := e, out := out, l2a := l2a,
-      l3a := l3.1, l3b := l3.2 }
-  else { s with pend := 0, rd := readByte s.rd b }
+  if b == 10 then { s with pend := 0, lf := 1 } else { s with pend := 0, rd := readByte s.rd b }
 
-/-- The step. -/
+/-- The state after a line's computation: the counts, the stop flag, the output line, and the
+display's lines from `lineDone`. -/
+@[inline] def finishLine (s : PumpState) : PumpState :=
+  let r := lineDone lineBound s.c0 s.c1 s.rd
+  let c0 := r.1
+  let c1 := r.2.1
+  let e := r.2.2.1
+  let out := r.2.2.2
+  let l2a := if e == 1 then s.l2a else posLine (out >>> 8)
+  let l3 := line3 e (if e == 1 then out >>> 8 &&& 65535 else total c0 c1) (lineEndW s.rd - 8)
+  { s with
+    pend := 0, c0 := c0, c1 := c1, rd := 0, busy := 1, stop := e, lf := 0, out := out,
+    l2a := l2a, l3a := l3.1, l3b := l3.2 }
+
+/-- The state with the value `v` of the driver's read passed to the driver. -/
+@[inline] def taken (s : PumpState) (v : UInt64) : PumpState :=
+  if s.pend == 3 then { s with disp := oledTake s.disp v } else s
+
+/-- The step.  A line's computation runs in the first window after its LF in which the driver is
+between transactions, and the step reads no input until the line's output is sent. -/
 def pumpTick (s : PumpState) (v : UInt64) : PumpState × UInt64 :=
-  let s := if s.pend == 3 then { s with disp := oledTake s.disp v } else s
+  let s := taken s v
   if s.pend == 1 then (received s (v &&& 255), readReq 7)
+  else if s.lf == 1 && between s.disp then (finishLine s, readReq 7)
   else if s.pend == 0 then
     if s.busy == 1 && (v >>> 16) &&& 0x3FF < 120 then
       let pos := s.out &&& 255
       let busy := if pos + 1 == outLen s.out then 0 else 1
       ({ s with pend := 4, out := s.out + 1, busy := busy }, writeReq 0 (outByte s.out pos))
-    else if s.busy == 0 && s.stop == 0 && v &&& 0x3FF != 0 then ({ s with pend := 1 }, readReq 0)
+    else if s.busy == 0 && s.stop == 0 && s.lf == 0 && v &&& 0x3FF != 0 then
+      ({ s with pend := 1 }, readReq 0)
     else displayTurn s
   else if s.pend == 2 && s.disp.t &&& 31 != 0 then displayTurn s
   else ({ s with pend := 0 }, readReq 7)
@@ -146,15 +168,20 @@ verified_compile (pages := 1) (cap := 1) pumpCompiled := [width,
 
 /-- The state in which `pumpTick` starts: no line read, line 2 "P 0.1000", and line 3 "N 0". -/
 def pumpInit : PumpState :=
-  ⟨2, 0, 0, 0, 0, 0, 0, posLine 1000, 0x202020202030204E, 0x20202020, oledInit⟩
+  ⟨2, 0, 0, 0, 0, 0, 0, 0, posLine 1000, 0x202020202030204E, 0x20202020, oledInit⟩
 
 /-- The state of the image for the time of a line at the bound: the counts of `lineBound - 1`
-lines of 0,0,0, so that the next line of 0,0,0 is the last that the step counts. -/
-def pumpBoundInit : PumpState := { pumpInit with c0 := lineBound - 1 }
+lines of 0,0,0, so that the next line of 0,0,0 is the last that the step counts, and the display's
+lines of those counts. -/
+def pumpBoundInit : PumpState :=
+  let c0 := lineBound - 1
+  let l3 := line3 0 c0 0
+  { pumpInit with c0 := c0, l2a := posLine (countDigits c0 0), l3a := l3.1, l3b := l3.2 }
 
 /-- The words of `pumpTick`'s state. -/
 def pumpWords (s : PumpState) : List UInt64 :=
-  [s.pend, s.c0, s.c1, s.rd, s.busy, s.stop, s.out, s.l2a, s.l3a, s.l3b] ++ oledWords s.disp
+  [s.pend, s.c0, s.c1, s.rd, s.busy, s.stop, s.lf, s.out, s.l2a, s.l3a, s.l3b] ++
+    oledWords s.disp
 
 /-- The index of `pumpTick` in `pumpCompiled.module`. -/
 def pumpIndex : Nat := 45

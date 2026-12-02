@@ -95,8 +95,10 @@ def pumpReport (input output : String) (limit : Nat) (s0 : TestSupport.RV32.Pump
       IO.println (s!"rv32-windows: pump: a program of {c.instrs} instructions, {c.windows} " ++
         s!"windows, {c.steps} steps, main's entry after {c.entry} steps, {c.output.size} " ++
         s!"bytes written for {bytes.size}")
-      IO.println (s!"rv32-windows: pump: {c.lfs.size} windows at an LF, the last of " ++
-        s!"{c.lfs.back?.getD 0} instructions, the most {c.lfs.foldl max 0}")
+      IO.println (s!"rv32-windows: pump: {c.lines.size} windows that compute a line, the last " ++
+        s!"of {c.lines.back?.getD 0} instructions, the most {c.lines.foldl max 0}")
+      IO.println (s!"rv32-windows: pump: the longest gap between two chunks of an I2C " ++
+        s!"transaction: {c.maxGap} instructions")
       IO.println (s!"rv32-windows: pump: the area's bytes up to {c.areaTop}, the stack's " ++
         s!"down to {(TestSupport.RV32.Esp32c3.stackTop - c.minSp).toNat} bytes below its top")
       match c.final with
