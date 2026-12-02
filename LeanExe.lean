@@ -510,6 +510,7 @@ public import LeanExe.RV32.Proof.Div
 public import LeanExe.RV32.Proof.Divrem
 public import LeanExe.RV32.Proof.Forms
 public import LeanExe.RV32.Proof.Gens
+public import LeanExe.RV32.Proof.Layout
 public import LeanExe.RV32.Proof.Machine
 public import LeanExe.RV32.Proof.Memory
 public import LeanExe.RV32.Proof.Ops
