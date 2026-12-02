@@ -320,6 +320,29 @@ theorem written_sent {s : IntState} {rs : List (Bool × Nat × Nat)} {outs : Lis
 
 /-! ## The step's windows -/
 
+/-- No request of the bus clear's pulses names register 0. -/
+theorem clearPulse_reg (t : UInt64) : reqReg (clearPulse t) ≠ 0 := by
+  unfold clearPulse
+  repeat' split
+  all_goals first
+    | rw [reqReg_writeReq _ (by decide)]; decide
+    | rw [reqReg_readReq (by decide)]; decide
+
+/-- No request of the bus clear's flush names register 0. -/
+theorem clearFlush_reg (t : UInt64) : reqReg (clearFlush t) ≠ 0 := by
+  unfold clearFlush
+  repeat' split
+  all_goals first
+    | rw [reqReg_writeReq _ (by decide)]; decide
+    | rw [reqReg_readReq (by decide)]; decide
+
+/-- No request of the display driver's bus clear names register 0. -/
+theorem clearReq_reg (t : UInt64) : reqReg (clearReq t) ≠ 0 := by
+  unfold clearReq
+  split
+  · exact clearPulse_reg t
+  · exact clearFlush_reg t
+
 /-- No request of the display driver names register 0. -/
 theorem hwReq_reg (j ta tb len t : UInt64) : reqReg (hwReq j ta tb len t) ≠ 0 := by
   unfold hwReq
@@ -328,6 +351,7 @@ theorem hwReq_reg (j ta tb len t : UInt64) : reqReg (hwReq j ta tb len t) ≠ 0 
   all_goals first
     | rw [reqReg_writeReq _ (by decide)]; decide
     | rw [reqReg_readReq (by decide)]; decide
+    | exact clearReq_reg _
 
 /-- The display driver's request is a request of `hwReq`. -/
 theorem oledTurn_snd (d : Oled) (l1a l1b l2a l2b l3a l3b : UInt64) :

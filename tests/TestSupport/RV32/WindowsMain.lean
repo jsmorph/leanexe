@@ -8,6 +8,7 @@ public import TestSupport.RV32.SifiveGw
 public import TestSupport.RV32.SifiveBms
 public import TestSupport.RV32.Esp32c3Oled
 public import TestSupport.RV32.IntSum
+public import TestSupport.RV32.OledNack
 
 @[expose] public section
 
@@ -27,7 +28,8 @@ most instructions of each kind of window, and exits with status 1 on a differenc
 `tests/TestSupport/RV32/Esp32c3.lean`, and of the display's probe (`probe-esp32c3`) and the display
 (`oled-esp32c3`) and of the last line (`num-esp32c3`, and `num-sram-esp32c3` through I2C0 and run
 from SRAM) from `tests/TestSupport/RV32/Esp32c3Oled.lean`, and of the integer sum
-(`int-sram-esp32c3`) from `tests/TestSupport/RV32/IntSum.lean`.
+(`int-sram-esp32c3`) from `tests/TestSupport/RV32/IntSum.lean` and the test of the display's restart
+(`nack-sram-esp32c3`) from `tests/TestSupport/RV32/OledNack.lean`.
 -/
 
 open TestSupport.RV32.Windows
@@ -102,6 +104,9 @@ def main (args : List String) : IO UInt32 := do
   | ["image", "int-sram-esp32c3", file] =>
       writeImage "int-sram-esp32c3" file TestSupport.RV32.IntSum.intImage
         TestSupport.RV32.IntSum.intHead
+  | ["image", "nack-sram-esp32c3", file] =>
+      writeImage "nack-sram-esp32c3" file TestSupport.RV32.Esp32c3Oled.nackImage
+        TestSupport.RV32.Esp32c3Oled.nackHead
   | ["echo"] => report echoProg 2000000
   | ["gateway"] => report (gwProg 6) 100000000
   | _ =>
