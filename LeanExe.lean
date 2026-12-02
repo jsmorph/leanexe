@@ -509,12 +509,15 @@ public import LeanExe.RV32.Proof.Control
 public import LeanExe.RV32.Proof.Div
 public import LeanExe.RV32.Proof.Divrem
 public import LeanExe.RV32.Proof.Forms
+public import LeanExe.RV32.Proof.Function
 public import LeanExe.RV32.Proof.Gens
 public import LeanExe.RV32.Proof.Layout
 public import LeanExe.RV32.Proof.Machine
 public import LeanExe.RV32.Proof.Memory
 public import LeanExe.RV32.Proof.Ops
 public import LeanExe.RV32.Proof.Pair
+public import LeanExe.RV32.Proof.Program
+public import LeanExe.RV32.Proof.Prologue
 public import LeanExe.RV32.Proof.Relation
 public import LeanExe.RV32.Proof.Slots
 public import LeanExe.RV32.Proof.Sim
