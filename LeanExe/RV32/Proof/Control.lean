@@ -370,7 +370,7 @@ theorem sim_br_if (F n : Nat) : InstrSim P σ code F (.br_if n) := by
       obtain ⟨mL, sL, xL⟩ := slotRun_lw3 (P := P) (σ := σ) ms c1 c2
       have hex1 : c ≠ 0 → execOne (f + 1) m st sl (.br_if n) =
           .Break n st { sl with values := vs } := fun hc0 => by
-        simp [execOne.eq_def, hv, hc0]
+        simp [execOne.eq_def, hv]
       have hex0 : c = 0 → execOne (f + 1) m st sl (.br_if n) =
           .Fallthrough st { sl with values := vs } := fun hc0 => by
         subst hc0

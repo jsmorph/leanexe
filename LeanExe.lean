@@ -503,6 +503,7 @@ public import LeanExe.RV32.Machine
 public import LeanExe.RV32.Proof.Branch
 public import LeanExe.RV32.Proof.Control
 public import LeanExe.RV32.Proof.Forms
+public import LeanExe.RV32.Proof.Gens
 public import LeanExe.RV32.Proof.Machine
 public import LeanExe.RV32.Proof.Memory
 public import LeanExe.RV32.Proof.Relation
