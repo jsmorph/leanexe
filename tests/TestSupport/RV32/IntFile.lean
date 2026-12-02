@@ -99,7 +99,8 @@ theorem int_lengths :
 theorem int_file :
     sramFileOk intBoot intCompiled.module 15 (intWords intInit) intBytes intSize = true := by
   rw [intCompiled.module_eq_stated]
-  exact sramFileOk_parts int_head int_reached int_biasOk int_main int_lengths.1
+  exact sramFileOk_parts (room := sramCodeSize) int_head int_reached int_biasOk int_main
+    int_lengths.1
     (functionsPartOk_append int_step (functionsPartOk_append int_fns
       (functionsPartOk_append int_glyph int_fns2)))
     int_tail int_lengths.2.1 int_lengths.2.2.1 int_lengths.2.2.2

@@ -78,7 +78,7 @@ theorem int_boot {n len : Nat}
         ∀ i (hi : i < prog.length),
           load32 t.mem (sramCodeData + UInt32.ofNat (4 * i)) = encode prog[i] := by
   obtain ⟨prog, hg, -, t, r, p, sp, tr, rd, hm⟩ :=
-    sram_boot (σ := σ) intOps_ok intBoot_init rfl hk hf b hb hd
+    sram_boot (σ := σ) intOps_ok intBoot_init rfl (by decide) hk hf b hb hd
   exact ⟨prog, hg, t, r, p, sp, tr, rd, hm⟩
 
 /-- The boot of `int_boot` hands over to the program: at the state that it reaches, for every

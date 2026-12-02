@@ -233,9 +233,10 @@ def sramImage (B : Boot) (m : Wasm.Module) (k : Nat) (s0 : List UInt64)
     throw s!"boot code beyond the program's offset {sramProgOffset}"
   return sramBytes B prog
 
-/-- The bytes of `sramImage B m k s0` have the number `n` and the length `len`. -/
-def sramFileOk (B : Boot) (m : Wasm.Module) (k : Nat) (s0 : List UInt64) (n len : Nat) : Bool :=
-  match sramImage B m k s0 with
+/-- The bytes of `sramImage B m k s0 room pages` have the number `n` and the length `len`. -/
+def sramFileOk (B : Boot) (m : Wasm.Module) (k : Nat) (s0 : List UInt64) (n len : Nat)
+    (room : Nat := sramCodeSize) (pages : Nat := 0) : Bool :=
+  match sramImage B m k s0 room pages with
   | .ok bytes => LeanExe.FileNat.natOfBytesPaired bytes == n && bytes.length == len
   | .error _ => false
 

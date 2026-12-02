@@ -33,15 +33,18 @@ whose bytes the file holds at the entry, and `load32_sramProg` reads the program
 whole copy: each pass loads a word from the source and stores it at the destination, both Normal
 memory and apart, and afterwards `load32` at `sramCodeData + 4 i` gives word `i`.  `run_jump` runs
 `FENCE.I`, which only advances the program counter, and the jump to `sramCode`.  `sram_boot` runs
-an image that `sramFileOk` checks from `Reset entry` under `bootPlatform`, whose Normal memory
-holds the program's room `0x3FC80000` to `0x3FC9FFFF` and the flash's data-bus mapping, through
-the setting of SP, the initialization `ops`, the copy, and the jump: at `sramCode` SP holds
+an image that `sramFileOk` checks for a room of `room` bytes, at most 368 KiB, and an area of
+`pages` pages from `Reset entry` under `bootPlatform`, whose Normal memory holds SRAM 1 from
+`0x3FC80000` to `stackTop`, which contains the room, and the flash's data-bus mapping, through the
+setting of SP, the initialization `ops`, the copy, and the jump: at `sramCode` SP holds
 `stackTop`, the trace is `initTrace ops σ`, and memory holds the program's words from
 `sramCodeData`.  The fetch at `sramCode + 4 i` of the word that the copy stored at
 `sramCodeData + 4 i` is TRM section 3.3.2, outside the model, so the program's phase takes a code
-map that holds the program at `sramCode` and the platform `sramPlatform`, which excludes the
-program's room.  `sram_ready` gives, for every state at `sramCode` with SP at `stackTop`, the
-premises of `main_run` over the stack, the area, and the device window under `sramPlatform`.
+map that holds the program at `sramCode` and the platform `sramPlatform room`, which excludes the
+program's room.  For a program without an area, `sram_ready` gives, for every state at
+`sramCode` with SP at `stackTop`, the premises of `main_run` over the stack, the area, and the
+device window under `sramPlatform room`, with the stack's limit at the room's end `sramEnd room`,
+and `sram_handover` joins `sram_boot` to it.
 -/
 
 namespace TestSupport.RV32.Esp32c3
@@ -113,10 +116,11 @@ theorem sramBytes_eq (B : Boot) (prog : List Instr) :
         (prog.map encode).flatMap wordBytes) := by
   rw [sramBytes, ← directBytes_eq, flatMap_encode, List.append_assoc]
 
-theorem sramFileOk_ok {B : Boot} {m : Wasm.Module} {k : Nat} {s0 : List UInt64} {n len : Nat}
-    (hk : sramFileOk B m k s0 n len = true) :
-    ∃ prog, genProgram m k s0 sramCode sramLimit devBase 0 0 udivmod64 = .ok prog ∧
-      4 * prog.length ≤ sramCodeSize ∧
+theorem sramFileOk_ok {B : Boot} {m : Wasm.Module} {k : Nat} {s0 : List UInt64}
+    {n len room pages : Nat} (hk : sramFileOk B m k s0 n len room pages = true) :
+    ∃ prog, genProgram m k s0 sramCode (sramLimitOf room pages) devBase (sramHeader room pages)
+        pages udivmod64 = .ok prog ∧
+      4 * prog.length ≤ room ∧
       (directBytes (sramBoot B prog.length)).length ≤ sramProgOffset ∧
       LeanExe.FileNat.natOfBytes (sramBytes B prog) = n ∧ (sramBytes B prog).length = len := by
   unfold sramFileOk at hk
@@ -126,8 +130,7 @@ theorem sramFileOk_ok {B : Boot} {m : Wasm.Module} {k : Nat} {s0 : List UInt64} 
     unfold sramImage at hb
     rw [except_bind_ok] at hb
     obtain ⟨prog, hg, hb⟩ := hb
-    rw [sramLimitOf_zero, sramEnd_codeSize, sramHeader_zero] at hg
-    by_cases hs : 4 * prog.length > sramCodeSize
+    by_cases hs : 4 * prog.length > room
     · simp [hs, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at hb
     · by_cases ho : sramProgOffset < (directBytes (sramBoot B prog.length)).length
       · simp [hs, ho, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at hb
@@ -348,7 +351,7 @@ theorem run_loop {L src dst : UInt32} {ws : List UInt32} {rest : List Instr}
 after its code with every word at the destination and x1, SP, the registers above x7, the trace,
 and the read count as they were. -/
 theorem run_copyLoop {s : State} {ws : List UInt32} {rest : List Instr} (hn : 0 < ws.length)
-    (hsize : 4 * ws.length ≤ sramCodeSize) (hal : s.pc % 4 = 0)
+    (hsize : 4 * ws.length ≤ 0x5C000) (hal : s.pc % 4 = 0)
     (hc : CodeAt code s.pc (copyLoop ws.length ++ rest))
     (hsrc : ∀ i (hi : i < ws.length),
       load32 s.mem (flashData + UInt32.ofNat (sramProgOffset + 4 * i)) = ws[i])
@@ -357,7 +360,6 @@ theorem run_copyLoop {s : State} {ws : List UInt32} {rest : List Instr} (hn : 0 
     ∃ t, Reach P σ code s t ∧ CodeAt code t.pc rest ∧
       t.pc = s.pc + UInt32.ofNat (4 * (copyLoop ws.length).length) ∧ Keeps s t ∧
       ∀ i (hi : i < ws.length), load32 t.mem (sramCodeData + UInt32.ofNat (4 * i)) = ws[i] := by
-  have hS : sramCodeSize = 0x20000 := rfl
   have hD0 : sramCodeData.toNat = 0x3FC80000 := rfl
   simp only [copyLoop, List.append_assoc] at hc
   obtain ⟨t1, r1, c1, p1, k1, m1, x15, n1⟩ := run_liWord (P := P) (σ := σ) (d := 5) (by decide)
@@ -445,16 +447,18 @@ theorem opOk_boot {op : InitOp} (h : OpOk platform op) : OpOk bootPlatform op :=
   cases op <;> exact h
 
 /-- An image run from SRAM whose bytes the kernel's check `hk` finds in flash, with the
-initialization `ops`, whose accesses name device registers, run under `bootPlatform` from reset
-with memory that holds the file's bytes at the data bus's mapping: the model reaches `sramCode`
-with SP at `stackTop`, the initialization's accesses in the trace, whose reads take the values of
-`σ`, and the program's words in memory from `sramCodeData`. -/
+initialization `ops`, whose accesses name device registers, and a room of at most 368 KiB, run
+under `bootPlatform` from reset with memory that holds the file's bytes at the data bus's mapping:
+the model reaches `sramCode` with SP at `stackTop`, the initialization's accesses in the trace,
+whose reads take the values of `σ`, and the program's words in memory from `sramCodeData`. -/
 theorem sram_boot {ops : List InitOp} (hops : ∀ op ∈ ops, OpOk platform op) {B : Boot}
     (hinit : B.init = initCode ops) (hsp : B.sp = stackTop) {m : Wasm.Module} {k : Nat}
-    {s0 : List UInt64} {n len : Nat} (hk : sramFileOk B m k s0 n len = true)
+    {s0 : List UInt64} {n len room pages : Nat} (hroom : room ≤ 0x5C000)
+    (hk : sramFileOk B m k s0 n len room pages = true)
     (hf : Flash code n len) (b : State) (hb : Reset entry b) (hd : FlashData b n len) :
-    ∃ prog, genProgram m k s0 sramCode sramLimit devBase 0 0 udivmod64 = .ok prog ∧
-      4 * prog.length ≤ sramCodeSize ∧
+    ∃ prog, genProgram m k s0 sramCode (sramLimitOf room pages) devBase (sramHeader room pages)
+        pages udivmod64 = .ok prog ∧
+      4 * prog.length ≤ room ∧
       ∃ t, Reach bootPlatform σ code b t ∧ t.pc = sramCode ∧ t.sp = stackTop ∧
         t.trace = initTrace ops σ ∧ t.reads = initReads ops ∧
         ∀ i (hi : i < prog.length),
@@ -466,7 +470,6 @@ theorem sram_boot {ops : List InitOp} (hops : ∀ op ∈ ops, OpOk platform op) 
       hml]
     unfold mainSize
     omega
-  have hS : sramCodeSize = 0x20000 := rfl
   have hF : flashData.toNat = 0x3C000000 := rfl
   have hP : sramProgOffset = 0x400 := rfl
   have hc := codeAt_sramBoot hn hl hh hf
@@ -486,7 +489,7 @@ theorem sram_boot {ops : List InitOp} (hops : ∀ op ∈ ops, OpOk platform op) 
     exact mod4_add (mod4_add (by decide) (by decide)) (by omega)
   obtain ⟨t3, r3, c3, -, k3, hl3⟩ := run_copyLoop (P := bootPlatform) (σ := σ)
     (ws := prog.map encode) (by rw [List.length_map]; exact hpos)
-    (by rw [List.length_map]; exact hsize) hal2 (by rw [List.length_map]; exact cr)
+    (by rw [List.length_map]; omega) hal2 (by rw [List.length_map]; exact cr)
     (fun i hi => by
       rw [m2, m1, List.getElem_map]
       exact load32_sramProg hn hl hh hd i (by rw [List.length_map] at hi; exact hi))
@@ -513,19 +516,25 @@ theorem sram_boot {ops : List InitOp} (hops : ∀ op ∈ ops, OpOk platform op) 
 
 /-! ## The program's phase -/
 
-theorem ram_sram {b : UInt32} (h1 : 0x3FCA0000 ≤ b.toNat) (h2 : b.toNat < 0x3FCDC000) :
-    Ram sramPlatform b := by
+theorem toNat_sramEnd {room : Nat} (h : room ≤ 0x5C000) :
+    (sramEnd room).toNat = 0x3FC80000 + room := by
+  rw [sramEnd, toNat_add_ofNat' (by rw [show sramCodeData.toNat = 0x3FC80000 from rfl]; omega)]
+  rfl
+
+theorem ram_sram {room : Nat} {b : UInt32} (h1 : 0x3FC80000 + room ≤ b.toNat)
+    (h2 : b.toNat < 0x3FCDC000) : Ram (sramPlatform room) b := by
   have := toNat_lt32 b
+  have he := toNat_sramEnd (room := room) (by omega)
   refine ⟨?_, ?_⟩
-  · simp only [sramPlatform, sramEnd_codeSize, sramLimit, stackTop, decide_eq_true_eq,
-      UInt32.lt_iff_toNat_lt, UInt32.toNat_sub, UInt32.reduceToNat, UInt32.reduceSub]
+  · simp only [sramPlatform, stackTop, decide_eq_true_eq, UInt32.lt_iff_toNat_lt,
+      UInt32.toNat_sub, he, UInt32.reduceToNat]
     omega
   · simp only [sramPlatform, platform, devBase, decide_eq_false_iff_not, UInt32.lt_iff_toNat_lt,
       UInt32.toNat_sub, UInt32.reduceToNat]
     omega
 
-/-- The 65,536 registers of the requests lie in the device space of `sramPlatform`. -/
-theorem sram_devWindow : DevWindow sramPlatform devBase := by
+/-- The 65,536 registers of the requests lie in the device space of `sramPlatform room`. -/
+theorem sram_devWindow (room : Nat) : DevWindow (sramPlatform room) devBase := by
   refine ⟨by decide, fun j hj => ?_⟩
   simp only [sramPlatform, platform, decide_eq_true_eq]
   rw [UInt32.add_comm, UInt32.add_sub_cancel, UInt32.lt_iff_toNat_lt,
@@ -533,16 +542,18 @@ theorem sram_devWindow : DevWindow sramPlatform devBase := by
   simp only [UInt32.reduceToNat]
   omega
 
-/-- The stack of a program in SRAM below an outgoing area of `n` slots at `stackTop`, down to
-`sramLimit`, for a bias of at most 2,048 bytes and a step that needs `need` bytes below it. -/
-theorem sram_stackOk {b n need : Nat} (hb : b ≤ 2048) (hfit : 8 * n + need ≤ 0x3C000)
-    (s : State) (h : s.base b = stackTop - UInt32.ofNat (8 * n)) :
-    StackOk sramPlatform b sramLimit n need s := by
+/-- The stack of a program in SRAM below an outgoing area of `n` slots at `stackTop`, down to the
+end `sramEnd room` of its code's room, for a bias of at most 2,048 bytes and a step that needs
+`need` bytes below it. -/
+theorem sram_stackOk {room b n need : Nat} (hb : b ≤ 2048)
+    (hfit : 8 * n + need ≤ 0x5C000 - room) (hn : 0 < n) (s : State)
+    (h : s.base b = stackTop - UInt32.ofNat (8 * n)) :
+    StackOk (sramPlatform room) b (sramEnd room) n need s := by
   have hs : (s.base b).toNat = 0x3FCDC000 - 8 * n := by
     rw [h, UInt32.toNat_sub, toNat_ofNat32 (by omega)]
     simp only [stackTop, UInt32.reduceToNat]
     omega
-  have hl : sramLimit.toNat = 0x3FCA0000 := rfl
+  have hl := toNat_sramEnd (room := room) (by omega)
   refine ⟨mod4_of_toNat (by rw [hs]; omega), fun j hj => ram_sram ?_ ?_, by omega, by omega,
     by rw [hl, hs]; omega, fun j hj => ram_sram ?_ ?_, by rw [hl, hs]; omega⟩
   all_goals
@@ -552,21 +563,47 @@ theorem sram_stackOk {b n need : Nat} (hb : b ≤ 2048) (hfit : 8 * n + need ≤
 
 /-- A state at `sramCode` with SP at `stackTop`, for step `k` of `m` from the state `s0` without
 an area, whose bias is at most 2,048 bytes and whose outgoing area and stack's bound fit between
-`sramLimit` and `stackTop`: the premises of `main_run` over the stack, the area, and the device
-window hold under `sramPlatform`. -/
-theorem sram_ready {m : Wasm.Module} {k : Nat} {s0 : List UInt64} (hna : usesArea m k = false)
-    (hb : biasOf m k s0 ≤ 2048) (hfit : 8 * (s0.length + 1) + stackBound m k ≤ 0x3C000)
+the end `sramEnd room` of its code's room and `stackTop`: the premises of `main_run` over the
+stack, the area, and the device window hold under `sramPlatform room`. -/
+theorem sram_ready {room : Nat} {m : Wasm.Module} {k : Nat} {s0 : List UInt64}
+    (hna : usesArea m k = false) (hb : biasOf m k s0 ≤ 2048)
+    (hfit : 8 * (s0.length + 1) + stackBound m k ≤ 0x5C000 - room)
     {α : Type} (st : Wasm.Store α) (t : State) (hsp : t.sp = stackTop) :
-    sramCode.toNat % 4 = 0 ∧ DevWindow sramPlatform devBase ∧
+    sramCode.toNat % 4 = 0 ∧ DevWindow (sramPlatform room) devBase ∧
       8 * (s0.length + 1) ≤ t.sp.toNat ∧
-      StackOk sramPlatform (biasOf m k s0) sramLimit (s0.length + 1) (stackBound m k)
+      StackOk (sramPlatform room) (biasOf m k s0) (sramEnd room) (s0.length + 1) (stackBound m k)
         (t.setX LeanExe.RV32.sp (t.sp - UInt32.ofNat (8 * (s0.length + 1)) +
           UInt32.ofNat (biasOf m k s0))) ∧
-      AreaHolds sramPlatform m k 0 0 sramLimit st t := by
-  refine ⟨by decide, sram_devWindow, by rw [hsp]; simp only [stackTop, UInt32.reduceToNat]; omega,
-    sram_stackOk hb (by omega) _ ?_, fun h => absurd (hna ▸ h) (by decide)⟩
+      AreaHolds (sramPlatform room) m k 0 0 (sramEnd room) st t := by
+  refine ⟨by decide, sram_devWindow room,
+    by rw [hsp]; simp only [stackTop, UInt32.reduceToNat]; omega,
+    sram_stackOk hb hfit (by omega) _ ?_, fun h => absurd (hna ▸ h) (by decide)⟩
   show t.sp - UInt32.ofNat (8 * (s0.length + 1)) + UInt32.ofNat (biasOf m k s0) -
     UInt32.ofNat (biasOf m k s0) = _
   rw [UInt32.add_sub_cancel, hsp]
+
+/-- The boot of `sram_boot` hands over to a program without an area: at the state that it
+reaches, for every code map that holds the program at `sramCode` and every store, the premises of
+`main_run` for the step hold under `sramPlatform room`. -/
+theorem sram_handover {ops : List InitOp} (hops : ∀ op ∈ ops, OpOk platform op) {B : Boot}
+    (hinit : B.init = initCode ops) (hsp : B.sp = stackTop) {m : Wasm.Module} {k : Nat}
+    {s0 : List UInt64} {n len room : Nat} (hna : usesArea m k = false)
+    (hb : biasOf m k s0 ≤ 2048) (hfit : 8 * (s0.length + 1) + stackBound m k ≤ 0x5C000 - room)
+    (hk : sramFileOk B m k s0 n len room = true) (hf : Flash code n len) (b : State)
+    (hr : Reset entry b) (hd : FlashData b n len) :
+    ∃ prog, genProgram m k s0 sramCode (sramEnd room) devBase 0 0 udivmod64 = .ok prog ∧
+      ∃ t, Reach bootPlatform σ code b t ∧ t.pc = sramCode ∧ t.trace = initTrace ops σ ∧
+        t.reads = initReads ops ∧
+        ∀ {α : Type} (st : Wasm.Store α),
+          sramCode.toNat % 4 = 0 ∧ DevWindow (sramPlatform room) devBase ∧
+          8 * (s0.length + 1) ≤ t.sp.toNat ∧
+          StackOk (sramPlatform room) (biasOf m k s0) (sramEnd room) (s0.length + 1)
+            (stackBound m k)
+            (t.setX LeanExe.RV32.sp (t.sp - UInt32.ofNat (8 * (s0.length + 1)) +
+              UInt32.ofNat (biasOf m k s0))) ∧
+          AreaHolds (sramPlatform room) m k 0 0 (sramEnd room) st t := by
+  obtain ⟨prog, hg, -, t, r, p, sp, tr, rd, -⟩ :=
+    sram_boot (σ := σ) hops hinit hsp (by omega) hk hf b hr hd
+  exact ⟨prog, hg, t, r, p, tr, rd, fun st => sram_ready hna hb hfit st t sp⟩
 
 end TestSupport.RV32.Esp32c3

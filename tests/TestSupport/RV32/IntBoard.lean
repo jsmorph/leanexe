@@ -119,6 +119,7 @@ theorem int_board_prefix {n len : Nat}
             ∃ rest, dataOut (devBus devBase) intUart w ++ rest = replies.flatten ∧
               rest <:+ replies.getLastD [] := by
   obtain ⟨prog, hg, -, -, -⟩ := sramFileOk_ok hk
+  rw [sramLimitOf_zero, sramEnd_codeSize, sramHeader_zero] at hg
   refine ⟨prog, hg, fun code hf hcode b hb hd => ?_⟩
   intro w bs replies st
   obtain ⟨prog', hg', t, r, p, sp, tr, rd, -⟩ := int_boot (σ := σ) hk hf b hb hd
