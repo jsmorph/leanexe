@@ -702,8 +702,8 @@ def functionSize (sig : Nat → Option (Nat × Nat)) (f : Function) : Nat :=
 
 /-- The instructions of the function `f` placed at `entry`.  The prologue sets x3 to SP less the
 frame's size and `divFrame`, compares it with the stack's limit in x4, and branches to `trapStack`
-when it lies below; it then lowers SP and stores x1.  The clearing of the named declared locals and
-the body follow, then the epilogue, which copies the results to the caller's outgoing area,
+when it lies below, and it then lowers SP and stores x1.  The clearing of the named declared locals
+and the body follow, then the epilogue, which copies the results to the caller's outgoing area,
 reloads x1, raises SP, and returns with `JALR x0, 0(x1)`.  Its calls name the functions of
 `callee`. -/
 def genFunction (callee : Table) (S : Shared) (entry : UInt32) (f : Function) :

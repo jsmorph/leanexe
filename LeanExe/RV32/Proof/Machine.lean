@@ -6,12 +6,12 @@ public import LeanExe.RV32.Encode
 
 /-!
 The runs of the RV32IM model that the statements about emitted code name, after
-`LeanExe/M7/Proof/Machine.lean`: `Reach`, the states that zero or more steps reach; `Steps c`, the
-states that at most `c` steps of `run` reach, which bounds the instructions that a piece of code
-executes; and `CodeAt`, instructions placed at an address in the words that `encode` gives, one
-every 4 bytes.  SP is x2 and the return address x1, which `State.sp` and `State.ra` name.
-Addresses are 32-bit words, so code that a statement places at `a` covers the addresses
-`a + 4 * UInt32.ofNat k`, which wrap at 2^32 as the processor's do.
+`LeanExe/M7/Proof/Machine.lean`: (a) `Reach`, the states that zero or more steps reach; (b)
+`Steps c`, the states that at most `c` steps of `run` reach, which bounds the instructions that a
+piece of code executes; and (c) `CodeAt`, instructions placed at an address in the words that
+`encode` gives, one every 4 bytes.  SP is x2 and the return address x1, which `State.sp` and
+`State.ra` name.  Addresses are 32-bit words, so code that a statement places at `a` covers the
+addresses `a + 4 * UInt32.ofNat k`, which wrap at 2^32 as the processor's do.
 -/
 
 namespace LeanExe.RV32

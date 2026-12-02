@@ -313,7 +313,7 @@ USART3 holds one received byte, so each window that runs while bytes may arrive 
 | [Bare-metal design](docs/native-bare-metal.md) | Generated `main`, whole-program theorem, Rocq step to Asm, startup code, inputs, stack bound, trusted base, and tests. |
 | [AArch64 bare-metal path](docs/a64-bare-metal.md) | Code generator, simulation theorem, machine model, encoding, image, boot protocol, startup proof, Isla check, Linux executables with the Linux call layer and the WASI commands' stubs, trusted base, and final theorem. |
 | [Cortex-M7 back end](docs/m7-bare-metal.md) | Machine model, encoding, code generator, simulation theorem, reactive loop, reset and initialization, the area's setup, resets on the board, images, final theorems, trusted base, Isla check, co-simulation, board runs, timing, and limits. |
-| [RV32IM back end](docs/rv32-bare-metal.md) | Machine model, encoding, the Isla traces of `sail-riscv`, and co-simulation on QEMU, the first part of a back end for 32-bit RISC-V. |
+| [RV32IM back end](docs/rv32-bare-metal.md) | Machine model, encoding, the Isla traces of `sail-riscv`, co-simulation on QEMU, the code generator, `udivmod64`, and the statements of the simulation theorem and `step_call`, for a back end for 32-bit RISC-V. |
 | [Design document](docs/design.md) | Architecture, decisions, proof scope, tests, and open work. |
 | [Trusted base](docs/trusted-base.md) | What each kind of artifact's theorem trusts, how each item is checked, and the definitions that statements depend on. |
 | [Algorithm library](Library/README.md) | Native algorithms, compilation modules, mathematical proofs, and imports. |
