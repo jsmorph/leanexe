@@ -1,6 +1,7 @@
 module
 
 public import TestSupport.RV32.Windows
+public import TestSupport.RV32.Sifive
 
 @[expose] public section
 
@@ -11,6 +12,8 @@ the 256 byte values and 44 more, and `rv32-windows gateway` the image of `gwTick
 input records.  Each compares every window's results with native Lean, the echo's output also with
 the input with bit 5 of each byte flipped, prints the image's size and bias and the least and the
 most instructions of each kind of window, and exits with status 1 on a difference.
+`rv32-windows image echo-sifive FILE` writes to FILE the image of the echo of `sifiveTick` for
+QEMU's `sifive_e` (`tests/TestSupport/RV32/Sifive.lean`).
 -/
 
 open TestSupport.RV32.Windows
@@ -35,10 +38,25 @@ def report (P : Prog) (limit : Nat) : IO UInt32 := do
       IO.println s!"rv32-windows: {P.name}: every window agrees with native Lean"
       return 0
 
+/-- Writes the bytes that `g` gives to `file`. -/
+def writeImage (name file : String) (g : LeanExe.RV32.GenM (List UInt8)) (head : UInt32) :
+    IO UInt32 :=
+  match g with
+  | .ok bytes => do
+      IO.FS.writeBinFile file (ByteArray.mk bytes.toArray)
+      IO.println s!"rv32-windows: {name}: {bytes.length} bytes, loop head {head}"
+      return 0
+  | .error e => do
+      IO.eprintln s!"rv32-windows: {name}: {e}"
+      return 1
+
 def main (args : List String) : IO UInt32 := do
   match args with
+  | ["image", "echo-sifive", file] =>
+      writeImage "echo-sifive" file TestSupport.RV32.Sifive.echoImage
+        TestSupport.RV32.Sifive.echoHead
   | ["echo"] => report echoProg 2000000
   | ["gateway"] => report (gwProg 6) 100000000
   | _ =>
-      IO.eprintln "usage: rv32-windows echo | rv32-windows gateway"
+      IO.eprintln "usage: rv32-windows echo | gateway | image echo-sifive FILE"
       return 2

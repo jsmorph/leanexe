@@ -346,6 +346,14 @@ $(M7:%=m7-qemu-%): m7-qemu-%:
 $(M7BOARD:%=m7-board-%): m7-board-%:
 	tests/baremetal/m7-board-check.sh $*
 
+# The RV32IM back end's images on QEMU's sifive_e: the kernel's check of each image's file, then the
+# run with UART0 on a socket and the step's far end, uart_echo.py without held bytes.  Need
+# qemu-system-riscv32, uv, and the built rv32-windows.
+RV32Q := echo
+rv32-qemu: $(RV32Q:%=rv32-qemu-%)
+$(RV32Q:%=rv32-qemu-%): rv32-qemu-%:
+	tests/baremetal/rv32-qemu.sh $*
+
 # The WASI layer's checks that elaborate, the decoder's table profile with only the three standard
 # axioms, and the axiom files of tests/wasi, each of which fails to elaborate when a theorem it names
 # is missing or uses another axiom.
@@ -722,7 +730,7 @@ build/tools/leanexe-cuda-host: hosts/cuda-host.c
   $(VERIFIED:%=native-verified-%) native-aligned-verified \
   native-aligned native-run \
   native-bytes native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image \
-  baremetal-verified $(VERIFIED:%=baremetal-verified-%) m7-qemu m7-board $(M7:%=m7-qemu-%) $(M7BOARD:%=m7-board-%) \
+  baremetal-verified $(VERIFIED:%=baremetal-verified-%) m7-qemu m7-board $(M7:%=m7-qemu-%) $(M7BOARD:%=m7-board-%) rv32-qemu $(RV32Q:%=rv32-qemu-%) \
   wasi-checks wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks $(WASI:%=wasi-%) wasi-host random-histogram \
   random-choice manifest-check bignum bignum-native wgsl ptx ptx-nearest gpt32-wasm gpt32-swiftshader gpt32-llvmpipe \
   gpt32-cuda layout doc-links vkb orbit attitude attitude-q gate-assignment gate-distribution gate passivesafety frames \
