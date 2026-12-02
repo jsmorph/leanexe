@@ -210,7 +210,7 @@ The runs test QEMU's emulation of RV32IM, not a processor, and only in the state
 | `make rv32-gen SEED=S N=N` | The generator's code for 32 forms and 32 constants, and `udivmod64`, against Lean's `UInt64` operations on QEMU's `virt` machine and in the model | `lake build rv32-gen`, `riscv64-unknown-elf-as`, `riscv64-unknown-elf-ld`, and `qemu-system-riscv32` |
 | `make rv32-qemu-NAME`, for `NAME` one of `echo`, `signed`, `delim`, `gateway`, and `bms` | The kernel's check of the image's file for the first three, and the run on QEMU's `sifive_e` with the step's far end | `riscv64-unknown-elf-as`, `-ld`, and `-objcopy`, `qemu-system-riscv32`, `uv`, the built `rv32-windows`, for the gateway `SERIES` and the built `native-bare`, and for the BMS step the built `bms-replay` |
 | `make rv32-windows` | The images of the echo and the gateway in the model against native Lean's `usart3Tick` and `gwTickUsart3` | `lake build rv32-windows` |
-| `tests/isla/rv32-traces.sh` | Writes the traces of `tests/isla/rv32` | The patched Isla, the IR `~/isla-probe/ir/rv32imc.ir` that the script's header describes, Z3, and `uv` |
+| `tests/isla/rv32-traces.sh` | Writes the traces of `tests/isla/rv32` | The patched Isla, the IR `rv32imc.ir`, built as the script's header describes, Z3, and `uv` |
 
 ## The ESP32-C3 board
 
@@ -277,7 +277,7 @@ The check `sramFileOk` of `int-sram-esp32c3.bin`, 326,480 bytes for a program of
 
 ### The device
 
-The programs talk through UART0 and its PL2303 cable, with requests at index 0 (`UART_FIFO_REG`) and 7 (`UART_STATUS_REG`).  The USB Serial/JTAG controller at `0x60043000` needs no cable but was rejected: its FIFO holds written bytes until a write of `USB_SERIAL_JTAG_WR_DONE` or the 64th byte (TRM section 30.3.2), so every step's write would need a second request; its index lies beyond the requests' window; the host's CDC port, on the workstation's VM, stopped passing the device's data after its first close until a USB port reset; and the same controller resets the chip and carries the debugger.  UART0 has word registers with status and data, as USART3 has on the Cortex-M7 board.
+The programs talk through UART0 and its PL2303 cable, with requests at index 0 (`UART_FIFO_REG`) and 7 (`UART_STATUS_REG`).  The USB Serial/JTAG controller at `0x60043000` needs no cable but was rejected: its FIFO holds written bytes until a write of `USB_SERIAL_JTAG_WR_DONE` or the 64th byte (TRM section 30.3.2), so every step's write would need a second request; its index lies beyond the requests' window; the CDC port of the computer that ran the tests, an ARM64 Linux virtual machine, stopped passing the device's data after its first close until a USB port reset; and the same controller resets the chip and carries the debugger.  UART0 has word registers with status and data, as USART3 has on the Cortex-M7 board.
 
 ### Trusted base of the board
 
@@ -308,7 +308,9 @@ The statement departs from `crc_board_prefix` in three ways, which the header of
 
 ### Open questions
 
-The kernel's check of the image's file, [above](#the-kernels-check-of-the-image), which `int_board_prefix` takes as its premise.  A peripheral reset of I2C0 after an error, which needs the system registers in the requests' window or an initialization step.  The flash's read mode and clock, which the SRAM copy makes unnecessary for speed.
+The kernel's check of the image's file, [above](#the-kernels-check-of-the-image), which `int_board_prefix` takes as its premise.  The flash's read mode and clock, which the SRAM copy makes unnecessary for speed.
+
+I2C0's reset after an error.  ESP-IDF v5.4.1 (`i2c_ll_reset_register`) and esp-hal v1.2.0 reset the C3's controller by setting and clearing `SYSTEM_I2C_EXT0_RST`, bit 7 of `SYSTEM_PERIP_RST_EN0_REG` at `0x600C0018` (TRM Register 16.5), because ESP-IDF does not trust `I2C_FSM_RST` on this chip.  That register lies in the platform's device space but beyond the requests' window, which ends at `0x6003FFFC`.  The driver instead restarts from the controller's initialization after an error, and no test has run that path at 20 kHz: in the board test of the integer sum with 120 lines, 566 chunks completed and none ended with an error bit.  The plan keeps the restart and tests it with an image that sends one transaction to an absent address.  If the controller does not recover, a reserved request that `main` performs as a fixed `InitOp` list (the reset bit set and cleared, then `i2cOps`), proved like `init_runs`, would reset I2C0 and leave the window as it is.
 
 ## References
 
