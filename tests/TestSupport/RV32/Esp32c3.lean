@@ -46,8 +46,10 @@ A program that runs from SRAM: SRAM 1 holds the same bytes at `0x3FC80000` on th
 `0x40380000` on the instruction bus, in the same order (TRM section 3.3.2 and Table 3.3-1), and the
 CPU fetches from it without the cache.  `sramImage` writes, after the setting of SP and the
 initialization, a copy of the program's words to `0x3FC80000` by stores of immediates, `copyWords`,
-one `SW` for each word with x5 at the middle of its 4 KiB block and the word built in x6, and then
-`JALR x0` to `0x40380000`, where the generator placed the program.  The program's 128 KiB,
+one `SW` for each word with x5 at the middle of its 4 KiB block and the word built in x6, then
+`FENCE.I`, which makes the later instruction fetches observe the copy (the Zifencei chapter of the
+unprivileged specification), and `JALR x0` to `0x40380000`, where the generator placed the
+program.  The program's 128 KiB,
 `0x3FC80000` to `0x3FC9FFFF`, lie below its stack's limit `sramLimit`, `0x3FCA0000`, and
 `sramPlatform` names only the bytes from that limit to `stackTop` as Normal memory, so that no
 store of the program reaches its code.
@@ -180,11 +182,11 @@ def copyWords (a : Nat) : Nat → Option Nat → List UInt32 → List Instr
         copyWords a (i + 1) (some blk) ws
 
 /-- The instructions of a direct-boot image whose program runs from SRAM: the setting of SP and the
-initialization of `B`, the copy of the program `prog` to `sramCodeData`, and `JALR x0` to
-`sramCode`. -/
+initialization of `B`, the copy of the program `prog` to `sramCodeData`, `FENCE.I`, and `JALR x0`
+to `sramCode`. -/
 def sramBoot (B : Boot) (prog : List Instr) : List Instr :=
   B.start ++ B.init ++ copyWords sramCodeData.toNat 0 none (prog.map encode) ++
-    liWord 5 sramCode.toNat ++ [.jalr 0 5 0]
+    [.fencei] ++ liWord 5 sramCode.toNat ++ [.jalr 0 5 0]
 
 /-- The direct-boot image of step `k` of `m` from the state `s0`, run from SRAM, with the device
 window from `devBase` and no area. -/

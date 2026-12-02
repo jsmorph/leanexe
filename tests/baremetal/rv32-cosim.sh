@@ -15,7 +15,7 @@ msg=$(lake env .lake/build/bin/rv32-cosim gen $1 $2 $out/cases.s)
 echo "$msg"
 count=${msg#rv32-cosim: }
 count=${count%% cases*}
-riscv64-unknown-elf-as -march=rv32im -mabi=ilp32 -o $out/cases.o $out/cases.s
+riscv64-unknown-elf-as -march=rv32im_zifencei -mabi=ilp32 -o $out/cases.o $out/cases.s
 riscv64-unknown-elf-ld -m elf32lriscv -Ttext=0x80000000 -e _start -o $out/cosim.elf $out/cases.o
 timeout 600 qemu-system-riscv32 -M virt -bios none -display none -monitor none -serial file:$out/cosim.serial \
   -kernel $out/cosim.elf </dev/null

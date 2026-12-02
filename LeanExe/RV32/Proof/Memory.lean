@@ -219,10 +219,10 @@ def Instr.dest : Instr → Option (Fin 8)
   | .srai d .. | .lui d .. | .lw d .. | .jal d .. | .jalr d .. => some d
   | _ => none
 
-/-- The register forms: every form but the loads, stores, branches, and jumps. -/
+/-- The register forms: every form but the loads, stores, branches, jumps, and `FENCE.I`. -/
 def Instr.regForm : Instr → Bool
   | .lw .. | .sw .. | .beq .. | .bne .. | .blt .. | .bge .. | .bltu .. | .bgeu .. | .jal ..
-  | .jalr .. => false
+  | .jalr .. | .fencei => false
   | _ => true
 
 /-- The forms of slot code: the register forms, the loads relative to x2, and the stores relative

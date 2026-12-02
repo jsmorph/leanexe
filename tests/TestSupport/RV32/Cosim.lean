@@ -94,7 +94,7 @@ structure Case where
   relPad : Option (Nat × Nat) := none
 
 /-- The forms of `Instr`, all of which the co-simulation covers, in the order of `Instr`. -/
-def formCount : Nat := 34
+def formCount : Nat := 35
 
 /-- The value that puts an access of the window at `o` at `delta` from the base: `o - delta`. -/
 def rel (o : Nat) (delta : UInt32) : UInt32 := UInt32.ofNat o - delta
@@ -155,6 +155,8 @@ def genCase (form : Nat) : Gen Case := do
     return { c with instr := Instr.bTo (bForms.getD (form - 26) .beq rs1 rs2) (4 * (← offset)) }
   else if form = 32 then
     return { c with instr := Instr.jalTo (← fin 8) (4 * (← offset)) }
+  else if form = 34 then
+    return { c with instr := .fencei }
   else
     let rs1 ← nonzero
     let imm ← fin 4096
