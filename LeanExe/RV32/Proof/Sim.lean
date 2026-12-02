@@ -65,7 +65,8 @@ def coveredList : List Instruction → Bool
 end
 
 /-- The code of `udivmod64` lies at the address that the functions of a program share. -/
-def DivAt (code : UInt32 → Option UInt32) (S : Shared) : Prop := CodeAt code S.udivmod udivmod64
+def DivAt (code : UInt32 → Option UInt32) (S : Shared) : Prop :=
+  CodeAt code S.udivmod (udivmod64 S.bias)
 
 /-- For a program with an area, the machine holds Talos's store there as `StoreRel` states it,
 below the stack's limit, and for a program without one it states nothing. -/
@@ -83,18 +84,18 @@ structure CtlOk (ctl : List Ctl) : Prop where
   bases : ∀ t ∈ ctl, t.base ≤ curBase ctl
 
 /-- The values that a branch to `t` carries, the first `t.arity` of `vs`, top first, lie in the
-operand slots of the frame `fr` from the height `t.base` up. -/
-structure Kept (fr : Frame) (t : Ctl) (vs : List Value) (s : State) : Prop where
+operand slots of the frame `fr` from the height `t.base` up, for the bias `b`. -/
+structure Kept (b : Nat) (fr : Frame) (t : Ctl) (vs : List Value) (s : State) : Prop where
   len : t.arity ≤ vs.length
   fits : t.base + t.arity ≤ fr.height
-  vals : ∀ j (hj : j < t.arity), ValAt s (fr.opAt (t.base + j)) (vs[t.arity - 1 - j]'(by omega))
+  vals : ∀ j (hj : j < t.arity), ValAt b s (fr.opAt (t.base + j)) (vs[t.arity - 1 - j]'(by omega))
   types : Typed t.types (vs.take t.arity)
 
 /-- The slots of the parameters and of the named locals hold the values `ls` of the locals, which
 have the locals' types. -/
 structure LocalsOk (E : Env) (ls : List Value) (s : State) : Prop where
   count : ls.length = E.localTypes.length
-  vals : ∀ i v o, ls[i]? = some v → E.frame.localOff i = some o → ValAt s o v
+  vals : ∀ i v o, ls[i]? = some v → E.frame.localOff i = some o → ValAt E.bias s o v
   types : ∀ i v t o, ls[i]? = some v → E.localTypes[i]? = some t →
     E.frame.localOff i = some o → HasType t v
 
@@ -106,38 +107,40 @@ def Outcome (E : Env) (ctl : List Ctl) (fin : Option (List ValueType)) (endA : U
   match r with
   | .Fallthrough st' sl' => ∃ σ', fin = some σ' ∧ ∃ ms', Steps P σ code c ms ms' ∧ ms'.pc = endA ∧
       ms'.sp = ms.sp ∧ ms'.trace = ms.trace ∧ ms'.reads = ms.reads ∧
-      BodyKeeps E.frame ms.sp ms ms' ∧ Below E.frame (curBase ctl) ms ms' ∧ Inv P E σ' sl' ms' ∧
+      BodyKeeps E.frame (ms.base E.bias) ms ms' ∧ Below E.bias E.frame (curBase ctl) ms ms' ∧
+      Inv P E σ' sl' ms' ∧
       StoreOk P E.toShared st' ms'
   | .Break k st' sl' => ∃ t, ctl[k]? = some t ∧ ∃ ms', Steps P σ code c ms ms' ∧
       ms'.pc = t.target ∧ ms'.sp = ms.sp ∧ ms'.trace = ms.trace ∧ ms'.reads = ms.reads ∧
-      BodyKeeps E.frame ms.sp ms ms' ∧ Below E.frame t.base ms ms' ∧
-      LocalsOk E (sl'.params ++ sl'.locals) ms' ∧ Kept E.frame t sl'.values ms' ∧
+      BodyKeeps E.frame (ms.base E.bias) ms ms' ∧ Below E.bias E.frame t.base ms ms' ∧
+      LocalsOk E (sl'.params ++ sl'.locals) ms' ∧ Kept E.bias E.frame t sl'.values ms' ∧
       StoreOk P E.toShared st' ms'
   | .Return st' vs => ∃ t, ctl.getLast? = some t ∧ ∃ ms', Steps P σ code c ms ms' ∧
       ms'.pc = t.target ∧ ms'.sp = ms.sp ∧ ms'.trace = ms.trace ∧ ms'.reads = ms.reads ∧
-      BodyKeeps E.frame ms.sp ms ms' ∧ Kept E.frame t vs ms' ∧ StoreOk P E.toShared st' ms'
+      BodyKeeps E.frame (ms.base E.bias) ms ms' ∧ Kept E.bias E.frame t vs ms' ∧
+      StoreOk P E.toShared st' ms'
   | .Trap _ _ => True
   | .Invalid _ => True
   | .OutOfFuel => True
   | .ReturnCall _ _ _ => False
   | .Throwing _ _ _ _ => False
 
-/-- The stack at SP for a call whose parameters and results take `n` slots of the caller's
-outgoing area at SP and whose stack needs `need` bytes below SP: SP is a multiple of 4, the
-outgoing area is `Ram` below 2^32, and the stack's limit `lim` lies from 4096 up to SP, at least
-`need` bytes below it, with `Ram` from it to SP. -/
-structure StackOk (lim : UInt32) (n need : Nat) (s : State) : Prop where
-  aligned : s.sp % 4 = 0
-  ram : ∀ j < 8 * n, Ram P (s.sp + UInt32.ofNat j)
-  fits : s.sp.toNat + 8 * n ≤ 4294967296
-  limit : 4096 ≤ lim.toNat ∧ lim.toNat ≤ s.sp.toNat
-  below : ∀ j < s.sp.toNat - lim.toNat, Ram P (lim + UInt32.ofNat j)
-  room : need ≤ s.sp.toNat - lim.toNat
+/-- The stack at SP, for the bias `b`, for a call whose parameters and results take `n` slots of
+the caller's outgoing area at SP and whose stack needs `need` bytes below SP: SP is a multiple of
+4, the outgoing area is `Ram` below 2^32, and the stack's limit `lim` lies from 4096 up to SP, at
+least `need` bytes below it, with `Ram` from it to SP. -/
+structure StackOk (b : Nat) (lim : UInt32) (n need : Nat) (s : State) : Prop where
+  aligned : s.base b % 4 = 0
+  ram : ∀ j < 8 * n, Ram P (s.base b + UInt32.ofNat j)
+  fits : (s.base b).toNat + 8 * n ≤ 4294967296
+  limit : 4096 ≤ lim.toNat ∧ lim.toNat ≤ (s.base b).toNat
+  below : ∀ j < (s.base b).toNat - lim.toNat, Ram P (lim + UInt32.ofNat j)
+  room : need ≤ (s.base b).toNat - lim.toNat
 
-/-- The values `vs`, top first, lie in the slots of the outgoing area at SP, the deepest in slot
-0. -/
-def ArgsAt (s : State) (vs : List Value) : Prop :=
-  ∀ i v, vs.reverse[i]? = some v → ValAt s (8 * i) v
+/-- The values `vs`, top first, lie in the slots of the outgoing area at SP, for the bias `b`, the
+deepest in slot 0. -/
+def ArgsAt (b : Nat) (s : State) (vs : List Value) : Prop :=
+  ∀ i v, vs.reverse[i]? = some v → ValAt b s (8 * i) v
 
 /-- What the model does from `ms` at the entry of a function with parameters of the types `ps`
 and results of the types `rs`, called on the operand stack `vs`, when Talos's run of the call
@@ -150,9 +153,10 @@ def CallResult (S : Shared) (ps rs : List ValueType) (vs : List Value) {α : Typ
   match res with
   | .Success vs' st' => ∃ ms', Steps P σ code c ms ms' ∧ ms'.pc = ms.ra ∧
       ms'.sp = ms.sp ∧ ms'.ra = ms.ra ∧ ms'.trace = ms.trace ∧ ms'.reads = ms.reads ∧
-      (∀ a : UInt32, ms.sp.toNat + 8 * max ps.length rs.length ≤ a.toNat → ms'.mem a = ms.mem a) ∧
+      (∀ a : UInt32, (ms.base S.bias).toNat + 8 * max ps.length rs.length ≤ a.toNat →
+        ms'.mem a = ms.mem a) ∧
       vs'.length = rs.length + (vs.length - ps.length) ∧ vs'.drop rs.length = vs.drop ps.length ∧
-      ArgsAt ms' (vs'.take rs.length) ∧ Typed rs.reverse (vs'.take rs.length) ∧
+      ArgsAt S.bias ms' (vs'.take rs.length) ∧ Typed rs.reverse (vs'.take rs.length) ∧
       StoreOk P S st' ms'
   | .Trap _ _ => True
   | .Invalid _ => True
@@ -172,8 +176,8 @@ def FunSim (m : Module) (S : Shared) (need : Nat → Nat) (g k : Nat)
   callCost m k = 4 * c.2.1.length + 1 + 4 * c.2.2.length ∧
   ∀ {α : Type} (st : Store α) (vs : List Value) (ms : State), c.2.1.length ≤ vs.length →
     Typed c.2.1.reverse (vs.take c.2.1.length) → ms.pc = c.1 → ms.ra % 4 = 0 →
-    StackOk P S.limit (max c.2.1.length c.2.2.length) (need k) ms →
-    ArgsAt ms (vs.take c.2.1.length) → StoreOk P S st ms →
+    StackOk P S.bias S.limit (max c.2.1.length c.2.2.length) (need k) ms →
+    ArgsAt S.bias ms (vs.take c.2.1.length) → StoreOk P S st ms →
     (S.area.isSome = true → m.memIs64 = false ∧ AlignedRun g m k st vs {}) →
     CallResult P σ code S c.2.1 c.2.2 vs (Wasm.run g m k st vs) (costRun g m k st vs {}) ms
 
@@ -182,7 +186,7 @@ def CallsOk (F : Nat) (m : Module) (callee : Table) (S : Shared) (need : Nat →
   ∀ k c, callee k = some c → ∀ g < F, FunSim P σ code m S need g k c
 
 /-- The bytes of stack between the limit and SP. -/
-def room (E : Env) (s : State) : Nat := s.sp.toNat - E.limit.toNat
+def room (E : Env) (s : State) : Nat := (s.base E.bias).toNat - E.limit.toNat
 
 /-- The simulation of `inst` at fuel `F`, from a state with at least `D` bytes of stack, for any
 `D` at or above `need j` for each function `j` that `inst` calls. -/

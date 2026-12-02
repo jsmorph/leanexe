@@ -68,7 +68,9 @@ def bootProgram (B : Boot) (m : Wasm.Module) (k : Nat) (s0 : List UInt64)
   let prog ← genProgram m k s0 B.base limit dev header udivmod64
   return B.start ++ B.init ++ prog
 
-/-- The address of the loop's head of `main` in the layout `B` for the initial state `s0`. -/
-def Boot.loopHead (B : Boot) (s0 : List UInt64) : UInt32 := after B.base (mainStart s0)
+/-- The address of the loop's head of `main` in the layout `B` for step `k` of `m` from the initial
+state `s0`. -/
+def Boot.loopHead (B : Boot) (m : Wasm.Module) (k : Nat) (s0 : List UInt64) : UInt32 :=
+  after B.base (mainStart s0 (biasOf m k s0))
 
 end LeanExe.RV32

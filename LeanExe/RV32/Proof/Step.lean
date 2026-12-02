@@ -58,9 +58,10 @@ def usesArea (m : Module) (k : Nat) : Bool :=
   | .ok fs => fnsArea fs
   | .error _ => false
 
-/-- The words `ws` lie in the slots of the outgoing area at SP, word `i` in slot `i`. -/
-def WordsAt (s : State) (ws : List UInt64) : Prop :=
-  ∀ i (hi : i < ws.length), ValAt s (8 * i) (.i64 ws[i])
+/-- The words `ws` lie in the slots of the outgoing area at SP, for the bias `b`, word `i` in slot
+`i`. -/
+def WordsAt (b : Nat) (s : State) (ws : List UInt64) : Prop :=
+  ∀ i (hi : i < ws.length), ValAt b s (8 * i) (.i64 ws[i])
 
 /-- When the step `k` of `m` has an area, the machine holds the store `st` there, at `header`,
 below the stack's limit `lim`. -/
@@ -102,11 +103,11 @@ structure StepCallPremises (P : Platform) (code : UInt32 → Option UInt32) {G :
   heapAt : heap.At st
   inv : J heap st
   cap : st.memoryCap m 0 ≤ 65535
-  pc : ms.pc = after base (mainSize s0)
+  pc : ms.pc = after base (mainSize s0 (biasOf m k s0))
   ra : ms.ra % 4 = 0
-  stack : StackOk P limit (s0.length + 1) (stackBound m k) ms
+  stack : StackOk P (biasOf m k s0) limit (s0.length + 1) (stackBound m k) ms
   area : AreaHolds P m k header limit st ms
-  args : WordsAt ms (words s ++ [v])
+  args : WordsAt (biasOf m k s0) ms (words s ++ [v])
 
 /-- What the call of the step gives from `ms` to `ms'`: the return to the address in x1, with SP,
 x1, the device trace, and the read count as they were, every byte from the end of the outgoing
@@ -119,8 +120,9 @@ def StepCallResult (P : Platform) {G : Type} (m : Module) (k : Nat) (s0 : List U
     Prop :=
   ms'.pc = ms.ra ∧ ms'.sp = ms.sp ∧ ms'.ra = ms.ra ∧ ms'.trace = ms.trace ∧
     ms'.reads = ms.reads ∧
-    (∀ a : UInt32, ms.sp.toNat + 8 * (s0.length + 1) ≤ a.toNat → ms'.mem a = ms.mem a) ∧
-    WordsAt ms' (words (tick s v).1 ++ [(tick s v).2]) ∧
+    (∀ a : UInt32, (ms.base (biasOf m k s0)).toNat + 8 * (s0.length + 1) ≤ a.toNat →
+      ms'.mem a = ms.mem a) ∧
+    WordsAt (biasOf m k s0) ms' (words (tick s v).1 ++ [(tick s v).2]) ∧
     ∃ (st' : Store Unit) (heap' : Heap), heap'.At st' ∧ J heap' st' ∧
       st'.memoryCaps = st.memoryCaps ∧ AreaHolds P m k header limit st' ms'
 

@@ -7,41 +7,45 @@ public import TestSupport.RV32.Cosim
 @[expose] public section
 
 /-!
-A test of the code that `LeanExe/RV32/Gen.lean` generates for the WebAssembly forms on operand
-slots and of `udivmod64` of `LeanExe/RV32/Div.lean`, on QEMU's `virt` machine and in the model.
-`harness` writes an assembly file of three sections.  The section `.genops`, which the linker
-places at `opsBase`, holds `udivmod64` at its start, four trap stubs from `trapsAt`, and the code
-that `genInstr` gives each form of `allForms` in a frame of two operand slots, each piece at its
-own slot of 256 bytes and followed by `jr s1`.  The section `.genarea`, at `header`, holds an area
-of one page in the layout of `LeanExe/Area.lean`: the size word, four globals, and the memory,
-whose first 512 bytes come from SplitMix64.  The harness, in `.text` at `0x80000000`, runs the
-cases of a table: it sets SP to a frame with room below it, stores the case's four operand words
-into the frame's two slots, sets x1, x3, x4, and x7 to other values, jumps to the form's code with
-the return address in s1, and saves the two words at the case's result address, the frame's slot
-0 or, for a store, the area's words, and SP's distance from the frame.  A trap stub jumps to the
-harness's handler, which stores a marker in both words of slot 0 and returns to s1.  The harness
-keeps its own state in registers above x7, which no form of the model names, and prints the
-results on the NS16550A with byte loads and stores, as the co-simulation does.
+A test of the code that `LeanExe/RV32/Gen.lean` generates for the WebAssembly forms on operand slots
+and of `udivmod64` of `LeanExe/RV32/Div.lean`, on QEMU's `virt` machine and in the model.  `harness`
+writes an assembly file of three sections.  The section `.genops`, which the linker places at
+`opsBase`, holds `udivmod64` for the biases 0 and 2,048, four trap stubs from `trapsAt`, and the
+code that `genInstr` gives each form of `allForms` in a frame of two operand slots, for each bias,
+each piece at its own slot of 256 bytes and followed by `jr s1`.  The section `.genarea`, at
+`header`, holds an area of one page in the layout of `LeanExe/Area.lean`: the size word, four
+globals, and the memory, whose first 512 bytes come from SplitMix64.  The harness, in `.text` at
+`0x80000000`, runs the cases of a table: it stores the case's four operand words into the two slots
+of a frame with room below it, sets x2 to the frame plus the piece's bias, sets x1, x3, x4, and x7
+to other values, jumps to the form's code with the return address in s1, and saves the two words at
+the case's result address, the frame's slot 0 or, for a store, the area's words, and x2's distance
+from the frame plus the bias.  A trap stub jumps to the harness's handler, which stores a marker in
+both words of slot 0 and returns to s1.  The harness keeps its own state in registers above x7,
+which no form of the model names, and prints the results on the NS16550A with byte loads and stores,
+as the co-simulation does.
 
 `check` regenerates the cases from the seed and compares each printed line with the result that
 Lean's `UInt64` operations give, with the marker for a division by 0 or an access outside the
 memory, and with the result of running the form's code in the model from the same state.  Every
-case must also leave SP as it found it.
+case must also leave x2 as it found it.
 -/
 
 namespace TestSupport.RV32.GenCheck
 
 open LeanExe.RV32 Wasm TestSupport.RV32
 
-/-- The address of the generated pieces: `udivmod64` at the start. -/
+/-- The address of the generated pieces: `udivmod64` for the bias 0 at the start. -/
 def opsBase : UInt32 := 0x80800000
+
+/-- The address of `udivmod64` for the bias `b`, 0 or 2,048. -/
+def udivAt (b : Nat) : UInt32 := opsBase + if b = 0 then 0 else 0x100
 
 /-- The addresses of the trap stubs of `unreachable`, a division by zero, the stack, and an
 access outside the memory, one word apart. -/
-def trapsAt : UInt32 := opsBase + 0x100
+def trapsAt : UInt32 := opsBase + 0x200
 
 /-- The address of the code of form `j`. -/
-def slotAt (j : Nat) : UInt32 := opsBase + 0x200 + 0x100 * UInt32.ofNat j
+def slotAt (j : Nat) : UInt32 := opsBase + 0x300 + 0x100 * UInt32.ofNat j
 
 /-- The address of the area. -/
 def header : UInt32 := 0x80900000
@@ -53,12 +57,14 @@ def globalTypes : List ValueType := [.i64, .i32, .i64, .i64]
 def frame : Frame := { params := 0, out := 0, named := [], height := 2 }
 
 /-- What the forms' code shares. -/
-def shared : Shared :=
+def shared (b : Nat) : Shared :=
   { trapUnreachable := trapsAt, trapDiv := trapsAt + 4, trapStack := trapsAt + 8,
-    udivmod := opsBase, limit := 0x80000000,
+    udivmod := udivAt b, limit := 0x80000000, bias := b,
     area := some { trapBounds := trapsAt + 12, header, globals := globalTypes } }
 
-def env : Env := { toShared := shared, frame, localTypes := [], callee := fun _ => none }
+/-- What the code of a form needs, with the bias `b`. -/
+def env (b : Nat) : Env :=
+  { toShared := shared b, frame, localTypes := [], callee := fun _ => none }
 
 /-- The word that a trap stub stores in both words of slot 0. -/
 def marker : UInt32 := 0x7A7A7A7A
@@ -205,9 +211,16 @@ def constForms : List Form :=
 
 def allForms : List Form := forms ++ constForms
 
-/-- The code of form `f` at slot `j`, or the generator's message. -/
-def formCode (j : Nat) (f : Form) : Except String (List Instr) := do
-  let (is, _) ← genInstr env [] f.types (slotAt j) f.inst
+/-- The pieces of the test: each form with the bias 0 and with the bias 2,048. -/
+def pieces : List (Form × Nat) := allForms.flatMap fun f => [(f, 0), (f, 2048)]
+
+/-- The name of a piece: its form's name, and the bias when it is not 0. -/
+def pieceName (p : Form × Nat) : String :=
+  if p.2 = 0 then p.1.name else s!"{p.1.name} bias {p.2}"
+
+/-- The code of the piece `p` at slot `j`, or the generator's message. -/
+def formCode (j : Nat) (p : Form × Nat) : Except String (List Instr) := do
+  let (is, _) ← genInstr (env p.2) [] p.1.types (slotAt j) p.1.inst
   return is
 
 /-- A `UInt64` with the boundaries of signed and unsigned arithmetic of both words weighted. -/
@@ -321,15 +334,15 @@ def casesOf (seed : UInt64) (n : Nat) : AreaData × List Case := Id.run do
   let (A, rng) := genArea.run ⟨seed⟩
   let mut rng := rng
   let mut out := []
-  for (f, j) in allForms.zipIdx do
-    let (cs, r) := (drawCases j f n).run rng
+  for (p, j) in pieces.zipIdx do
+    let (cs, r) := (drawCases j p.1 n).run rng
     rng := r
     out := out ++ cs
   -- loads and global reads before stores and global writes, which change the area
-  let early := out.filter fun c => !(allForms[c.form]?.any fun f =>
-    f.draw matches .store || f.draw matches .gset)
-  let late := out.filter fun c => allForms[c.form]?.any fun f =>
-    f.draw matches .store || f.draw matches .gset
+  let early := out.filter fun c => !(pieces[c.form]?.any fun p =>
+    p.1.draw matches .store || p.1.draw matches .gset)
+  let late := out.filter fun c => pieces[c.form]?.any fun p =>
+    p.1.draw matches .store || p.1.draw matches .gset
   return (A, early ++ late)
 
 /-- The operand words of a case as the frame's two slots: slot 0 holds `a` and slot 1 holds `b`,
@@ -340,15 +353,16 @@ def Case.words (c : Case) : List UInt32 :=
 /-- The assembly of the test: the harness, the generated pieces, and the area. -/
 def harness (seed : UInt64) (n : Nat) : Except String String := do
   let (A, cases) := casesOf seed n
-  let codes ← allForms.zipIdx.mapM fun (f, j) => formCode j f
+  let codes ← pieces.zipIdx.mapM fun (p, j) => formCode j p
   if codes.any (·.length > 60) then throw "a form's code beyond its slot"
   let words (is : List Instr) := is.map fun i => s!"  .word {hex (encode i).toNat}"
   let ops :=
-    ["  .section .genops, \"ax\"", "  .org 0"] ++ words udivmod64 ++
-    ["  .org 0x100", "  j 1f", "  j 1f", "  j 1f", "  j 1f", "1:", "  la t0, gen_trap",
+    ["  .section .genops, \"ax\"", "  .org 0"] ++ words (udivmod64 0) ++ ["  .org 0x100"] ++
+    words (udivmod64 2048) ++
+    ["  .org 0x200", "  j 1f", "  j 1f", "  j 1f", "  j 1f", "1:", "  la t0, gen_trap",
       "  jr t0"] ++
     (codes.zipIdx.flatMap fun (is, j) =>
-      [s!"  .org {hex (0x200 + 0x100 * j)}"] ++ words is ++ ["  jr s1"])
+      [s!"  .org {hex (0x300 + 0x100 * j)}"] ++ words is ++ ["  jr s1"])
   let area :=
     ["  .section .genarea, \"aw\"", s!"  .word {65536 - 8}", "  .word 0"] ++
     (A.globals.toList.flatMap fun (g : UInt64) =>
@@ -360,20 +374,23 @@ def harness (seed : UInt64) (n : Nat) : Except String String := do
     (c.words.map fun w => s!"  .word {hex w.toNat}") ++
     [match c.res with
       | some r => s!"  .word {hex (header.toNat + r)}"
-      | none => "  .word gen_frame"]
+      | none => "  .word gen_frame",
+    s!"  .word {(pieces[c.form]?.map (·.2)).getD 0}"]
   let run :=
     ["  .text", "  .global _start", "_start:", "  la s2, gen_cases", "  la s3, gen_count",
       "  lw s3, 0(s3)", "  la s4, cosim_out_area", "  li s5, 0",
       "1:", "  bgeu s5, s3, gen_print", "  la x2, gen_frame",
       "  lw t0, 4(s2)", "  sw t0, 0(x2)", "  lw t0, 8(s2)", "  sw t0, 4(x2)",
       "  lw t0, 12(s2)", "  sw t0, 8(x2)", "  lw t0, 16(s2)", "  sw t0, 12(x2)",
+      "  lw t0, 24(s2)", "  add x2, x2, t0",
       "  li x1, 0", "  li x3, 0x33333333", "  li x4, 0x44444444", "  li x7, 0x77777777",
       "  lw t0, 0(s2)", "  jalr s1, 0(t0)",
       "  lw s6, 20(s2)", "  lw t0, 0(s6)", "  sw t0, 0(s4)", "  lw t0, 4(s6)", "  sw t0, 4(s4)",
-      "  la t1, gen_frame", "  sub t0, x2, t1", "  sw t0, 8(s4)", "  addi s2, s2, 24",
+      "  la t1, gen_frame", "  lw t2, 24(s2)", "  add t1, t1, t2", "  sub t0, x2, t1",
+      "  sw t0, 8(s4)", "  addi s2, s2, 28",
       "  addi s4, s4, 12", "  addi s5, s5, 1", "  j 1b",
-      "gen_trap:", "  la x2, gen_frame", s!"  li t0, {hex marker.toNat}", "  sw t0, 0(x2)",
-      "  sw t0, 4(x2)", "  jr s1"]
+      "gen_trap:", "  la t1, gen_frame", s!"  li t0, {hex marker.toNat}", "  sw t0, 0(t1)",
+      "  sw t0, 4(t1)", "  jr s1"]
   let space := ["  li a0, 32", "  jal x31, putc"]
   let print :=
     ["gen_print:", "  li s0, 0", "  la s4, cosim_out_area", "2:", "  bgeu s0, s3, 9f",
@@ -397,7 +414,8 @@ def modelFrame : UInt32 := 0x80A00000
 /-- The result of running the code of `form j` in the model from the case's state: the two
 words at the result's address and SP when the code reaches its end, the marker when it reaches a
 trap stub, or `none` when the model stops or runs 2,000 steps. -/
-def modelRun (A : AreaData) (code : UInt32 → Option UInt32) (endA : UInt32) (c : Case) :
+def modelRun (A : AreaData) (code : UInt32 → Option UInt32) (endA : UInt32) (bias : Nat)
+    (c : Case) :
     Option (UInt32 × UInt32 × UInt32) := Id.run do
   let ws := c.words
   let areaByte (off : Nat) : UInt8 :=
@@ -416,7 +434,8 @@ def modelRun (A : AreaData) (code : UInt32 → Option UInt32) (endA : UInt32) (c
     { normal := fun a => a - (modelFrame - 64) < 128 ∨ a - header < 4096 + 65536,
       device := fun _ => false }
   let mut s : State :=
-    { regs := fun i => if i.val = 1 then modelFrame else 0, pc := slotAt c.form, mem,
+    { regs := fun i => if i.val = 1 then modelFrame + UInt32.ofNat bias else 0,
+      pc := slotAt c.form, mem,
       trace := [], reads := 0 }
   for _ in [0:2000] do
     if s.pc = endA then
@@ -433,8 +452,9 @@ def modelRun (A : AreaData) (code : UInt32 → Option UInt32) (endA : UInt32) (c
 /-- The code map of `udivmod64` and the pieces of the forms. -/
 def codeMap (codes : List (List Instr)) : Std.HashMap UInt32 UInt32 := Id.run do
   let mut m : Std.HashMap UInt32 UInt32 := {}
-  for (i, k) in udivmod64.zipIdx do
-    m := m.insert (opsBase + 4 * UInt32.ofNat k) (encode i)
+  for b in [0, 2048] do
+    for (i, k) in (udivmod64 b).zipIdx do
+      m := m.insert (udivAt b + 4 * UInt32.ofNat k) (encode i)
   for k in [0:4] do
     m := m.insert (trapsAt + 4 * UInt32.ofNat k) (encode (Instr.jalTo 0 0))
   for (is, j) in codes.zipIdx do
@@ -447,7 +467,7 @@ of each form that agree. -/
 def check (seed : UInt64) (n : Nat) (lines : List String) :
     Except String (List String × Std.HashMap String Nat) := do
   let (A, cases) := casesOf seed n
-  let codes ← allForms.zipIdx.mapM fun (f, j) => formCode j f
+  let codes ← pieces.zipIdx.mapM fun (p, j) => formCode j p
   let cm := codeMap codes
   let code := fun a => cm.get? a
   if lines.length ≠ cases.length then
@@ -455,7 +475,7 @@ def check (seed : UInt64) (n : Nat) (lines : List String) :
   let mut diffs := []
   let mut agree : Std.HashMap String Nat := {}
   for (line, c, k) in (lines.zip cases).zipIdx.map (fun ((l, c), k) => (l, c, k)) do
-    let f := allForms[c.form]!
+    let (f, bias) := pieces[c.form]!
     let toks := (line.splitOn " ").filter (· ≠ "")
     let nums := toks.drop 1 |>.map fun t => if t.length = 8 then parseHex t else none
     match nums with
@@ -465,7 +485,7 @@ def check (seed : UInt64) (n : Nat) (lines : List String) :
           | none => (marker, marker)
         let got := (UInt32.ofNat lo, UInt32.ofNat hi)
         let endA := slotAt c.form + 4 * UInt32.ofNat (codes[c.form]!.length)
-        let model := modelRun A code endA c
+        let model := modelRun A code endA bias c
         let mut bad := []
         if idx ≠ k then bad := bad ++ [s!"line {idx} for case {k}"]
         if got ≠ want then
@@ -475,10 +495,12 @@ def check (seed : UInt64) (n : Nat) (lines : List String) :
         | some (mlo, mhi, msp) =>
             if (mlo, mhi) ≠ want then
               bad := bad ++ [s!"model {hex mlo.toNat}:{hex mhi.toNat}"]
-            if msp ≠ modelFrame then bad := bad ++ [s!"model SP {hex msp.toNat}"]
+            if msp ≠ modelFrame + UInt32.ofNat bias then
+              bad := bad ++ [s!"model SP {hex msp.toNat}"]
         | none => bad := bad ++ ["the model stops"]
-        if bad.isEmpty then agree := agree.insert f.name (agree.getD f.name 0 + 1)
-        else diffs := diffs ++ [s!"case {k}, {f.name} of {hex c.a.toNat} and {hex c.b.toNat}: " ++
+        let name := pieceName (f, bias)
+        if bad.isEmpty then agree := agree.insert name (agree.getD name 0 + 1)
+        else diffs := diffs ++ [s!"case {k}, {name} of {hex c.a.toNat} and {hex c.b.toNat}: " ++
           "; ".intercalate bad]
     | _ => diffs := diffs ++ [s!"case {k}: the line cannot be read: {line}"]
   return (diffs, agree)
@@ -495,7 +517,7 @@ def divPath (a b : UInt64) : String :=
 the path `wide` that are 0 counted apart. -/
 def divPaths (seed : UInt64) (n : Nat) : List (String × Nat) :=
   let cases := (casesOf seed n).2.filter fun c =>
-    allForms[c.form]?.any fun f => f.draw matches .div
+    pieces[c.form]?.any fun p => p.1.draw matches .div
   let key (c : Case) :=
     if divPath c.a c.b = "wide" ∧ c.a < c.b then "wide, quotient 0" else divPath c.a c.b
   ["low", "high", "mid", "wide", "wide, quotient 0", "trap"].map fun p =>

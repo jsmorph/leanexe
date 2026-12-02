@@ -17,7 +17,8 @@ instructions without the `JAL` to the trap stub and `udivmod64`'s `divBound`, an
 the branch that it takes, and for the then-branch the `JAL` over the else-branch, a block its body,
 a loop its body and, after a branch back to its head, the loop again, and a call the copies of its
 arguments and results, `JAL`, and the callee's run.  `costRun` adds a function's prologue,
-clearing, and epilogue to its body's cost.
+clearing, and epilogue to its body's cost, charging the longest prologue and epilogue, since their
+lengths depend on the frame's size, which depends on the callees' signatures.
 -/
 
 namespace LeanExe.RV32
@@ -33,10 +34,10 @@ def callCost (m : Module) (id : Nat) : Nat :=
   | some f => 4 * f.params.length + 1 + 4 * f.results.length
   | none => 0
 
-/-- The instructions of the prologue, the clearing of the named locals, and the epilogue of `f`,
-whose return `JALR` the epilogue's count includes. -/
+/-- A bound on the instructions of the prologue, the clearing of the named locals, and the
+epilogue of `f`, whose return `JALR` the epilogue's count includes. -/
 def frameCost (f : Function) : Nat :=
-  prologueSize + clearSize (frameOf (fun _ => none) f) + 4 * f.results.length + 3
+  prologueMax + clearSize (frameOf (fun _ => none) f) + epilogueMax f.results.length
 
 mutual
 

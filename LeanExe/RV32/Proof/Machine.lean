@@ -9,9 +9,10 @@ The runs of the RV32IM model that the statements about emitted code name, after
 `LeanExe/M7/Proof/Machine.lean`: (a) `Reach`, the states that zero or more steps reach; (b)
 `Steps c`, the states that at most `c` steps of `run` reach, which bounds the instructions that a
 piece of code executes; and (c) `CodeAt`, instructions placed at an address in the words that
-`encode` gives, one every 4 bytes.  SP is x2 and the return address x1, which `State.sp` and
-`State.ra` name.  Addresses are 32-bit words, so code that a statement places at `a` covers the
-addresses `a + 4 * UInt32.ofNat k`, which wrap at 2^32 as the processor's do.
+`encode` gives, one every 4 bytes.  x2, `State.sp`, holds the frame's base plus the program's
+bias, `State.base` gives the base, and x1, `State.ra`, holds the return address.  Addresses are
+32-bit words, so code that a statement places at `a` covers the addresses `a + 4 * UInt32.ofNat k`,
+which wrap at 2^32 as the processor's do.
 -/
 
 namespace LeanExe.RV32
@@ -21,6 +22,9 @@ def State.sp (s : State) : UInt32 := s.regs 1
 
 /-- The return address, the register x1. -/
 def State.ra (s : State) : UInt32 := s.regs 0
+
+/-- The frame's base, x2 less the bias `b`. -/
+def State.base (b : Nat) (s : State) : UInt32 := s.sp - UInt32.ofNat b
 
 /-- The states that zero or more steps reach from a state. -/
 inductive Reach (P : Platform) (σ : Nat → UInt32) (code : UInt32 → Option UInt32) :
