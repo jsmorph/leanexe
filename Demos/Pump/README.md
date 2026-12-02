@@ -57,7 +57,7 @@ make pump-build pump
 
 A processor without floating point computes the same digits with integers.  For the counts $n_i$ and the table's entries, $A = \prod_i L_i^{n_i}$ and $B = \prod_i H_i^{n_i}$, the posterior is $A/(A + 9B)$, and its four-place rounding with ties upward is $\lfloor (20000A + D)/(2D) \rfloor$ for $D = A + 9B$.  A line multiplies $A$ by the observed pattern's entry $L_r$ and $B$ by its $H_r$.  After $n$ lines every operand of that quotient lies below $2^{6n+15}$, since $L_i \le 36$ and $H_i \le 60$, so it has at most $\lfloor (6n + 46)/32 \rfloor$ limbs of 32 bits.
 
-Every entry of the table factors over 2, 3, and 5, so $A = 2^{a_2} 3^{a_3} 5^{a_5}$ and $B = 2^{b_2} 3^{b_3} 5^{b_5}$ with exponents that are sums of the counts.  The step functions of [`Step.lean`](Step.lean) keep the eight counts in two words of 16-bit fields, recompute $A$ and $B$ from them at each line's end with the bignum library (`smooth`, from `natPow`), and give the output line of the digits, or an error line for an invalid line or a line past a bound (`lineDone`).
+Every entry of the table factors over 2, 3, and 5, so $A = 2^{a_2} 3^{a_3} 5^{a_5}$ and $B = 2^{b_2} 3^{b_3} 5^{b_5}$ with exponents that are sums of the counts.  The step functions of [`Step.lean`](Step.lean) keep the eight counts in two words of 16-bit fields, recompute $A$ and $B$ from them at each line's end with the bignum library (`smooth`, from `natPow`), and give the output line of the digits, or an error line for an invalid line or a line past a bound (`lineDone`).  The ESP32-C3 program of `tests/TestSupport/RV32/Pump.lean` runs them through the RV32IM back end; [the RV32IM document](../../docs/rv32-bare-metal.md#the-pumps-posterior) describes it.
 
 | Theorem | Statement |
 |---|---|

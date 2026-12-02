@@ -8,6 +8,7 @@ public import TestSupport.RV32.SifiveGw
 public import TestSupport.RV32.SifiveBms
 public import TestSupport.RV32.Esp32c3Oled
 public import TestSupport.RV32.IntSum
+public import TestSupport.RV32.PumpRun
 
 @[expose] public section
 
@@ -29,8 +30,14 @@ of window, and exits with status 1 on a difference.
 (`echo-esp32c3`) and of the diagnostic program (`diag-esp32c3`) from
 `tests/TestSupport/RV32/Esp32c3.lean`, and of the display's probe (`probe-esp32c3`) and the display
 (`oled-esp32c3`) and of the last line (`num-esp32c3`, and `num-sram-esp32c3` through I2C0 and run
-from SRAM) from `tests/TestSupport/RV32/Esp32c3Oled.lean`, and of the integer sum
-(`int-sram-esp32c3`) from `tests/TestSupport/RV32/IntSum.lean`.
+from SRAM) from `tests/TestSupport/RV32/Esp32c3Oled.lean`, of the integer sum
+(`int-sram-esp32c3`) from `tests/TestSupport/RV32/IntSum.lean`, and of the pump's posterior
+(`pump-esp32c3`, and `pump-bound-esp32c3` from the counts of 249 lines) from
+`tests/TestSupport/RV32/Pump.lean`.
+`rv32-windows pump INPUT OUTPUT LIMIT [C0 C1]` runs the pump's image on the bytes of INPUT for at
+most LIMIT steps, from the counts C0 and C1 when given, with the run of
+`tests/TestSupport/RV32/PumpRun.lean`, writes the bytes written to UART0 to OUTPUT, and prints the
+counts of the run and the display's lines.
 -/
 
 open TestSupport.RV32.Windows
@@ -71,6 +78,36 @@ def writeImage (name file : String) (g : LeanExe.RV32.GenM (List UInt8)) (head :
       IO.eprintln s!"rv32-windows: {name}: {e}"
       return 1
 
+open TestSupport.RV32.PumpRun in
+/-- The run of the pump's image on the bytes of `input` from `s0`, with its output written to
+`output`. -/
+def pumpReport (input output : String) (limit : Nat) (s0 : TestSupport.RV32.Pump.PumpState) :
+    IO UInt32 := do
+  let bytes ← IO.FS.readBinFile input
+  match run s0 bytes.data limit with
+  | .error e =>
+      IO.println s!"rv32-windows: pump: {e}"
+      return 1
+  | .ok c =>
+      IO.FS.writeBinFile output (ByteArray.mk c.output)
+      for (k, (lo, hi)) in c.kinds.toList.toArray.qsort (fun a b => a.1 < b.1) do
+        IO.println s!"rv32-windows: pump: {k}: {lo} to {hi} instructions"
+      IO.println (s!"rv32-windows: pump: a program of {c.instrs} instructions, {c.windows} " ++
+        s!"windows, {c.steps} steps, main's entry after {c.entry} steps, {c.output.size} " ++
+        s!"bytes written for {bytes.size}")
+      IO.println (s!"rv32-windows: pump: {c.lfs.size} windows at an LF, the last of " ++
+        s!"{c.lfs.back?.getD 0} instructions, the most {c.lfs.foldl max 0}")
+      IO.println (s!"rv32-windows: pump: the area's bytes up to {c.areaTop}, the stack's " ++
+        s!"down to {(TestSupport.RV32.Esp32c3.stackTop - c.minSp).toNat} bytes below its top")
+      match c.final with
+      | some g =>
+          let l1 := lineText TestSupport.RV32.Pump.l1a TestSupport.RV32.Pump.l1b
+          let l2 := lineText g.l2a 0x20202020
+          let l3 := lineText g.l3a g.l3b
+          IO.println s!"rv32-windows: pump: display \"{l1}\" \"{l2}\" \"{l3}\""
+      | none => pure ()
+      return 0
+
 def main (args : List String) : IO UInt32 := do
   match args with
   | ["image", "echo-sifive", file] =>
@@ -109,6 +146,24 @@ def main (args : List String) : IO UInt32 := do
   | ["image", "int-sram-esp32c3", file] =>
       writeImage "int-sram-esp32c3" file TestSupport.RV32.IntSum.intImage
         TestSupport.RV32.IntSum.intHead
+  | ["image", "pump-esp32c3", file] =>
+      writeImage "pump-esp32c3" file
+        (TestSupport.RV32.Pump.pumpImage TestSupport.RV32.Pump.pumpInit)
+        (TestSupport.RV32.Pump.pumpHead TestSupport.RV32.Pump.pumpInit)
+  | ["image", "pump-bound-esp32c3", file] =>
+      writeImage "pump-bound-esp32c3" file
+        (TestSupport.RV32.Pump.pumpImage TestSupport.RV32.Pump.pumpBoundInit)
+        (TestSupport.RV32.Pump.pumpHead TestSupport.RV32.Pump.pumpBoundInit)
+  | ["pump", input, output, limit] =>
+      match limit.toNat? with
+      | some l => pumpReport input output l TestSupport.RV32.Pump.pumpInit
+      | none => usage
+  | ["pump", input, output, limit, c0, c1] =>
+      match limit.toNat?, c0.toNat?, c1.toNat? with
+      | some l, some a, some b =>
+          pumpReport input output l
+            { TestSupport.RV32.Pump.pumpInit with c0 := a.toUInt64, c1 := b.toUInt64 }
+      | _, _, _ => usage
   | ["echo"] => report echoProg 2000000
   | ["gateway"] => report (gwProg 6) 100000000
   | ["crc", pages] =>
@@ -118,5 +173,6 @@ def main (args : List String) : IO UInt32 := do
   | _ => usage
 where
   usage : IO UInt32 := do
-    IO.eprintln "usage: rv32-windows echo | gateway | crc PAGES | image NAME FILE"
+    IO.eprintln ("usage: rv32-windows echo | gateway | crc PAGES | image NAME FILE | " ++
+      "pump INPUT OUTPUT LIMIT [C0 C1]")
     return 2
