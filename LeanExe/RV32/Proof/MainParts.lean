@@ -9,8 +9,8 @@ public import LeanExe.Requests.Windows
 /-!
 The pieces of `main`'s code, after `LeanExe/M7/Proof/Main.lean`.  `gen_main` inverts `genMain`:
 the start, which lowers x2 by the outgoing area of the step's `n + 1` slots less the bias and
-stores the initial state's words and 0 into the slots, and the window: `JAL x1` to the step, the
-decoding of the request in slot `n` (`mainDecode`), `BLT x4, x0` to the write, the read with the
+stores the initial state's words and 0 into the slots, and the window: `JAL x1` to the reset
+routine, `JAL x1` to the step, the decoding of the request in slot `n` (`mainDecode`), `BLT x4, x0` to the write, the read with the
 `JAL x0` back to the loop's head, and the write with its `JAL x0` back.  `run_decode` leaves the
 request's high word in x4 and the address `dev + 4 r` of its register `r` in x6, and the branch's
 condition, x4 below 0 as a signed number, is the request's bit 63 (`decode_write`).  `run_read` and
@@ -48,24 +48,27 @@ def mainWrite (b n : Nat) : List Instr :=
     swImm 0 sp (imm12 (((8 * n : Nat) : Int) - b)),
     swImm 0 sp (imm12 (((8 * n + 4 : Nat) : Int) - b))]
 
-/-- The code of `main` for the step at `step` from the state `s0`, placed at `a`, with the bias
-`b`. -/
-theorem gen_main {a step dev : UInt32} {b : Nat} {s0 : List UInt64} {main : List Instr}
-    (hg : genMain a step dev b s0 = .ok main) :
-    ∃ (wds : List (List Instr)) (o1 o2 o3 : Int),
+/-- The code of `main` for the step at `step` and the reset routine at `rst` from the state `s0`,
+placed at `a`, with the bias `b`. -/
+theorem gen_main {a step rst dev : UInt32} {b : Nat} {s0 : List UInt64} {main : List Instr}
+    (hg : genMain a step rst dev b s0 = .ok main) :
+    ∃ (wds : List (List Instr)) (o0 o1 o2 o3 : Int),
       8 * (s0.length + 1) ≤ 2048 ∧ b ≤ 8 * s0.length + 2048 ∧ 8 * s0.length + 4 < b + 2048 ∧
       (s0.zipIdx.mapM fun x => constCode b x.1 (8 * x.2)) = .ok wds ∧
       main = mainStartCode b s0 wds ++
-        ([Instr.jalTo ra o1] ++ mainDecode b s0.length dev ++ [Instr.bTo (.blt 4 0) 20]) ++
+        ([Instr.jalTo ra o0, Instr.jalTo ra o1] ++ mainDecode b s0.length dev ++
+          [Instr.bTo (.blt 4 0) 20]) ++
         (mainRead b s0.length ++ [Instr.jalTo 0 o2]) ++
         (mainWrite b s0.length ++ [Instr.jalTo 0 o3]) ∧
+      (o0 % 2 = 0 ∧ -1048576 ≤ o0 ∧ o0 < 1048576 ∧
+        after a (mainStartCode b s0 wds).length + UInt32.ofInt o0 = rst) ∧
       (o1 % 2 = 0 ∧ -1048576 ≤ o1 ∧ o1 < 1048576 ∧
-        after a (mainStartCode b s0 wds).length + UInt32.ofInt o1 = step) ∧
+        after (after a (mainStartCode b s0 wds).length) 1 + UInt32.ofInt o1 = step) ∧
       (o2 % 2 = 0 ∧ -1048576 ≤ o2 ∧ o2 < 1048576 ∧
-        after (after (after a (mainStartCode b s0 wds).length) 8) 3 + UInt32.ofInt o2 =
+        after (after (after a (mainStartCode b s0 wds).length) 9) 3 + UInt32.ofInt o2 =
           after a (mainStartCode b s0 wds).length) ∧
       (o3 % 2 = 0 ∧ -1048576 ≤ o3 ∧ o3 < 1048576 ∧
-        after (after (after (after a (mainStartCode b s0 wds).length) 8) 4) 4 +
+        after (after (after (after a (mainStartCode b s0 wds).length) 9) 4) 4 +
           UInt32.ofInt o3 = after a (mainStartCode b s0 wds).length) := by
   unfold genMain at hg
   by_cases hc : 2048 < 8 * (s0.length + 1)
@@ -73,14 +76,15 @@ theorem gen_main {a step dev : UInt32} {b : Nat} {s0 : List UInt64} {main : List
     obtain ⟨_, h, -⟩ := hg
     exact absurd h except_throw_ok
   · simp only [hc, ↓reduceIte, except_bind_ok, except_pure_ok] at hg
-    obtain ⟨q, hq, qh, hqh, wds, hw, j1, hj1, j2, hj2, j3, hj3, rfl⟩ := hg
+    obtain ⟨q, hq, qh, hqh, wds, hw, j0, hj0, j1, hj1, j2, hj2, j3, hj3, rfl⟩ := hg
     obtain ⟨q1, q2, rfl⟩ := spOff_ok hq
     obtain ⟨p1, p2, rfl⟩ := spOff_ok hqh
+    obtain ⟨o0, rfl, e0⟩ := jalAt_ok hj0
     obtain ⟨o1, rfl, e1⟩ := jalAt_ok hj1
     obtain ⟨o2, rfl, e2⟩ := jalAt_ok hj2
     obtain ⟨o3, rfl, e3⟩ := jalAt_ok hj3
-    exact ⟨wds, o1, o2, o3, by omega, q1, p2, hw,
-      by simp [mainStartCode, mainDecode, mainRead, mainWrite], e1, e2, e3⟩
+    exact ⟨wds, o0, o1, o2, o3, by omega, q1, p2, hw,
+      by simp [mainStartCode, mainDecode, mainRead, mainWrite], e0, e1, e2, e3⟩
 
 /-! ## The decoding of a request -/
 

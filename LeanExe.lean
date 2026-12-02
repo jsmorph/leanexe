@@ -521,6 +521,7 @@ public import LeanExe.RV32.Proof.Pair
 public import LeanExe.RV32.Proof.Program
 public import LeanExe.RV32.Proof.Prologue
 public import LeanExe.RV32.Proof.Relation
+public import LeanExe.RV32.Proof.Reset
 public import LeanExe.RV32.Proof.Slots
 public import LeanExe.RV32.Proof.Sim
 public import LeanExe.RV32.Proof.Simulation

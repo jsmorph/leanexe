@@ -10,8 +10,10 @@ public import LeanExe.RV32.Encode
 The code generator of the RV32IM back end: from the module that the verified compiler emits, the
 index of a step function, and the words of the step's initial state, a program of the model's
 instruction forms whose `main` calls the step forever and performs, after each call, the one
-register access that the step requests.  It follows the generator of the Cortex-M7 back end,
-`LeanExe/M7/Gen.lean`, definition by definition.  It covers the integer forms of the C path's
+register access that the step requests.  Before each call `main` calls `resetRoutine`, which in a
+program with an area restores the allocator's globals to their initial values, so that the
+step's allocations do not accumulate across calls.  It follows the generator of the Cortex-M7
+back end, `LeanExe/M7/Gen.lean`, definition by definition.  It covers the integer forms of the C path's
 subset, calls, the constructs, and the 64-bit loads and stores of linear memory and the accesses
 of globals, and it rejects floating point and every other form with a message.
 
@@ -778,19 +780,19 @@ def mainStart (s0 : List UInt64) (b : Nat) : Nat :=
   addSize ((b : Int) - (8 * (s0.length + 1) : Nat)) + (s0.map fun w => constSize w + 2).sum + 2
 
 /-- The number of instructions of `main` for the initial state `s0` and the bias `b`. -/
-def mainSize (s0 : List UInt64) (b : Nat) : Nat := mainStart s0 b + 17
+def mainSize (s0 : List UInt64) (b : Nat) : Nat := mainStart s0 b + 18
 
-/-- `main` placed at `a` for the step at `step` from the state of the words `s0`, with the device
-window from `dev`.  It lowers SP by the outgoing area of the step's `n + 1` parameters and results,
-for the `n` words of `s0`, and stores the state's words into slots 0 to `n - 1` and 0 into slot
-`n`.  Each window calls the step with `JAL x1`, which leaves the new state in slots 0 to `n - 1`
-and the request `q` in slot `n`, and performs the request: the address
-`dev + 4 * ((q >> 32) & 65535)`, which `SLLI` by 16 and `SRLI` by 14 of the high word give, and
-bit 63 set, the high word below 0 as a signed number, for a write of the low word, after which
-slot `n` holds 0, or clear for a read, whose value slot `n` then holds, zero-extended.  `main`
-lowers x2 from the stack's top by the outgoing area and raises it by the bias `b`.  The loop's head
-lies at `mainStart s0 b` instructions. -/
-def genMain (a step dev : UInt32) (b : Nat) (s0 : List UInt64) : GenM (List Instr) := do
+/-- `main` placed at `a` for the step at `step` and the reset routine at `rst`, from the state of
+the words `s0`, with the device window from `dev`.  It lowers SP by the outgoing area of the
+step's `n + 1` parameters and results, for the `n` words of `s0`, and stores the state's words into
+slots 0 to `n - 1` and 0 into slot `n`.  Each window calls the reset routine and then the step with
+`JAL x1`; the step leaves the new state in slots 0 to `n - 1` and the request `q` in slot `n`, and
+the window performs the request: the address `dev + 4 * ((q >> 32) & 65535)`, which `SLLI` by 16
+and `SRLI` by 14 of the high word give, and bit 63 set, the high word below 0 as a signed number,
+for a write of the low word, after which slot `n` holds 0, or clear for a read, whose value slot
+`n` then holds, zero-extended.  `main` lowers x2 from the stack's top by the outgoing area and
+raises it by the bias `b`.  The loop's head lies at `mainStart s0 b` instructions. -/
+def genMain (a step rst dev : UInt32) (b : Nat) (s0 : List UInt64) : GenM (List Instr) := do
   let n := s0.length
   if 2048 < 8 * (n + 1) then throw s!"an outgoing area of {n + 1} slots beyond 2,048 bytes"
   let q ← spOff b (8 * n)
@@ -799,14 +801,34 @@ def genMain (a step dev : UInt32) (b : Nat) (s0 : List UInt64) : GenM (List Inst
   let start := addConst sp sp ((b : Int) - (8 * (n + 1) : Nat)) ++ words.flatten ++
     [swImm 0 sp q, swImm 0 sp qh]
   let head := after a start.length
-  let rd := after head 8
+  let rd := after head 9
   let wr := after rd 4
-  let window := [← jalAt ra head step, .lw 4 sp qh, .slli 5 4 16, .srli 5 5 14] ++
-    liWord 6 dev.toNat ++ [.add 6 6 5, Instr.bTo (.blt 4 0) 20]
+  let window := [← jalAt ra head rst, ← jalAt ra (after head 1) step, .lw 4 sp qh,
+    .slli 5 4 16, .srli 5 5 14] ++ liWord 6 dev.toNat ++ [.add 6 6 5, Instr.bTo (.blt 4 0) 20]
   let read := [.lw 3 6 0, swImm 3 sp q, swImm 0 sp qh, ← jalAt 0 (after rd 3) head]
   let write := [.lw 3 sp q, swImm 3 6 0, swImm 0 sp q, swImm 0 sp qh,
     ← jalAt 0 (after wr 4) head]
   return start ++ window ++ read ++ write
+
+/-- The store of the word `w` at the offset `o`, below 2048, from x5: `SW x0` for 0, and
+`movConst` into x6 and `SW x6` otherwise. -/
+def storeWordAt (o w : Nat) : List Instr :=
+  if w = 0 then [swImm 0 5 (field 4096 o)] else movConst 6 w ++ [swImm 6 5 (field 4096 o)]
+
+/-- The stores of the values `vs` into the slots of globals `k`, `k + 1`, ... of the area whose
+header x5 holds, each value's low word at `8 (i + 1)` and high word at `8 (i + 1) + 4`. -/
+def resetStores : Nat → List Value → List Instr
+  | _, [] => []
+  | i, v :: vs => storeWordAt (8 * (i + 1)) (wordOf v).toUInt32.toNat ++
+      storeWordAt (8 * (i + 1) + 4) (wordOf v >>> 32).toUInt32.toNat ++ resetStores (i + 1) vs
+
+/-- The routine that `main` calls before each call of the step: in a program with an area at
+`header`, the stores of the module's initial globals, which the allocator's state occupies, and
+then the return with `JALR x0, 0(x1)`.  It restores the heap that the area's setup leaves, so each
+call of the step allocates from the same heap. -/
+def resetRoutine (m : Module) (header : UInt32) (area : Option (List ValueType)) : List Instr :=
+  (if area.isSome then liWord 5 header.toNat ++ resetStores 0 (m.globals.map (·.init)) else []) ++
+    [.jalr 0 ra 0]
 
 /-- The entries of the functions of `fs`, laid out one after another from `a`, with the types of
 their parameters and results, by index. -/
@@ -898,7 +920,7 @@ def biasOf (m : Module) (k : Nat) (s0 : List UInt64) : Nat :=
 `main`, the
 functions that calls reach from function `k`, `k` first, the trap stubs of `unreachable`, of a
 division by zero, of the stack, and, with an area, of an access outside memory, each a `JAL x0` to
-itself, and `div b`.  Function `k` takes and returns `s0.length + 1` values of type `i64`. -/
+itself, `div b`, and the reset routine.  Function `k` takes and returns `s0.length + 1` values of type `i64`. -/
 def genProgram (m : Module) (k : Nat) (s0 : List UInt64) (base limit dev header : UInt32)
     (pages : Nat) (div : Nat → List Instr) : GenM (List Instr) := do
   let fs ← (reachFrom m k).mapM (funcOf m)
@@ -915,11 +937,11 @@ def genProgram (m : Module) (k : Nat) (s0 : List UInt64) (base limit dev header 
         if ps = w ∧ rs = w then pure e
         else throw s!"function {k} does not take and return {s0.length + 1} i64s"
     | none => throw s!"no function {k}"
-  let main ← genMain base entry dev b s0
+  let area ← areaOf m fs header pages limit
+  let main ← genMain base entry (after traps (stubCount area + (div b).length)) dev b s0
   if main.length ≠ mainSize s0 b then
     throw s!"main: {main.length} instructions against {mainSize s0 b}"
-  let area ← areaOf m fs header pages limit
   let fns ← genFunctions callee (progShared traps header pages limit b area) first fs
-  return main ++ fns ++ trapStubs area ++ div b
+  return main ++ fns ++ trapStubs area ++ div b ++ resetRoutine m header area
 
 end LeanExe.RV32

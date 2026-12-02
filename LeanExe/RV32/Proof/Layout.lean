@@ -52,12 +52,13 @@ theorem gen_program {m : Module} {k : Nat} {s0 : List UInt64} {base limit dev he
       biasOf m k s0 = b ∧
       ((entriesFrom sig (after base (mainSize s0 b)) fs).find? (·.1 = k)).map (·.2) =
         some (e, List.replicate (s0.length + 1) .i64, List.replicate (s0.length + 1) .i64) ∧
-      genMain base e dev b s0 = .ok main ∧ main.length = mainSize s0 b ∧
       areaOf m fs header pages limit = .ok area ∧
+      genMain base e (after (endOf sig (after base (mainSize s0 b)) fs)
+        (stubCount area + (div b).length)) dev b s0 = .ok main ∧ main.length = mainSize s0 b ∧
       genFunctions (tableOf (callTargets m k) (entriesFrom sig (after base (mainSize s0 b)) fs))
         (progShared (endOf sig (after base (mainSize s0 b)) fs) header pages limit b area)
         (after base (mainSize s0 b)) fs = .ok fns ∧
-      is = main ++ fns ++ trapStubs area ++ div b := by
+      is = main ++ fns ++ trapStubs area ++ div b ++ resetRoutine m header area := by
   unfold genProgram at hg
   simp only [except_bind_ok] at hg
   obtain ⟨fs, hfs, hg⟩ := hg
@@ -67,7 +68,7 @@ theorem gen_program {m : Module} {k : Nat} {s0 : List UInt64} {base limit dev he
     · rename_i hps
       obtain ⟨rfl, rfl⟩ := hps
       simp only [except_bind_ok, except_pure_ok] at hg
-      obtain ⟨e', he', main, hmain, hg⟩ := hg
+      obtain ⟨e', he', area, harea, main, hmain, hg⟩ := hg
       subst he'
       split at hg
       · simp only [except_bind_ok] at hg
@@ -75,9 +76,9 @@ theorem gen_program {m : Module} {k : Nat} {s0 : List UInt64} {base limit dev he
         exact absurd h except_throw_ok
       · rename_i hlen
         simp only [except_bind_ok, except_pure_ok] at hg
-        obtain ⟨area, harea, fns, hfns, rfl⟩ := hg
-        exact ⟨fs, _, _, _, main, area, fns, hfs, rfl, rfl, biasOf_eq hfs, hen, hmain,
-          by omega, harea, hfns, rfl⟩
+        obtain ⟨fns, hfns, rfl⟩ := hg
+        exact ⟨fs, _, _, _, main, area, fns, hfs, rfl, rfl, biasOf_eq hfs, hen, harea, hmain,
+          by omega, hfns, rfl⟩
     · simp only [except_bind_ok] at hg
       obtain ⟨_, h, -⟩ := hg
       exact absurd h except_throw_ok
@@ -86,9 +87,10 @@ theorem gen_program {m : Module} {k : Nat} {s0 : List UInt64} {base limit dev he
     exact absurd h except_throw_ok
 
 /-- The step `k` is the first function after `main`, and `main`'s call of the step targets the
-address after `main`: the program is `main`, generated for that address, the functions that
-calls reach from `k`, `k` first with `s0.length + 1` parameters and results of type `i64`, the
-trap stubs, and `div b` for the program's bias `b`. -/
+address after `main`: the program is `main`, generated for that address and for the reset
+routine's address after `div b`, the functions that calls reach from `k`, `k` first with
+`s0.length + 1` parameters and results of type `i64`, the trap stubs, `div b` for the program's
+bias `b`, and the reset routine. -/
 theorem gen_program_entry {m : Module} {k : Nat} {s0 : List UInt64}
     {base limit dev header : UInt32} {pages : Nat} {div : Nat → List Instr} {is : List Instr}
     (hg : genProgram m k s0 base limit dev header pages div = .ok is) :
@@ -97,16 +99,19 @@ theorem gen_program_entry {m : Module} {k : Nat} {s0 : List UInt64}
       f.results = List.replicate (s0.length + 1) .i64 ∧
       sig = sigIn (callTargets m k) ((k, f) :: fs') ∧
       b = progBias sig ((k, f) :: fs') (s0.length + 1) ∧ biasOf m k s0 = b ∧
-      ∃ main fns area, genMain base (after base (mainSize s0 b)) dev b s0 = .ok main ∧
-        main.length = mainSize s0 b ∧ areaOf m ((k, f) :: fs') header pages limit = .ok area ∧
+      ∃ main fns area, areaOf m ((k, f) :: fs') header pages limit = .ok area ∧
+        genMain base (after base (mainSize s0 b))
+          (after (endOf sig (after base (mainSize s0 b)) ((k, f) :: fs'))
+            (stubCount area + (div b).length)) dev b s0 = .ok main ∧
+        main.length = mainSize s0 b ∧
         genFunctions
             (tableOf (callTargets m k)
               (entriesFrom sig (after base (mainSize s0 b)) ((k, f) :: fs')))
             (progShared (endOf sig (after base (mainSize s0 b)) ((k, f) :: fs')) header pages limit
               b area)
             (after base (mainSize s0 b)) ((k, f) :: fs') = .ok fns ∧
-        is = main ++ fns ++ trapStubs area ++ div b := by
-  obtain ⟨fs, sig, b, e, main, area, fns, hfs, hsig, hb, hbias, hen, hmain, hml, harea, hfns,
+        is = main ++ fns ++ trapStubs area ++ div b ++ resetRoutine m header area := by
+  obtain ⟨fs, sig, b, e, main, area, fns, hfs, hsig, hb, hbias, hen, harea, hmain, hml, hfns,
     rfl⟩ := gen_program hg
   obtain ⟨rest, hrk⟩ := reachFrom_cons m k
   rw [hrk] at hfs
@@ -116,7 +121,7 @@ theorem gen_program_entry {m : Module} {k : Nat} {s0 : List UInt64}
       f.results = List.replicate (s0.length + 1) .i64 := by
     simpa [entriesFrom] using hen
   obtain ⟨rfl, hps, hrs⟩ := hen'
-  exact ⟨f, fs', sig, b, hfs, hkf, hps, hrs, hsig, hb, hbias, main, fns, area, hmain, hml, harea,
+  exact ⟨f, fs', sig, b, hfs, hkf, hps, hrs, hsig, hb, hbias, main, fns, area, harea, hmain, hml,
     hfns, rfl⟩
 
 /-! ## The layout of the functions -/
@@ -283,21 +288,25 @@ theorem program_layout {m : Module} {k : Nat} {s0 : List UInt64}
       (∀ x ∈ entriesFrom sig first ((k, f) :: fs'), ∃ f' fis, (x.1, f') ∈ (k, f) :: fs' ∧
         x.2.2 = (f'.params, f'.results) ∧ genFunction callee S x.2.1 f' = .ok fis ∧
         CodeAt code x.2.1 fis ∧ x.2.1.toNat % 4 = 0) ∧
+      CodeAt code (after (endOf sig first ((k, f) :: fs'))
+        (stubCount area + (udivmod64 (biasOf m k s0)).length)) (resetRoutine m header area) ∧
+      (after (endOf sig first ((k, f) :: fs'))
+        (stubCount area + (udivmod64 (biasOf m k s0)).length)).toNat % 4 = 0 ∧
       (usesArea m k = false → S.area = none) ∧
       (usesArea m k = true → ∃ A, S.area = some A ∧ A.header = header ∧
         A.pages = pages ∧ globalTypesOf m = some A.globals ∧ m.memIs64 = false ∧
         areaOk m pages = true ∧
         A.globals.length ≤ 254 ∧ A.globals.all intType = true ∧ header.toNat % 4 = 0 ∧
         header.toNat + areaSize pages ≤ limit.toNat) := by
-  obtain ⟨f, fs', sig, b, hfs, hkf, hps, hrs, hsig, hb, hbias, main, fns, area, hmain, hml, harea,
+  obtain ⟨f, fs', sig, b, hfs, hkf, hps, hrs, hsig, hb, hbias, main, fns, area, harea, hmain, hml,
     hfns, rfl⟩ := gen_program_entry hg
   subst hbias
   obtain ⟨hno, hyes⟩ := area_of_usesArea hfs harea
   generalize hfirst : after base (mainSize s0 (biasOf m k s0)) = first at hmain hfns
   have htab : sigOf (tableOf (callTargets m k) (entriesFrom sig first ((k, f) :: fs'))) = sig := by
     rw [sigOf_tableOf, hsig]
-  have hcode' : CodeAt code base
-      (main ++ (fns ++ (trapStubs area ++ udivmod64 (biasOf m k s0)))) := by
+  have hcode' : CodeAt code base (main ++ (fns ++ (trapStubs area ++
+      (udivmod64 (biasOf m k s0) ++ resetRoutine m header area)))) := by
     simpa only [List.append_assoc] using hcode
   obtain ⟨-, hc1⟩ := CodeAt.append.mp hcode'
   rw [hml, ← after_eq, hfirst] at hc1
@@ -306,8 +315,10 @@ theorem program_layout {m : Module} {k : Nat} {s0 : List UInt64}
     rw [← hfirst]
     exact after_mod4 hal _
   obtain ⟨hfsz, hend, hents⟩ := gen_functions htab hfns hcF hal1
-  obtain ⟨-, hcD⟩ := CodeAt.append.mp hc2
-  rw [hfsz, length_trapStubs, ← after_eq, ← after_eq, ← hend] at hcD
+  obtain ⟨-, hcDR⟩ := CodeAt.append.mp hc2
+  rw [hfsz, length_trapStubs, ← after_eq, ← after_eq, ← hend] at hcDR
+  obtain ⟨hcD, hcR⟩ := CodeAt.append.mp hcDR
+  rw [← after_eq, after_after] at hcR
   have hdiv : DivAt code
       (progShared (endOf sig first ((k, f) :: fs')) header pages limit (biasOf m k s0) area) := by
     refine ⟨hcD, ?_, ?_⟩
@@ -318,9 +329,53 @@ theorem program_layout {m : Module} {k : Nat} {s0 : List UInt64}
       rw [hb]
       exact progBias_le _ _ _
   refine ⟨f, fs', area, sig, first, _, _, hfs, hkf, hps, hrs, harea, hsig, rfl, rfl, rfl,
-    htab, rfl, rfl, hdiv, by rw [entriesFrom]; exact List.mem_cons_self, hents,
-    fun h => by rw [hno h]; rfl, fun h => ?_⟩
+    htab, rfl, rfl, hdiv, by rw [entriesFrom]; exact List.mem_cons_self, hents, hcR,
+    by rw [hend]; exact after_mod4 (after_mod4 hal1 _) _, fun h => by rw [hno h]; rfl,
+    fun h => ?_⟩
   obtain ⟨gts, rfl, hgt, hok, hlen, hint, hhd, hlim⟩ := hyes h
   exact ⟨_, rfl, rfl, rfl, hgt, memIs64_of_areaOk hok, hok, hlen, hint, hhd, hlim⟩
+
+/-- `main` and the reset routine of the generator's program, placed at `base`, a multiple of 4:
+`main` is `genMain`'s code for the step after it and for the reset routine at `rst`, a multiple of
+4 after `udivmod64`, whose code lies there, and the routine resets the globals exactly when
+`usesArea m k` holds, whose types are then `i32`s and `i64`s. -/
+theorem program_main {m : Module} {k : Nat} {s0 : List UInt64}
+    {base limit dev header : UInt32} {pages : Nat} {is : List Instr}
+    (hg : genProgram m k s0 base limit dev header pages udivmod64 = .ok is)
+    (hcode : CodeAt code base is) (hal : base.toNat % 4 = 0) :
+    ∃ (main : List Instr) (area : Option (List ValueType)) (rst : UInt32),
+      genMain base (after base (mainSize s0 (biasOf m k s0))) rst dev (biasOf m k s0) s0 =
+        .ok main ∧ main.length = mainSize s0 (biasOf m k s0) ∧ CodeAt code base main ∧
+      CodeAt code rst (resetRoutine m header area) ∧ rst.toNat % 4 = 0 ∧
+      area.isSome = usesArea m k ∧
+      (usesArea m k = true → ∀ gts, globalTypesOf m = some gts → gts.all intType = true) := by
+  obtain ⟨f, fs', sig, b, hfs, -, -, -, hsig, -, hbias, main, fns, area, harea, hmain, hml,
+    hfns, rfl⟩ := gen_program_entry hg
+  subst hbias
+  obtain ⟨hno, hyes⟩ := area_of_usesArea hfs harea
+  have htab : sigOf (tableOf (callTargets m k)
+      (entriesFrom sig (after base (mainSize s0 (biasOf m k s0))) ((k, f) :: fs'))) = sig := by
+    rw [sigOf_tableOf, hsig]
+  have hcode' : CodeAt code base (main ++ (fns ++ (trapStubs area ++
+      (udivmod64 (biasOf m k s0) ++ resetRoutine m header area)))) := by
+    simpa only [List.append_assoc] using hcode
+  obtain ⟨hcM, hc1⟩ := CodeAt.append.mp hcode'
+  rw [hml, ← after_eq] at hc1
+  obtain ⟨hcF, hc2⟩ := CodeAt.append.mp hc1
+  have hal1 : (after base (mainSize s0 (biasOf m k s0))).toNat % 4 = 0 := after_mod4 hal _
+  obtain ⟨hfsz, hend, -⟩ := gen_functions htab hfns hcF hal1
+  obtain ⟨-, hcDR⟩ := CodeAt.append.mp hc2
+  rw [hfsz, length_trapStubs, ← after_eq, ← after_eq, ← hend] at hcDR
+  obtain ⟨-, hcR⟩ := CodeAt.append.mp hcDR
+  rw [← after_eq, after_after] at hcR
+  refine ⟨main, area, _, hmain, hml, hcM, hcR, by rw [hend]; exact after_mod4 (after_mod4 hal1 _) _,
+    ?_, fun h gts hgt => ?_⟩
+  · cases hu : usesArea m k
+    · rw [hno hu]; rfl
+    · obtain ⟨gts, rfl, -⟩ := hyes hu; rfl
+  · obtain ⟨gts', rfl, hgt', -, -, hint, -⟩ := hyes h
+    rw [hgt] at hgt'
+    cases hgt'
+    exact hint
 
 end LeanExe.RV32

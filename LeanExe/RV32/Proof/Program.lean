@@ -56,7 +56,7 @@ theorem step_sim {m : Module} {k : Nat} {s0 : List UInt64} {base limit dev heade
     (hal : base.toNat % 4 = 0) (hcov : reachCovered m k = true) :
     StepSim P σ code m k s0 base limit header pages := by
   obtain ⟨f, fs', area, sig, first, callee, S, hfs, hkf, hps, hrs, -, hsig, hfirst, hcallee, -,
-    htab, hSl, hSb, hdiv, hmem, hents, hno, hyes⟩ := program_layout hg hcode hal
+    htab, hSl, hSb, hdiv, hmem, hents, -, -, hno, hyes⟩ := program_layout hg hcode hal
   let need : Nat → Nat :=
     stackNeedOf m (fun f => (frameOf sig f).size + divFrame) m.funcs.length
   have hneed : ∀ j f', m.funcs[j]? = some f' →
@@ -101,14 +101,14 @@ theorem step_sim {m : Module} {k : Nat} {s0 : List UInt64} {base limit dev heade
 /-- `step_call_steps`: the call of the step returns in at most the steps that `costRun` gives
 for Talos's run of the step at some fuel. -/
 theorem step_call_steps : StepCallStepsStatement P σ code := by
-  intro G m k s0 base limit dev header pages is words tick J st heap s v ms hp
+  intro G m k s0 base limit dev header pages is words tick J J' st heap s v ms hp
   exact step_call_steps_of (step_sim hp.imports hp.gen hp.placed hp.aligned hp.covered) hp
 
 /-- `step_call`: the call of the step returns. -/
 theorem step_call : StepCallStatement P σ code := by
-  intro G m k s0 base limit dev header pages is words tick J st heap s v ms hp
+  intro G m k s0 base limit dev header pages is words tick J J' st heap s v ms hp
   obtain ⟨_, ms', hr, hres⟩ :=
-    step_call_steps m k s0 base limit dev header pages is words tick J st heap s v ms hp
+    step_call_steps m k s0 base limit dev header pages is words tick J J' st heap s v ms hp
   exact ⟨ms', hr.reach, hres⟩
 
 end LeanExe.RV32

@@ -50,12 +50,13 @@ def StepSim (P : Platform) (σ : Nat → UInt32) (code : UInt32 → Option UInt3
 fuel. -/
 theorem step_call_steps_of {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
     {base limit dev header : UInt32} {pages : Nat} {is : List Instr} {words : G → List UInt64}
-    {tick : G → UInt64 → G × UInt64} {J : Heap → Store Unit → Prop} {st : Store Unit}
+    {tick : G → UInt64 → G × UInt64} {J J' : Heap → Store Unit → Prop} {st : Store Unit}
     {heap : Heap} {s : G} {v : UInt64} {ms : State}
     (hsim : StepSim P σ code m k s0 base limit header pages)
-    (hp : StepCallPremises P code m k s0 base limit dev header pages is words tick J st heap s v ms) :
+    (hp : StepCallPremises P code m k s0 base limit dev header pages is words tick J J' st heap s v
+      ms) :
     ∃ (F : Nat) (ms' : State), Steps P σ code (costRun F m k st (stepArgs words s v) {}) ms ms' ∧
-      StepCallResult P m k s0 limit header pages words tick J st s v ms ms' := by
+      StepCallResult P m k s0 limit header pages words tick J' st s v ms ms' := by
   obtain ⟨f, S, need, hk, hSl, hSb, hps, hrs, hneedk, hno, hyes, hsim⟩ := hsim
   have hlen := hp.len
   have hl1 : (words s ++ [v]).length = s0.length + 1 := by simp [hlen]

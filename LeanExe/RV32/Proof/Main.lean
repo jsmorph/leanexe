@@ -2,6 +2,7 @@ module
 
 public import LeanExe.RV32.Proof.Program
 public import LeanExe.RV32.Proof.MainParts
+public import LeanExe.RV32.Proof.Reset
 
 @[expose] public section
 
@@ -157,120 +158,198 @@ theorem slotRel_read (v : UInt32) : SlotRel (.i64 (UInt64.ofNat v.toNat)) v 0 :=
 
 /-! ## One window -/
 
+/-- What `main`'s reset routine gives from the condition `J'` that a call of the step leaves: the
+store that the routine leaves has a heap at it with the condition `J` from which the step is
+called.  For a step that allocates nothing, `J = J'` and `resetStore` keeps a program's store
+when it has no area. -/
+def ResetOk (m : Module) (k : Nat) (J J' : Heap → Store Unit → Prop) : Prop :=
+  ∀ (heap : Heap) (st : Store Unit), heap.At st → J' heap st →
+    ∃ heap0 : Heap, heap0.At (resetStore m k st) ∧ J heap0 (resetStore m k st)
+
+/-- The reset routine changes only the globals, so it keeps the memory caps. -/
+theorem memoryCap_resetStore (m : Module) (k : Nat) (st : Store Unit) (i : Nat) :
+    (resetStore m k st).memoryCap m i = st.memoryCap m i := by
+  unfold resetStore
+  split <;> rfl
+
+/-- The words of the outgoing area keep their slots when SP and every byte from the stack's limit
+up keep their values. -/
+theorem WordsAt.of_limit {b : Nat} {lim : UInt32} {n need : Nat} {s t : State}
+    {ws : List UInt64} (h : WordsAt b s ws) (hstk : StackOk P b lim n need s) (hl : ws.length ≤ n)
+    (hsp : t.sp = s.sp) (hm : ∀ a : UInt32, lim.toNat ≤ a.toNat → t.mem a = s.mem a) :
+    WordsAt b t ws := fun i hi =>
+  (h i hi).of_above hsp (fun c hc => hm c (by have := hstk.limit; omega))
+    (by have := hstk.fits; omega)
+
 /-- One window of `main` from the loop's head, for the step `k` of the generator's program, whose
-run `hcall` states: from the state `r` of `reqRun` in the outgoing area and the store in the area
-of a program with one, the machine returns to the loop's head with the state after the window
-there, the window's access appended to its trace, its read counted, and the store after the call
-in the area, which keeps `J`, in at most 13 steps of `main` and the steps that `costRun` gives for
-Talos's run of the step at some fuel.  The reads before the loop number `r0`, so the windows read
-`σ` from `r0` on. -/
+run `hcall` states: from the state `r` of `reqRun` in the outgoing area and the store `st` in the
+area of a program with one, with a heap at it and the condition `J'`, the window calls the reset
+routine, which leaves `resetStore m k st` and by `hreset` the condition `J`, then calls the step,
+and the machine returns to the loop's head with the state after the window there, the window's
+access appended to its trace, its read counted, and the store after the call in the area, which
+satisfies `J'`, in at most 14 steps of `main`, the reset routine's, and the steps that `costRun`
+gives for Talos's run of the step at some fuel.  The reads before the loop number `r0`, so the
+windows read `σ` from `r0` on. -/
 theorem main_window_steps {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
     {base limit dev header : UInt32} {pages : Nat} {is : List Instr} {words : G → List UInt64}
     (hlen : ∀ g, (words g).length = s0.length) {tick : G → UInt64 → G × UInt64}
-    {J : Heap → Store Unit → Prop} (hcall : StepCall m k words tick J) (hm : m.imports = [])
+    {J J' : Heap → Store Unit → Prop} (hcall : StepCall m k words tick J J')
+    (hreset : ResetOk m k J J') (hm : m.imports = [])
     (hg : genProgram m k s0 base limit dev header pages udivmod64 = .ok is)
     (hcode : CodeAt code base is) (hal : base.toNat % 4 = 0) (hcov : reachCovered m k = true)
-    (hdev : DevWindow P dev) {st : Store Unit} {heap : Heap} (hat : heap.At st) (hJ : J heap st)
+    (hdev : DevWindow P dev) {st : Store Unit} {heap : Heap} (hat : heap.At st) (hJ : J' heap st)
     (hcap : st.memoryCap m 0 ≤ 65535) (r0 : Nat) (r : ReqState G) (ms : State)
     (hpc : ms.pc = after base (mainStart s0 (biasOf m k s0))) (hrd : ms.reads = r.reads + r0)
     (hstk : StackOk P (biasOf m k s0) limit (s0.length + 1) (stackBound m k) ms)
     (hsr : AreaHolds P m k header pages limit st ms)
     (hargs : WordsAt (biasOf m k s0) ms (words r.state ++ [r.last])) :
     ∃ (F : Nat) (ms' : State),
-      Steps P σ code (13 + costRun F m k st (stepArgs words r.state r.last) {}) ms ms' ∧
+      Steps P σ code (14 + resetLen m k header +
+        costRun F m k (resetStore m k st) (stepArgs words r.state r.last) {}) ms ms' ∧
       ms'.pc = ms.pc ∧ ms'.sp = ms.sp ∧
       ms'.trace = ms.trace ++ [reqEvent (devBus dev) tick (fun j => σ (j + r0)) r] ∧
       ms'.reads = (reqNext tick (fun j => σ (j + r0)) r).reads + r0 ∧
       WordsAt (biasOf m k s0) ms' (words (reqNext tick (fun j => σ (j + r0)) r).state ++
         [(reqNext tick (fun j => σ (j + r0)) r).last]) ∧
-      ∃ (st' : Store Unit) (heap' : Heap), heap'.At st' ∧ J heap' st' ∧
+      ∃ (st' : Store Unit) (heap' : Heap), heap'.At st' ∧ J' heap' st' ∧
         st'.memoryCaps = st.memoryCaps ∧ AreaHolds P m k header pages limit st' ms' := by
-  obtain ⟨f, fs', sig, b, -, -, -, -, -, -, hbias, main, fns, area, hmain, hml, -, -, his⟩ :=
-    gen_program_entry hg
-  obtain ⟨wds, o1, o2, o3, harea, h1, h2, -, hmeq, e1, e2, e3⟩ := gen_main hmain
+  obtain ⟨main, area, rst, hmain, hml, hcM, hcR, hrst4, harea, hint⟩ := program_main hg hcode hal
+  obtain ⟨wds, o0, o1, o2, o3, harea2, h1, h2, -, hmeq, e0, e1, e2, e3⟩ := gen_main hmain
+  generalize hbb : biasOf m k s0 = b at hmain hml hmeq h1 h2 e0 e1 e2 e3 harea2
   have hsl : (mainStartCode b s0 wds).length = mainStart s0 b := by
     rw [hmeq] at hml
     simp only [mainSize, mainDecode, mainRead, mainWrite, liWord, List.length_append,
       List.length_cons, List.length_nil] at hml
     omega
-  rw [hsl] at e1 e2 e3
-  have hbb : biasOf m k s0 = b := hbias
+  rw [hsl] at e0 e1 e2 e3
   have hpc' : ms.pc = after base (mainStart s0 b) := by rw [hpc, hbb]
   have hal1 : ∀ j, (after base j).toNat % 4 = 0 := fun j => after_mod4 hal j
   -- the code of the window
-  have hcode' := hcode
-  rw [his, hmeq] at hcode'
-  have hcM := (CodeAt.append.mp (CodeAt.append.mp (CodeAt.append.mp hcode').1).1).1
+  rw [hmeq] at hcM
   obtain ⟨hc3, hcWr⟩ := CodeAt.append.mp hcM
-  obtain ⟨hc2, hcR⟩ := CodeAt.append.mp hc3
+  obtain ⟨hc2, hcR'⟩ := CodeAt.append.mp hc3
   obtain ⟨-, hcW⟩ := CodeAt.append.mp hc2
   obtain ⟨hcW1, hcB⟩ := CodeAt.append.mp hcW
-  obtain ⟨hcJ, hcD⟩ := CodeAt.append.mp hcW1
-  obtain ⟨hcRd, hcRJ⟩ := CodeAt.append.mp hcR
+  obtain ⟨hcJJ, hcD⟩ := CodeAt.append.mp hcW1
+  obtain ⟨hcJ0, hcJ⟩ := CodeAt.cons.mp hcJJ
+  obtain ⟨hcRd, hcRJ⟩ := CodeAt.append.mp hcR'
   obtain ⟨hcWt, hcWJ⟩ := CodeAt.append.mp hcWr
-  have hcJ' : CodeAt code ms.pc [Instr.jalTo ra o1] := hcJ.at_eq (by rw [hpc', hsl, after_eq])
-  have hcD' : CodeAt code (after ms.pc 1) (mainDecode b s0.length dev) := hcD.at_eq (by
+  have hcJ0' : CodeAt code ms.pc [Instr.jalTo ra o0] := hcJ0.at_eq (by rw [hpc', hsl, after_eq])
+  have hcJ' : CodeAt code (after ms.pc 1) [Instr.jalTo ra o1] := hcJ.at_eq (by
+    rw [hpc']
+    simp only [hsl]
+    addr_eq)
+  have hcD' : CodeAt code (after ms.pc 2) (mainDecode b s0.length dev) := hcD.at_eq (by
     rw [hpc']
     simp only [hsl, List.length_cons, List.length_nil]
     addr_eq)
-  have hcB' : CodeAt code (after ms.pc 7) [Instr.bTo (.blt 4 0) 20] := hcB.at_eq (by
+  have hcB' : CodeAt code (after ms.pc 8) [Instr.bTo (.blt 4 0) 20] := hcB.at_eq (by
     rw [hpc']
     simp only [List.length_append, hsl, mainDecode, liWord, List.length_cons, List.length_nil]
     addr_eq)
-  have hcRd' : CodeAt code (after ms.pc 8) (mainRead b s0.length) := hcRd.at_eq (by
+  have hcRd' : CodeAt code (after ms.pc 9) (mainRead b s0.length) := hcRd.at_eq (by
     rw [hpc']
     simp only [List.length_append, hsl, mainDecode, liWord, List.length_cons, List.length_nil]
     addr_eq)
-  have hcRJ' : CodeAt code (after (after ms.pc 8) 3) [Instr.jalTo 0 o2] := hcRJ.at_eq (by
+  have hcRJ' : CodeAt code (after (after ms.pc 9) 3) [Instr.jalTo 0 o2] := hcRJ.at_eq (by
     rw [hpc']
     simp only [List.length_append, hsl, mainDecode, mainRead, liWord, List.length_cons,
       List.length_nil]
     addr_eq)
-  have hcWt' : CodeAt code (after (after ms.pc 8) 4) (mainWrite b s0.length) := hcWt.at_eq (by
+  have hcWt' : CodeAt code (after (after ms.pc 9) 4) (mainWrite b s0.length) := hcWt.at_eq (by
     rw [hpc']
     simp only [List.length_append, hsl, mainDecode, mainRead, liWord, List.length_cons,
       List.length_nil]
     addr_eq)
-  have hcWJ' : CodeAt code (after (after (after ms.pc 8) 4) 4) [Instr.jalTo 0 o3] :=
+  have hcWJ' : CodeAt code (after (after (after ms.pc 9) 4) 4) [Instr.jalTo 0 o3] :=
     hcWJ.at_eq (by
       rw [hpc']
       simp only [List.length_append, hsl, mainDecode, mainRead, mainWrite, liWord,
         List.length_cons, List.length_nil]
       addr_eq)
-  rw [← hpc'] at e1 e2 e3
-  -- the call
-  obtain ⟨q1, q2, q3, q4⟩ := e1
-  have eJ : exec P σ (Instr.jalTo ra o1) ms =
-      some { ms.setX ra (ms.pc + 4) with pc := after base (mainSize s0 b) } := by
-    rw [exec_jalTo ra q1 q2 q3 ms, q4]
-    exact jump_ok _ (mod4_of_toNat (hal1 _))
-  generalize hs1 : ({ ms.setX ra (ms.pc + 4) with pc := after base (mainSize s0 b) } : State) =
-    s1 at eJ
-  have hs1sp : s1.sp = ms.sp := by
-    rw [← hs1]
+  rw [← hpc'] at e0 e1 e2 e3
+  -- the call of the reset routine
+  obtain ⟨z1, z2, z3, z4⟩ := e0
+  have eR : exec P σ (Instr.jalTo ra o0) ms =
+      some { ms.setX ra (ms.pc + 4) with pc := rst } := by
+    rw [exec_jalTo ra z1 z2 z3 ms, z4]
+    exact jump_ok _ (mod4_of_toNat hrst4)
+  generalize hs0 : ({ ms.setX ra (ms.pc + 4) with pc := rst } : State) = s0' at eR
+  have hs0sp : s0'.sp = ms.sp := by
+    rw [← hs0]
     show (ms.setX ra (ms.pc + 4)).sp = _
     rw [State.sp_setX, ite_eq_right (show ¬ ra.val = 2 by decide)]
-  have hs1ra : s1.ra = after ms.pc 1 := by
-    rw [← hs1]
+  have hs0ra : s0'.ra = after ms.pc 1 := by
+    rw [← hs0]
     show (ms.setX ra (ms.pc + 4)).ra = _
     rw [State.ra_setX, ite_eq_left (show ra.val = 1 from rfl), after_eq]
     rfl
-  have hs1m : s1.mem = ms.mem := by
-    rw [← hs1]; show (ms.setX ra (ms.pc + 4)).mem = _; rw [State.setX_mem]
+  have hs0m : s0'.mem = ms.mem := by
+    rw [← hs0]; show (ms.setX ra (ms.pc + 4)).mem = _; rw [State.setX_mem]
+  have hs0tr : s0'.trace = ms.trace := by
+    rw [← hs0]; show (ms.setX ra (ms.pc + 4)).trace = _; rw [State.setX_trace]
+  have hs0rd : s0'.reads = ms.reads := by
+    rw [← hs0]; show (ms.setX ra (ms.pc + 4)).reads = _; rw [State.setX_reads]
+  have hs0pc : s0'.pc = rst := by rw [← hs0]
+  have hlim := hstk.limit
+  obtain ⟨ms1, r1, p1, k1, mno, mhi, hsr1⟩ := run_resetRoutine (P := P) (σ := σ) (code := code)
+    harea hint (hcR.at_eq hs0pc.symm)
+    (by rw [hs0ra]; exact mod4_of_toNat (after_mod4 (by rw [hpc']; exact hal1 _) 1))
+    (hsr.congr (KeepsBelow.of_mem hs0m))
+  have hms1pc : ms1.pc = after ms.pc 1 := by rw [p1, hs0ra]
+  have hms1sp : ms1.sp = ms.sp := k1.sp.trans hs0sp
+  have hms1tr : ms1.trace = ms.trace := k1.trace.trans hs0tr
+  have hms1rd : ms1.reads = ms.reads := k1.reads.trans hs0rd
+  -- every byte from the stack's limit up keeps its value
+  have hm1 : ∀ a : UInt32, limit.toNat ≤ a.toNat → ms1.mem a = ms.mem a := fun a ha => by
+    rw [← hs0m]
+    cases hu : usesArea m k
+    · rw [mno hu]
+    · obtain ⟨gts, -, hr⟩ := hsr hu
+      have := hr.below
+      exact mhi a (by unfold areaSize at this; omega)
+  obtain ⟨heap0, hat0, hJ0⟩ := hreset heap st hat hJ
+  rw [hbb] at hstk hargs
+  have hstk1 : StackOk P b limit (s0.length + 1) (stackBound m k) ms1 := hstk.congr hms1sp
+  have hargs1 : WordsAt b ms1 (words r.state ++ [r.last]) :=
+    hargs.of_limit hstk (by simp [hlen]) hms1sp hm1
+  -- the call of the step
+  obtain ⟨q1, q2, q3, q4⟩ := e1
+  have eJ : exec P σ (Instr.jalTo ra o1) ms1 =
+      some { ms1.setX ra (ms1.pc + 4) with pc := after base (mainSize s0 b) } := by
+    rw [exec_jalTo ra q1 q2 q3 ms1, hms1pc, q4]
+    exact jump_ok _ (mod4_of_toNat (hal1 _))
+  rw [← hms1pc] at hcJ'
+  generalize hs1 : ({ ms1.setX ra (ms1.pc + 4) with pc := after base (mainSize s0 b) } : State) =
+    s1 at eJ
+  have hs1sp : s1.sp = ms1.sp := by
+    rw [← hs1]
+    show (ms1.setX ra (ms1.pc + 4)).sp = _
+    rw [State.sp_setX, ite_eq_right (show ¬ ra.val = 2 by decide)]
+  have hs1ra : s1.ra = after ms.pc 2 := by
+    rw [← hs1]
+    show (ms1.setX ra (ms1.pc + 4)).ra = _
+    rw [State.ra_setX, ite_eq_left (show ra.val = 1 from rfl), hms1pc, after_eq, after_eq]
+    rw [UInt32.add_assoc]
+    rfl
+  have hs1m : s1.mem = ms1.mem := by
+    rw [← hs1]; show (ms1.setX ra (ms1.pc + 4)).mem = _; rw [State.setX_mem]
   have hs1tr : s1.trace = ms.trace := by
-    rw [← hs1]; show (ms.setX ra (ms.pc + 4)).trace = _; rw [State.setX_trace]
+    rw [← hs1]; show (ms1.setX ra (ms1.pc + 4)).trace = _; rw [State.setX_trace, hms1tr]
   have hs1rd : s1.reads = ms.reads := by
-    rw [← hs1]; show (ms.setX ra (ms.pc + 4)).reads = _; rw [State.setX_reads]
+    rw [← hs1]; show (ms1.setX ra (ms1.pc + 4)).reads = _; rw [State.setX_reads, hms1rd]
   have hs1pc : s1.pc = after base (mainSize s0 (biasOf m k s0)) := by rw [← hs1, hbb]
   obtain ⟨F, ms2, r2, p2, sp2, -, tr2, rd2, -, wa2, st', heap', hat', hJ', hcaps', hsr2⟩ :=
-    step_call_steps (P := P) (σ := σ) (code := code) m k s0 base limit dev header pages is words tick
-      J st heap r.state r.last s1
-      ⟨hlen, hcall, hm, hg, hcode, hal, hcov, hat, hJ, hcap, hs1pc,
-        by rw [hs1ra, hpc']; exact mod4_of_toNat (after_mod4 (hal1 _) 1), hstk.congr hs1sp,
-        hsr.congr (KeepsBelow.of_mem hs1m), hargs.congr hs1sp hs1m⟩
-  rw [hbb] at wa2 hstk hargs ⊢
-  have hms2pc : ms2.pc = after ms.pc 1 := by rw [p2, hs1ra]
-  have hsp2 : ms2.sp = ms.sp := sp2.trans hs1sp
+    step_call_steps (P := P) (σ := σ) (code := code) m k s0 base limit dev header pages is words
+      tick J J' (resetStore m k st) heap0 r.state r.last s1
+      ⟨hlen, hcall, hm, hg, hcode, hal, hcov, hat0, hJ0,
+        by rw [memoryCap_resetStore]; exact hcap, hs1pc,
+        by rw [hs1ra, hpc']; exact mod4_of_toNat (after_mod4 (hal1 _) 2),
+        by rw [hbb]; exact hstk1.congr hs1sp,
+        hsr1.congr (KeepsBelow.of_mem hs1m), by rw [hbb]; exact hargs1.congr hs1sp hs1m⟩
+  rw [hbb] at wa2
+  have hms2pc : ms2.pc = after ms.pc 2 := by rw [p2, hs1ra]
+  have hsp2 : ms2.sp = ms.sp := sp2.trans (hs1sp.trans hms1sp)
   have hB2 : ms2.base b = ms.base b := base_eq hsp2
   have hkb : ∀ (w0 w1 : UInt32) (t : State), t.mem = store32 (store32 ms2.mem
       (ms2.base b + UInt32.ofNat (8 * s0.length)) w0)
@@ -291,7 +370,7 @@ theorem main_window_steps {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
   rw [← hms2pc] at hcD'
   obtain ⟨t3, r3, p3, k3, m3, x43, x63⟩ := run_decode (P := P) (σ := σ) (dev := dev) (q := q)
     hcD' (by omega) h2 hwqh hhi
-  have hpc3 : t3.pc = after ms.pc 7 := by
+  have hpc3 : t3.pc = after ms.pc 8 := by
     rw [p3, hms2pc]
     addr_eq
   rw [← hpc3] at hcB'
@@ -301,18 +380,20 @@ theorem main_window_steps {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
   have hm3 : t3.mem = ms2.mem := m3
   have hB3 : t3.base b = ms2.base b := base_eq (hsp3.trans hsp2.symm)
   obtain ⟨hal', hdv⟩ := hdev.reg q
-  have hreach : Steps P σ code (costRun F m k st (stepArgs words r.state r.last) {} + 6 + 1)
-      ms t3 := steps_exec hcJ' eJ (r2.trans r3)
+  have hreach : Steps P σ code ((resetRoutine m header area).length +
+      (costRun F m k (resetStore m k st) (stepArgs words r.state r.last) {} + 6 + 1) + 1)
+      ms t3 := steps_exec hcJ0' eR (r1.trans (steps_exec hcJ' eJ (r2.trans r3)))
   obtain ⟨hn1, hn2, hn3, hn4⟩ := reqNext_of (B := devBus dev) (σ := fun j => σ (j + r0)) ht
   have eB := exec_bTo_blt (P := P) (σ := σ) 4 0 (off := 20) (by decide) (by decide) (by decide) t3
   rw [x43, State.x_zero] at eB
+  have hR := length_resetRoutine (header := header) harea
   cases hw : reqWrite q
   · -- a read
     rw [ite_eq_right (fun h => by rw [(decode_write q).mp h] at hw; cases hw)] at eB
     rw [hw] at hn2 hn3 hn4
     simp only [Bool.false_eq_true, ↓reduceIte] at hn2 hn3 hn4
     generalize hu4 : ({ t3 with pc := t3.pc + 4 } : State) = u4 at eB
-    have hu4pc : u4.pc = after ms.pc 8 := by
+    have hu4pc : u4.pc = after ms.pc 9 := by
       rw [← hu4]
       show t3.pc + 4 = _
       rw [hpc3]
@@ -325,7 +406,7 @@ theorem main_window_steps {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
     rw [← hu4pc] at hcRd'
     obtain ⟨t5, r5, p5, sp5, -, tr5, rd5, m5⟩ := run_read (P := P) (σ := σ) hcRd' h1 h2
       (by rw [← hu4]; exact x63) hal' hdv (by rw [hu4B]; exact hwq) (by rw [hu4B]; exact hwqh)
-    have hp5 : t5.pc = after (after ms.pc 8) 3 := by
+    have hp5 : t5.pc = after (after ms.pc 9) 3 := by
       rw [p5, hu4pc]
       addr_eq
     rw [← hp5] at hcRJ'
@@ -338,7 +419,7 @@ theorem main_window_steps {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
         (σ (r.reads + r0))) (ms2.base b + UInt32.ofNat (8 * s0.length + 4)) 0 := by
       rw [m5, hu4B, hu4m, hu4rd, hrd]
     refine ⟨F, _, (hreach.trans (steps_exec hcB' eB (r5.trans rJ))).mono (by omega),
-      by rw [hpc'], ?_, ?_, ?_, ?_, st', heap', hat', hJ', hcaps', hsr2.congr (hkb _ _ _ hm6)⟩
+      by rw [hpc'], ?_, ?_, ?_, ?_, st', heap', hat', hJ', ?_, hsr2.congr (hkb _ _ _ hm6)⟩
     · show t5.sp = ms.sp
       rw [hsp5, hsp2]
     · show t5.trace = _
@@ -353,17 +434,18 @@ theorem main_window_steps {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
           hsp5 hm6 (by have := hstk.fits; omega) (by omega) (wa2.init i hi)
       · rw [hl']
         exact valAt_store2 (s := ms2) hsp5 hm6 (by have := hstk.fits; omega) (slotRel_read _)
+    · rw [hcaps']; unfold resetStore; split <;> rfl
   · -- a write
     rw [ite_eq_left ((decode_write q).mpr hw)] at eB
     rw [hw] at hn2 hn3 hn4
     simp only [↓reduceIte] at hn2 hn3 hn4
-    have hj : t3.pc + UInt32.ofInt 20 = after (after ms.pc 8) 4 := by
+    have hj : t3.pc + UInt32.ofInt 20 = after (after ms.pc 9) 4 := by
       rw [hpc3]
       addr_eq
     rw [hj, jump_ok _ (mod4_of_toNat (by rw [hpc', after_after, after_after]; exact hal1 _))]
       at eB
-    generalize hu4 : ({ t3 with pc := after (after ms.pc 8) 4 } : State) = u4 at eB
-    have hu4pc : u4.pc = after (after ms.pc 8) 4 := by rw [← hu4]
+    generalize hu4 : ({ t3 with pc := after (after ms.pc 9) 4 } : State) = u4 at eB
+    have hu4pc : u4.pc = after (after ms.pc 9) 4 := by rw [← hu4]
     have hu4sp : u4.sp = ms.sp := by rw [← hu4]; exact hsp3
     have hu4B : u4.base b = ms2.base b := by rw [← hu4]; exact hB3
     have hu4tr : u4.trace = ms.trace := by rw [← hu4]; exact htr3
@@ -372,7 +454,7 @@ theorem main_window_steps {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
     rw [← hu4pc] at hcWt'
     obtain ⟨t5, r5, p5, sp5, -, tr5, rd5, m5⟩ := run_write (P := P) (σ := σ) hcWt' h1 h2
       (by rw [← hu4]; exact x63) hal' hdv (by rw [hu4B]; exact hwq) (by rw [hu4B]; exact hwqh)
-    have hp5 : t5.pc = after (after (after ms.pc 8) 4) 4 := by
+    have hp5 : t5.pc = after (after (after ms.pc 9) 4) 4 := by
       rw [p5, hu4pc]
       addr_eq
     rw [← hp5] at hcWJ'
@@ -385,7 +467,7 @@ theorem main_window_steps {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
         (ms2.base b + UInt32.ofNat (8 * s0.length + 4)) 0 := by
       rw [m5, hu4B, hu4m]
     refine ⟨F, _, (hreach.trans (steps_exec hcB' eB (r5.trans rJ))).mono (by omega),
-      by rw [hpc'], ?_, ?_, ?_, ?_, st', heap', hat', hJ', hcaps', hsr2.congr (hkb _ _ _ hm6)⟩
+      by rw [hpc'], ?_, ?_, ?_, ?_, st', heap', hat', hJ', ?_, hsr2.congr (hkb _ _ _ hm6)⟩
     · show t5.sp = ms.sp
       rw [hsp5, hsp2]
     · show t5.trace = _
@@ -399,16 +481,18 @@ theorem main_window_steps {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
           hsp5 hm6 (by have := hstk.fits; omega) (by omega) (wa2.init i hi)
       · rw [hl']
         exact valAt_store2 (s := ms2) hsp5 hm6 (by have := hstk.fits; omega) ⟨rfl, rfl⟩
+    · rw [hcaps']; unfold resetStore; split <;> rfl
 
 /-- One window of `main` from the loop's head, as `main_window_steps` states it, without the
 count. -/
 theorem main_window {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
     {base limit dev header : UInt32} {pages : Nat} {is : List Instr} {words : G → List UInt64}
     (hlen : ∀ g, (words g).length = s0.length) {tick : G → UInt64 → G × UInt64}
-    {J : Heap → Store Unit → Prop} (hcall : StepCall m k words tick J) (hm : m.imports = [])
+    {J J' : Heap → Store Unit → Prop} (hcall : StepCall m k words tick J J')
+    (hreset : ResetOk m k J J') (hm : m.imports = [])
     (hg : genProgram m k s0 base limit dev header pages udivmod64 = .ok is)
     (hcode : CodeAt code base is) (hal : base.toNat % 4 = 0) (hcov : reachCovered m k = true)
-    (hdev : DevWindow P dev) {st : Store Unit} {heap : Heap} (hat : heap.At st) (hJ : J heap st)
+    (hdev : DevWindow P dev) {st : Store Unit} {heap : Heap} (hat : heap.At st) (hJ : J' heap st)
     (hcap : st.memoryCap m 0 ≤ 65535) (r0 : Nat) (r : ReqState G) (ms : State)
     (hpc : ms.pc = after base (mainStart s0 (biasOf m k s0))) (hrd : ms.reads = r.reads + r0)
     (hstk : StackOk P (biasOf m k s0) limit (s0.length + 1) (stackBound m k) ms)
@@ -419,10 +503,10 @@ theorem main_window {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
       ms'.reads = (reqNext tick (fun j => σ (j + r0)) r).reads + r0 ∧
       WordsAt (biasOf m k s0) ms' (words (reqNext tick (fun j => σ (j + r0)) r).state ++
         [(reqNext tick (fun j => σ (j + r0)) r).last]) ∧
-      ∃ (st' : Store Unit) (heap' : Heap), heap'.At st' ∧ J heap' st' ∧
+      ∃ (st' : Store Unit) (heap' : Heap), heap'.At st' ∧ J' heap' st' ∧
         st'.memoryCaps = st.memoryCaps ∧ AreaHolds P m k header pages limit st' ms' :=
-  let ⟨_, ms', hr, rest⟩ := main_window_steps (P := P) (σ := σ) (code := code) hlen hcall hm hg
-    hcode hal hcov hdev hat hJ hcap r0 r ms hpc hrd hstk hsr hargs
+  let ⟨_, ms', hr, rest⟩ := main_window_steps (P := P) (σ := σ) (code := code) hlen hcall hreset
+    hm hg hcode hal hcov hdev hat hJ hcap r0 r ms hpc hrd hstk hsr hargs
   ⟨ms', hr.reach, rest⟩
 
 /-- The first `n` windows of `main` from the loop's head with the words of `g0` and 0 in the
@@ -432,10 +516,11 @@ the reads before the loop on. -/
 theorem main_loop {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
     {base limit dev header : UInt32} {pages : Nat} {is : List Instr} {words : G → List UInt64}
     (hlen : ∀ g, (words g).length = s0.length) {tick : G → UInt64 → G × UInt64}
-    {J : Heap → Store Unit → Prop} (hcall : StepCall m k words tick J) (hm : m.imports = [])
+    {J J' : Heap → Store Unit → Prop} (hcall : StepCall m k words tick J J')
+    (hreset : ResetOk m k J J') (hm : m.imports = [])
     (hg : genProgram m k s0 base limit dev header pages udivmod64 = .ok is)
     (hcode : CodeAt code base is) (hal : base.toNat % 4 = 0) (hcov : reachCovered m k = true)
-    (hdev : DevWindow P dev) {st : Store Unit} {heap : Heap} (hat : heap.At st) (hJ : J heap st)
+    (hdev : DevWindow P dev) {st : Store Unit} {heap : Heap} (hat : heap.At st) (hJ : J' heap st)
     (hcap : st.memoryCap m 0 ≤ 65535) (g0 : G) (ms : State)
     (hpc : ms.pc = after base (mainStart s0 (biasOf m k s0)))
     (hstk : StackOk P (biasOf m k s0) limit (s0.length + 1) (stackBound m k) ms)
@@ -446,7 +531,7 @@ theorem main_loop {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
       t.reads = (reqRun tick g0 (fun j => σ (j + ms.reads)) n).reads + ms.reads ∧
       WordsAt (biasOf m k s0) t (words (reqRun tick g0 (fun j => σ (j + ms.reads)) n).state ++
         [(reqRun tick g0 (fun j => σ (j + ms.reads)) n).last]) ∧
-      ∃ (st' : Store Unit) (heap' : Heap), heap'.At st' ∧ J heap' st' ∧
+      ∃ (st' : Store Unit) (heap' : Heap), heap'.At st' ∧ J' heap' st' ∧
         st'.memoryCap m 0 ≤ 65535 ∧ AreaHolds P m k header pages limit st' t := by
   induction n with
   | zero =>
@@ -455,7 +540,8 @@ theorem main_loop {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
   | succ n ih =>
       obtain ⟨t, rt, pt, spt, trt, rdt, wat, st1, heap1, hat1, hJ1, hcap1, hsr1⟩ := ih
       obtain ⟨t', rt', pt', spt', trt', rdt', wat', st2, heap2, hat2, hJ2, hcaps2, hsr2⟩ :=
-        main_window (P := P) (σ := σ) (code := code) hlen hcall hm hg hcode hal hcov hdev hat1
+        main_window (P := P) (σ := σ) (code := code) hlen hcall hreset hm hg hcode hal hcov hdev
+          hat1
           hJ1 hcap1 ms.reads (reqRun tick g0 (fun j => σ (j + ms.reads)) n) t (pt.trans hpc) rdt
           (hstk.congr spt) hsr1 wat
       refine ⟨t', rt.trans rt', pt'.trans pt, spt'.trans spt, ?_, rdt', wat', st2, heap2, hat2,
@@ -501,21 +587,23 @@ theorem Counted.reach {b : State} {head : UInt32} {n : Nat} {bound : Nat → Nat
   ⟨t, reach_of_run rt, pt, trt⟩
 
 /-- Window `i` of the step `k` of `m` from the state `g0`, whose reads take the values of `σ'`,
-takes at most `x` steps: 13 of `main` and the steps that `costRun` gives for Talos's run of the
-step from the window's state, at some fuel and store. -/
-def WindowBound (m : Module) (k : Nat) {G : Type} (words : G → List UInt64)
+takes at most `x` steps: 14 of `main`, the reset routine's for the area at `header`, and the steps
+that `costRun` gives for Talos's run of the step from the window's state, at some fuel and
+store. -/
+def WindowBound (m : Module) (k : Nat) (header : UInt32) {G : Type} (words : G → List UInt64)
     (tick : G → UInt64 → G × UInt64) (g0 : G) (σ' : Nat → UInt32) (i x : Nat) : Prop :=
-  ∃ (F : Nat) (st : Store Unit), x ≤ 13 + costRun F m k st
+  ∃ (F : Nat) (st : Store Unit), x ≤ 14 + resetLen m k header + costRun F m k st
     (stepArgs words (reqRun tick g0 σ' i).state (reqRun tick g0 σ' i).last) {}
 
 /-- A counted run of windows whose steps a bound `W` on the cost of every run of the step bounds:
-each window takes at most `13 + W` steps. -/
-theorem Counted.uniform {G : Type} {m : Module} {k : Nat} {words : G → List UInt64}
+each window takes at most `14 + resetLen m k header + W` steps. -/
+theorem Counted.uniform {G : Type} {m : Module} {k : Nat} {header : UInt32}
+    {words : G → List UInt64}
     {tick : G → UInt64 → G × UInt64} {g0 : G} {σ' : Nat → UInt32} {b : State} {head : UInt32}
     {n W : Nat} {tr : Nat → List Access}
-    (h : Counted P σ code b head n (WindowBound m k words tick g0 σ') tr)
+    (h : Counted P σ code b head n (WindowBound m k header words tick g0 σ') tr)
     (hW : ∀ (F : Nat) (st : Store Unit) (vs : List Value), costRun F m k st vs {} ≤ W) :
-    ∃ (c : Nat) (cs : List Nat), cs.length = n ∧ (∀ x ∈ cs, x ≤ 13 + W) ∧
+    ∃ (c : Nat) (cs : List Nat), cs.length = n ∧ (∀ x ∈ cs, x ≤ 14 + resetLen m k header + W) ∧
       ∀ i ≤ n, ∃ t, run P σ code (c + (cs.take i).sum) b = some t ∧ t.pc = head ∧
         t.trace = tr i := by
   obtain ⟨c, cs, hl, hb, ht⟩ := h
@@ -527,18 +615,19 @@ theorem Counted.uniform {G : Type} {m : Module} {k : Nat} {words : G → List UI
 
 /-- A counted run of windows with two bounds on the cost of the step's runs: `W` bounds every
 run, and `V` the runs from the states and values that satisfy `Q`.  Each window takes at most
-`13 + W` steps, and window `i`, when its state and the value that it receives satisfy `Q`, at
-most `13 + V`. -/
-theorem Counted.split {G : Type} {m : Module} {k : Nat} {words : G → List UInt64}
+`14 + resetLen m k header + W` steps, and window `i`, when its state and the value that it
+receives satisfy `Q`, at most `14 + resetLen m k header + V`. -/
+theorem Counted.split {G : Type} {m : Module} {k : Nat} {header : UInt32}
+    {words : G → List UInt64}
     {tick : G → UInt64 → G × UInt64} {g0 : G} {σ' : Nat → UInt32} {b : State} {head : UInt32}
     {n W V : Nat} {tr : Nat → List Access} {Q : G → UInt64 → Prop}
-    (h : Counted P σ code b head n (WindowBound m k words tick g0 σ') tr)
+    (h : Counted P σ code b head n (WindowBound m k header words tick g0 σ') tr)
     (hW : ∀ (F : Nat) (st : Store Unit) (vs : List Value), costRun F m k st vs {} ≤ W)
     (hV : ∀ (F : Nat) (st : Store Unit) (g : G) (v : UInt64), Q g v →
       costRun F m k st (stepArgs words g v) {} ≤ V) :
-    ∃ (c : Nat) (cs : List Nat), cs.length = n ∧ (∀ x ∈ cs, x ≤ 13 + W) ∧
+    ∃ (c : Nat) (cs : List Nat), cs.length = n ∧ (∀ x ∈ cs, x ≤ 14 + resetLen m k header + W) ∧
       (∀ i x, cs[i]? = some x → Q (reqRun tick g0 σ' i).state (reqRun tick g0 σ' i).last →
-        x ≤ 13 + V) ∧
+        x ≤ 14 + resetLen m k header + V) ∧
       ∀ i ≤ n, ∃ t, run P σ code (c + (cs.take i).sum) b = some t ∧ t.pc = head ∧
         t.trace = tr i := by
   obtain ⟨c, cs, hl, hb, ht⟩ := h
@@ -552,25 +641,28 @@ theorem Counted.split {G : Type} {m : Module} {k : Nat} {words : G → List UInt
     have := hV F st _ _ hq
     omega
 
-/-- The first `n` windows of `main` from the loop's head, counted: window `i` takes at most 13
-steps of `main` and the cost of Talos's run of the step from the window's state. -/
+/-- The first `n` windows of `main` from the loop's head, counted: window `i` takes at most 14
+steps of `main`, the reset routine's, and the cost of Talos's run of the step from the window's
+state. -/
 theorem main_loop_steps {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
     {base limit dev header : UInt32} {pages : Nat} {is : List Instr} {words : G → List UInt64}
     (hlen : ∀ g, (words g).length = s0.length) {tick : G → UInt64 → G × UInt64}
-    {J : Heap → Store Unit → Prop} (hcall : StepCall m k words tick J) (hm : m.imports = [])
+    {J J' : Heap → Store Unit → Prop} (hcall : StepCall m k words tick J J')
+    (hreset : ResetOk m k J J') (hm : m.imports = [])
     (hg : genProgram m k s0 base limit dev header pages udivmod64 = .ok is)
     (hcode : CodeAt code base is) (hal : base.toNat % 4 = 0) (hcov : reachCovered m k = true)
-    (hdev : DevWindow P dev) {st : Store Unit} {heap : Heap} (hat : heap.At st) (hJ : J heap st)
+    (hdev : DevWindow P dev) {st : Store Unit} {heap : Heap} (hat : heap.At st) (hJ : J' heap st)
     (hcap : st.memoryCap m 0 ≤ 65535) (g0 : G) (ms : State)
     (hpc : ms.pc = after base (mainStart s0 (biasOf m k s0)))
     (hstk : StackOk P (biasOf m k s0) limit (s0.length + 1) (stackBound m k) ms)
     (hsr : AreaHolds P m k header pages limit st ms)
     (hargs : WordsAt (biasOf m k s0) ms (words g0 ++ [0])) (n : Nat) :
-    Counted P σ code ms ms.pc n (WindowBound m k words tick g0 (fun j => σ (j + ms.reads)))
+    Counted P σ code ms ms.pc n
+      (WindowBound m k header words tick g0 (fun j => σ (j + ms.reads)))
       (fun i => ms.trace ++
         windows (reqTrace (devBus dev) tick g0 (fun j => σ (j + ms.reads))) i) := by
   suffices key : ∃ (cs : List Nat) (hl : cs.length = n),
-      (∀ i (hi : i < n), WindowBound m k words tick g0 (fun j => σ (j + ms.reads)) i
+      (∀ i (hi : i < n), WindowBound m k header words tick g0 (fun j => σ (j + ms.reads)) i
         (cs[i]'(by omega))) ∧
       (∀ i ≤ n, ∃ t, run P σ code (cs.take i).sum ms = some t ∧ t.pc = ms.pc ∧
         t.trace = ms.trace ++
@@ -581,7 +673,7 @@ theorem main_loop_steps {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
         t.reads = (reqRun tick g0 (fun j => σ (j + ms.reads)) n).reads + ms.reads ∧
         WordsAt (biasOf m k s0) t (words (reqRun tick g0 (fun j => σ (j + ms.reads)) n).state ++
           [(reqRun tick g0 (fun j => σ (j + ms.reads)) n).last]) ∧
-        ∃ (st' : Store Unit) (heap' : Heap), heap'.At st' ∧ J heap' st' ∧
+        ∃ (st' : Store Unit) (heap' : Heap), heap'.At st' ∧ J' heap' st' ∧
           st'.memoryCap m 0 ≤ 65535 ∧ AreaHolds P m k header pages limit st' t by
     obtain ⟨cs, hl, hb, ht, -⟩ := key
     exact ⟨0, cs, hl, hb, fun i hi => by simpa using ht i hi⟩
@@ -596,8 +688,9 @@ theorem main_loop_steps {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
       obtain ⟨cs, hl, hb, ht, t, rt, pt, spt, trt, rdt, wat, st1, heap1, hat1, hJ1, hcap1,
         hsr1⟩ := ih
       obtain ⟨F, t', ⟨c', hc', rt'⟩, pt', spt', trt', rdt', wat', st2, heap2, hat2, hJ2, hcaps2,
-        hsr2⟩ := main_window_steps (P := P) (σ := σ) (code := code) hlen hcall hm hg hcode hal
-          hcov hdev hat1 hJ1 hcap1 ms.reads (reqRun tick g0 (fun j => σ (j + ms.reads)) n) t
+        hsr2⟩ := main_window_steps (P := P) (σ := σ) (code := code) hlen hcall hreset hm hg
+          hcode hal hcov hdev hat1 hJ1 hcap1 ms.reads
+          (reqRun tick g0 (fun j => σ (j + ms.reads)) n) t
           (pt.trans hpc) rdt (hstk.congr spt) hsr1 wat
       have hrun : run P σ code (cs ++ [c']).sum ms = some t' := by
         rw [List.sum_append, List.sum_cons, List.sum_nil, Nat.add_zero, run_add, rt,
@@ -613,7 +706,7 @@ theorem main_loop_steps {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
           exact hb i hin
         · rw [List.getElem_concat_length (by omega)]
           rw [show i = n by omega]
-          exact ⟨F, st1, hc'⟩
+          exact ⟨F, resetStore m k st1, hc'⟩
       · by_cases hin : i ≤ n
         · rw [List.take_append_of_le_length (by omega)]
           exact ht i hin
@@ -745,22 +838,23 @@ that x2. -/
 theorem main_run_steps {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
     {base limit dev header : UInt32} {pages : Nat} {is : List Instr} {words : G → List UInt64}
     (hlen : ∀ g, (words g).length = s0.length) {tick : G → UInt64 → G × UInt64}
-    {J : Heap → Store Unit → Prop} (hcall : StepCall m k words tick J) (hm : m.imports = [])
+    {J J' : Heap → Store Unit → Prop} (hcall : StepCall m k words tick J J')
+    (hreset : ResetOk m k J J') (hm : m.imports = [])
     (hg : genProgram m k s0 base limit dev header pages udivmod64 = .ok is)
     (hcode : CodeAt code base is) (hal : base.toNat % 4 = 0) (hcov : reachCovered m k = true)
-    (hdev : DevWindow P dev) {st : Store Unit} {heap : Heap} (hat : heap.At st) (hJ : J heap st)
+    (hdev : DevWindow P dev) {st : Store Unit} {heap : Heap} (hat : heap.At st) (hJ : J' heap st)
     (hcap : st.memoryCap m 0 ≤ 65535) (g0 : G) (hs0 : words g0 = s0) (b : State)
     (hpc : b.pc = base) (hfit : 8 * (s0.length + 1) ≤ b.sp.toNat)
     (hstk : StackOk P (biasOf m k s0) limit (s0.length + 1) (stackBound m k)
       (b.setX sp (b.sp - UInt32.ofNat (8 * (s0.length + 1)) + UInt32.ofNat (biasOf m k s0))))
     (hsr : AreaHolds P m k header pages limit st b) (n : Nat) :
     Counted P σ code b (after base (mainStart s0 (biasOf m k s0))) n
-      (WindowBound m k words tick g0 (fun j => σ (j + b.reads)))
+      (WindowBound m k header words tick g0 (fun j => σ (j + b.reads)))
       (fun i => b.trace ++
         windows (reqTrace (devBus dev) tick g0 (fun j => σ (j + b.reads))) i) := by
-  obtain ⟨f, fs', sig, bb, -, -, -, -, -, -, hbias, main, fns, area, hmain, hml, -, -, his⟩ :=
+  obtain ⟨f, fs', sig, bb, -, -, -, -, -, -, hbias, main, fns, area, -, hmain, hml, -, his⟩ :=
     gen_program_entry hg
-  obtain ⟨wds, o1, o2, o3, harea, h1, h2, hw, hmeq, -, -, -⟩ := gen_main hmain
+  obtain ⟨wds, o0, o1, o2, o3, harea, h1, h2, hw, hmeq, -, -, -, -⟩ := gen_main hmain
   have hsl : (mainStartCode bb s0 wds).length = mainStart s0 bb := by
     rw [hmeq] at hml
     simp only [mainSize, mainDecode, mainRead, mainWrite, liWord, List.length_append,
@@ -769,7 +863,8 @@ theorem main_run_steps {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
   have hbb : biasOf m k s0 = bb := hbias
   have hcode' := hcode
   rw [his, hmeq] at hcode'
-  have hcM := (CodeAt.append.mp (CodeAt.append.mp (CodeAt.append.mp hcode').1).1).1
+  have hcM :=
+    (CodeAt.append.mp (CodeAt.append.mp (CodeAt.append.mp (CodeAt.append.mp hcode').1).1).1).1
   have hcS := (CodeAt.append.mp (CodeAt.append.mp (CodeAt.append.mp hcM).1).1).1
   rw [← hpc] at hcS
   have hB' : (b.setX sp (b.sp - UInt32.ofNat (8 * (s0.length + 1)) +
@@ -787,7 +882,8 @@ theorem main_run_steps {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
     show t0.sp = b.sp - UInt32.ofNat (8 * (s0.length + 1)) + UInt32.ofNat (biasOf m k s0)
     rw [hbb, ← B0]
     exact (UInt32.sub_add_cancel _ _).symm
-  have h := main_loop_steps (P := P) (σ := σ) (code := code) hlen hcall hm hg hcode hal hcov hdev
+  have h := main_loop_steps (P := P) (σ := σ) (code := code) hlen hcall hreset hm hg hcode hal
+    hcov hdev
     hat hJ hcap g0 t0 hp0 (hstk.congr hsp0)
     (hsr.congr fun a ha => mem0 a (by rw [B0]; omega)) (by rw [hs0, hbb]; exact wa0) n
   rw [hp0, tr0, rd0] at h
@@ -799,10 +895,11 @@ reach the loop's head with the traces of the windows appended. -/
 theorem main_run {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
     {base limit dev header : UInt32} {pages : Nat} {is : List Instr} {words : G → List UInt64}
     (hlen : ∀ g, (words g).length = s0.length) {tick : G → UInt64 → G × UInt64}
-    {J : Heap → Store Unit → Prop} (hcall : StepCall m k words tick J) (hm : m.imports = [])
+    {J J' : Heap → Store Unit → Prop} (hcall : StepCall m k words tick J J')
+    (hreset : ResetOk m k J J') (hm : m.imports = [])
     (hg : genProgram m k s0 base limit dev header pages udivmod64 = .ok is)
     (hcode : CodeAt code base is) (hal : base.toNat % 4 = 0) (hcov : reachCovered m k = true)
-    (hdev : DevWindow P dev) {st : Store Unit} {heap : Heap} (hat : heap.At st) (hJ : J heap st)
+    (hdev : DevWindow P dev) {st : Store Unit} {heap : Heap} (hat : heap.At st) (hJ : J' heap st)
     (hcap : st.memoryCap m 0 ≤ 65535) (g0 : G) (hs0 : words g0 = s0) (b : State)
     (hpc : b.pc = base) (hfit : 8 * (s0.length + 1) ≤ b.sp.toNat)
     (hstk : StackOk P (biasOf m k s0) limit (s0.length + 1) (stackBound m k)
@@ -810,7 +907,7 @@ theorem main_run {G : Type} {m : Module} {k : Nat} {s0 : List UInt64}
     (hsr : AreaHolds P m k header pages limit st b) (n : Nat) :
     ∃ t, Reach P σ code b t ∧ t.pc = after base (mainStart s0 (biasOf m k s0)) ∧
       t.trace = b.trace ++ windows (reqTrace (devBus dev) tick g0 (fun j => σ (j + b.reads))) n :=
-  (main_run_steps (P := P) (σ := σ) (code := code) hlen hcall hm hg hcode hal hcov hdev hat hJ
-    hcap g0 hs0 b hpc hfit hstk hsr n).reach
+  (main_run_steps (P := P) (σ := σ) (code := code) hlen hcall hreset hm hg hcode hal hcov hdev
+    hat hJ hcap g0 hs0 b hpc hfit hstk hsr n).reach
 
 end LeanExe.RV32

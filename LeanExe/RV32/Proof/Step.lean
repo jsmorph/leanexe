@@ -14,11 +14,14 @@ its outgoing area, slot `i` for word `i`, so the statement starts from a state w
 holds the state's words and the value, `WordsAt`, and ends with the outgoing area holding the
 words of the step's result.
 
-`StepCall m k words tick J` is what the statement takes of Talos's run of the step, as on the
-Cortex-M7: from every store with a heap at it, the invariant `J`, and a memory cap that the
-compiler admits, the run returns the words of `tick` and leaves a store with a heap at it, `J`,
-and the same memory caps, and for a program with an area every run from some fuel on makes only
-aligned 64-bit accesses inside memory.  `AreaHolds` states the store relation of the area at
+`StepCall m k words tick J J'` is what the statement takes of Talos's run of the step, after the
+Cortex-M7's: from every store with a heap at it, the condition `J`, and a memory cap that the
+compiler admits, the run returns the words of `tick` and leaves a store with a heap at it, the
+condition `J'`, and the same memory caps, and for a program with an area every run from some fuel
+on makes only aligned 64-bit accesses inside memory.  `main`'s reset routine leads from `J'` back
+to `J` (`LeanExe/RV32/Proof/Main.lean`), so a step that allocates has `J` state the heap that the
+area's setup leaves and `J'` what each call keeps of it; a step that allocates nothing takes one
+invariant for both.  `AreaHolds` states the store relation of the area at
 `header` for a program with one and nothing otherwise.
 
 `StepCallStepsStatement` is the statement of `step_call_steps`: from the step's entry, with a
@@ -28,9 +31,9 @@ the state `s` and the value `v` in the outgoing area, the model returns to the a
 most the steps that `costRun` gives for Talos's run of the call at some fuel, with SP, x1, the
 device trace, and the read count as they were, every byte from the end of the outgoing area up
 unchanged, the words of `tick s v` in the outgoing area, and the store after the call in the area,
-which keeps `J`.  `StepCallStatement`, the statement of `step_call`, states the same with `Reach`
-in place of the count.  `stackBound m k` adds `divFrame`, the 16 bytes that `udivmod64` takes
-below a function's SP, to every frame of a chain of calls.
+which satisfies `J'`.  `StepCallStatement`, the statement of `step_call`, states the same with
+`Reach` in place of the count.  `stackBound m k` adds `divFrame`, the 16 bytes that `udivmod64`
+takes below a function's SP, to every frame of a chain of calls.
 -/
 
 namespace LeanExe.RV32
@@ -79,22 +82,23 @@ memory cap that the compiler admits: for a program with an area, every run from 
 makes only aligned 64-bit accesses inside memory, and the run returns the words of `tick s v` and
 leaves a store with a heap at it, `J`, and the same memory caps. -/
 def StepCall (m : Module) (k : Nat) {G : Type} (words : G → List UInt64)
-    (tick : G → UInt64 → G × UInt64) (J : Heap → Store Unit → Prop) : Prop :=
+    (tick : G → UInt64 → G × UInt64) (J J' : Heap → Store Unit → Prop) : Prop :=
   ∀ (heap : Heap) (st : Store Unit) (s : G) (v : UInt64), heap.At st → J heap st →
     st.memoryCap m 0 ≤ 65535 →
     (usesArea m k = true → ∃ N, ∀ fuel ≥ N, AlignedRun fuel m k st (stepArgs words s v) {}) ∧
     Runs false {} m k st (stepArgs words s v) fun final values =>
-      ∃ heap' : Heap, heap'.At final ∧ J heap' final ∧ final.memoryCaps = st.memoryCaps ∧
+      ∃ heap' : Heap, heap'.At final ∧ J' heap' final ∧ final.memoryCaps = st.memoryCaps ∧
         values.reverse = (words (tick s v).1 ++ [(tick s v).2]).map Value.i64
 
 /-- The premises of the call of the step `k` of the program that `genProgram` gives `m` at `base`,
 placed in `code`, from the state `ms` with the state `s` and the value `v` in the outgoing area. -/
 structure StepCallPremises (P : Platform) (code : UInt32 → Option UInt32) {G : Type}
     (m : Module) (k : Nat) (s0 : List UInt64) (base limit dev header : UInt32) (pages : Nat)
-    (is : List Instr) (words : G → List UInt64) (tick : G → UInt64 → G × UInt64) (J : Heap → Store Unit → Prop)
+    (is : List Instr) (words : G → List UInt64) (tick : G → UInt64 → G × UInt64)
+    (J J' : Heap → Store Unit → Prop)
     (st : Store Unit) (heap : Heap) (s : G) (v : UInt64) (ms : State) : Prop where
   len : ∀ g, (words g).length = s0.length
-  call : StepCall m k words tick J
+  call : StepCall m k words tick J J'
   imports : m.imports = []
   gen : genProgram m k s0 base limit dev header pages udivmod64 = .ok is
   placed : CodeAt code base is
@@ -116,7 +120,7 @@ store after Talos's call with a heap at it, `J`, and the same memory caps, which
 in the area. -/
 def StepCallResult (P : Platform) {G : Type} (m : Module) (k : Nat) (s0 : List UInt64)
     (limit header : UInt32) (pages : Nat) (words : G → List UInt64)
-    (tick : G → UInt64 → G × UInt64) (J : Heap → Store Unit → Prop) (st : Store Unit) (s : G)
+    (tick : G → UInt64 → G × UInt64) (J' : Heap → Store Unit → Prop) (st : Store Unit) (s : G)
     (v : UInt64) (ms ms' : State) :
     Prop :=
   ms'.pc = ms.ra ∧ ms'.sp = ms.sp ∧ ms'.ra = ms.ra ∧ ms'.trace = ms.trace ∧
@@ -124,7 +128,7 @@ def StepCallResult (P : Platform) {G : Type} (m : Module) (k : Nat) (s0 : List U
     (∀ a : UInt32, (ms.base (biasOf m k s0)).toNat + 8 * (s0.length + 1) ≤ a.toNat →
       ms'.mem a = ms.mem a) ∧
     WordsAt (biasOf m k s0) ms' (words (tick s v).1 ++ [(tick s v).2]) ∧
-    ∃ (st' : Store Unit) (heap' : Heap), heap'.At st' ∧ J heap' st' ∧
+    ∃ (st' : Store Unit) (heap' : Heap), heap'.At st' ∧ J' heap' st' ∧
       st'.memoryCaps = st.memoryCaps ∧ AreaHolds P m k header pages limit st' ms'
 
 /-- The statement of `step_call_steps`: the call returns in at most the steps that `costRun` gives
@@ -133,20 +137,22 @@ def StepCallStepsStatement (P : Platform) (σ : Nat → UInt32) (code : UInt32 �
     Prop :=
   ∀ {G : Type} (m : Module) (k : Nat) (s0 : List UInt64) (base limit dev header : UInt32)
     (pages : Nat) (is : List Instr) (words : G → List UInt64) (tick : G → UInt64 → G × UInt64)
-    (J : Heap → Store Unit → Prop) (st : Store Unit) (heap : Heap) (s : G) (v : UInt64)
+    (J J' : Heap → Store Unit → Prop) (st : Store Unit) (heap : Heap) (s : G) (v : UInt64)
     (ms : State),
-    StepCallPremises P code m k s0 base limit dev header pages is words tick J st heap s v ms →
+    StepCallPremises P code m k s0 base limit dev header pages is words tick J J' st heap s v
+      ms →
     ∃ (F : Nat) (ms' : State), Steps P σ code (costRun F m k st (stepArgs words s v) {}) ms ms' ∧
-      StepCallResult P m k s0 limit header pages words tick J st s v ms ms'
+      StepCallResult P m k s0 limit header pages words tick J' st s v ms ms'
 
 /-- The statement of `step_call`: the call returns, as `StepCallStepsStatement` states without
 the count. -/
 def StepCallStatement (P : Platform) (σ : Nat → UInt32) (code : UInt32 → Option UInt32) : Prop :=
   ∀ {G : Type} (m : Module) (k : Nat) (s0 : List UInt64) (base limit dev header : UInt32)
     (pages : Nat) (is : List Instr) (words : G → List UInt64) (tick : G → UInt64 → G × UInt64)
-    (J : Heap → Store Unit → Prop) (st : Store Unit) (heap : Heap) (s : G) (v : UInt64)
+    (J J' : Heap → Store Unit → Prop) (st : Store Unit) (heap : Heap) (s : G) (v : UInt64)
     (ms : State),
-    StepCallPremises P code m k s0 base limit dev header pages is words tick J st heap s v ms →
-    ∃ ms', Reach P σ code ms ms' ∧ StepCallResult P m k s0 limit header pages words tick J st s v ms ms'
+    StepCallPremises P code m k s0 base limit dev header pages is words tick J J' st heap s v
+      ms →
+    ∃ ms', Reach P σ code ms ms' ∧ StepCallResult P m k s0 limit header pages words tick J' st s v ms ms'
 
 end LeanExe.RV32
