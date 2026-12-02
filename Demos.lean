@@ -157,6 +157,8 @@ public import Demos.PassiveSafety.Flat
 public import Demos.PassiveSafety.Model
 public import Demos.PassiveSafety.Program
 public import Demos.PassiveSafety.Soundness
+public import Demos.Pump.Exact
+public import Demos.Pump.Lines
 public import Demos.Pump.Soundness
 public import Demos.Rcv.Batch
 public import Demos.Rcv.Cases

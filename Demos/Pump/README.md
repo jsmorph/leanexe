@@ -52,3 +52,16 @@ make pump-build pump
 ```
 
 `make pump` runs the sample, `tests/pump/check.py` on the command, and `tests/pump/wasm.mjs` on the WebAssembly module that `tools/Emit.lean` writes to `build/pump/pump.wasm`. The native replay checks each prefix against independent rational arithmetic. The WebAssembly replay checks the actual enclosure against exact fractions, including $5/32=0.15625$, where the endpoints select different rounded decimals and the exact answer is `0.1563`.
+
+## Exact integers
+
+A processor without floating point computes the same digits with integers.  For the counts $n_i$ and the table's entries, $A = \prod_i L_i^{n_i}$ and $B = \prod_i H_i^{n_i}$, the posterior is $A/(A + 9B)$, and its four-place rounding with ties upward is $\lfloor (20000A + D)/(2D) \rfloor$ for $D = A + 9B$.  A line multiplies $A$ by the observed pattern's entry $L_r$ and $B$ by its $H_r$.  After $n$ lines every operand of that quotient lies below $2^{6n+15}$, since $L_i \le 36$ and $H_i \le 60$, so it has at most $\lfloor (6n + 46)/32 \rfloor$ limbs of 32 bits.
+
+| Theorem | Statement |
+|---|---|
+| [`roundedNat_eq`](Exact.lean) | $\lfloor (20000A + D)/(2D) \rfloor$ equals `round4 (exactPosterior h)`, the number that `digits_correct` and `digits_conditional` describe. |
+| [`leakProduct_observe`, `healthyProduct_observe`](Exact.lean) | A line multiplies $A$ by $L_r$ and $B$ by $H_r$. |
+| [`limbDigits_eq`, `limbDigits_histogram`](Exact.lean) | The bignum library's `natAdd`, `natMul`, and `natDivMod` compute the quotient from the limbs of $A$ and $B$, and for fewer than $2^{31}$ lines it equals `digits h`. |
+| [`operands_lt`, `limbs_le`](Exact.lean) | After $n$ lines every operand lies below $2^{6n+15}$ and has at most $\lfloor (6n+46)/32 \rfloor$ limbs. |
+| [`lineEnd_fold`](Lines.lean) | A reader whose state is one word, fed a line's bytes one at a time, gives the line's pattern in the byte grammar `linePattern`. |
+| [`linePattern_cr`, `linePattern_plain`](Lines.lean) | The byte grammar is the command's: a line's pattern is `readPattern` of its text, with one CR before the LF dropped. |
