@@ -287,7 +287,9 @@ theorem int_boot {n len : Nat}
 | `int_fns2` | functions 4 and 9, 2,036 instructions | 8.4 s |
 | `int_tail` | the trap stubs and `udivmod64`, 59 instructions | below 0.5 s |
 
-The file elaborates in 109 s at a peak of 11.9 GB, and `int_file` and `int_board` depend only on `propext`, `Classical.choice`, and `Quot.sound`.  With the byte at offset 30,000, in the step function's code, changed from `0x83` to `0x82`, the kernel rejects `int_step` with an application type mismatch.  The step function's part dominates: the generator's appends copy each construct's code at every enclosing level of nesting, 12 times the step function's code by an estimate over its body.
+The file elaborates in 109 s at a peak of 11.9 GB, and `int_file` and `int_board` depend only on `propext`, `Classical.choice`, and `Quot.sound`.  With the byte at offset 30,000, in the step function's code, changed from `0x83` to `0x82`, the kernel rejects `int_step` with an application type mismatch.  The step function's part takes the longest.
+
+The kernel's evaluation of the generator for the step function, with the literal facts and `moduleStated`, takes 39.7 s and 12.72 GB under the cap, of which the imports take 4.5 GB.  `genList` appends each construct's code to the code after it, and the code of an `if` appends its `then` branch twice, so an instruction is copied once for each enclosing list.  A generator that built the same code without these copies, with difference lists through `genList` and the `if` forms and right-nested appends in `genFunction`, gave the same words for all 14 functions and took 32.2 s and 11.35 GB.  The appends therefore account for about 16% of the generation's own memory and 19% of its time.  An estimate of 12 copies of each instruction, counted from the code's nesting, had suggested a larger share.  The kernel's unfolding counts give the rest of the cost: in the evaluation without the copies, `List.append` takes 73,442 steps against 282,883 with them, the lookups of local slots by `List.findIdx?` take 107,026 steps, `List.get?` 98,081, `listSize`, which each construct computes again for its branches, 74,176, `listPeak` 56,875, and `decide` 255,264.  The generator stays as it is: the step function's part passes under the cap, and a change to the local-slot lookup or to the recomputation of sizes waits until a program's part exceeds the cap.
 
 ### The device
 
@@ -324,7 +326,7 @@ The statement departs from `crc_board_prefix` in three ways, which the header of
 
 ### Open questions
 
-The cost of the kernel's check of large programs, which the generator's repeated copies of nested code dominate.  The flash's read mode and clock, which the SRAM copy makes unnecessary for speed.
+The cost of the kernel's check of large programs, which spreads over the generator's lookups of local slots, its recomputation of sizes, its checks, and its appends.  The flash's read mode and clock, which the SRAM copy makes unnecessary for speed.
 
 I2C0's reset after an error.  ESP-IDF v5.4.1 (`i2c_ll_reset_register`) and esp-hal v1.2.0 reset the C3's controller by setting and clearing `SYSTEM_I2C_EXT0_RST`, bit 7 of `SYSTEM_PERIP_RST_EN0_REG` at `0x600C0018` (TRM Register 16.5), because ESP-IDF does not trust `I2C_FSM_RST` on this chip.  That register lies in the platform's device space but beyond the requests' window, which ends at `0x6003FFFC`.  The driver instead restarts from the controller's initialization after an error, and no test has run that path at 20 kHz: in the board test of the integer sum with 120 lines, 566 chunks completed and none ended with an error bit.  The plan keeps the restart and tests it with an image that sends one transaction to an absent address.  If the controller does not recover, a reserved request that `main` performs as a fixed `InitOp` list (the reset bit set and cleared, then `i2cOps`), proved like `init_runs`, would reset I2C0 and leave the window as it is.
 
