@@ -218,6 +218,17 @@ Two step functions read the arena after a record update had moved it, the form t
 
 `Demos.Scheme.Call` builds, and each of its theorems depends only on `propext`, `Classical.choice`, and `Quot.sound`.  The case executable gives its 1,340 lines unchanged, with exit status 0 and nothing on the standard error.  The commands of the README's section "The command line" ran on `scheme/gc` after the merge, whose development journal records them.
 
+On `scheme/gc` after the merge, with the track R modules of part G1 in the working tree, which none of these targets imports, the tests gave these results on spark2.
+
+| Test | Result | Time and peak |
+|---|---|---|
+| `lake -R -K leanThreads=1 build Demos.Scheme.Verified Demos.Scheme.Call verified-cases-scheme` | up to date, built before the merge from the same files | `Demos.Scheme.Verified` 3,515 s and 14.8 GiB, `Demos.Scheme.Call` 33 s |
+| `.lake/build/bin/verified-cases-scheme` | exit 0, 1,340 lines, nothing on the standard error | |
+| `make emit-scheme` | passes | 7 s |
+| `make cases-scheme` | passes: the 1,340 lines of `scheme` agree on the emitted module | 117 s, 6.4 GiB |
+| `make file-scheme` | passes, and `scheme_file` and `scheme_file_decode` depend only on the three standard axioms | 425 s, 6.5 GiB |
+| `echo '(list 1 2)' \| Demos/Scheme/leanscheme` | prints `(1 2)`, exit 0 | |
+
 ## Track R: the refinement proof
 
 The proof lives in `Demos/Scheme/Refinement/`, and each module imports only the machine's and the reference's modules, so none of it needs the compiled module.  This section records part R1 of the plan, the arena and the representation, with the decisions that the later parts depend on.
@@ -597,7 +608,7 @@ G0 comes first, since G2 restates `run_bound`.  G1 runs beside G0, G2, and G3, s
 - [ ] Track R, part R2: the expander's remaining forms (applications, `lambda`, `if`, `set!`, `begin`, `let`, `letrec`, `and`, `or`, `cond`, `case`, quasiquotation, and the top level).
 - [x] Track R, part R3: the evaluator's rules, the standard procedures, and `StepSpec` (`stepSpec`).
 - [x] Branch `scheme/gc`: main `855d49ac1` with `scheme/int1` and `scheme/refine`, and the design of the collector and of proper tail recursion in space.
-- [ ] G0: the integration of tracks B and D, with `Call.lean` at function 164 and the step's bound 0 again.
+- [x] G0: the integration of tracks B and D, with `Call.lean` at function 164 and the step's bound 0 again.
 - [x] G1: track R on `scheme/int1`'s machine.
 - [ ] G2: the collector in the machine.
 - [ ] G3: the collector's tests, native and on the emitted module.
