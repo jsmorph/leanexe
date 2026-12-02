@@ -503,6 +503,7 @@ public import LeanExe.RV32.Isla.TraceDef
 public import LeanExe.RV32.Machine
 public import LeanExe.RV32.Proof.Access
 public import LeanExe.RV32.Proof.Area
+public import LeanExe.RV32.Proof.Boot
 public import LeanExe.RV32.Proof.Branch
 public import LeanExe.RV32.Proof.Call
 public import LeanExe.RV32.Proof.Constructs

@@ -73,6 +73,43 @@ theorem run_liWord {s : State} {d : Fin 8} (hd : d.val ≠ 0 ∧ d.val ≠ 1 ∧
   rw [hp]
   exact c2
 
+/-- `movConst d w` sets register `constReg d w`, x0 for 0 and `d` otherwise, to `w`, where `d` is
+neither x0, x1, nor x2, and keeps the other registers, SP, the memory, the trace, and the read
+count. -/
+theorem run_movConst {s : State} {d : Fin 8} (hd : d.val ≠ 0 ∧ d.val ≠ 1 ∧ d.val ≠ 2) {w : Nat}
+    (hw : w < 4294967296) {rest : List Instr} (hc : CodeAt code s.pc (movConst d w ++ rest)) :
+    ∃ t, Reach P σ code s t ∧ CodeAt code t.pc rest ∧
+      t.pc = s.pc + UInt32.ofNat (4 * (movConst d w).length) ∧ Keeps s t ∧ t.mem = s.mem ∧
+      t.x (constReg d w) = UInt32.ofNat w ∧ ∀ e, e ≠ d → t.x e = s.x e := by
+  obtain ⟨c1, c2⟩ := CodeAt.append.mp hc
+  have hops := movConst_ops d ⟨hd.2.1, hd.2.2⟩ w
+  obtain ⟨r, p, k⟩ := steps_slots (P := P) (σ := σ) (slotsOk_ops (x2 := s.sp) hops) c1
+  obtain ⟨hx, hne⟩ := slotRun_movConst (P := P) (σ := σ) d hd.1 hw s
+  exact ⟨_, r.reach, by rw [p]; exact c2, p, k, (slotRun_ops hops s).1, hx, hne⟩
+
+/-- `LUI` and `ADDI` set register `d`, which is not x0, to `w` and keep the other registers, the
+memory, the trace, and the read count. -/
+theorem run_li {s : State} {d : Fin 8} (hd : d.val ≠ 0) {w : Nat} (hw : w < 4294967296)
+    {rest : List Instr} (hc : CodeAt code s.pc (liWord d w ++ rest)) :
+    ∃ t, Reach P σ code s t ∧ CodeAt code t.pc rest ∧ t.pc = s.pc + 8 ∧ t.mem = s.mem ∧
+      t.trace = s.trace ∧ t.reads = s.reads ∧ t.x d = UInt32.ofNat w ∧
+      ∀ e, e ≠ d → t.x e = s.x e := by
+  obtain ⟨hx, hne⟩ := slotRun_liWord (P := P) (σ := σ) d hd hw s
+  simp only [liWord, List.cons_append, List.nil_append] at hc
+  obtain ⟨r1, c1⟩ :=
+    reach_one (u := slotStep P σ (.lui d (field 1048576 (splitWord w).1)) s) hc rfl rfl
+  obtain ⟨r2, c2⟩ := reach_one (u := slotRun P σ (liWord d w) s) c1 rfl rfl
+  refine ⟨_, r1.trans r2, c2, ?_, ?_, ?_, ?_, hx, hne⟩
+  · show s.pc + 4 + 4 = s.pc + 8
+    rw [UInt32.add_assoc]
+    rfl
+  · simp only [liWord, slotRun_cons, slotRun_nil, slotStep, exec, Option.getD_some,
+      State.setX_mem]
+  · simp only [liWord, slotRun_cons, slotRun_nil, slotStep, exec, Option.getD_some,
+      State.setX_trace]
+  · simp only [liWord, slotRun_cons, slotRun_nil, slotStep, exec, Option.getD_some,
+      State.setX_reads]
+
 /-- A register form that writes x6 with `v`, followed by more code. -/
 theorem run_x6 {s : State} {i : Instr} {v : UInt32} {rest : List Instr}
     (hc : CodeAt code s.pc (i :: rest))

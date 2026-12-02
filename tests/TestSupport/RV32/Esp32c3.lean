@@ -80,6 +80,9 @@ def stackLimit : UInt32 := 0x3FC80000
 /-- The initial SP, 368 KiB above the base of SRAM 1. -/
 def stackTop : UInt32 := 0x3FCDC000
 
+/-- The address at which the ROM maps the flash's first byte for instruction fetches. -/
+def flashBase : UInt32 := 0x42000000
+
 /-- The address of the image's first instruction, where the ROM jumps. -/
 def entry : UInt32 := 0x42000008
 
@@ -190,6 +193,12 @@ def sramImage (B : Boot) (m : Wasm.Module) (k : Nat) (s0 : List UInt64) : GenM (
   if 4 * prog.length > sramCodeSize then
     throw s!"a program of {4 * prog.length} bytes exceeds the {sramCodeSize} bytes of its room"
   return directBytes (sramBoot B prog)
+
+/-- The bytes of `sramImage B m k s0` have the number `n` and the length `len`. -/
+def sramFileOk (B : Boot) (m : Wasm.Module) (k : Nat) (s0 : List UInt64) (n len : Nat) : Bool :=
+  match sramImage B m k s0 with
+  | .ok bytes => LeanExe.FileNat.natOfBytesPaired bytes == n && bytes.length == len
+  | .error _ => false
 
 /-- The address of the loop's head of step `k` of `m` from `s0` run from SRAM. -/
 def sramHead (m : Wasm.Module) (k : Nat) (s0 : List UInt64) : UInt32 :=
