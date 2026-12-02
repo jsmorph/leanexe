@@ -425,7 +425,7 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
   -- `getUnfoldEqnFor?` also returns the unfolding equation of a definition that is not
   -- recursive when an imported module has generated it, so recursion is tested first.
   let eqn? ← if ← isRecursiveDefinition name then getUnfoldEqnFor? name else pure none
-  let (r, sigE) ← match eqn? with
+  let (r, sigE, kind) ← match eqn? with
     | none =>
       let r ← reflectDefinition fbase name sigsExpr funs prog callees
       if r.depth then checkPositions name (mkApp2 (mkConst ``Func.body) sigsExpr f)
@@ -436,7 +436,7 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
       funs := mkAppN (Lean.mkConst ``Funs.cons) #[sigsExpr, sig,
         mkAppN (Lean.mkConst ``Func.denote) #[sigsExpr, f, funs], funs]
       prog := mkAppN (Lean.mkConst ``Prog.cons) #[sigsExpr, f, a, d, hs, prog]
-      pure (r, sig)
+      pure (r, sig, ``Func)
     | some eqName =>
       if verified.tailLoops.get (← getOptions) && (← isTailDefinition name eqName) then
         let r ← reflectTailSource fbase name eqName sigsExpr funs prog callees
@@ -454,7 +454,7 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
             Lean.mkConst (fbase ++ `fixed)]
         funs := mkAppN (Lean.mkConst ``Funs.cons) #[sigsExpr, sig, M, funs]
         prog := mkAppN (Lean.mkConst ``Prog.consTail) #[sigsExpr, f, a, d, hs, prog]
-        pure (r, sig)
+        pure (r, sig, ``TailFunc)
       else
         let r ← reflectRecursive fbase name eqName sigsExpr funs prog meaning callees
         checkPositions name (mkApp2 (mkConst ``RecFunc.body) sigsExpr f)
@@ -464,7 +464,7 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
           #[sigsExpr, f, prog, funs, M, meaning, Lean.mkConst (fbase ++ `fixed)]
         funs := mkAppN (Lean.mkConst ``Funs.cons) #[sigsExpr, sig, M, funs]
         prog := mkAppN (Lean.mkConst ``Prog.consRec) #[sigsExpr, f, prog]
-        pure (r, sig)
+        pure (r, sig, ``RecFunc)
   let sig : Sig := ⟨r.params, r.result, r.aborts, r.modes, r.depth⟩
   sigs := sig :: sigs
   let sigsExpr := mkApp3 (Lean.mkConst ``List.cons [Level.zero]) (Lean.mkConst ``Sig) sigE sigsExpr
@@ -474,6 +474,16 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
   let prefixName := base ++ Name.mkSimple s!"prefix_{sigs.length - 1}"
   addDefinition prefixName (mkApp (Lean.mkConst ``Prog) sigsExpr) prog
   prog := Lean.mkConst prefixName
+  -- The flags of the new prefix as a literal, for the evaluations of the definitions after it
+  -- (`flagsFor`), from those of the prefix before it.
+  let prevFlags ← flagsFor state.sigsExpr state.prog
+  let ps ← evalBoolList m!"the parameter flags of {name}"
+    (← mkAppM (kind ++ `paidParams) #[f, prevFlags])
+  let pr ← evalBool m!"whether the result of {name} is paid"
+    (← mkAppM (kind ++ `paidResult) #[f, prevFlags])
+  let literal := mkAppN (Lean.mkConst ``Flags.cons) #[state.sigsExpr, sigE, toExpr ps, toExpr pr,
+    if prevFlags.isAppOf ``Flags.cons then prevFlags else Lean.mkConst ``Flags.nil]
+  modifyEnv fun env => flagsLiterals.modifyState env (·.insert prefixName literal)
   let some bound := r.bound? | throwError "verified_compile: the bound of {name}"
   callees := { name := name, sig := sig, denoteEq := r.meaningEq, bound } :: callees
   out := out.push r
