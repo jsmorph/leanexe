@@ -19,24 +19,28 @@ registers `USART_ISR`, `USART_RDR`, and `USART_TDR` by their indices `0x1207`, `
 `0x120A` in a window of words from `devBase`.  The gateway's frames take more than 2 KiB, so its
 program has the bias 2,048, and the echo's has the bias 0.
 
-`boot` places an image at `0x80000000`, with SP at `stackTop`, and the platform names the 1 MiB
-below `stackTop` as Normal memory and the 65,536 words from `devBase` as devices.  The run executes
-the image from its first instruction with `exec`, the model's step after its fetch and decoding,
-with the decoding of every address computed once.  The model's registers and memory are functions,
-so the run keeps them in an array and a byte array and writes each step's result back, the four
-bytes of a store among them.  For a load from a device word, the run passes `exec` the far end's
-answer as the device value.  The far end shows a received byte in `USART_ISR` while input bytes
-remain and room in the transmitter, except that the first status read before the first byte of
-each input record and the first before the first byte of each output record show neither, and
-every fifth status read shows no room, so that every kind of window occurs.  A read of `USART_RDR` takes the next input byte, and a write of
-`USART_TDR` appends its low byte to the output.
+A run takes a `Layout`: the image's place, the platform, the stack's limit and top, which bound the
+Normal memory that the run keeps, and the base of the device window.  For the echo and the gateway,
+`ramLayout` places the image at `0x80000000` with `boot`, with SP at `stackTop`, and its platform
+names the 1 MiB below `stackTop` as Normal memory and the 65,536 words from `devBase` as devices.
+The run executes the image from its first instruction with `exec`, the model's step after its fetch
+and decoding, with the decoding of every address computed once.  The model's registers and memory
+are functions, so the run keeps them in an array and a byte array and writes each step's result
+back, the four bytes of a store among them.  For a load from a device word, the run passes `exec`
+the far end's answer as the device value.  The far end shows a received byte in `USART_ISR` while
+input bytes remain and room in the transmitter, except that the first status read before the first
+byte of each input record and the first before the first byte of each output record show neither,
+and every fifth status read shows no room, so that every kind of window occurs.  A read of
+`USART_RDR` takes the next input byte, and a write of `USART_TDR` appends its low byte to the
+output.
 
 At each arrival at the loop's head after the first, the run compares the words in `main`'s
 outgoing area, read at x2 less the program's bias, with the words of the state that the step
 computes in native Lean from the state and the value before the window, followed by the value that
 the window's request read, or 0 after a write.  The run ends when the far end has sent every input
 byte and received the expected number of output bytes, and for the echo it compares the output
-with the input with bit 5 of each byte flipped.
+with the input with bit 5 of each byte flipped.  For a program with bounds on its windows, the run
+also fails at the first window whose instructions exceed the bound of its kind.
 
 `echo_covered`, `echo_noArea`, and `echo_stackBound` state, by the kernel's evaluation, that the
 functions that the echo's step reaches use only the forms that the simulation's statement covers,
@@ -59,9 +63,22 @@ def platform : Platform :=
   { normal := fun b => b - stackLimit < stackTop - stackLimit,
     device := fun a => a - devBase < 0x40000 }
 
-/-- A UART in the window from `devBase`: the indices of its receive, transmit, and status
-registers, the status bit set while the receiver holds a byte, and the status bits that equal
-`txRoom` while the transmitter has room. -/
+/-- Where a run places an image: its layout, the platform, the stack's limit and top, which bound
+the Normal memory that the run keeps, and the base of the device window. -/
+structure Layout where
+  boot : Boot
+  platform : Platform
+  limit : UInt32
+  top : UInt32
+  dev : UInt32
+
+/-- The layout of the echo's and the gateway's runs: the image at `0x80000000`, the 1 MiB below
+`stackTop`, and the device window from `devBase`. -/
+def ramLayout : Layout := { boot, platform, limit := stackLimit, top := stackTop, dev := devBase }
+
+/-- A UART in a device window: the indices of its receive, transmit, and status registers, the
+status bit set while the receiver holds a byte, and the status bits that equal `txRoom` while the
+transmitter has room. -/
 structure Port where
   rx : UInt64
   tx : UInt64
@@ -72,13 +89,14 @@ structure Port where
 
 def usart3 : Port := ⟨0x1209, 0x120A, 0x1207, 0x20, 0x80, 0x80⟩
 
-/-- The address of register `r` in the window from `devBase`. -/
-def regAddr (r : UInt64) : UInt32 := devBase + 4 * r.toUInt32
+/-- The address of register `r` in the window from `dev`. -/
+def regAddr (dev : UInt32) (r : UInt64) : UInt32 := dev + 4 * r.toUInt32
 
 /-- A program with requests: its name, module, step's index, the step's state type, initial
 state, words, and native step, its UART, the kind of a window from the state and the last value,
 the bytes of an input record and of an output record, the input, and the number of output bytes
-at which the run ends, with the expected output when it is known. -/
+at which the run ends, with the expected output when it is known, the layout of its run, and the
+most instructions of a window of each kind, when a bound is known. -/
 structure Prog where
   name : String
   module : Module
@@ -94,6 +112,8 @@ structure Prog where
   input : Array UInt8
   outBytes : Nat
   expected : Option (Array UInt8)
+  layout : Layout := ramLayout
+  bound : String → Option Nat := fun _ => none
 
 /-- The kind of a window of the echo from its state and value. -/
 def echoKind (p : Port) (s v : UInt64) : String :=
@@ -150,7 +170,7 @@ structure FarEnd where
 read. -/
 def FarEnd.read (P : Prog) (f : FarEnd) (a : UInt32) : UInt32 × FarEnd :=
   let p := P.port
-  if a = regAddr p.status then
+  if a = regAddr P.layout.dev p.status then
     let holdIn := f.pos % P.inRec = 0 ∧ f.heldIn ≠ some f.pos
     let holdOut := f.output.size % P.outRec = 0 ∧ f.heldOut ≠ some f.output.size ∨
       f.statusReads % 5 = 4
@@ -160,35 +180,38 @@ def FarEnd.read (P : Prog) (f : FarEnd) (a : UInt32) : UInt32 × FarEnd :=
     let heldIn := if holdIn then some f.pos else f.heldIn
     let heldOut := if holdOut then some f.output.size else f.heldOut
     (v, { f with last := v, heldIn, heldOut, statusReads := f.statusReads + 1 })
-  else if a = regAddr p.rx then
+  else if a = regAddr P.layout.dev p.rx then
     let v := (f.input.getD f.pos 0).toUInt32
     (v, { f with last := v, pos := f.pos + 1 })
   else (0, { f with last := 0 })
 
 /-- The counts of a run: the instructions of each kind of window, as the least and the most, the
-number of windows and of steps, the output, the number of instructions of the image, and its
-bias. -/
+bound of each kind that has one, the number of windows and of steps, the output, the number of
+instructions of the image, and its bias. -/
 structure Counts where
   kinds : Std.HashMap String (Nat × Nat) := {}
+  bounds : Std.HashMap String Nat := {}
   windows : Nat := 0
   steps : Nat := 0
   output : Array UInt8 := #[]
   instrs : Nat := 0
   bias : Nat := 0
 
-/-- The run of `P`'s image for at most `limit` steps, or the first difference from native Lean. -/
+/-- The run of `P`'s image for at most `limit` steps, or the first difference from native Lean or
+the first window above its kind's bound. -/
 def runProg (P : Prog) (limit : Nat) : Except String Counts := do
+  let L := P.layout
   let s0 := P.words P.s0
-  let is ← bootProgram boot P.module P.k s0 stackLimit devBase 0
+  let is ← bootProgram L.boot P.module P.k s0 L.limit L.dev 0
   let mut code : Std.HashMap UInt32 Instr := {}
   for (i, k) in is.zipIdx do
-    code := code.insert (boot.org + 4 * UInt32.ofNat k) i
+    code := code.insert (L.boot.org + 4 * UInt32.ofNat k) i
   let b := biasOf P.module P.k s0
-  let head := boot.loopHead P.module P.k s0
-  let size := (stackTop - stackLimit).toNat
+  let head := L.boot.loopHead P.module P.k s0
+  let size := (L.top - L.limit).toNat
   let mut ram := ByteArray.mk (Array.replicate size 0)
   let mut regs : Array UInt32 := Array.replicate 31 0
-  let mut pc := boot.org
+  let mut pc := L.boot.org
   let mut far : FarEnd := { input := P.input }
   let mut counts : Counts := { instrs := is.length, bias := b }
   let mut native : Option (P.G × UInt64) := none
@@ -198,7 +221,7 @@ def runProg (P : Prog) (limit : Nat) : Except String Counts := do
       let base := regs[1]! - UInt32.ofNat b
       let word (o : Nat) : UInt64 :=
         let byte (j : Nat) : UInt64 :=
-          (ram.get! (base + UInt32.ofNat (o + j) - stackLimit).toNat).toUInt64
+          (ram.get! (base + UInt32.ofNat (o + j) - L.limit).toNat).toUInt64
         (List.range 8).foldl (fun acc j => acc ||| byte j <<< (8 * j).toUInt64) 0
       let n := s0.length
       let got := (List.range (n + 1)).map fun i => word (8 * i)
@@ -214,7 +237,16 @@ def runProg (P : Prog) (limit : Nat) : Except String Counts := do
           let kind := P.kind g v
           let (lo, hi) := counts.kinds.getD kind (since, since)
           let kinds := counts.kinds.insert kind (min lo since, max hi since)
-          counts := { counts with kinds, windows := counts.windows + 1 }
+          let bound := match counts.bounds.get? kind with
+            | some x => some x
+            | none => P.bound kind
+          if let some x := bound then
+            if x < since then
+              throw s!"window {counts.windows}, {kind}: {since} instructions, above the bound {x}"
+          let bounds := match bound with
+            | some x => counts.bounds.insert kind x
+            | none => counts.bounds
+          counts := { counts with kinds, bounds, windows := counts.windows + 1 }
           native := some (g', v')
       since := 0
       if far.pos = P.input.size ∧ P.outBytes ≤ far.output.size then
@@ -224,31 +256,32 @@ def runProg (P : Prog) (limit : Nat) : Except String Counts := do
       | none => throw s!"no instruction at {pc}"
     let st : State :=
       { regs := fun r => regs[r.val]!, pc,
-        mem := fun a => if a - stackLimit < UInt32.ofNat size then ram.get! (a - stackLimit).toNat
+        mem := fun a => if a - L.limit < UInt32.ofNat size then ram.get! (a - L.limit).toNat
           else 0,
         trace := [], reads := 0 }
     let (dev, far') := match i with
       | .lw _ rs1 imm =>
           let a := st.x rs1 + sext 12 imm.val
-          if platform.device a then far.read P a else (0, far)
+          if L.platform.device a then far.read P a else (0, far)
       | _ => (0, far)
     far := far'
-    let t ← match exec platform (fun _ => dev) i st with
+    let t ← match exec L.platform (fun _ => dev) i st with
       | some t => pure t
       | none => throw s!"the model stops at {pc} on {repr (encode i)}"
     regs := Array.ofFn t.regs
     match i with
     | .sw _ rs1 imm7 imm5 =>
         let a := st.x rs1 + sext 12 (imm7.val * 32 + imm5.val)
-        if a - stackLimit < UInt32.ofNat size then
+        if a - L.limit < UInt32.ofNat size then
           for j in [0:4] do
             let c := a + UInt32.ofNat j
-            ram := ram.set! (c - stackLimit).toNat (t.mem c)
+            ram := ram.set! (c - L.limit).toNat (t.mem c)
     | _ => pure ()
     for e in t.trace do
       match e with
       | .write a v =>
-          if a = regAddr P.port.tx then far := { far with output := far.output.push v.toUInt8 }
+          if a = regAddr L.dev P.port.tx then
+            far := { far with output := far.output.push v.toUInt8 }
       | .read _ _ => pure ()
     pc := t.pc
     since := since + 1

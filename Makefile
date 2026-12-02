@@ -329,6 +329,11 @@ rv32-gen:
 rv32-windows:
 	lake env $(BIN)/rv32-windows echo
 	lake env $(BIN)/rv32-windows gateway
+# The RV32IM back end's images for QEMU's sifive_e in the model against native Lean, each window
+# against the static bound of its kind.  Needs the built rv32-windows.
+.PHONY: rv32-bounds
+rv32-bounds:
+	lake env $(BIN)/rv32-windows bounds
 a64-fpvectors:
 	tests/baremetal/a64-fpvectors.sh $(SEED) $(COUNT)
 a64-fpexhaust:

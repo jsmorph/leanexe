@@ -1,6 +1,7 @@
 module
 
 public import TestSupport.RV32.Windows
+public import TestSupport.RV32.SifiveWindows
 public import TestSupport.RV32.Sifive
 public import TestSupport.RV32.SifiveSigned
 public import TestSupport.RV32.SifiveDelim
@@ -16,6 +17,12 @@ the 256 byte values and 44 more, and `rv32-windows gateway` the image of `gwTick
 input records.  Each compares every window's results with native Lean, the echo's output also with
 the input with bit 5 of each byte flipped, prints the image's size and bias and the least and the
 most instructions of each kind of window, and exits with status 1 on a difference.
+`rv32-windows bounds` runs the images for QEMU's `sifive_e` of the echo, the signed step, the echo
+of records, the gateway, and the BMS step in the model, as
+`tests/TestSupport/RV32/SifiveWindows.lean` describes, with the same checks, prints the bound of
+each kind of window beside its least and most instructions, and exits with status 1 when a window
+exceeds its kind's bound.  `rv32-windows bounds NAME` runs one of them, for NAME one of `echo`,
+`signed`, `delim`, `gateway`, and `bms`.
 `rv32-windows image NAME FILE` writes to FILE the image for QEMU's `sifive_e` of the echo of
 `sifiveTick` (`echo-sifive`), the signed step (`signed-sifive`), the echo of records
 (`delim-sifive`), the gateway (`gateway-sifive`), or the BMS step (`bms-sifive`), from
@@ -32,7 +39,10 @@ def report (P : Prog) (limit : Nat) : IO UInt32 := do
       return 1
   | .ok c =>
       for (k, (lo, hi)) in c.kinds.toList.toArray.qsort (fun a b => a.1 < b.1) do
-        IO.println s!"rv32-windows: {P.name}: {k}: {lo} to {hi} instructions"
+        let bound := match c.bounds.get? k with
+          | some x => s!", bound {x}"
+          | none => ""
+        IO.println s!"rv32-windows: {P.name}: {k}: {lo} to {hi} instructions{bound}"
       IO.println (s!"rv32-windows: {P.name}: an image of {c.instrs} instructions with the bias " ++
         s!"{c.bias}, {c.windows} windows, {c.steps} steps, {c.output.size} bytes written for " ++
         s!"{P.input.size} read")
@@ -76,6 +86,17 @@ def main (args : List String) : IO UInt32 := do
         TestSupport.RV32.SifiveBms.head
   | ["echo"] => report echoProg 2000000
   | ["gateway"] => report (gwProg 6) 100000000
+  | ["bounds"] => do
+      let mut status := 0
+      for P in sifivePrograms do
+        status := max status (← report P 100000000)
+      return status
+  | ["bounds", name] =>
+      match sifivePrograms.find? (·.name == name ++ "-sifive") with
+      | some P => report P 100000000
+      | none =>
+          IO.eprintln s!"rv32-windows: no program {name}"
+          return 2
   | _ =>
-      IO.eprintln "usage: rv32-windows echo | gateway | image NAME FILE"
+      IO.eprintln "usage: rv32-windows echo | gateway | bounds [NAME] | image NAME FILE"
       return 2
