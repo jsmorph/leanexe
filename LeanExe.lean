@@ -489,6 +489,7 @@ public import LeanExe.Requests.DelimitedSteps
 public import LeanExe.Requests.Reads
 public import LeanExe.Requests.Records
 public import LeanExe.Requests.Windows
+public import LeanExe.RV32.Cost
 public import LeanExe.RV32.Div
 public import LeanExe.RV32.Encode
 public import LeanExe.RV32.Gen
@@ -499,6 +500,10 @@ public import LeanExe.RV32.Isla.Profile
 public import LeanExe.RV32.Isla.Trace
 public import LeanExe.RV32.Isla.TraceDef
 public import LeanExe.RV32.Machine
+public import LeanExe.RV32.Proof.Machine
+public import LeanExe.RV32.Proof.Relation
+public import LeanExe.RV32.Proof.Sim
+public import LeanExe.RV32.Proof.Step
 public import LeanExe.Runtime.Defs
 public import LeanExe.Runtime.FreeList
 public import LeanExe.Runtime.Tree
