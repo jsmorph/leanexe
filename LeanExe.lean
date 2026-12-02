@@ -510,6 +510,8 @@ public import LeanExe.RV32.Proof.Forms
 public import LeanExe.RV32.Proof.Gens
 public import LeanExe.RV32.Proof.Machine
 public import LeanExe.RV32.Proof.Memory
+public import LeanExe.RV32.Proof.Ops
+public import LeanExe.RV32.Proof.Pair
 public import LeanExe.RV32.Proof.Relation
 public import LeanExe.RV32.Proof.Slots
 public import LeanExe.RV32.Proof.Sim
