@@ -265,10 +265,12 @@ public import Demos.Scheme.Refinement.Read
 public import Demos.Scheme.Refinement.Rep
 public import Demos.Scheme.Refinement.Store
 public import Demos.Scheme.Refinement.StrBase
+public import Demos.Scheme.Refinement.StrBuilds
 public import Demos.Scheme.Refinement.StrChars
 public import Demos.Scheme.Refinement.StrEqual
 public import Demos.Scheme.Refinement.StrNumeral
 public import Demos.Scheme.Refinement.StrReads
+public import Demos.Scheme.Refinement.StrSim
 public import Demos.Scheme.Refinement.StrSymbols
 public import Demos.Scheme.Refinement.StrText
 public import Demos.Scheme.Refinement.StrVectors
