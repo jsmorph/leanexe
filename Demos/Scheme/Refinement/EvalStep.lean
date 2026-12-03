@@ -139,8 +139,8 @@ theorem step_rule (names : Array UInt64) (src : LeanExe.Bytes) {pc : Prim → Li
       | arg f done rest ρ => exact ret_arg names src hT hc
       | branch a b ρ => exact ret_branch names src hc
       | seq cmds last ρ => exact ret_seq names src hT hc
-      | assign x ρ => exact ret_assign names src hT hc hrule
-      | define x => exact (hrule : False).elim
+      | assign x ρ => exact ret_assign names src hT hc
+      | define x => exact ret_define names src hT hc
       | top pending rest => exact (hrule : False).elim
       | map f lists done => exact ret_map names src hT hc
       | forEach f lists => exact ret_forEach names src hT hc

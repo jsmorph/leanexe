@@ -292,30 +292,29 @@ theorem Chain.mem_obj {h : Array Slot} {t : Nat} {l : UInt64} {is : List Nat}
     · subst e; exact ⟨⟨rfl, ho.2⟩, hk⟩
     · exact ih hi'
 
-/-- `reverseOnto` along a chain of `n` pairs: `n` fresh pairs that hold the cars in reverse order
-before `acc`, or out of space when fewer than `n` slots are free. -/
+/-- `reverseOnto` along a chain of `n` pairs: `n` fresh pairs at the slots of the next `n`
+allocations that hold the cars in reverse order before `acc`, or out of space when fewer than `n`
+slots are free, with no slot left. -/
 theorem reverseOnto_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {l acc : UInt64}
     {is : List Nat} (hc : Chain m.heap m.top.toNat l is) :
-    ((is.length = 0 ∨ m.top.toNat + is.length ≤ m.cap.toNat) ∧ Ext m (reverseOnto m l acc) ∧
+    (is.length ≤ room m ∧ Ext m (reverseOnto m l acc) ∧ Allocs m (reverseOnto m l acc) is.length ∧
       SameRegs m (reverseOnto m l acc) ∧
-      (reverseOnto m l acc).top.toNat = m.top.toNat + is.length ∧
-      FreshPairs (reverseOnto m l acc).heap m.top.toNat acc is.length
-        (fun j => (m.heap[is[j]!]!).a) ∧
-      (reverseOnto m l acc).val = freshHead m.top.toNat acc is.length) ∨
-    (m.cap.toNat < m.top.toNat + is.length ∧ (reverseOnto m l acc).status = S_SPACE ∧
-      (∀ x < m.top.toNat, (reverseOnto m l acc).heap[x]! = m.heap[x]!) ∧
-      EvalRegs m (reverseOnto m l acc) ∧
-      ¬ (reverseOnto m l acc).top < (reverseOnto m l acc).cap) := by
-  have hg : ∀ h' : Array Slot, (∀ x < m.top.toNat, h'[x]! = m.heap[x]!) →
+      FreshPairs (reverseOnto m l acc).heap m acc is.length (fun j => (m.heap[is[j]!]!).a) ∧
+      (reverseOnto m l acc).val = freshHead m acc is.length) ∨
+    (room m < is.length ∧ (reverseOnto m l acc).status = S_SPACE ∧
+      (∀ x, Used m.heap m.top.toNat x → (reverseOnto m l acc).heap[x]! = m.heap[x]!) ∧
+      EvalRegs m (reverseOnto m l acc) ∧ Inv (reverseOnto m l acc) ∧
+      room (reverseOnto m l acc) = 0) := by
+  have hg : ∀ h' : Array Slot, (∀ x, Used m.heap m.top.toNat x → h'[x]! = m.heap[x]!) →
       ∀ i ∈ is, fa h' (ref i) = fa m.heap (ref i) := by
     intro h' hag i hi
     have ho := (hc.mem_obj hi).1
-    rw [fa_ref _ ho.lt, fa_ref _ ho.lt, hag _ ho.2.2.1]
+    rw [fa_ref _ ho.lt, fa_ref _ ho.lt, hag _ (hc.used i hi)]
   rw [reverseOnto_eq]
   rcases walk_spec fa hm hl hc hg (acc := acc) (c0 := 0) with
-    ⟨h1, hx, hsr, htop, hfp, hhead, _⟩ | ⟨hcap, hst, hag, hle, hsp⟩
+    ⟨h1, hx, hA, hsr, hfp, hhead, _⟩ | ⟨hcap, hst, hag, hinv, hr0, hsp⟩
   · left
-    refine ⟨h1, hx.congr rfl rfl rfl rfl rfl rfl rfl rfl, ?_, htop, ?_, hhead⟩
+    refine ⟨h1, hx.congr rfl rfl rfl rfl rfl rfl rfl rfl, hA.congr rfl rfl rfl, ?_, ?_, hhead⟩
     · generalize LeanExe.repeatWhile 16777216 (m, l, acc, 0) walkCond (walkStep fa) = st at hsr ⊢
       show { st.1 with val := st.2.2.1 } = _
       unfold SameRegs at hsr
@@ -325,13 +324,11 @@ theorem reverseOnto_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {l acc :
       have ho := (hc.get.2 j hj).1
       simp only [fa_ref _ ho.lt]
   · right
-    refine ⟨hcap, hst, hag, ?_⟩
-    generalize LeanExe.repeatWhile 16777216 (m, l, acc, 0) walkCond (walkStep fa) = st at hsp hle ⊢
-    refine ⟨?_, ?_⟩
+    generalize LeanExe.repeatWhile 16777216 (m, l, acc, 0) walkCond (walkStep fa) = st
+      at hst hag hinv hr0 hsp ⊢
+    refine ⟨hcap, hst, hag, ?_, hinv.of_eq rfl rfl rfl rfl rfl rfl, ?_⟩
     · show EvalRegs m { st.1 with val := st.2.2.1 }
       rw [hsp]; exact ⟨rfl, rfl, rfl, rfl⟩
-    · show ¬ st.1.top.toNat < st.1.cap.toNat
-      have : st.1.cap = m.cap := by rw [hsp]; rfl
-      rw [this]; omega
+    · show room st.1 = 0; exact hr0
 
 end Demos.Scheme.Refinement

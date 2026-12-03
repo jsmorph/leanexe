@@ -6,16 +6,17 @@ public import Demos.Scheme.Refinement.ExpandBase
 
 /-! The induction of part R2.  `ExpanderSpec` follows from `XSpec`, a statement of every datum that
 generalizes it in two ways.  The constants of the code are data below a bound `tc` that may lie
-below the start's allocation index, so that a subexpansion, which starts above its owner's nodes,
+below the start's allocation index, so that a subexpansion, which starts after its owner's nodes,
 yields constants that its owner's statement accepts.  In mode `EXP_QQ`, the datum may be a list of
-fresh pairs above `tc` whose cars are data below it (`MixRep`), the list that the quasiquotation of a
-vector builds of the vector's elements.  The end `XEnd` adds that every slot the expansion allocates
-is a code node, a frame, or a pair (`NewKind`), so that the symbols, strings, and chunks of the
-start keep their relations.
+fresh pairs whose cars are data below `tc` (`MixRep`), the list that the quasiquotation of a vector
+builds of the vector's elements.  The end `XEnd` adds that every slot the expansion allocates is a
+code node, a frame, or a pair without the collector's mark (`NewKind`), so that the symbols, strings,
+and chunks of the start keep their relations.
 
-`XExt m M` is the extension of a start `m` along an expansion's successful steps, and `Spent` is
-the state after an allocation failed: every later allocation fails again, so the rest of the step
-keeps the shape and the outcome *out of space*. -/
+`XExt m M` is the extension of a start `m` along an expansion's successful steps: every slot in use
+at the start is unchanged, and every slot in use in `M` and not in `m` has a new kind.  `Spent` is
+the state after an allocation failed: no slot is left to allocate, so every later allocation fails
+again, and the rest of the step keeps the shape and the outcome *out of space*. -/
 
 namespace Demos.Scheme.Refinement
 
@@ -25,9 +26,15 @@ open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env
 
 /-! ## Statements -/
 
-/-- The kind of a slot that an expansion allocates: a code node, a frame, or a pair. -/
+/-- The kind of a slot that an expansion allocates: a code node, a frame, or a pair, without the
+collector's mark. -/
 def NewKind (kind : UInt64) : Prop :=
-  kindByte kind = K_CODE ∨ kindByte kind = K_FRAME ∨ kindByte kind = K_PAIR
+  (kindByte kind = K_CODE ∨ kindByte kind = K_FRAME ∨ kindByte kind = K_PAIR) ∧
+    kind &&& MARKED = 0
+
+/-- The kind byte of a slot that an expansion allocates or rewrites: no symbol, and no link to a
+chunk. -/
+abbrev XPlain (kb : UInt64) : Prop := kb ≠ K_SYMBOL ∧ NoLink kb
 
 /-- A datum, or a list of pairs below `t` whose cars are data below `tc`. -/
 inductive MixRep (h : Array Slot) (tc t : Nat) : UInt64 → Datum → Prop
@@ -50,22 +57,29 @@ structure XStart (t0 tc : Nat) (m : Machine) (d : Datum) (σ : List Var) : Prop 
   len : σ.length + datumSize d < 2 ^ 24
   depth : m.mode = EXP_QQ → m.nargs.toNat + datumSize d < 2 ^ 32
 
-/-- The end of an expansion with the constants below `tc`.  Every slot below the end's index that
-the expansion allocated or whose kind changed links to no chunk. -/
+/-- The slots in use in `m'` that are not slots in use in `m` with the same kind word are plain:
+those that the steps from `m` to `m'` allocated or whose kind they changed. -/
+def PlainFrom (m m' : Machine) : Prop :=
+  ∀ i, Used m'.heap m'.top.toNat i →
+    ¬ (Used m.heap m.top.toNat i ∧ (m'.heap[i]!).kind = (m.heap[i]!).kind) →
+    XPlain (kindByte (m'.heap[i]!).kind)
+
+/-- The end of an expansion with the constants below `tc`.  Every slot in use at the end that the
+expansion allocated or whose kind changed is plain. -/
 structure XEnd (t0 tc : Nat) (m m' : Machine) (σ : List Var) (cost : Nat)
     (r : Except SyntaxError Expr) : Prop where
   inv : Inv m'
   regs : ExpRegs m m'
   top_le : m.top.toNat ≤ m'.top.toNat
   noSyms : ∀ i, t0 ≤ i → i < m'.top.toNat → kindByte (m'.heap[i]!).kind ≠ K_SYMBOL
-  plain : ∀ i, i < m'.top.toNat → (m.top.toNat ≤ i ∨ (m'.heap[i]!).kind ≠ (m.heap[i]!).kind) →
-    NoLink (kindByte (m'.heap[i]!).kind)
-  out : (m'.status = S_SPACE ∧ m.cap.toNat < m.top.toNat + cost) ∨
+  plain : PlainFrom m m'
+  out : (m'.status = S_SPACE ∧ room m < cost) ∨
     (∃ e, r = .ok e ∧ m'.status = 0 ∧ m'.mode = EXPANDED ∧ m'.k = m.k ∧
-      m'.top.toNat ≤ m.top.toNat + cost ∧ (∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!) ∧
-      (∀ i, m.top.toNat ≤ i → i < m'.top.toNat → NewKind (m'.heap[i]!).kind) ∧
-      CodeRep m'.heap m.top.toNat m'.top.toNat (ExpConst m'.heap tc) σ m'.val e) ∨
-    (∃ err, r = .error err ∧ m'.status ≠ 0 ∧ (∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!) ∧
+      room m ≤ room m' + cost ∧ (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
+      (∀ i, NewIn m m' i → NewKind (m'.heap[i]!).kind) ∧
+      CodeRep m'.heap m.top.toNat (NewIn m m') (ExpConst m'.heap tc) σ m'.val e) ∨
+    (∃ err, r = .error err ∧ m'.status ≠ 0 ∧
+      (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
       SynErr m'.heap m'.top.toNat m'.status m'.detail err)
 
 /-- The generalized statement for one datum. -/
@@ -97,7 +111,7 @@ theorem XStart.of_expStart {t0 : Nat} {m : Machine} {d : Datum} {σ : List Var}
 theorem XEnd.toExpEnd {t0 : Nat} {m m' : Machine} {σ : List Var} {cost : Nat}
     {r : Except SyntaxError Expr} (he : XEnd t0 m.top.toNat m m' σ cost r) :
     ExpEnd t0 m m' σ cost r := by
-  refine ⟨he.inv, he.regs, he.top_le, he.noSyms, fun i h1 h2 => he.plain i h2 (Or.inl h1), ?_⟩
+  refine ⟨he.inv, he.regs, he.top_le, he.noSyms, fun i hi => he.plain i hi.2 fun h => hi.1 h.1, ?_⟩
   rcases he.out with h | ⟨e, h1, h2, h3, h4, h5, h6, _, h8⟩ | h
   · exact Or.inl h
   · exact Or.inr (Or.inl ⟨e, h1, h2, h3, h4, h5, h6, h8⟩)
@@ -116,15 +130,15 @@ theorem ExpRegs.iff {m M : Machine} : ExpRegs m M ↔
       M.runMode = m.runMode ∧ M.host = m.host ∧ M.req = m.req ∧ M.reqPort = m.reqPort ∧
       M.reqStart = m.reqStart ∧ M.reqLen = m.reqLen ∧ M.reqMode = m.reqMode ∧
       M.outMark = m.outMark ∧ M.inBase = m.inBase ∧ M.lcol = m.lcol ∧ M.lpos = m.lpos ∧
-      M.tloc = m.tloc ∧ M.flags = m.flags ∧ M.free = m.free ∧ M.nfree = m.nfree) := by
+      M.tloc = m.tloc ∧ M.flags = m.flags) := by
   cases m; cases M
   simp only [ExpRegs, Machine.mk.injEq]
   constructor
   · intro h; simp only [h, and_self]
   · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19,
-      h20, h21, h22, h23, h24⟩
+      h20, h21, h22⟩
     simp only [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
-      h19, h20, h21, h22, h23, h24, and_self]
+      h19, h20, h21, h22, and_self]
 
 theorem ExpRegs.refl (m : Machine) : ExpRegs m m := rfl
 
@@ -132,141 +146,166 @@ theorem ExpRegs.trans {m M M' : Machine} (h1 : ExpRegs m M) (h2 : ExpRegs M M') 
     ExpRegs m M' := by
   rw [ExpRegs.iff] at *
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20,
-    a21, a22, a23, a24⟩ := h1
+    a21, a22⟩ := h1
   obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18, b19, b20,
-    b21, b22, b23, b24⟩ := h2
+    b21, b22⟩ := h2
   exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5, b6.trans a6, b7.trans a7,
     b8.trans a8, b9.trans a9, b10.trans a10, b11.trans a11, b12.trans a12, b13.trans a13,
     b14.trans a14, b15.trans a15, b16.trans a16, b17.trans a17, b18.trans a18, b19.trans a19,
-    b20.trans a20, b21.trans a21, b22.trans a22, b23.trans a23, b24.trans a24⟩
+    b20.trans a20, b21.trans a21, b22.trans a22⟩
 
 theorem ExpRegs.cap {m M : Machine} (h : ExpRegs m M) : M.cap = m.cap := (ExpRegs.iff.mp h).2.1
 
+/-! ## Kinds of new slots -/
+
+theorem NewKind.code (sub : UInt64) (hs : sub < 65536 := by decide) : NewKind (codeKind sub) :=
+  ⟨Or.inl (kindByte_codeKind sub hs), mkKind_and_marked (by decide) hs⟩
+
+theorem NewKind.frame (sub n : UInt64) (hs : sub < 65536 := by decide) :
+    NewKind (mkKind K_FRAME sub n) :=
+  ⟨Or.inr (Or.inl (kindByte_frame sub n hs)), mkKind_and_marked (by decide) hs⟩
+
+theorem NewKind.pair (n : UInt64) : NewKind (mkKind K_PAIR 0 n) :=
+  ⟨Or.inr (Or.inr (kindByte_mkKind (by decide) (by decide))), mkKind_and_marked (by decide) (by decide)⟩
+
+theorem NewKind.plain {kind : UInt64} (hk : NewKind kind) : XPlain (kindByte kind) := by
+  rcases hk.1 with h | h | h <;> rw [h] <;> decide
+
+theorem NewKind.noLink {kind : UInt64} (hk : NewKind kind) : NoLink (kindByte kind) := hk.plain.2
+
+theorem NewKind.ne_zero {kind : UInt64} (hk : NewKind kind) : kindByte kind ≠ 0 := by
+  rcases hk.1 with h | h | h <;> rw [h] <;> decide
+
+theorem not_newKind {kind k : UInt64} (hk : kindByte kind = k) (h1 : k ≠ K_CODE)
+    (h2 : k ≠ K_FRAME) (h3 : k ≠ K_PAIR) : ¬ NewKind kind := by
+  rintro ⟨h | h | h, -⟩ <;> rw [hk] at h
+  · exact h1 h
+  · exact h2 h
+  · exact h3 h
+
+/-- A slot that the steps allocated stays allocated in a later machine that keeps its kind
+byte. -/
+theorem NewIn.mono {m M M' : Machine} {i : Nat} (hi : NewIn m M i)
+    (htop : M.top.toNat ≤ M'.top.toNat)
+    (hk : kindByte (M'.heap[i]!).kind = kindByte (M.heap[i]!).kind) : NewIn m M' i :=
+  ⟨hi.1, hi.2.1, by have := hi.2.2.1; omega, by rw [hk]; exact hi.2.2.2⟩
+
 /-! ## Extensions along successful steps -/
 
-/-- `M` follows the start `m` along successful steps: the slots below the start are unchanged,
-and every slot above it is a code node, a frame, or a pair. -/
+/-- `M` follows the start `m` along successful steps: the slots in use at the start are unchanged,
+and every slot in use in `M` and not in `m` is a code node, a frame, or a pair. -/
 structure XExt (m M : Machine) : Prop where
   inv : Inv M
   live : M.status = 0
   top : m.top.toNat ≤ M.top.toNat
-  agree : ∀ i < m.top.toNat, M.heap[i]! = m.heap[i]!
-  kinds : ∀ i, m.top.toNat ≤ i → i < M.top.toNat → NewKind (M.heap[i]!).kind
+  agree : ∀ i, Used m.heap m.top.toNat i → M.heap[i]! = m.heap[i]!
+  kinds : ∀ i, NewIn m M i → NewKind (M.heap[i]!).kind
   regs : ExpRegs m M
 
 namespace XExt
 
 theorem refl {m : Machine} (hm : Inv m) (hl : m.status = 0) : XExt m m :=
-  ⟨hm, hl, le_rfl, fun _ _ => rfl, fun _ h1 h2 => absurd h2 (by omega), rfl⟩
+  ⟨hm, hl, le_rfl, fun _ _ => rfl, fun _ h => absurd h.2 h.1, rfl⟩
+
+/-- A slot in use at the start stays in use. -/
+theorem used {m M : Machine} (hx : XExt m M) {i : Nat} (hi : Used m.heap m.top.toNat i) :
+    Used M.heap M.top.toNat i :=
+  ⟨hi.1, by have := hi.2.1; have := hx.top; omega, by rw [hx.agree i hi]; exact hi.2.2⟩
+
+/-- A slot in use in `M` that has no new kind was in use at the start, with the same contents. -/
+theorem back_used {m M : Machine} (hx : XExt m M) {i : Nat} (hU : Used M.heap M.top.toNat i)
+    (hk : ¬ NewKind (M.heap[i]!).kind) : Used m.heap m.top.toNat i ∧ M.heap[i]! = m.heap[i]! := by
+  by_cases hu : Used m.heap m.top.toNat i
+  · exact ⟨hu, hx.agree i hu⟩
+  · exact absurd (hx.kinds i ⟨hu, hU⟩) hk
 
 theorem trans {m M M' : Machine} (h1 : XExt m M) (h2 : XExt M M') : XExt m M' := by
-  refine ⟨h2.inv, h2.live, le_trans h1.top h2.top, fun i hi => ?_, fun i hi hi' => ?_,
+  refine ⟨h2.inv, h2.live, le_trans h1.top h2.top, fun i hi => ?_, fun i hi => ?_,
     h1.regs.trans h2.regs⟩
-  · rw [h2.agree i (by have := h1.top; omega), h1.agree i hi]
-  · by_cases e : i < M.top.toNat
-    · rw [h2.agree i e]; exact h1.kinds i hi e
-    · exact h2.kinds i (by omega) hi'
+  · rw [h2.agree i (h1.used hi), h1.agree i hi]
+  · by_cases hM : Used M.heap M.top.toNat i
+    · rw [h2.agree i hM]; exact h1.kinds i ⟨hi.1, hM⟩
+    · exact h2.kinds i ⟨hM, hi.2⟩
 
 /-- The registers of the expander may change. -/
 theorem upd {m M : Machine} (hx : XExt m M) (x env val nargs mode k : UInt64) :
     XExt m { M with x := x, env := env, val := val, nargs := nargs, mode := mode, k := k } :=
-  ⟨hx.inv.of_eq rfl rfl rfl rfl rfl rfl rfl, hx.live, hx.top, hx.agree, hx.kinds,
-    hx.regs.trans rfl⟩
+  ⟨hx.inv.of_eq rfl rfl rfl rfl rfl rfl, hx.live, hx.top, hx.agree, hx.kinds, hx.regs.trans rfl⟩
 
-theorem noSyms {t0 : Nat} {m M : Machine}
+theorem noSyms {t0 : Nat} {m M : Machine} (ht0 : 1 ≤ t0)
     (hns : ∀ i, t0 ≤ i → i < m.top.toNat → kindByte (m.heap[i]!).kind ≠ K_SYMBOL)
     (hx : XExt m M) : ∀ i, t0 ≤ i → i < M.top.toNat → kindByte (M.heap[i]!).kind ≠ K_SYMBOL := by
   intro i hi hi'
-  by_cases e : i < m.top.toNat
-  · rw [hx.agree i e]; exact hns i hi e
-  · rcases hx.kinds i (by omega) hi' with h | h | h <;> rw [h] <;> decide
+  by_cases hu : Used m.heap m.top.toNat i
+  · rw [hx.agree i hu]; exact hns i hi hu.2.1
+  · by_cases hz : kindByte (M.heap[i]!).kind = 0
+    · rw [hz]; decide
+    · exact (hx.kinds i ⟨hu, by omega, hi', hz⟩).plain.1
 
 /-- A successful allocation of a slot of a new kind. -/
-theorem alloc {m M : Machine} (hx : XExt m M) (h : M.top < M.cap) {kind : UInt64}
+theorem alloc {m M : Machine} (hx : XExt m M) (h : 0 < room M) {kind : UInt64}
     (hk : NewKind kind) (a b c d : UInt64) : XExt m (allocSlot M kind a b c d) := by
   have hM := hx.inv
-  have htop := allocSlot_top hM h kind a b c d
-  refine ⟨allocSlot_inv hM _ _ _ _ _, by rw [allocSlot_ok hM.free h]; exact hx.live,
-    by rw [htop]; have := hx.top; omega,
-    fun i hi => ?_, fun i hi hi' => ?_, ?_⟩
-  · rw [allocSlot_get_lt hM _ _ _ _ _ (by have := hx.top; omega)]; exact hx.agree i hi
+  refine ⟨allocSlot_inv hM hk.2 _ _ _ _, by rw [allocSlot_ok hM h]; exact hx.live,
+    le_trans hx.top (allocSlot_top_le hM _ _ _ _ _), fun i hi => ?_, fun i hi => ?_,
+    by rw [allocSlot_ok hM h]; exact hx.regs.trans rfl⟩
+  · rw [allocSlot_get_used hM _ _ _ _ _ (hx.used hi)]; exact hx.agree i hi
   · rw [allocSlot_get hM h]
-    by_cases e : i = M.top.toNat
-    · rw [if_pos e]; exact hk
-    · rw [if_neg e]; exact hx.kinds i hi (by omega)
-  · rw [allocSlot_ok hM.free h]; exact hx.regs.trans rfl
+    by_cases e : i = Fresh M 0
+    · rw [ite_eq_left e]; exact hk
+    · rw [ite_eq_right e]
+      rcases (allocSlot_used hM h hk.ne_zero a b c d i).mp hi.2 with hu | e'
+      · exact hx.kinds i ⟨hi.1, hu⟩
+      · exact absurd e' e
 
 /-- A write of a slot that the steps allocated, with a slot of a new kind. -/
-theorem write {m M : Machine} (hx : XExt m M) {i : Nat} (hi : m.top.toNat ≤ i)
+theorem write {m M : Machine} (hx : XExt m M) {i : Nat} (hi : NewIn m M i)
     (s : Slot) (hk : NewKind s.kind) : XExt m { M with heap := M.heap.set! i s } := by
   have hM := hx.inv
-  refine ⟨inv_set hM i s, hx.live, hx.top, fun j hj => ?_, fun j hj hj' => ?_, hx.regs.trans rfl⟩
+  have hsz : i < M.heap.size := lt_size_of_kind hi.2.2.2
+  refine ⟨inv_set hM (not_free_of_kind hM hi.2.2.2) (fun _ => hk.2), hx.live, hx.top,
+    fun j hj => ?_, fun j hj => ?_, hx.regs.trans rfl⟩
   · show (M.heap.set! i s)[j]! = _
-    by_cases hsz : i < M.heap.size
-    · rw [set_get hsz, if_neg (by omega)]; exact hx.agree j hj
-    · rw [set_get_out hsz]; exact hx.agree j hj
+    rw [set_get hsz, ite_eq_right (fun (e : j = i) => hi.1 (e ▸ hj))]; exact hx.agree j hj
   · show NewKind ((M.heap.set! i s)[j]!).kind
-    by_cases hsz : i < M.heap.size
-    · rw [set_get hsz]
-      by_cases e : j = i
-      · rw [if_pos e]; exact hk
-      · rw [if_neg e]; exact hx.kinds j hj hj'
-    · rw [set_get_out hsz]; exact hx.kinds j hj hj'
+    rw [set_get hsz]
+    by_cases e : j = i
+    · rw [ite_eq_left e]; exact hk
+    · rw [ite_eq_right e]
+      obtain ⟨hn, h1, h2, h3⟩ := hj
+      change kindByte ((M.heap.set! i s)[j]!).kind ≠ 0 at h3
+      rw [set_get hsz, ite_eq_right e] at h3
+      exact hx.kinds j ⟨hn, h1, h2, h3⟩
+
+/-- Every slot in use in `M` that the steps from `m` allocated or whose kind they changed is
+plain. -/
+theorem plain {m M : Machine} (hx : XExt m M) : PlainFrom m M := by
+  intro i hU hc
+  by_cases hu : Used m.heap m.top.toNat i
+  · exact absurd ⟨hu, by rw [hx.agree i hu]⟩ hc
+  · exact (hx.kinds i ⟨hu, hU⟩).plain
+
+/-- The plain slots after a run from `M` that extends `m` along successful steps. -/
+theorem plain_trans {m M M' : Machine} (hx : XExt m M) (hp : PlainFrom M M') : PlainFrom m M' := by
+  intro i hU hc
+  by_cases h1 : Used M.heap M.top.toNat i ∧ (M'.heap[i]!).kind = (M.heap[i]!).kind
+  · rw [h1.2]
+    by_cases hu : Used m.heap m.top.toNat i
+    · exact absurd ⟨hu, by rw [h1.2, hx.agree i hu]⟩ hc
+    · exact (hx.kinds i ⟨hu, h1.1⟩).plain
+  · exact hp i hU h1
 
 end XExt
-
-theorem NewKind.code (sub : UInt64) (hs : sub < 65536 := by decide) : NewKind (codeKind sub) :=
-  Or.inl (kindByte_codeKind sub hs)
-
-theorem NewKind.frame (sub n : UInt64) (hs : sub < 65536 := by decide) :
-    NewKind (mkKind K_FRAME sub n) :=
-  Or.inr (Or.inl (kindByte_frame sub n hs))
-
-theorem NewKind.noLink {kind : UInt64} (hk : NewKind kind) : NoLink (kindByte kind) := by
-  rcases hk with h | h | h <;> rw [h] <;> decide
-
-/-- Every slot below `M`'s index that the steps from `m` allocated or whose kind they changed links
-to no chunk. -/
-theorem XExt.plain {m M : Machine} (hx : XExt m M) : ∀ i, i < M.top.toNat →
-    (m.top.toNat ≤ i ∨ (M.heap[i]!).kind ≠ (m.heap[i]!).kind) →
-    NoLink (kindByte (M.heap[i]!).kind) := by
-  intro i hi hc
-  by_cases e : i < m.top.toNat
-  · exfalso
-    rcases hc with hc | hc
-    · omega
-    · exact hc (by rw [hx.agree i e])
-  · exact (hx.kinds i (by omega) hi).noLink
-
-/-- The slots that link to no chunk after a run from `M` that extends `m` along successful
-steps. -/
-theorem XExt.plain_trans {m M M' : Machine} (hx : XExt m M)
-    (hp : ∀ i, i < M'.top.toNat → (M.top.toNat ≤ i ∨ (M'.heap[i]!).kind ≠ (M.heap[i]!).kind) →
-      NoLink (kindByte (M'.heap[i]!).kind)) :
-    ∀ i, i < M'.top.toNat → (m.top.toNat ≤ i ∨ (M'.heap[i]!).kind ≠ (m.heap[i]!).kind) →
-      NoLink (kindByte (M'.heap[i]!).kind) := by
-  intro i hi hc
-  by_cases h1 : M.top.toNat ≤ i ∨ (M'.heap[i]!).kind ≠ (M.heap[i]!).kind
-  · exact hp i hi h1
-  · obtain ⟨h2, h3⟩ := not_or.mp h1
-    have e : (M'.heap[i]!).kind = (M.heap[i]!).kind := Decidable.byContradiction h3
-    rw [e]
-    by_cases h4 : m.top.toNat ≤ i
-    · exact (hx.kinds i h4 (by omega)).noLink
-    · exfalso
-      rcases hc with hc | hc
-      · exact h4 hc
-      · exact hc (by rw [e, hx.agree i (by omega)])
 
 /-! ## Transfers of the start's relations -/
 
 theorem DatumRep.ext {tc : Nat} {m M : Machine} (hx : XExt m M) (htc : tc ≤ m.top.toNat)
     {w : UInt64} {d : Datum} (hd : DatumRep m.heap tc w d) : DatumRep M.heap tc w d :=
-  hd.same (DataSame.of_agree fun i hi => hx.agree i (by omega))
+  hd.same (DataSame.of_agree fun i hi => hx.agree i (hi.mono htc))
 
 theorem SymObj.ext {t : Nat} {m M : Machine} (hx : XExt m M) (ht : t ≤ m.top.toNat)
     {w : UInt64} {s : Sym} (hs : SymObj m.heap t w s) : SymObj M.heap t w s :=
-  hs.same (DataSame.of_agree fun i hi => hx.agree i (by omega))
+  hs.same (DataSame.of_agree fun i hi => hx.agree i (hi.mono ht))
 
 theorem ScopeRep.ext {m M : Machine} (hx : XExt m M) {w : UInt64} {σ : List Var}
     (hs : ScopeRep m.heap m.top.toNat w σ) : ScopeRep M.heap M.top.toNat w σ :=
@@ -277,53 +316,28 @@ theorem MixRep.ext {tc : Nat} {m M : Machine} (hx : XExt m M) (htc : tc ≤ m.to
       MixRep M.heap tc M.top.toNat w d
   | _, _, .dat hd => .dat (hd.ext hx htc)
   | _, _, .pair ho hk ha hd => by
-    have e := hx.agree _ ho.2.2.1
+    have e := hx.agree _ (ho.used (by rw [hk, kindByte_mkKind (by decide) (by decide)]; decide))
     exact .pair (ho.mono hx.top) (by rw [e]; exact hk) (by rw [e]; exact ha.ext hx htc)
       (by rw [e]; exact MixRep.ext hx htc hd)
 
-theorem not_newKind {kind k : UInt64} (hk : kindByte kind = k) (h1 : k ≠ K_CODE)
-    (h2 : k ≠ K_FRAME) (h3 : k ≠ K_PAIR) : ¬ NewKind kind := by
-  rintro (h | h | h) <;> rw [hk] at h
-  · exact h1 h
-  · exact h2 h
-  · exact h3 h
-
-theorem lt_of_not_new {h : Array Slot} {lo lo' : Nat}
-    (hk : ∀ i, lo' ≤ i → i < lo → NewKind (h[i]!).kind) {i : Nat} (hi : i < lo)
-    (hn : ¬ NewKind (h[i]!).kind) : i < lo' := by
-  by_cases e : i < lo'
-  · exact e
-  · exact absurd (hk i (by omega) hi) hn
-
-theorem ChunkList.lower {h : Array Slot} {lo lo' : Nat}
-    (hk : ∀ i, lo' ≤ i → i < lo → NewKind (h[i]!).kind) {ok : UInt64 → Prop} :
-    ∀ {c : UInt64} {cs : List Nat}, ChunkList h lo ok c cs → ChunkList h lo' ok c cs
-  | _, [], _ => trivial
-  | _, _ :: _, ⟨ho, hkb, hok, hrest⟩ =>
-    ⟨⟨ho.1, ho.2.1, lt_of_not_new hk ho.2.2.1 (not_newKind hkb (by decide) (by decide)
-      (by decide)), ho.2.2.2⟩, hkb, hok, ChunkList.lower hk hrest⟩
-
-/-- A symbol, its spelling, and its chunks are no code node, frame, or pair, so a symbol below
-`lo` lies below `lo'` when every slot between them is one. -/
-theorem SymAt.lower {h : Array Slot} {lo lo' : Nat}
-    (hk : ∀ i, lo' ≤ i → i < lo → NewKind (h[i]!).kind) {w : UInt64} {i : Nat} {s : Sym}
-    (hs : SymAt h lo w i s) : SymAt h lo' w i s := by
-  obtain ⟨ho, hkind, j, cs, ⟨hoj, hkj, haj, hn, hlen, hcl⟩, hbytes⟩ := hs
-  have k1 : kindByte (h[i]!).kind = K_SYMBOL := by rw [hkind]; exact kindByte_symbol _ (kwCode_lt s)
-  have k2 : kindByte (h[j]!).kind = K_STRING := by rw [hkj]; exact kindByte_flagged _ _ (by decide)
-  have i1 := lt_of_not_new hk ho.2.2.1 (not_newKind k1 (by decide) (by decide) (by decide))
-  have i2 := lt_of_not_new hk hoj.2.2.1 (not_newKind k2 (by decide) (by decide) (by decide))
-  exact ⟨⟨ho.1, ho.2.1, i1, ho.2.2.2⟩, hkind, j, cs,
-    ⟨⟨hoj.1, hoj.2.1, i2, hoj.2.2.2⟩, hkj, haj, hn, hlen, hcl.lower hk⟩, hbytes⟩
-
-theorem SymObj.lower {h : Array Slot} {lo lo' : Nat}
-    (hk : ∀ i, lo' ≤ i → i < lo → NewKind (h[i]!).kind) {w : UInt64} {s : Sym}
-    (hs : SymObj h lo w s) : SymObj h lo' w s :=
-  let ⟨i, hi⟩ := hs; ⟨i, hi.lower hk⟩
-
+/-- A symbol in use after steps that extend `m` was in use at `m`: neither the symbol nor its
+spelling has a new kind. -/
 theorem SymAt.back {m M : Machine} (hx : XExt m M) {w : UInt64} {i : Nat} {s : Sym}
-    (hs : SymAt M.heap M.top.toNat w i s) : SymAt m.heap m.top.toNat w i s :=
-  (hs.lower hx.kinds).same (DataSame.of_agree fun j hj => (hx.agree j hj).symm)
+    (hs : SymAt M.heap M.top.toNat w i s) : SymAt m.heap m.top.toNat w i s := by
+  obtain ⟨hu, e⟩ := hx.back_used hs.used
+    (not_newKind hs.2.1.kindByte (by decide) (by decide) (by decide))
+  refine hs.transfer ⟨hu.2.1, by rw [e], by rw [← e]; exact hs.2.1⟩ fun k hk hkk => ?_
+  obtain ⟨hu', e'⟩ := hx.back_used hk (by
+    rcases hkk with hkk | hkk
+    · exact not_newKind hkk (by decide) (by decide) (by decide)
+    · exact not_newKind (k := K_CHUNK)
+        (by rw [hkk]; exact kindByte_mkKind (by decide) (by decide)) (by decide) (by decide)
+        (by decide))
+  exact ⟨hu'.2.1, e'.symm⟩
+
+theorem SymObj.back {m M : Machine} (hx : XExt m M) {w : UInt64} {s : Sym}
+    (hs : SymObj M.heap M.top.toNat w s) : SymObj m.heap m.top.toNat w s :=
+  let ⟨i, hi⟩ := hs; ⟨i, hi.back hx⟩
 
 theorem SymsUnique.ext {m M : Machine} (hu : SymsUnique m.heap m.top.toNat) (hx : XExt m M) :
     SymsUnique M.heap M.top.toNat :=
@@ -335,202 +349,195 @@ theorem XStart.sub {t0 tc : Nat} {m M : Machine} {d d' : Datum} {σ σ' : List V
     (hdatum : M.mode ≠ EXP_QQ → DatumRep M.heap tc M.x d')
     (hsc : ScopeRep M.heap M.top.toNat M.env σ') (hlen : σ'.length + datumSize d' < 2 ^ 24)
     (hdepth : M.mode = EXP_QQ → M.nargs.toNat + datumSize d' < 2 ^ 32) : XStart t0 tc M d' σ' :=
-  ⟨hx.inv, hx.live, hs.t0_pos, hs.t0_le, le_trans hs.tc_le hx.top, hx.noSyms hs.noSyms,
+  ⟨hx.inv, hx.live, hs.t0_pos, hs.t0_le, le_trans hs.tc_le hx.top, hx.noSyms hs.t0_pos hs.noSyms,
     hs.syms.ext hx, hdat, hdatum, hsc, hlen, hdepth⟩
 
 /-! ## Constants and code after later writes -/
 
-theorem ExpConst.same {h h' : Array Slot} {tc : Nat} (hag : ∀ i < tc, h'[i]! = h[i]!)
+theorem ExpConst.same {h h' : Array Slot} {tc : Nat} (hd : DataSame h h' tc)
     {i : Nat} {w : UInt64} {k : Const} (hk : ExpConst h tc i w k) : ExpConst h' tc i w k := by
   cases k with
-  | datum d => exact DatumRep.same (DataSame.of_agree hag) hk
+  | datum d => exact DatumRep.same hd hk
   | lit _ => exact hk
   | undefined => exact hk
   | unspecified => exact hk
   | prim _ => exact hk
 
-/-- Code in a range of slots survives a change of the arena that keeps those slots and the slots
-below the range. -/
-theorem CodeRep.keepRange {h h' : Array Slot} {tc lo hi : Nat} (htc : tc ≤ lo)
-    (hbelow : ∀ i < lo, h'[i]! = h[i]!) (hrange : ∀ i, lo ≤ i → i < hi → h'[i]! = h[i]!)
-    {σ : List Var} {w : UInt64} {e : Expr} (hc : CodeRep h lo hi (ExpConst h tc) σ w e) :
-    CodeRep h' lo hi (ExpConst h' tc) σ w e :=
-  CodeRep.frame (fun i h1 h2 _ => hrange i h1 h2)
-    (fun _ _ hs => hs.same (DataSame.of_agree hbelow))
-    (fun _ _ _ _ _ hk => hk.same fun i hi => hbelow i (by omega)) hc
+/-- Code moved to a later arena that keeps its nodes, the data below `tc`, and the symbols, with a
+larger node set. -/
+theorem CodeRep.move {h h' : Array Slot} {tc t t' : Nat} {N N' : Nat → Prop}
+    (hN : ∀ i, N i → N' i) (hcode : CodeSame h h' N)
+    (hsym : ∀ w s, SymObj h t w s → SymObj h' t' w s) (hdat : DataSame h h' tc)
+    {σ : List Var} {w : UInt64} {e : Expr} (hc : CodeRep h t N (ExpConst h tc) σ w e) :
+    CodeRep h' t' N' (ExpConst h' tc) σ w e :=
+  CodeRep.frame hN hcode hsym (fun _ _ _ _ hk => hk.same hdat) hc
 
-theorem ChainRep.keepRange {h h' : Array Slot} {tc lo hi : Nat} (htc : tc ≤ lo)
-    (hbelow : ∀ i < lo, h'[i]! = h[i]!) (hrange : ∀ i, lo ≤ i → i < hi → h'[i]! = h[i]!)
-    {σ : List Var} {w : UInt64} {es : List Expr} (hc : ChainRep h lo hi (ExpConst h tc) σ w es) :
-    ChainRep h' lo hi (ExpConst h' tc) σ w es :=
-  ChainRep.frame (fun i h1 h2 _ => hrange i h1 h2)
-    (fun _ _ hs => hs.same (DataSame.of_agree hbelow))
-    (fun _ _ _ _ _ hk => hk.same fun i hi => hbelow i (by omega)) hc
+theorem ChainRep.move {h h' : Array Slot} {tc t t' : Nat} {N N' : Nat → Prop}
+    (hN : ∀ i, N i → N' i) (hcode : CodeSame h h' N)
+    (hsym : ∀ w s, SymObj h t w s → SymObj h' t' w s) (hdat : DataSame h h' tc)
+    {σ : List Var} {w : UInt64} {es : List Expr} (hc : ChainRep h t N (ExpConst h tc) σ w es) :
+    ChainRep h' t' N' (ExpConst h' tc) σ w es :=
+  ChainRep.frame hN hcode hsym (fun _ _ _ _ hk => hk.same hdat) hc
 
 /-! ## The state after a failed allocation -/
 
-/-- After an allocation failed: the outcome *out of space*, the index at most `B`, and the shape
+/-- After an allocation failed: the outcome *out of space*, no slot left to allocate, and the shape
 and the registers of the start. -/
-structure Spent (t0 : Nat) (m : Machine) (B : Nat) (M : Machine) : Prop where
+structure Spent (t0 : Nat) (m M : Machine) : Prop where
   inv : Inv M
   regs : ExpRegs m M
   top_le : m.top.toNat ≤ M.top.toNat
   noSyms : ∀ i, t0 ≤ i → i < M.top.toNat → kindByte (M.heap[i]!).kind ≠ K_SYMBOL
-  plain : ∀ i, i < M.top.toNat → (m.top.toNat ≤ i ∨ (M.heap[i]!).kind ≠ (m.heap[i]!).kind) →
-    NoLink (kindByte (M.heap[i]!).kind)
+  plain : PlainFrom m M
   status : M.status = S_SPACE
-  full : ¬ M.top < M.cap
-  bound : M.top.toNat ≤ B
+  full : room M = 0
 
 namespace Spent
 
-variable {t0 B : Nat} {m M : Machine}
+variable {t0 : Nat} {m M : Machine}
 
-theorem of_full {M0 : Machine} (hx : XExt m M0)
+theorem of_full {M0 : Machine} (hx : XExt m M0) (ht0 : 1 ≤ t0)
     (hns : ∀ i, t0 ≤ i → i < m.top.toNat → kindByte (m.heap[i]!).kind ≠ K_SYMBOL)
-    (h : ¬ M0.top < M0.cap) (kind a b c d : UInt64) :
-    Spent t0 m M0.top.toNat (allocSlot M0 kind a b c d) := by
-  rw [allocSlot_full hx.inv.free h, fail_of_zero hx.live]
-  exact ⟨hx.inv.of_eq rfl rfl rfl rfl rfl rfl rfl, hx.regs.trans rfl, hx.top,
-    fun i h1 h2 => hx.noSyms hns i h1 h2, hx.plain, rfl, h, le_rfl⟩
+    (h : room M0 = 0) (kind a b c d : UInt64) : Spent t0 m (allocSlot M0 kind a b c d) := by
+  rw [allocSlot_full hx.inv h, fail_of_zero hx.live]
+  exact ⟨hx.inv.of_eq rfl rfl rfl rfl rfl rfl, hx.regs.trans rfl, hx.top,
+    fun i h1 h2 => hx.noSyms ht0 hns i h1 h2, hx.plain, rfl, h⟩
 
-theorem alloc (hs : Spent t0 m B M) (kind a b c d : UInt64) :
-    Spent t0 m B (allocSlot M kind a b c d) := by
-  rw [allocSlot_full hs.inv.free hs.full, fail_of_status (by rw [hs.status]; decide)]; exact hs
+theorem alloc (hs : Spent t0 m M) (kind a b c d : UInt64) :
+    Spent t0 m (allocSlot M kind a b c d) := by
+  rw [allocSlot_full hs.inv hs.full, fail_of_status (by rw [hs.status]; decide)]; exact hs
 
-theorem fail (hs : Spent t0 m B M) (st d : UInt64) : Spent t0 m B (Machine.fail M st d) := by
+theorem fail (hs : Spent t0 m M) (st d : UInt64) : Spent t0 m (Machine.fail M st d) := by
   rw [fail_of_status (by rw [hs.status]; decide)]; exact hs
 
-theorem upd (hs : Spent t0 m B M) (x env val nargs mode k : UInt64) :
-    Spent t0 m B { M with x := x, env := env, val := val, nargs := nargs, mode := mode, k := k } :=
-  ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl rfl, hs.regs.trans rfl, hs.top_le, hs.noSyms, hs.plain,
-    hs.status, hs.full, hs.bound⟩
+theorem upd (hs : Spent t0 m M) (x env val nargs mode k : UInt64) :
+    Spent t0 m { M with x := x, env := env, val := val, nargs := nargs, mode := mode, k := k } :=
+  ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl, hs.regs.trans rfl, hs.top_le, hs.noSyms, hs.plain,
+    hs.status, hs.full⟩
 
-theorem write (hs : Spent t0 m B M) (i : Nat) (s : Slot)
-    (hk : (¬ kindByte s.kind = K_SYMBOL ∧ NoLink (kindByte s.kind)) ∨
-      s.kind = (M.heap[i]!).kind) :
-    Spent t0 m B { M with heap := M.heap.set! i s } := by
-  refine ⟨inv_set hs.inv i s, hs.regs.trans rfl, hs.top_le, fun j hj hj' => ?_,
-    fun j hj hc => ?_, hs.status, hs.full, hs.bound⟩
+/-- No slot is on the free list. -/
+theorem freeSlots_nil (hs : Spent t0 m M) : freeSlots M = [] := by
+  have : M.nfree.toNat = 0 := by have := hs.full; unfold room at this; omega
+  unfold freeSlots; rw [this]; rfl
+
+theorem write (hs : Spent t0 m M) (i : Nat) (s : Slot)
+    (hk : (XPlain (kindByte s.kind) ∧ s.kind &&& MARKED = 0) ∨ s.kind = (M.heap[i]!).kind) :
+    Spent t0 m { M with heap := M.heap.set! i s } := by
+  have hmk : i < M.top.toNat → s.kind &&& MARKED = 0 := fun hi => by
+    rcases hk with hk | hk
+    · exact hk.2
+    · rw [hk]; exact hs.inv.unmarked i hi
+  refine ⟨inv_set hs.inv (by rw [hs.freeSlots_nil]; exact List.not_mem_nil) hmk,
+    hs.regs.trans rfl, hs.top_le, fun j hj hj' => ?_, fun j hU hc => ?_, hs.status, hs.full⟩
   · show kindByte ((M.heap.set! i s)[j]!).kind ≠ K_SYMBOL
     by_cases hsz : i < M.heap.size
     · rw [set_get hsz]
       by_cases e : j = i
-      · rw [if_pos e]
+      · rw [ite_eq_left e]
+        rcases hk with hk | hk
+        · exact hk.1.1
+        · rw [hk, ← e]; exact hs.noSyms j hj hj'
+      · rw [ite_eq_right e]; exact hs.noSyms j hj hj'
+    · rw [set_get_out hsz]; exact hs.noSyms j hj hj'
+  · show XPlain (kindByte ((M.heap.set! i s)[j]!).kind)
+    obtain ⟨h1, h2, h3⟩ := hU
+    change kindByte ((M.heap.set! i s)[j]!).kind ≠ 0 at h3
+    change ¬ (Used m.heap m.top.toNat j ∧ ((M.heap.set! i s)[j]!).kind = (m.heap[j]!).kind) at hc
+    by_cases hsz : i < M.heap.size
+    · rw [set_get hsz] at h3 hc ⊢
+      by_cases e : j = i
+      · rw [ite_eq_left e] at h3 hc ⊢
         rcases hk with hk | hk
         · exact hk.1
-        · rw [hk, ← e]; exact hs.noSyms j hj hj'
-      · rw [if_neg e]; exact hs.noSyms j hj hj'
-    · rw [set_get_out hsz]; exact hs.noSyms j hj hj'
-  · show NoLink (kindByte ((M.heap.set! i s)[j]!).kind)
-    change j < M.top.toNat at hj
-    change m.top.toNat ≤ j ∨ ((M.heap.set! i s)[j]!).kind ≠ (m.heap[j]!).kind at hc
-    by_cases hsz : i < M.heap.size
-    · rw [set_get hsz] at hc ⊢
-      by_cases e : j = i
-      · rw [if_pos e] at hc ⊢
-        rcases hk with hk | hk
-        · exact hk.2
-        · rw [hk] at hc ⊢; rw [← e] at hc ⊢; exact hs.plain j hj hc
-      · rw [if_neg e] at hc ⊢; exact hs.plain j hj hc
-    · rw [set_get_out hsz] at hc ⊢; exact hs.plain j hj hc
+        · rw [hk] at h3 hc ⊢; rw [← e] at h3 hc ⊢; exact hs.plain j ⟨h1, h2, h3⟩ hc
+      · rw [ite_eq_right e] at h3 hc ⊢; exact hs.plain j ⟨h1, h2, h3⟩ hc
+    · rw [set_get_out hsz] at h3 hc ⊢; exact hs.plain j ⟨h1, h2, h3⟩ hc
 
-theorem setA (hs : Spent t0 m B M) (v w : UInt64) : Spent t0 m B (Machine.setA M v w) :=
+theorem setA (hs : Spent t0 m M) (v w : UInt64) : Spent t0 m (Machine.setA M v w) :=
   hs.write _ _ (Or.inr rfl)
 
-theorem setB (hs : Spent t0 m B M) (v w : UInt64) : Spent t0 m B (Machine.setB M v w) :=
+theorem setB (hs : Spent t0 m M) (v w : UInt64) : Spent t0 m (Machine.setB M v w) :=
   hs.write _ _ (Or.inr rfl)
 
-theorem setC (hs : Spent t0 m B M) (v w : UInt64) : Spent t0 m B (Machine.setC M v w) :=
+theorem setC (hs : Spent t0 m M) (v w : UInt64) : Spent t0 m (Machine.setC M v w) :=
   hs.write _ _ (Or.inr rfl)
 
-theorem setD (hs : Spent t0 m B M) (v w : UInt64) : Spent t0 m B (Machine.setD M v w) :=
+theorem setD (hs : Spent t0 m M) (v w : UInt64) : Spent t0 m (Machine.setD M v w) :=
   hs.write _ _ (Or.inr rfl)
 
-theorem setCount (hs : Spent t0 m B M) (fr sub n : UInt64) (hsub : sub < 65536 := by decide) :
-    Spent t0 m B (Machine.setCount M fr sub n) :=
-  hs.write _ _ (Or.inl (by
-    show ¬ kindByte (mkKind K_FRAME sub n) = _ ∧ NoLink (kindByte (mkKind K_FRAME sub n))
-    rw [kindByte_frame sub n hsub]; decide))
+theorem setCount (hs : Spent t0 m M) (fr sub n : UInt64) (hsub : sub < 65536 := by decide) :
+    Spent t0 m (Machine.setCount M fr sub n) :=
+  hs.write _ _ (Or.inl ⟨(NewKind.frame sub n hsub).plain, mkKind_and_marked (by decide) hsub⟩)
 
-theorem node (hs : Spent t0 m B M) (sub a b c : UInt64) :
-    Spent t0 m B (Machine.node M sub a b c) := hs.alloc _ _ _ _ _
+theorem node (hs : Spent t0 m M) (sub a b c : UInt64) :
+    Spent t0 m (Machine.node M sub a b c) := hs.alloc _ _ _ _ _
 
-theorem pushFrame (hs : Spent t0 m B M) (sub b c d : UInt64) :
-    Spent t0 m B (Machine.pushFrame M sub b c d) := by
+theorem pushFrame (hs : Spent t0 m M) (sub b c d : UInt64) :
+    Spent t0 m (Machine.pushFrame M sub b c d) := by
   rw [pushFrame_eq]; exact (hs.alloc _ _ _ _ _).upd _ _ _ _ _ _
 
-theorem pushFrameN (hs : Spent t0 m B M) (sub n b c d : UInt64) :
-    Spent t0 m B (Machine.pushFrameN M sub n b c d) := (hs.alloc _ _ _ _ _).upd _ _ _ _ _ _
+theorem pushFrameN (hs : Spent t0 m M) (sub n b c d : UInt64) :
+    Spent t0 m (Machine.pushFrameN M sub n b c d) := (hs.alloc _ _ _ _ _).upd _ _ _ _ _ _
 
-theorem ite {c : Prop} [Decidable c] {M1 M2 : Machine} (h1 : c → Spent t0 m B M1)
-    (h2 : ¬ c → Spent t0 m B M2) : Spent t0 m B (if c then M1 else M2) := by
+theorem ite {c : Prop} [Decidable c] {M1 M2 : Machine} (h1 : c → Spent t0 m M1)
+    (h2 : ¬ c → Spent t0 m M2) : Spent t0 m (if c then M1 else M2) := by
   by_cases e : c
   · rw [if_pos e]; exact h1 e
   · rw [if_neg e]; exact h2 e
 
 /-- The outcome *out of space* as an end of the expansion. -/
 theorem xend {tc cost : Nat} {σ : List Var} {r : Except SyntaxError Expr}
-    (hs : Spent t0 m B M) (hB : B < m.top.toNat + cost) : XEnd t0 tc m M σ cost r := by
-  have hc : M.cap = m.cap := hs.regs.cap
-  have : M.cap.toNat ≤ M.top.toNat := by
-    have := hs.full; simp only [UInt64.lt_iff_toNat_lt] at this; omega
-  refine ⟨hs.inv, hs.regs, hs.top_le, hs.noSyms, hs.plain, Or.inl ⟨hs.status, ?_⟩⟩
-  rw [← hc]; have := hs.bound; omega
+    (hs : Spent t0 m M) (hroom : room m < cost) : XEnd t0 tc m M σ cost r :=
+  ⟨hs.inv, hs.regs, hs.top_le, hs.noSyms, hs.plain, Or.inl ⟨hs.status, hroom⟩⟩
 
 end Spent
 
 /-! ## Sequencing a subexpansion -/
 
 /-- The owner's end after a subexpansion from `M`, which extends the owner's start `m`: the
-subexpansion's outcome *out of space* and its errors end the owner, and its code continues it. -/
+subexpansion's outcome *out of space* and its errors end the owner, and its code continues it.
+The slots that the owner allocated before `M` and the subexpansion's cost fit in the owner's. -/
 theorem XEnd.bind {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc : Nat} {m M M' : Machine}
     {σ σ' : List Var} {c cost : Nat} {r R : Except SyntaxError Expr}
-    (hx : XExt m M) (he : XEnd t0 tc M M' σ' c r) (hc : M.top.toNat + c ≤ m.top.toNat + cost)
+    (hx : XExt m M) (he : XEnd t0 tc M M' σ' c r) (hc : room m + c ≤ room M + cost)
     (herr : ∀ err, r = .error err → R = .error err)
     (hok : ∀ e, r = .ok e → M'.status = 0 → M'.mode = EXPANDED → M'.k = M.k → XExt m M' →
-      (∀ i < M.top.toNat, M'.heap[i]! = M.heap[i]!) → M'.top.toNat ≤ M.top.toNat + c →
-      CodeRep M'.heap M.top.toNat M'.top.toNat (ExpConst M'.heap tc) σ' M'.val e →
+      (∀ i, Used M.heap M.top.toNat i → M'.heap[i]! = M.heap[i]!) → room M ≤ room M' + c →
+      CodeRep M'.heap M.top.toNat (NewIn M M') (ExpConst M'.heap tc) σ' M'.val e →
       ∃ n m'', Reach names src n M' m'' ∧ XEnd t0 tc m m'' σ cost R) :
     ∃ n m'', Reach names src n M' m'' ∧ XEnd t0 tc m m'' σ cost R := by
-  have hcap : M.cap = m.cap := hx.regs.cap
-  rcases he.out with ⟨hst, hlt⟩ | ⟨e, hr, hst, hmode, hk, htop, hag, hkinds, hcode⟩ |
+  rcases he.out with ⟨hst, hlt⟩ | ⟨e, hr, hst, hmode, hk, hroom, hag, hkinds, hcode⟩ |
       ⟨err, hr, hst, hag, hsyn⟩
-  · refine ⟨0, M', .refl _, he.inv, hx.regs.trans he.regs, le_trans hx.top he.top_le,
-      he.noSyms, hx.plain_trans he.plain, Or.inl ⟨hst, ?_⟩⟩
-    rw [← hcap]; omega
-  · refine hok e hr hst hmode hk ⟨he.inv, hst, le_trans hx.top he.top_le, fun i hi => ?_,
-      fun i hi hi' => ?_, hx.regs.trans he.regs⟩ hag htop hcode
-    · rw [hag i (by have := hx.top; omega)]; exact hx.agree i hi
-    · by_cases e' : i < M.top.toNat
-      · rw [hag i e']; exact hx.kinds i hi e'
-      · exact hkinds i (by omega) hi'
+  · exact ⟨0, M', .refl _, he.inv, hx.regs.trans he.regs, le_trans hx.top he.top_le,
+      he.noSyms, hx.plain_trans he.plain, Or.inl ⟨hst, by omega⟩⟩
+  · exact hok e hr hst hmode hk
+      (hx.trans ⟨he.inv, hst, he.top_le, hag, hkinds, he.regs⟩) hag hroom hcode
   · refine ⟨0, M', .refl _, he.inv, hx.regs.trans he.regs, le_trans hx.top he.top_le,
       he.noSyms, hx.plain_trans he.plain, Or.inr (Or.inr ⟨err, herr err hr, hst, fun i hi => ?_,
         hsyn⟩)⟩
-    rw [hag i (by have := hx.top; omega)]; exact hx.agree i hi
+    rw [hag i (hx.used hi), hx.agree i hi]
 
 /-- The end of an expansion whose last step returns the code `v` above the start's frames. -/
 theorem XEnd.ok {t0 tc : Nat} {m M : Machine} {σ : List Var} {cost : Nat} {e : Expr}
-    (hns : ∀ i, t0 ≤ i → i < m.top.toNat → kindByte (m.heap[i]!).kind ≠ K_SYMBOL)
+    (ht0 : 1 ≤ t0) (hns : ∀ i, t0 ≤ i → i < m.top.toNat → kindByte (m.heap[i]!).kind ≠ K_SYMBOL)
     (hx : XExt m M) (hmode : M.mode = EXPANDED) (hk : M.k = m.k)
-    (hcost : M.top.toNat ≤ m.top.toNat + cost)
-    (hcode : CodeRep M.heap m.top.toNat M.top.toNat (ExpConst M.heap tc) σ M.val e) :
+    (hcost : room m ≤ room M + cost)
+    (hcode : CodeRep M.heap m.top.toNat (NewIn m M) (ExpConst M.heap tc) σ M.val e) :
     XEnd t0 tc m M σ cost (.ok e) :=
-  ⟨hx.inv, hx.regs, hx.top, fun i h1 h2 => hx.noSyms hns i h1 h2, hx.plain,
+  ⟨hx.inv, hx.regs, hx.top, fun i h1 h2 => hx.noSyms ht0 hns i h1 h2, hx.plain,
     Or.inr (Or.inl ⟨e, rfl, hx.live, hmode, hk, hcost, hx.agree, hx.kinds, hcode⟩)⟩
 
 /-- The end of an expansion whose last step signals a syntax error. -/
 theorem XEnd.error {t0 tc : Nat} {m M : Machine} {σ : List Var} {cost : Nat} {err : SyntaxError}
-    (hns : ∀ i, t0 ≤ i → i < m.top.toNat → kindByte (m.heap[i]!).kind ≠ K_SYMBOL)
+    (ht0 : 1 ≤ t0) (hns : ∀ i, t0 ≤ i → i < m.top.toNat → kindByte (m.heap[i]!).kind ≠ K_SYMBOL)
     (hx : XExt m M) (entry detail : UInt64) (hne : S_SYNTAX + entry ≠ 0)
     (he : SynErr M.heap M.top.toNat (S_SYNTAX + entry) detail err) :
     XEnd t0 tc m (syntaxError M entry detail) σ cost (.error err) := by
   have e : syntaxError M entry detail =
       { M with status := S_SYNTAX + entry, detail := detail, mode := DONE } := fail_eq hx.live _ _
   rw [e]
-  exact ⟨hx.inv.of_eq rfl rfl rfl rfl rfl rfl rfl, hx.regs.trans rfl, hx.top,
-    fun i h1 h2 => hx.noSyms hns i h1 h2, hx.plain, Or.inr (Or.inr ⟨err, rfl, hne, hx.agree, he⟩)⟩
+  exact ⟨hx.inv.of_eq rfl rfl rfl rfl rfl rfl, hx.regs.trans rfl, hx.top,
+    fun i h1 h2 => hx.noSyms ht0 hns i h1 h2, hx.plain, Or.inr (Or.inr ⟨err, rfl, hne, hx.agree, he⟩)⟩
 
 /-! ## Data -/
 

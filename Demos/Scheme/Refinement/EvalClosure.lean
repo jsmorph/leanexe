@@ -11,8 +11,9 @@ an error.
 
 The machine allocates the rest list first, then the rest cell, then the cells of the fixed
 variables from the last, while the reference allocates the locations of the fixed variables first;
-the map of the new locations (`closureMap`) therefore places them out of the machine's order, and
-`MapOk.extend` states the invariant of the map for any such block of new field places. -/
+the map of the new locations (`closureMap`) therefore places them out of the machine's order, on
+the slots of the step's allocations, and `MapOk.extend` states the invariant of the map for any
+such block of new field places. -/
 
 namespace Demos.Scheme.Refinement
 
@@ -20,40 +21,17 @@ open Demos.Scheme.Machine
 open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env State Loc
   SyntaxError Prim Config Fault RunError)
 
-/-- A map that extends `φ` by field places on fresh slots from `t` below `t'`, injectively. -/
-theorem MapOk.extend {φ φ' : LocMap} {t t' : Nat} (hφ : MapOk φ t) (hsub : φ.Sub φ')
-    (hnew : ∀ l p, φ' l = some p → φ l = none → ∃ i f, p = .field i f ∧ t ≤ i ∧ i < t')
+/-- A map that extends `φ` by field places on slots that were not in use and are in use after the
+step, injectively. -/
+theorem MapOk.extend {φ φ' ψ : LocMap} {h h' : Array Slot} {t t' : Nat} (hφ : MapOk φ h t)
+    (hsub : φ.Sub φ')
+    (hnew : ∀ l p, φ' l = some p → φ l = none → ∃ i f, p = .field i f ∧ ¬ Used h t i ∧
+      Used h' t' i)
     (hinj : ∀ l l' p, φ' l = some p → φ' l' = some p → φ l = none → φ l' = none → l = l')
-    (ht : t ≤ t') : MapOk φ' t' := by
-  have hold : ∀ l p, φ' l = some p → φ l = some p ∨ φ l = none := fun l p e => by
-    cases e' : φ l with
-    | none => exact Or.inr rfl
-    | some q => rw [hsub l q e'] at e; exact Or.inl (by rw [e])
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · intro a b p ha hb
-    rcases hold a p ha with ha' | ha' <;> rcases hold b p hb with hb' | hb'
-    · exact hφ.inj a b p ha' hb'
-    · obtain ⟨i, f, rfl, hi, _⟩ := hnew b _ hb hb'
-      have := hφ.below a _ i ha' rfl; omega
-    · obtain ⟨i, f, rfl, hi, _⟩ := hnew a _ ha ha'
-      have := hφ.below b _ i hb' rfl; omega
-    · exact hinj a b p ha hb ha' hb'
-  · intro a p i e hp
-    rcases hold a p e with e' | e'
-    · have := hφ.below a p i e' hp; omega
-    · obtain ⟨j, f, rfl, _, hj⟩ := hnew a _ e e'
-      cases hp; exact hj
-  · intro a b i f k ha hb
-    rcases hold b _ hb with hb' | hb'
-    · rcases hold a _ ha with ha' | ha'
-      · exact hφ.sep a b i f k ha' hb'
-      · obtain ⟨j, g, e, hj, _⟩ := hnew a _ ha ha'
-        cases e
-        have := hφ.below b _ i hb' rfl; omega
-    · obtain ⟨j, g, e, _, _⟩ := hnew b _ hb hb'
-      cases e
-  · intro p c hp
-    exact hsub _ _ (hφ.prims p c hp)
+    (hk : Keep ψ h t h') (ht : t ≤ t') : MapOk φ' h' t' :=
+  hφ.grow hk ht hsub (fun l p e e' => by
+    obtain ⟨i, f, rfl, h1, h2⟩ := hnew l p e e'
+    exact ⟨i, rfl, h1, h2, fun k h => by cases h⟩) hinj
 
 /-- The rest part of the values that a call appends to the store. -/
 def restCells : Option Var → Nat → List Val → List Val
@@ -90,110 +68,207 @@ theorem bindEnv_eq : ∀ (L : Nat) (fs : List Var) (r : Option Var) (vs : List V
     simp [List.range'_succ, Nat.add_assoc, Nat.add_comm 1]
   | L, x :: xs, r, [], ρ, h => by simp at h
 
-theorem FreshK.init {kd : UInt64} {h : Array Slot} {t : Nat} {acc : UInt64} {n : Nat}
-    {w : Nat → UInt64} (hf : FreshK kd h t acc (n + 1) w) : FreshK kd h t acc n w :=
+
+theorem FreshK.init {kd : UInt64} {h : Array Slot} {m : Machine} {acc : UInt64} {n : Nat}
+    {w : Nat → UInt64} (hf : FreshK kd h m acc (n + 1) w) : FreshK kd h m acc n w :=
   fun j hj => hf j (by omega)
 
-/-- Fresh cells from `t2`, the last allocated first, are the environment of the fixed variables
-before the environment at `acc`. -/
-theorem EnvRep.fresh {φ : LocMap} {h : Array Slot} {t' t2 : Nat} {acc : UInt64}
-    {w : Nat → UInt64} {ρt : Env} (htl : EnvRep φ h t' acc ρt) (hpos : 1 ≤ t2) :
-    ∀ (fs : List Var) (L : Nat), FreshK (mkKind K_CELL 0 0) h t2 acc fs.length w →
-      t2 + fs.length ≤ t' → t2 + fs.length ≤ 2 ^ 24 →
-      (∀ j < fs.length, φ (L + j) = some (.field (t2 + (fs.length - 1 - j)) 0)) →
-      EnvRep φ h t' (freshHead t2 acc fs.length) (fs.zip (List.range' L fs.length) ++ ρt)
+theorem FreshK.agree {kd : UInt64} {h h' : Array Slot} {m : Machine} {acc : UInt64} {n : Nat}
+    {w : Nat → UInt64} (hf : FreshK kd h m acc n w)
+    (hag : ∀ q < n, h'[Fresh m q]! = h[Fresh m q]!) : FreshK kd h' m acc n w :=
+  fun j hj => by rw [hag j hj]; exact hf j hj
+
+/-- Fresh cells at the slots of the first allocations from `m`, the last allocated first, are the
+environment of the fixed variables before the environment at `acc`. -/
+theorem EnvRep.fresh {φ : LocMap} {h : Array Slot} {t' : Nat} {m : Machine} {acc : UInt64}
+    {w : Nat → UInt64} {ρt : Env} (htl : EnvRep φ h t' acc ρt) (hm : Inv m) :
+    ∀ (fs : List Var) (L : Nat), FreshK (mkKind K_CELL 0 0) h m acc fs.length w →
+      fs.length ≤ room m → (∀ j < fs.length, Fresh m j < t') →
+      (∀ j < fs.length, φ (L + j) = some (.field (Fresh m (fs.length - 1 - j)) 0)) →
+      EnvRep φ h t' (freshHead m acc fs.length) (fs.zip (List.range' L fs.length) ++ ρt)
   | [], _, _, _, _, _ => htl
-  | x :: xs, L, hf, ht, h24, hφ => by
-    simp only [List.length_cons] at hf ht h24 hφ
+  | x :: xs, L, hf, hn, ht, hφ => by
+    simp only [List.length_cons] at hf hn ht hφ
     rw [List.length_cons, freshHead_succ, List.range'_succ, List.zip_cons_cons, List.cons_append]
     have hslot := hf xs.length (by omega)
-    refine .cons ⟨rfl, by omega, by omega, by omega⟩ (by rw [hslot]) ?_ ?_
+    refine .cons ⟨rfl, fresh_pos hm _, ht _ (by omega), fresh_lt24 hm (by omega)⟩
+      (by rw [hslot]) ?_ ?_
     · have := hφ 0 (by omega); simpa using this
     · rw [hslot, freshHead_eq]
-      exact EnvRep.fresh htl hpos xs (L + 1) hf.init (by omega) (by omega) fun j hj => by
-        have := hφ (j + 1) (by omega)
-        rw [show L + (j + 1) = L + 1 + j by omega,
-          show xs.length + 1 - 1 - (j + 1) = xs.length - 1 - j by omega] at this
-        exact this
+      exact EnvRep.fresh htl hm xs (L + 1) hf.init (by omega) (fun j hj => ht j (by omega))
+        fun j hj => by
+          have := hφ (j + 1) (by omega)
+          rw [show L + (j + 1) = L + 1 + j by omega,
+            show xs.length + 1 - 1 - (j + 1) = xs.length - 1 - j by omega] at this
+          exact this
 
-/-- Fresh pairs from `t` ending in `()`, whose fields are the places of the locations from `B`,
-are the reference's fresh list of `listTail`. -/
-theorem ValRep.restList {φ : LocMap} {h : Array Slot} {t' : Nat} {T : TopRel} {t B p : Nat}
-    {w : Nat → UInt64} (hf : FreshK PAIRM h t NILV p w) (hpos : 1 ≤ t) (ht : t + p ≤ t')
-    (h24 : t + p ≤ 2 ^ 24)
-    (hφ : ∀ q < p, φ (B + 2 * q) = some (.field (t + q) 0) ∧
-      φ (B + 2 * q + 1) = some (.field (t + q) 1)) :
-    ∀ q ≤ p, ValRep φ h t' T (freshHead t NILV q) (pairVal B .nil q)
+/-- Fresh pairs at the slots of the first allocations from `m`, ending in `()`, whose fields are the
+places of the locations from `B`, are the reference's fresh list of `listTail`. -/
+theorem ValRep.restList {φ : LocMap} {h : Array Slot} {t' : Nat} {T : TopRel} {m : Machine}
+    {B p : Nat} {w : Nat → UInt64} (hf : FreshK PAIRM h m NILV p w) (hm : Inv m)
+    (hn : p ≤ room m) (ht : ∀ q < p, Fresh m q < t')
+    (hφ : ∀ q < p, φ (B + 2 * q) = some (.field (Fresh m q) 0) ∧
+      φ (B + 2 * q + 1) = some (.field (Fresh m q) 1)) :
+    ∀ q ≤ p, ValRep φ h t' T (freshHead m NILV q) (pairVal B .nil q)
   | 0, _ => .nil
   | q + 1, hq => by
     rw [freshHead_succ]
     have hslot := hf q (by omega)
-    refine .pair ⟨rfl, by omega, by omega, by omega⟩ (m := true) (by rw [hslot]; rfl) ?_ ?_
-    · simpa using (hφ q (by omega)).1
-    · simpa using (hφ q (by omega)).2
+    unfold pairVal
+    rw [if_neg (by omega), Nat.add_sub_cancel]
+    exact .pair (m := true) ⟨rfl, fresh_pos hm q, ht q (by omega), fresh_lt24 hm (by omega)⟩
+      (by rw [hslot]; rfl) (hφ q (by omega)).1 (hφ q (by omega)).2
 
-/-- The places of a call's new locations: the fixed variables' cells from `t2`, the last first;
-the rest list's pairs from `t`; and the rest variable's cell at `t + p`. -/
-def closureMap (φ : LocMap) (L n p t t2 : Nat) (hasRest : Bool) : LocMap := fun (l : Nat) =>
-  if L ≤ l ∧ l < L + n then some (.field (t2 + (n - 1 - (l - L))) 0)
-  else if hasRest ∧ L + n ≤ l ∧ l < L + n + 2 * p then
-    some (.field (t + (l - (L + n)) / 2) ⟨(l - (L + n)) % 2, by omega⟩)
-  else if hasRest ∧ l = L + n + 2 * p then some (.field (t + p) 0)
-  else φ l
+/-- The places of a call's new locations, on the slots of the step's allocations from `m`: the
+rest list's pairs first, then the rest variable's cell, then from the `d`-th allocation the cells
+of the fixed variables, the last variable's first. -/
+def closureMap (φ : LocMap) (m : Machine) (L n p d : Nat) (hasRest : Bool) : LocMap :=
+  fun (l : Nat) =>
+    if L ≤ l ∧ l < L + n then some (.field (Fresh m (n - 1 - (l - L) + d)) 0)
+    else if hasRest ∧ L + n ≤ l ∧ l < L + n + 2 * p then
+      some (.field (Fresh m ((l - (L + n)) / 2)) (if (l - (L + n)) % 2 = 0 then 0 else 1))
+    else if hasRest ∧ l = L + n + 2 * p then some (.field (Fresh m p) 0)
+    else φ l
 
-theorem closureMap_inj {φ : LocMap} {L n p t t2 : Nat} {hasRest : Bool}
-    (ht2 : t2 = t + p + (if hasRest then 1 else 0)) :
-    ∀ (a b : Nat) (q : Place), closureMap φ L n p t t2 hasRest a = some q →
-      closureMap φ L n p t t2 hasRest b = some q → φ a = none → φ b = none → a = b := by
-  intro a b q ha hb ha' hb'
-  have e2 := ha.trans hb.symm
-  unfold closureMap at e2 ha hb
-  cases hasRest with
-  | false =>
-    simp only [Bool.false_eq_true, false_and, if_false] at e2 ha hb ht2
-    split_ifs at e2 ha hb with h1 h2
-    · simp only [Option.some.injEq, Place.field.injEq] at e2; have := e2.1; omega
-    · rw [hb] at hb'; cases hb'
-    · rw [ha] at ha'; cases ha'
-    · rw [ha] at ha'; cases ha'
-  | true =>
-    simp only [true_and, if_true] at e2 ha hb ht2
-    split_ifs at e2 ha hb <;>
-      first
-      | (rw [ha] at ha'; cases ha')
-      | (rw [hb] at hb'; cases hb')
-      | (simp only [Option.some.injEq, Place.field.injEq, Fin.ext_iff, Fin.val_zero] at e2; omega)
+theorem closureMap_cases (φ : LocMap) (m : Machine) (L n p d : Nat) (b : Bool) (l : Nat) :
+    ((l < L ∨ (L + n ≤ l ∧ (b = true → L + n + 2 * p + 1 ≤ l))) ∧
+      closureMap φ m L n p d b l = φ l) ∨
+    (∃ j, j < n ∧ l = L + j ∧
+      closureMap φ m L n p d b l = some (.field (Fresh m (n - 1 - j + d)) 0)) ∨
+    (b = true ∧ ∃ q, q < p ∧
+      ((l = L + n + 2 * q ∧ closureMap φ m L n p d b l = some (.field (Fresh m q) 0)) ∨
+       (l = L + n + 2 * q + 1 ∧ closureMap φ m L n p d b l = some (.field (Fresh m q) 1)))) ∨
+    (b = true ∧ l = L + n + 2 * p ∧ closureMap φ m L n p d b l = some (.field (Fresh m p) 0)) := by
+  by_cases h1 : L ≤ l ∧ l < L + n
+  · right; left
+    refine ⟨l - L, by omega, by omega, ?_⟩
+    unfold closureMap; rw [if_pos h1]
+  · cases b with
+    | false =>
+      left
+      refine ⟨?_, ?_⟩
+      · rcases Nat.lt_or_ge l L with h | h
+        · exact Or.inl h
+        · exact Or.inr ⟨by omega, fun h' => absurd h' Bool.false_ne_true⟩
+      · unfold closureMap
+        rw [if_neg h1, if_neg (fun ⟨h, _⟩ => Bool.false_ne_true h),
+          if_neg (fun ⟨h, _⟩ => Bool.false_ne_true h)]
+    | true =>
+      by_cases h2 : L + n ≤ l ∧ l < L + n + 2 * p
+      · right; right; left
+        refine ⟨rfl, (l - (L + n)) / 2, by omega, ?_⟩
+        unfold closureMap
+        rw [if_neg h1, if_pos (show true = true ∧ L + n ≤ l ∧ l < L + n + 2 * p from ⟨rfl, h2⟩)]
+        by_cases h3 : (l - (L + n)) % 2 = 0
+        · left; rw [if_pos h3]; exact ⟨by omega, rfl⟩
+        · right; rw [if_neg h3]; exact ⟨by omega, rfl⟩
+      · by_cases h3 : l = L + n + 2 * p
+        · right; right; right
+          refine ⟨rfl, h3, ?_⟩
+          unfold closureMap
+          rw [if_neg h1, if_neg (fun ⟨_, h⟩ => h2 h),
+            if_pos (show true = true ∧ l = L + n + 2 * p from ⟨rfl, h3⟩)]
+        · left
+          refine ⟨?_, ?_⟩
+          · rcases Nat.lt_or_ge l L with h | h
+            · exact Or.inl h
+            · exact Or.inr ⟨by omega, fun _ => by omega⟩
+          · unfold closureMap
+            rw [if_neg h1, if_neg (fun ⟨_, h⟩ => h2 h), if_neg (fun ⟨_, h⟩ => h3 h)]
 
-theorem closureMap_ok {φ : LocMap} {L n p t t2 : Nat} {hasRest : Bool} {h : Array Slot}
-    (hφ : MapOk φ t) (hL : ∀ l : Nat, L ≤ l → φ l = none)
-    (ht2 : t2 = t + p + (if hasRest then 1 else 0)) :
-    MapOk (closureMap φ L n p t t2 hasRest) (t2 + n) ∧
-      Grows φ (closureMap φ L n p t t2 hasRest) h t := by
-  have hsub : φ.Sub (closureMap φ L n p t t2 hasRest) := fun (l : Nat) q e => by
+theorem closureMap_old {φ : LocMap} {m : Machine} {L n p d : Nat} {b : Bool} {l : Nat}
+    (hl : l < L) : closureMap φ m L n p d b l = φ l := by
+  rcases closureMap_cases φ m L n p d b l with ⟨_, h⟩ | ⟨j, _, e, _⟩ | ⟨_, q, _, ⟨e, _⟩ | ⟨e, _⟩⟩ |
+    ⟨_, e, _⟩
+  · exact h
+  all_goals omega
+
+theorem closureMap_fixed {φ : LocMap} {m : Machine} {L n p d : Nat} {b : Bool} {j : Nat}
+    (hj : j < n) : closureMap φ m L n p d b (L + j) = some (.field (Fresh m (n - 1 - j + d)) 0) := by
+  rcases closureMap_cases φ m L n p d b (L + j) with ⟨h1, _⟩ | ⟨j', _, e, h⟩ |
+    ⟨_, q, _, ⟨e, _⟩ | ⟨e, _⟩⟩ | ⟨_, e, _⟩
+  · rcases h1 with h | ⟨h, _⟩ <;> omega
+  · rw [h, show j' = j by omega]
+  all_goals omega
+
+theorem closureMap_pair {φ : LocMap} {m : Machine} {L n p d : Nat} {b : Bool} (hb : b = true)
+    {q : Nat} (hq : q < p) :
+    closureMap φ m L n p d b (L + n + 2 * q) = some (.field (Fresh m q) 0) ∧
+      closureMap φ m L n p d b (L + n + 2 * q + 1) = some (.field (Fresh m q) 1) := by
+  constructor
+  · rcases closureMap_cases φ m L n p d b (L + n + 2 * q) with ⟨h1, _⟩ | ⟨j, _, e, _⟩ |
+      ⟨_, q', _, ⟨e, h⟩ | ⟨e, _⟩⟩ | ⟨_, e, _⟩
+    · rcases h1 with h | ⟨_, h⟩ <;> [omega; (have := h hb; omega)]
+    · omega
+    · rw [h, show q' = q by omega]
+    all_goals omega
+  · rcases closureMap_cases φ m L n p d b (L + n + 2 * q + 1) with ⟨h1, _⟩ | ⟨j, _, e, _⟩ |
+      ⟨_, q', _, ⟨e, _⟩ | ⟨e, h⟩⟩ | ⟨_, e, _⟩
+    · rcases h1 with h | ⟨_, h⟩ <;> [omega; (have := h hb; omega)]
+    · omega
+    · omega
+    · rw [h, show q' = q by omega]
+    · omega
+
+theorem closureMap_rest {φ : LocMap} {m : Machine} {L n p d : Nat} {b : Bool} (hb : b = true) :
+    closureMap φ m L n p d b (L + n + 2 * p) = some (.field (Fresh m p) 0) := by
+  rcases closureMap_cases φ m L n p d b (L + n + 2 * p) with ⟨h1, _⟩ | ⟨j, _, e, _⟩ |
+    ⟨_, q', _, ⟨e, _⟩ | ⟨e, _⟩⟩ | ⟨_, e, h⟩
+  · rcases h1 with h | ⟨_, h⟩ <;> [omega; (have := h hb; omega)]
+  · omega
+  · omega
+  · omega
+  · exact h
+
+/-- `closureMap` extends the map by places on the slots of the step's allocations from `m`, in use
+after the step, injectively. -/
+theorem closureMap_ok {φ : LocMap} {m M : Machine} {L n p d : Nat} {b : Bool} (hm : Inv m)
+    (hφ : MapOk φ m.heap m.top.toNat) (hL : ∀ l : Nat, L ≤ l → φ l = none)
+    (hd : b = true → p + 1 ≤ d) (hk : Keep φ m.heap m.top.toNat M.heap)
+    (ht : m.top.toNat ≤ M.top.toNat)
+    (hfix : ∀ j < n, Used M.heap M.top.toNat (Fresh m (j + d)))
+    (hrest : b = true → ∀ q ≤ p, Used M.heap M.top.toNat (Fresh m q)) :
+    MapOk (closureMap φ m L n p d b) M.heap M.top.toNat ∧
+      Grows φ (closureMap φ m L n p d b) m.heap m.top.toNat := by
+  have hsub : φ.Sub (closureMap φ m L n p d b) := fun (l : Nat) q e => by
     have hl : l < L := by
       by_contra hc; rw [hL l (by omega)] at e; cases e
-    unfold closureMap
-    rw [if_neg (show ¬ (L ≤ l ∧ l < L + n) by omega),
-      if_neg (show ¬ (hasRest = true ∧ L + n ≤ l ∧ l < L + n + 2 * p) by omega),
-      if_neg (show ¬ (hasRest = true ∧ l = L + n + 2 * p) by omega)]
-    exact e
-  have hnew : ∀ l q, closureMap φ L n p t t2 hasRest l = some q → φ l = none →
-      ∃ i f, q = .field i f ∧ t ≤ i ∧ i < t2 + n := by
-    intro (l : Nat) q e e'
-    unfold closureMap at e
-    split_ifs at e with h1 h2 h3
-    · cases e; exact ⟨_, _, rfl, by omega, by omega⟩
-    · cases e
-      rw [h2.1] at ht2; simp only [ite_true] at ht2
-      exact ⟨_, _, rfl, by omega, by omega⟩
-    · cases e
-      rw [h3.1] at ht2; simp only [ite_true] at ht2
-      exact ⟨_, _, rfl, by omega, by omega⟩
-    · rw [e] at e'; cases e'
-  refine ⟨hφ.extend hsub hnew ?_ (by omega), hsub, fun l q e e' i hi => Or.inl ?_⟩
-  · exact closureMap_inj ht2
-  · obtain ⟨i', f, rfl, hi', _⟩ := hnew l q e e'
-    cases hi; exact hi'
+    rw [closureMap_old hl]; exact e
+  have hnew : ∀ (l : Nat) pl, closureMap φ m L n p d b l = some pl → φ l = none →
+      ∃ x f, pl = .field (Fresh m x) f ∧ Used M.heap M.top.toNat (Fresh m x) ∧
+        ((∃ j, j < n ∧ l = L + j ∧ x = n - 1 - j + d ∧ f.val = 0) ∨
+         (b = true ∧ x < p ∧ ((l = L + n + 2 * x ∧ f.val = 0) ∨ (l = L + n + 2 * x + 1 ∧ f.val = 1))) ∨
+         (b = true ∧ x = p ∧ l = L + n + 2 * p ∧ f.val = 0)) := by
+    intro l pl e e'
+    rcases closureMap_cases φ m L n p d b l with ⟨_, h⟩ | ⟨j, hj, e1, h⟩ |
+      ⟨hb, q, hq, ⟨e1, h⟩ | ⟨e1, h⟩⟩ | ⟨hb, e1, h⟩
+    · rw [h] at e; rw [e] at e'; cases e'
+    · rw [h] at e; cases e
+      exact ⟨_, _, rfl, hfix (n - 1 - j) (by omega), Or.inl ⟨j, hj, e1, rfl, rfl⟩⟩
+    · rw [h] at e; cases e
+      exact ⟨q, 0, rfl, hrest hb q (by omega), Or.inr (Or.inl ⟨hb, hq, Or.inl ⟨e1, rfl⟩⟩)⟩
+    · rw [h] at e; cases e
+      exact ⟨q, 1, rfl, hrest hb q (by omega), Or.inr (Or.inl ⟨hb, hq, Or.inr ⟨e1, rfl⟩⟩)⟩
+    · rw [h] at e; cases e
+      exact ⟨p, 0, rfl, hrest hb p le_rfl, Or.inr (Or.inr ⟨hb, rfl, e1, rfl⟩)⟩
+  refine ⟨hφ.grow hk ht hsub (fun l pl e e' => ?_) (fun (l l' : Nat) pl e e' h1 h2 => ?_), hsub,
+    fun l pl e e' i hi => Or.inl ?_⟩
+  · obtain ⟨x, f, rfl, hu, -⟩ := hnew l pl e e'
+    exact ⟨_, rfl, fresh_not_used hm x, hu, fun k h => by cases h⟩
+  · obtain ⟨x, f, rfl, -, hc⟩ := hnew l _ e h1
+    obtain ⟨y, g, hp, -, hc'⟩ := hnew l' _ e' h2
+    injection hp with hxy hfg
+    have hx := fresh_inj hm hxy
+    have hf := congrArg Fin.val hfg
+    show @Eq Nat l l'
+    rcases hc with ⟨j, hj, e1, e2, e3⟩ | ⟨hb, hx', ⟨e1, e3⟩ | ⟨e1, e3⟩⟩ | ⟨hb, e2, e1, e3⟩ <;>
+    rcases hc' with ⟨j', hj', e1', e2', e3'⟩ | ⟨hb', hx'', ⟨e1', e3'⟩ | ⟨e1', e3'⟩⟩ |
+      ⟨hb', e2', e1', e3'⟩ <;>
+    first
+    | omega
+    | (have := hd ‹b = true›; omega)
+  · obtain ⟨x, f, rfl, -, -⟩ := hnew l pl e e'
+    cases hi; exact fresh_not_used hm x
 
 /-! ## The application of a closure -/
 
@@ -213,12 +288,13 @@ theorem ValRep.closure_inv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel}
   cases hv with
   | closure ho hk htag hc he => exact ⟨_, ho, hk, htag, hc, he⟩
 
-theorem CodeRep.lam_inv {h : Array Slot} {lo hi : Nat} {K : Nat → UInt64 → Const → Prop}
-    {σ : List Var} {w : UInt64} {fs : List Var} {r : Option Var} {body : List Expr} {last : Expr}
-    (hc : CodeRep h lo hi K σ w (.lam fs r body last)) :
-    ∃ q, CodeAt h lo hi w q C_LAMBDA ∧ (h[q]!).a = UInt64.ofNat fs.length ∧
+theorem CodeRep.lam_inv {h : Array Slot} {t : Nat} {N : Nat → Prop}
+    {K : Nat → UInt64 → Const → Prop} {σ : List Var} {w : UInt64} {fs : List Var}
+    {r : Option Var} {body : List Expr} {last : Expr}
+    (hc : CodeRep h t N K σ w (.lam fs r body last)) :
+    ∃ q, CodeAt h N w q C_LAMBDA ∧ (h[q]!).a = UInt64.ofNat fs.length ∧
       fs.length < 2 ^ 24 ∧ (h[q]!).b = (if r.isSome then 1 else 0) ∧
-      ChainRep h lo hi K (fs ++ r.toList ++ σ) (h[q]!).c (body ++ [last]) := by
+      ChainRep h t N K (fs ++ r.toList ++ σ) (h[q]!).c (body ++ [last]) := by
   cases hc with
   | lam hat hn hlen hr hch => exact ⟨_, hat, hn, hlen, hr, hch⟩
 
@@ -332,82 +408,79 @@ theorem getElem!_reverse_lt {α : Type} [Inhabited α] {l : List α} {j : Nat} (
 theorem slot_field0 (sl : Slot) (h : 0 < 4) : sl.field ⟨0, h⟩ = sl.a := rfl
 theorem slot_field1 (sl : Slot) (h : 1 < 4) : sl.field ⟨1, h⟩ = sl.b := rfl
 
-theorem closureMap_rest {φ : LocMap} {L n p t t2 : Nat} :
-    closureMap φ L n p t t2 true (L + n + 2 * p) = some (.field (t + p) 0) := by
-  simp [closureMap]
-
-theorem closureMap_fixed {φ : LocMap} {L n p t t2 : Nat} {b : Bool} {j : Nat} (hj : j < n) :
-    closureMap φ L n p t t2 b (L + j) = some (.field (t2 + (n - 1 - j)) 0) := by
-  simp [closureMap, hj]
-
-/-- The end of the application of a closure, after the machine's allocations of the rest list,
-the rest cell, and the cells of the fixed variables: the body runs in the new environment, whose
-locations `closureMap` places. -/
+/-- The end of the application of a closure, after the machine's allocations from `m`: the rest
+list's pairs and the rest cell, which end in `Mc`, then the cells of the fixed variables, which end
+in `M2`.  The body runs in the new environment, whose locations `closureMap` places. -/
 theorem closure_finish {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap}
-    {m M2 : Machine} {c : Config} {s : State} {fs : List Var} {r : Option Var} {body : List Expr}
-    {last : Expr} {ρ : Env} {args : List Val} {k : List Frame} {is : List Nat}
-    {cenv bw : UInt64} {t L p t2 : Nat} (ht : m.top.toNat = t) (hL : s.store.length = L)
-    (hp : args.length - fs.length = p) (ht2 : t2 = t + p + (if r.isSome then 1 else 0))
+    {m Mc M2 : Machine} {c : Config} {s : State} {fs : List Var} {r : Option Var}
+    {body : List Expr} {last : Expr} {ρ : Env} {args : List Val} {k : List Frame} {is : List Nat}
+    {cenv bw : UInt64} {L p d : Nat} (hL : s.store.length = L)
+    (hp : args.length - fs.length = p) (hd : d = p + (if r.isSome then 1 else 0))
     (hT : T.Stable) (he : EvalOk φ T m s)
     (hf2 : List.Forall₂ (fun i v => ValRep φ m.heap m.top.toNat T (m.heap[i]!).a v) is
       args.reverse)
-    (hfit : ArityFits fs r args.length) (hx : Ext m M2)
-    (htop2 : M2.top.toNat = t2 + fs.length) (hk2 : M2.k = m.k)
-    (hpairs : FreshK PAIRM M2.heap t NILV p (fun j => (m.heap[is[j]!]!).a))
+    (hfit : ArityFits fs r args.length) (hxc : Ext m Mc) (hac : Allocs m Mc d)
+    (hx2 : Ext Mc M2) (ha2 : Allocs Mc M2 fs.length) (hn2 : fs.length ≤ room Mc)
+    (hk2 : M2.k = m.k)
+    (hpairs : FreshK PAIRM Mc.heap m NILV p (fun j => (m.heap[is[j]!]!).a))
     (hcell : r.isSome = true →
-      M2.heap[t + p]! = ⟨mkKind K_CELL 0 0, freshHead t NILV p, cenv, 0, 0⟩)
-    (hcells : FreshK (mkKind K_CELL 0 0) M2.heap t2 (if r.isSome then ref (t + p) else cenv)
+      Mc.heap[Fresh m p]! = ⟨mkKind K_CELL 0 0, freshHead m NILV p, cenv, 0, 0⟩)
+    (hcells : FreshK (mkKind K_CELL 0 0) M2.heap Mc (if r.isSome then ref (Fresh m p) else cenv)
       fs.length (fun j => (m.heap[is[p + j]!]!).a))
     (henv0 : EnvRep φ m.heap m.top.toNat cenv ρ)
     (hbody : RunChain φ m.heap m.top.toNat (fs ++ r.toList ++ ρ.map Prod.fst) bw (body ++ [last]))
     (hk : KontRep φ m.heap m.top.toNat T m.k k)
-    (hcost : M2.top.toNat + 1 ≤ m.top.toNat + stepCost pc c) :
+    (hcost : room m + 1 ≤ room M2 + stepCost pc c) :
     StepEnd pc T φ m
-      (enterBody M2 bw (freshHead t2 (if r.isSome then ref (t + p) else cenv) fs.length)) c
+      (enterBody M2 bw (freshHead Mc (if r.isSome then ref (Fresh m p) else cenv) fs.length)) c
       (Demos.Scheme.Semantics.enterBody body last (bindEnv L fs r args ρ) k
         { s with store := s.store ++ bindCells L fs r args }) := by
   have hm := he.inv
   have hle : fs.length ≤ args.length := by rcases hfit with ⟨_, h⟩ | ⟨_, h⟩ <;> omega
   have hlenis : is.length = args.length := by rw [hf2.length_eq, List.length_reverse]
-  obtain ⟨hmap, hg0⟩ := closureMap_ok (h := m.heap) (L := L) (n := fs.length) (p := p) (t := t)
-    (t2 := t2) (hasRest := r.isSome) (by rw [← ht]; exact he.map)
-    (fun l hl => he.store.none_of_ge (by omega)) ht2
-  have hg : Grows φ (closureMap φ L fs.length p t t2 r.isSome) m.heap m.top.toNat := by
-    rw [ht]; exact hg0
+  have hxM : Ext m M2 := hxc.trans hx2
+  have hfr : ∀ q, Fresh Mc q = Fresh m (q + d) := hac.fresh
+  have hd1 : r.isSome = true → p + 1 ≤ d := fun hr => by rw [hd, hr]; simp
+  have hdp : p ≤ d := by rw [hd]; omega
+  have hroom : d ≤ room m := by have := hac.spent; omega
+  have hpU : ∀ q < p, Used Mc.heap Mc.top.toNat (Fresh m q) := fun q hq =>
+    ⟨fresh_pos hm q, hac.lt q (by omega), by
+      rw [hpairs q hq]; show kindByte PAIRM ≠ 0; decide⟩
+  have hcU : r.isSome = true → Used Mc.heap Mc.top.toNat (Fresh m p) := fun hr =>
+    ⟨fresh_pos hm p, hac.lt p (by have := hd1 hr; omega), by
+      rw [hcell hr]; show kindByte (mkKind K_CELL 0 0) ≠ 0; decide⟩
+  have hcsU : ∀ j < fs.length, Used M2.heap M2.top.toNat (Fresh Mc j) := fun j hj =>
+    ⟨fresh_pos hxc.inv j, ha2.lt j hj, by
+      rw [hcells j hj]; show kindByte (mkKind K_CELL 0 0) ≠ 0; decide⟩
+  have hfix : ∀ j < fs.length, Used M2.heap M2.top.toNat (Fresh m (j + d)) := fun j hj => by
+    rw [← hfr]; exact hcsU j hj
+  have hrestU : r.isSome = true → ∀ q ≤ p, Used M2.heap M2.top.toNat (Fresh m q) := by
+    intro hr q hq
+    rcases Nat.lt_or_ge q p with h | h
+    · exact hx2.used (hpU q h)
+    · rw [show q = p by omega]; exact hx2.used (hcU hr)
+  obtain ⟨hmap, hg⟩ := closureMap_ok (L := L) (n := fs.length) (p := p) (d := d) (b := r.isSome)
+    hm he.map (fun l hl => he.store.none_of_ge (by omega)) hd1 (hxM.keep φ) hxM.top hfix hrestU
+  have hpairs2 : ∀ q < p, M2.heap[Fresh m q]! = Mc.heap[Fresh m q]! := fun q hq =>
+    hx2.agree _ (hpU q hq)
+  have hcell2 : r.isSome = true → M2.heap[Fresh m p]! = Mc.heap[Fresh m p]! := fun hr =>
+    hx2.agree _ (hcU hr)
   obtain ⟨hcf, hcr, hcl, hclen⟩ := bindCells_get (L := L) hfit
   have hT' : ∀ w pending rest, T φ m.heap m.top.toNat w pending rest →
-      T (closureMap φ L fs.length p t t2 r.isSome) M2.heap M2.top.toNat w pending rest :=
-    fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ (hx.keep _) hg hx.top hr
+      T (closureMap φ m L fs.length p d r.isSome) M2.heap M2.top.toNat w pending rest :=
+    fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ (hxM.keep _) hg hxM.top hr
   have hval : ∀ {w : UInt64} {v : Val}, ValRep φ m.heap m.top.toNat T w v →
-      ValRep (closureMap φ L fs.length p t t2 r.isSome) M2.heap M2.top.toNat T w v :=
-    fun hv => hv.keep hT' (hx.keep _) hg hx.top
-  have hargv : ∀ j < args.length, ValRep (closureMap φ L fs.length p t t2 r.isSome) M2.heap
+      ValRep (closureMap φ m L fs.length p d r.isSome) M2.heap M2.top.toNat T w v :=
+    fun hv => hv.keep hT' (hxM.keep _) hg hxM.top
+  have hargv : ∀ j < args.length, ValRep (closureMap φ m L fs.length p d r.isSome) M2.heap
       M2.top.toNat T (m.heap[is[j]!]!).a args[args.length - 1 - j]! := fun j hj => by
     have := Forall₂.get hf2 j (by omega)
     rw [getElem!_reverse_lt (by omega)] at this
     exact hval this
-  have hφpair : r.isSome = true → ∀ q < p,
-      closureMap φ L fs.length p t t2 r.isSome (L + fs.length + 2 * q) = some (.field (t + q) 0) ∧
-      closureMap φ L fs.length p t t2 r.isSome (L + fs.length + 2 * q + 1) =
-        some (.field (t + q) 1) := by
-    intro hr q hq
-    constructor
-    · show (if _ then _ else _) = _
-      rw [if_neg (show ¬ (L ≤ L + fs.length + 2 * q ∧ L + fs.length + 2 * q < L + fs.length) by
-        omega), if_pos (show r.isSome = true ∧ L + fs.length ≤ L + fs.length + 2 * q ∧
-          L + fs.length + 2 * q < L + fs.length + 2 * p from ⟨hr, by omega, by omega⟩)]
-      simp only [Option.some.injEq, Place.field.injEq, Fin.ext_iff]; omega
-    · show (if _ then _ else _) = _
-      rw [if_neg (show ¬ (L ≤ L + fs.length + 2 * q + 1 ∧
-          L + fs.length + 2 * q + 1 < L + fs.length) by omega),
-        if_pos (show r.isSome = true ∧ L + fs.length ≤ L + fs.length + 2 * q + 1 ∧
-          L + fs.length + 2 * q + 1 < L + fs.length + 2 * p from ⟨hr, by omega, by omega⟩)]
-      simp only [Option.some.injEq, Place.field.injEq, Fin.ext_iff]; omega
-  have hrest : r.isSome = true → ∀ q ≤ p, ValRep (closureMap φ L fs.length p t t2 r.isSome)
-      M2.heap M2.top.toNat T (freshHead t NILV q) (pairVal (L + fs.length) .nil q) :=
-    fun hr => ValRep.restList hpairs (by have := hm.top_pos; omega)
-      (by have := hx.top; omega) (by have := hx.inv.top_le; have := hx.inv.cap_le; omega)
-      (hφpair hr)
+  have hrest : r.isSome = true → ∀ q ≤ p, ValRep (closureMap φ m L fs.length p d r.isSome)
+      M2.heap M2.top.toNat T (freshHead m NILV q) (pairVal (L + fs.length) .nil q) :=
+    fun hr => ValRep.restList (FreshK.agree hpairs hpairs2) hm (by omega)
+      (fun q hq => (hrestU hr q (by omega)).2.1) fun q hq => closureMap_pair hr hq
   have hread : ∀ l, L ≤ l → l - L < (bindCells L fs r args).length →
       ({ s with store := s.store ++ bindCells L fs r args } : State).read l =
         (bindCells L fs r args)[l - L]! := fun l h1 h2 => by
@@ -416,91 +489,86 @@ theorem closure_finish {pc : Prim → List Val → State → Nat} {T : TopRel} {
     rwa [hL, show L + (l - L) = l by omega] at this
   have hlen' : ({ s with store := s.store ++ bindCells L fs r args } : State).store.length =
       L + (bindCells L fs r args).length := by simp [hL]
-  have hnew : ∀ (l : Nat) q, closureMap φ L fs.length p t t2 r.isSome l = some q → φ l = none →
+  have hnew : ∀ (l : Nat) q, closureMap φ m L fs.length p d r.isSome l = some q → φ l = none →
       l < ({ s with store := s.store ++ bindCells L fs r args } : State).store.length ∧
-      PlaceVal (closureMap φ L fs.length p t t2 r.isSome) M2.heap M2.top.toNat T q
+      PlaceVal (closureMap φ m L fs.length p d r.isSome) M2.heap M2.top.toNat T q
         (({ s with store := s.store ++ bindCells L fs r args } : State).read l) ∧
-      ∀ i, q.slot = some i → m.top.toNat ≤ i := by
-    intro (l : Nat) q e e'
-    unfold closureMap at e
-    split_ifs at e with h1 h2 h3
-    · cases e
-      refine ⟨by rw [hlen', hclen]; omega, ?_, fun i hi => by
-        simp only [Place.slot, Option.some.injEq] at hi; omega⟩
-      have hj : fs.length - 1 - (l - L) < fs.length := by omega
-      show ValRep _ _ _ T (M2.heap[t2 + (fs.length - 1 - (l - L))]!).a _
-      rw [hcells _ hj, hread l (by omega) (by rw [hclen]; omega), hcf _ (by omega)]
-      have := hargv (p + (fs.length - 1 - (l - L))) (by omega)
-      rw [show args.length - 1 - (p + (fs.length - 1 - (l - L))) = l - L by omega] at this
+      ∀ i, q.slot = some i → ¬ Used m.heap m.top.toNat i := by
+    intro l q e e'
+    rcases closureMap_cases φ m L fs.length p d r.isSome l with ⟨_, h⟩ | ⟨j, hj, e1, h⟩ |
+      ⟨hr, q', hq', ⟨e1, h⟩ | ⟨e1, h⟩⟩ | ⟨hr, e1, h⟩
+    · rw [h] at e; rw [e] at e'; cases e'
+    · rw [h] at e; cases e
+      subst e1
+      refine ⟨by rw [hlen', hclen]; omega, ?_, fun i hi => by cases hi; exact fresh_not_used hm _⟩
+      show ValRep _ _ _ T ((M2.heap[Fresh m (fs.length - 1 - j + d)]!).field 0) _
+      rw [← hfr, hcells _ (by omega), hread (L + j) (by omega) (by rw [hclen]; omega),
+        show L + j - L = j by omega, hcf j hj]
+      have := hargv (p + (fs.length - 1 - j)) (by omega)
+      rw [show args.length - 1 - (p + (fs.length - 1 - j)) = j by omega] at this
       exact this
-    · cases e
-      have hr := h2.1
-      refine ⟨by rw [hlen', hclen, hr]; simp; omega, ?_, fun i hi => by
-        simp only [Place.slot, Option.some.injEq] at hi; omega⟩
-      have hq : (l - (L + fs.length)) / 2 < p := by omega
-      have hrd := hread l (by omega) (by rw [hclen, hr]; simp; omega)
-      rcases Nat.mod_two_eq_zero_or_one (l - (L + fs.length)) with hf0 | hf1
-      · have hfe : (⟨(l - (L + fs.length)) % 2, by omega⟩ : Fin 4) = ⟨0, by omega⟩ := Fin.ext hf0
-        rw [hfe]
-        show ValRep _ _ _ T (M2.heap[t + (l - (L + fs.length)) / 2]!).a _
-        rw [hpairs _ hq, hrd, show l - L = fs.length + 2 * ((l - (L + fs.length)) / 2) by omega,
-          (hcr hr _ (by omega)).1]
-        exact hargv ((l - (L + fs.length)) / 2) (by omega)
-      · have hfe : (⟨(l - (L + fs.length)) % 2, by omega⟩ : Fin 4) = ⟨1, by omega⟩ := Fin.ext hf1
-        rw [hfe]
-        show ValRep _ _ _ T (M2.heap[t + (l - (L + fs.length)) / 2]!).b _
-        rw [hpairs _ hq, hrd,
-          show l - L = fs.length + 2 * ((l - (L + fs.length)) / 2) + 1 by omega,
-          (hcr hr _ (by omega)).2]
-        show ValRep _ _ _ T (freshHead t NILV ((l - (L + fs.length)) / 2)) _
-        exact hrest hr _ (by omega)
-    · cases e
-      have hr := h3.1
-      refine ⟨by rw [hlen', hclen, hr]; simp; omega, ?_, fun i hi => by
-        simp only [Place.slot, Option.some.injEq] at hi; omega⟩
-      show ValRep _ _ _ T (M2.heap[t + p]!).a _
-      rw [hcell hr, hread l (by omega) (by rw [hclen, hr]; simp; omega),
-        show l - L = fs.length + 2 * (args.length - fs.length) by omega, hcl hr, hp]
+    · rw [h] at e; cases e
+      subst e1
+      refine ⟨by rw [hlen', hclen, hr]; simp; omega, ?_,
+        fun i hi => by cases hi; exact fresh_not_used hm _⟩
+      show ValRep _ _ _ T ((M2.heap[Fresh m q']!).field 0) _
+      rw [hpairs2 q' hq', hpairs q' hq',
+        hread (L + fs.length + 2 * q') (by omega) (by rw [hclen, hr]; simp; omega),
+        show L + fs.length + 2 * q' - L = fs.length + 2 * q' by omega, (hcr hr q' (by omega)).1]
+      exact hargv q' (by omega)
+    · rw [h] at e; cases e
+      subst e1
+      refine ⟨by rw [hlen', hclen, hr]; simp; omega, ?_,
+        fun i hi => by cases hi; exact fresh_not_used hm _⟩
+      show ValRep _ _ _ T ((M2.heap[Fresh m q']!).field 1) _
+      rw [hpairs2 q' hq', hpairs q' hq',
+        hread (L + fs.length + 2 * q' + 1) (by omega) (by rw [hclen, hr]; simp; omega),
+        show L + fs.length + 2 * q' + 1 - L = fs.length + 2 * q' + 1 by omega,
+        (hcr hr q' (by omega)).2]
+      show ValRep _ _ _ T (if q' = 0 then NILV else ref (Fresh m (q' - 1))) _
+      rw [freshHead_eq]
+      exact hrest hr q' (by omega)
+    · rw [h] at e; cases e
+      subst e1
+      refine ⟨by rw [hlen', hclen, hr]; simp; omega, ?_,
+        fun i hi => by cases hi; exact fresh_not_used hm _⟩
+      show ValRep _ _ _ T ((M2.heap[Fresh m p]!).field 0) _
+      rw [hcell2 hr, hcell hr, hread (L + fs.length + 2 * p) (by omega) (by rw [hclen, hr]; simp; omega),
+        show L + fs.length + 2 * p - L = fs.length + 2 * (args.length - fs.length) by omega,
+        hcl hr, hp]
       exact hrest hr p le_rfl
-    · rw [e] at e'; cases e'
-  have he' : EvalOk (closureMap φ L fs.length p t t2 r.isSome) T M2
+  have he' : EvalOk (closureMap φ m L fs.length p d r.isSome) T M2
       { s with store := s.store ++ bindCells L fs r args } :=
-    he.grow hT hx hg (by rw [htop2]; exact hmap) (List.prefix_append _ _) rfl hnew
-      fun (l : Nat) hl hn => by
-        unfold closureMap
-        rw [ite_eq_right (show ¬ (L ≤ l ∧ l < L + fs.length) by omega),
-          ite_eq_right
-            (show ¬ (r.isSome = true ∧ L + fs.length ≤ l ∧ l < L + fs.length + 2 * p) by omega),
-          ite_eq_right (show ¬ (r.isSome = true ∧ l = L + fs.length + 2 * p) by omega)]
-        exact hn
+    he.grow hT hxM hg hmap (List.prefix_append _ _) rfl hnew
+      fun (l : Nat) hl hn => by rw [closureMap_old (by omega)]; exact hn
   have hsub := hg.1
-  have hkeep := hx.keep (closureMap φ L fs.length p t t2 r.isSome)
-  have h24 : t2 + fs.length ≤ 2 ^ 24 := by
-    have := hx.inv.top_le; have := hx.inv.cap_le; omega
-  have htl : EnvRep (closureMap φ L fs.length p t t2 r.isSome) M2.heap M2.top.toNat
-      (if r.isSome then ref (t + p) else cenv)
+  have hkeep := hxM.keep (closureMap φ m L fs.length p d r.isSome)
+  have htl : EnvRep (closureMap φ m L fs.length p d r.isSome) M2.heap M2.top.toNat
+      (if r.isSome then ref (Fresh m p) else cenv)
       (bindEnv (L + fs.length) [] r (args.drop fs.length) ρ) := by
-    have henv1 := henv0.keep hkeep hsub hx.top
+    have henv1 := henv0.keep hkeep hsub hxM.top
     cases r with
     | none =>
       simp only [Option.isSome_none, Bool.false_eq_true, ite_false, bindEnv] at henv1 ⊢
       exact henv1
     | some x =>
-      simp only [Option.isSome_some, ite_true, bindEnv, List.length_drop] at henv1 hcell ht2 ⊢
-      have hc := hcell trivial
-      refine .cons ⟨rfl, by have := hm.top_pos; omega, by omega, by omega⟩ (by rw [hc]) ?_
-        (by rw [hc]; exact henv1)
-      rw [hp]; exact closureMap_rest
+      have hrt : (some x).isSome = true := rfl
+      have hU := hrestU hrt p le_rfl
+      simp only [Option.isSome_some, ite_true, bindEnv, List.length_drop]
+      refine .cons ⟨rfl, fresh_pos hm p, hU.2.1, fresh_lt24 hm (by have := hd1 hrt; omega)⟩
+        (by rw [hcell2 hrt, hcell hrt]) ?_ (by rw [hcell2 hrt, hcell hrt]; exact henv1)
+      rw [hp]; exact closureMap_rest hrt
   have hscope : (bindEnv L fs r args ρ).map Prod.fst = fs ++ r.toList ++ ρ.map Prod.fst := by
     rw [bindEnv_eq L fs r args ρ hle, List.map_append,
       List.map_fst_zip (by simp)]
     cases r <;> simp [bindEnv]
   rw [← hscope] at hbody
-  refine enterBody_ext hT hx hg he' (hbody.keep hkeep hsub hx.top) ?_
-    (by rw [hk2]; exact hk.keep hT' hkeep hg hx.top) hcost
+  refine enterBody_ext hT hxM hg he' (hbody.keep hkeep hsub hxM.top) ?_
+    (by rw [hk2]; exact hk.keep hT' hkeep hg hxM.top) hcost
   rw [bindEnv_eq L fs r args ρ hle]
-  exact EnvRep.fresh htl (by have := hm.top_pos; omega) fs L hcells (by omega) h24
-    fun j hj => closureMap_fixed hj
+  exact EnvRep.fresh htl hxc.inv fs L hcells hn2 (fun j hj => ha2.lt j hj)
+    fun j hj => by rw [hfr]; exact closureMap_fixed hj
+
 
 /-- The machine's application of a closure after its arity check, with its walks written as
 counted walks. -/
@@ -521,16 +589,16 @@ theorem applyClosure_eq (m : Machine) (f : UInt64) :
       else closureRun m (fb m.heap f) (fa m.heap (fa m.heap f)) (fb m.heap (fa m.heap f) == 1)
         (fc m.heap (fa m.heap f)) := rfl
 
+
 /-- A body entered on a machine that ran out of space changes neither the arena nor the status. -/
-theorem enterBody_failed {M : Machine} (hf : M.free = NONE) (hs : M.status ≠ 0)
-    (hc : ¬ M.top < M.cap)
+theorem enterBody_failed {M : Machine} (hm : Inv M) (hs : M.status ≠ 0) (hc : room M = 0)
     (body env : UInt64) :
     (enterBody M body env).heap = M.heap ∧ (enterBody M body env).status = M.status ∧
       EvalRegs M (enterBody M body env) := by
   unfold enterBody
   split
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · rw [pushFrameN_full_eq hf hc hs]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · rw [pushFrameN_full_eq hm hc hs]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem Chain.dropWord {h : Array Slot} {t : Nat} {l : UInt64} {is : List Nat}
     (hc : Chain h t l is) (p : Nat) (hp : p ≤ is.length) :
@@ -542,22 +610,19 @@ theorem Chain.dropWord {h : Array Slot} {t : Nat} {l : UInt64} {is : List Nat}
     subst e
     unfold chainWord; rw [if_neg (by omega), List.drop_length]; exact .nil
 
-theorem FreshK.agree {kd : UInt64} {h h' : Array Slot} {t : Nat} {acc : UInt64} {n : Nat}
-    {w : Nat → UInt64} (hf : FreshK kd h t acc n w) (hag : ∀ x < t + n, h'[x]! = h[x]!) :
-    FreshK kd h' t acc n w :=
-  fun j hj => by rw [hag _ (by omega)]; exact hf j hj
 
 /-- A counted walk on a machine that ran out of space leaves the machine as it was. -/
-theorem loop_failed {M : Machine} (hf : M.free = NONE) (hs : M.status ≠ 0) (hc : ¬ M.top < M.cap)
+theorem loop_failed {M : Machine} (hm : Inv M) (hs : M.status ≠ 0) (hc : room M = 0)
     (kd K l a : UInt64) : (LeanExe.loop K (M, l, a) fun _ s => loopStep kd s).1 = M := by
   have := LeanExe.Dialect.loop_induction (n := K) (init := (M, l, a))
     (f := fun _ s => loopStep kd s) (fun _ st => st.1 = M) rfl (fun j st _ h => by
       show (allocSlot st.1 kd _ _ 0 0) = M
-      rw [h, allocSlot_full hf hc, fail_of_status hs])
+      rw [h, allocSlot_full hm hc, fail_of_status hs])
   exact this
 
 theorem loop_zero {α : Type} (init : α) (f : UInt64 → α → α) : LeanExe.loop 0 init f = init := by
   unfold LeanExe.loop; rw [show (0 : UInt64).toNat = 0 from rfl, Nat.fold_zero]
+
 
 set_option maxHeartbeats 1000000 in
 /-- The application of a closure (§4.1.4): the arguments bound to fresh locations, the surplus in a
@@ -572,11 +637,11 @@ theorem apply_closure (names : Array UInt64) (src : LeanExe.Bytes)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.apply (.proc tag (.closure fs r body last ρ)) args k s)) := by
   obtain ⟨hmode, hf, hargs, hn, hlen, hk, he⟩ := hc
-  obtain ⟨i, ho, hkind, htag, ⟨lo, hi, hlohi, hhi, hlam⟩, henv⟩ := hf.closure_inv
+  obtain ⟨i, ho, hkind, htag, ⟨N, hN, hlam⟩, henv⟩ := hf.closure_inv
   obtain ⟨q, hat, hqa, hfl, hqb, hch⟩ := hlam.lam_inv
   have hm := he.inv
   have hi61 := ho.lt
-  have hq61 : q < 2 ^ 61 := by have := hat.2.2.2.2.1; omega
+  have hq61 : q < 2 ^ 61 := by have := hat.2.2.2.1; omega
   refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_APPLY names src hmode]
   have hprim : isPrim m.val = false := by unfold isPrim; rw [ho.1, tag_ref hi61]; rfl
@@ -607,7 +672,7 @@ theorem apply_closure (names : Array UInt64) (src : LeanExe.Bytes)
   have hcost : stepCost pc (.apply (.proc tag (.closure fs r body last ρ)) args k s) =
       8 * (args.length + 1) := rfl
   have hbody : RunChain φ m.heap m.top.toNat (fs ++ r.toList ++ ρ.map Prod.fst) (m.heap[q]!).c
-      (body ++ [last]) := ⟨lo, hi, hlohi, hhi, hch⟩
+      (body ++ [last]) := ⟨N, hN, hch⟩
   have hnf24 : fs.length ≤ is.length := by omega
   have hcap := hm.cap_le
   cases r with
@@ -621,38 +686,40 @@ theorem apply_closure (names : Array UInt64) (src : LeanExe.Bytes)
       show ((0 : UInt64) == 1) = false from rfl]
     have hx0 : Ext m { m with val := (m.heap[i]!).b } :=
       (Ext.refl hm he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl
-    have hw := loopWalk_spec (mkKind K_CELL 0 0) (by decide) hx0.inv hx0.live (l := m.args)
-      (acc := (m.heap[i]!).b) hc (K := UInt64.ofNat fs.length)
-      (by rw [UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega)]; omega)
+    have ha0 : Allocs m { m with val := (m.heap[i]!).b } 0 := (Allocs.refl m).congr rfl rfl rfl
     have hK : (UInt64.ofNat fs.length).toNat = fs.length :=
       UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega)
+    have hw := loopWalk_spec (mkKind K_CELL 0 0) (by decide) hx0.inv hx0.live (l := m.args)
+      (acc := (m.heap[i]!).b) hc (K := UInt64.ofNat fs.length) (by rw [hK]; omega)
     rw [hK] at hw
     generalize LeanExe.loop (UInt64.ofNat fs.length) ({ m with val := (m.heap[i]!).b }, m.args,
       (m.heap[i]!).b) (fun _ s => loopStep (mkKind K_CELL 0 0) s) = st2 at hw ⊢
-    rcases hw with ⟨_, hx2, hs2, ht2, hfr2, _, hh2⟩ | ⟨hcp, hst, hag, hle, heq⟩
-    · have hh2' : st2.2.2 = freshHead m.top.toNat
-          (if (none : Option Var).isSome = true then ref (m.top.toNat + 0) else (m.heap[i]!).b)
-          fs.length := hh2
-      rw [hh2']
-      have hk2 : st2.1.k = m.k := by have := congrArg Machine.k (show st2.1 = _ from hs2); exact this
-      exact closure_finish (t := m.top.toNat) (L := s.store.length) (p := 0) (t2 := m.top.toNat)
-        rfl rfl hpz (by simp) hT he hf2 hfit (hx0.trans hx2) (by rw [ht2]) hk2
+    rcases hw with ⟨hn2, hx2, ha2, hs2, hfr2, _, hh2⟩ | ⟨hcp, hst, hag, hinv, hr0, heq⟩
+    · rw [hh2]
+      have hk2 : st2.1.k = m.k := by have e := congrArg Machine.k hs2; exact e
+      exact closure_finish (r := none) (cenv := (m.heap[i]!).b) (bw := (m.heap[q]!).c) (M2 := st2.1)
+        (Mc := { m with val := (m.heap[i]!).b }) (L := s.store.length) (p := 0)
+        (d := 0) rfl hpz (by simp) hT he hf2 hfit hx0 ha0 hx2 ha2 hn2 hk2
         (fun j hj => absurd hj (Nat.not_lt_zero _)) (fun h => absurd h (by decide))
-        (fun j hj => by simpa only [Nat.zero_add, Option.isSome_none, Bool.false_eq_true,
-          ite_false] using hfr2 j hj)
-        henv hbody hk (by rw [ht2, hcost]; show m.top.toNat + fs.length + 1 ≤ _; omega)
+        (by simp only [Option.isSome_none, Bool.false_eq_true, ite_false, Nat.zero_add]; exact hfr2)
+        henv hbody hk
+        (by
+          rw [hcost]
+          have := ha2.spent
+          show room m + 1 ≤ room st2.1 + _
+          have : room ({ m with val := (m.heap[i]!).b } : Machine) = room m := rfl
+          omega)
     · have hst' : st2.1.status ≠ 0 := by rw [hst]; decide
-      have hle' : m.cap.toNat ≤ st2.1.top.toNat := hle
-      have hcp' : m.cap.toNat < m.top.toNat + fs.length := hcp
-      obtain ⟨hh, hs', hr⟩ := enterBody_failed (by rw [heq]; exact hx0.inv.free) hst'
-        (fun h => absurd (show st2.1.top.toNat < st2.1.cap.toNat from h) (by
-          rw [show st2.1.cap = m.cap by rw [heq]; rfl]; omega)) (m.heap[q]!).c st2.2.2
+      obtain ⟨hh, hs', hr⟩ := enterBody_failed hinv hst' hr0 (m.heap[q]!).c st2.2.2
       exact stepEnd_space (fun x hx => by rw [hh]; exact hag x hx) (by rw [hs', hst])
         (by
           have h1 : EvalRegs m st2.1 := by rw [heq]; exact ⟨rfl, rfl, rfl, rfl⟩
           exact ⟨hr.1.trans h1.1, hr.2.1.trans h1.2.1, hr.2.2.1.trans h1.2.2.1,
             hr.2.2.2.trans h1.2.2.2⟩)
-        (by rw [hcost]; show m.cap.toNat < _; omega)
+        (by
+          rw [hcost]
+          have : room ({ m with val := (m.heap[i]!).b } : Machine) = room m := rfl
+          omega)
   | some x =>
     obtain ⟨p, hp⟩ : ∃ p, args.length - fs.length = p := ⟨_, rfl⟩
     have hK1 : (UInt64.ofNat args.length - UInt64.ofNat fs.length).toNat = p := by
@@ -673,18 +740,23 @@ theorem apply_closure (names : Array UInt64) (src : LeanExe.Bytes)
     generalize LeanExe.loop (UInt64.ofNat args.length - UInt64.ofNat fs.length)
       (m, m.args, NILV) (fun _ s => loopStep PAIRM s) = st1 at hw1 ⊢
     have hCk : Plain (kindByte (mkKind K_CELL 0 0)) := by decide
-    rcases hw1 with ⟨_, hx1, hs1, ht1, hfr1, hw1, hh1⟩ | ⟨hcp, hst, hag, hle, heq⟩
-    · by_cases hc1 : st1.1.top < st1.1.cap
+    rcases hw1 with ⟨hn1, hx1, ha1, hs1, hfr1, hw1, hh1⟩ | ⟨hcp, hst, hag, hinv, hr0, heq⟩
+    · by_cases hc1 : 0 < room st1.1
       · have hxa := Ext.alloc hx1.inv hx1.live hc1 hCk st1.2.2 (m.heap[i]!).b 0 0
-        have hta := allocSlot_top hx1.inv hc1 (mkKind K_CELL 0 0) st1.2.2 (m.heap[i]!).b 0 0
-        have hsa := allocSlot_get hx1.inv hc1 (mkKind K_CELL 0 0) st1.2.2 (m.heap[i]!).b 0 0
-          st1.1.top.toNat
-        rw [if_pos rfl] at hsa
+        have hsa : (allocSlot st1.1 (mkKind K_CELL 0 0) st1.2.2 (m.heap[i]!).b 0 0).heap[
+            Fresh st1.1 0]! = ⟨mkKind K_CELL 0 0, st1.2.2, (m.heap[i]!).b, 0, 0⟩ := by
+          rw [allocSlot_get hx1.inv hc1, if_pos rfl]
         have hva := allocSlot_val hx1.inv hc1 (mkKind K_CELL 0 0) st1.2.2 (m.heap[i]!).b 0 0
-        have hka : (allocSlot st1.1 (mkKind K_CELL 0 0) st1.2.2 (m.heap[i]!).b 0 0).k = st1.1.k := by
-          rw [allocSlot_ok hx1.inv.free hc1]
+        have hka : (allocSlot st1.1 (mkKind K_CELL 0 0) st1.2.2 (m.heap[i]!).b 0 0).k = st1.1.k :=
+          (allocSlot_regs hx1.inv hc1 _ _ _ _ _).2.2.2
+        have haa := ha1.step hx1.inv hc1 (mkKind K_CELL 0 0) st1.2.2 (m.heap[i]!).b 0 0
+        have hfa : Fresh st1.1 0 = Fresh m p := by rw [ha1.fresh 0, Nat.zero_add]
+        have hagr : ∀ q' < p, (allocSlot st1.1 (mkKind K_CELL 0 0) st1.2.2 (m.heap[i]!).b 0 0).heap[
+            Fresh m q']! = st1.1.heap[Fresh m q']! := fun q' hq' => by
+          rw [allocSlot_get hx1.inv hc1, if_neg (by
+            rw [hfa]; intro e; have := fresh_inj hm e; omega)]
         generalize allocSlot st1.1 (mkKind K_CELL 0 0) st1.2.2 (m.heap[i]!).b 0 0 = M
-          at hxa hta hsa hva hka ⊢
+          at hxa hsa hva hka haa hagr ⊢
         have hxM := hx1.trans hxa
         have hcM : Chain M.heap M.top.toNat (chainWord is p) (is.drop p) :=
           (hc.dropWord p (by omega)).agree hxM.agree hxM.top
@@ -694,68 +766,56 @@ theorem apply_closure (names : Array UInt64) (src : LeanExe.Bytes)
         rw [hw1]
         generalize LeanExe.loop (UInt64.ofNat fs.length) (M, chainWord is p, M.val)
           (fun _ s => loopStep (mkKind K_CELL 0 0) s) = st2 at hw2 ⊢
-        have hMt : M.top.toNat = m.top.toNat + p + 1 := by rw [hta, ht1]
-        rcases hw2 with ⟨_, hx2, hs2, ht2, hfr2, _, hh2⟩ | ⟨hcp, hst, hag, hle, heq⟩
-        · have hh2' : st2.2.2 = freshHead (m.top.toNat + p + (if (some x).isSome then 1 else 0))
-              (if (some x).isSome = true then ref (m.top.toNat + p) else (m.heap[i]!).b)
-              fs.length := by
-            rw [hh2, hMt, hva, ht1]; rfl
-          rw [hh2']
+        rcases hw2 with ⟨hn2, hx2, ha2, hs2, hfr2, _, hh2⟩ | ⟨hcp, hst, hag, hinv2, hr2, heq⟩
+        · rw [hh2, hva, hfa]
           have hk2 : st2.1.k = m.k := by
-            have e2 := congrArg Machine.k (show st2.1 = _ from hs2)
-            have e1 := congrArg Machine.k (show st1.1 = _ from hs1)
+            have e2 := congrArg Machine.k hs2
+            have e1 := congrArg Machine.k hs1
             exact e2.trans (hka.trans e1)
-          refine closure_finish (t := m.top.toNat) (L := s.store.length) (p := p)
-            (t2 := m.top.toNat + p + (if (some x).isSome then 1 else 0))
-            rfl rfl hp rfl hT he hf2 hfit (hxM.trans hx2)
-            (by rw [ht2, hMt]; simp) hk2 ?_ ?_ ?_ henv hbody hk
-            (by rw [ht2, hMt, hcost]; omega)
-          · refine FreshK.agree hfr1 fun y hy => ?_
-            rw [hx2.agree y (by omega), hxa.agree y (by omega)]
+          refine closure_finish (r := some x) (cenv := (m.heap[i]!).b) (bw := (m.heap[q]!).c)
+            (M2 := st2.1) (Mc := M) (L := s.store.length) (p := p) (d := p + 1)
+            rfl hp (by simp) hT he hf2 hfit hxM haa hx2 ha2 hn2 hk2 ?_ ?_ ?_ henv hbody hk ?_
+          · exact FreshK.agree hfr1 hagr
           · intro _
-            rw [hx2.agree _ (by omega), ← ht1, hsa, hh1]
+            rw [← hfa, hsa, hh1]
           · intro j hj
             have h := hfr2 j hj
-            obtain ⟨ho', _, _⟩ := hc.get.2 (p + j) (by omega)
+            obtain ⟨ho', hk', _⟩ := hc.get.2 (p + j) (by omega)
+            have hu : Used m.heap m.top.toNat is[p + j]! := ho'.used (by rw [hk']; decide)
+            have e1 : (List.drop p is)[j]! = is[p + j]! := getElem!_drop (by omega)
             dsimp only at h
-            rw [hMt, hva, ht1, getElem!_drop (l := is) (n := p) (i := j) (by omega),
-              hxM.agree _ ho'.2.2.1] at h
-            simpa using h
+            rw [e1, hxM.agree _ hu, hva, hfa] at h
+            exact h
+          · rw [hcost]
+            have := ha2.spent; have := haa.spent
+            show room m + 1 ≤ room st2.1 + _
+            omega
         · have hst' : st2.1.status ≠ 0 := by rw [hst]; decide
           have hcM' : M.cap = m.cap := hxM.regs.2.2.1
-          have hle' : M.cap.toNat ≤ st2.1.top.toNat := hle
-          obtain ⟨hh, hs', hr⟩ := enterBody_failed (by rw [heq]; exact hxM.inv.free) hst'
-            (fun h => absurd (show st2.1.top.toNat < st2.1.cap.toNat from h) (by
-              rw [show st2.1.cap = M.cap by rw [heq]; rfl]; omega)) (m.heap[q]!).c st2.2.2
+          obtain ⟨hh, hs', hr⟩ := enterBody_failed hinv2 hst' hr2 (m.heap[q]!).c st2.2.2
           have h1 : EvalRegs M st2.1 := by rw [heq]; exact ⟨rfl, rfl, rfl, rfl⟩
-          exact stepEnd_space (fun y hy => by rw [hh, hag y (by omega), hxM.agree y hy])
+          exact stepEnd_space (fun y hy => by rw [hh, hag y (hxM.used hy), hxM.agree y hy])
             (by rw [hs', hst])
             ⟨hr.1.trans (h1.1.trans hxM.regs.1), hr.2.1.trans (h1.2.1.trans hxM.regs.2.1),
               hr.2.2.1.trans (h1.2.2.1.trans hxM.regs.2.2.1),
               hr.2.2.2.trans (h1.2.2.2.trans hxM.regs.2.2.2)⟩
-            (by rw [hcost, ← hcM']; rw [hMt] at hcp; omega)
+            (by rw [hcost]; have := haa.spent; omega)
       · have hfl : allocSlot st1.1 (mkKind K_CELL 0 0) st1.2.2 (m.heap[i]!).b 0 0 =
             { st1.1 with status := S_SPACE, detail := 0, mode := DONE } := by
-          rw [allocSlot_full hx1.inv.free hc1, fail_of_zero hx1.live]
+          rw [allocSlot_full hx1.inv (by omega), fail_of_zero hx1.live]
         let Mf : Machine := { st1.1 with status := S_SPACE, detail := 0, mode := DONE }
+        have hMi : Inv Mf := hx1.inv.of_eq rfl rfl rfl rfl rfl rfl
         have hMf : Mf.status ≠ 0 := by show S_SPACE ≠ 0; decide
-        have hMc : ¬ Mf.top < Mf.cap := hc1
-        rw [hfl, loop_failed (M := Mf) hx1.inv.free hMf hMc]
-        obtain ⟨hh, hs', hr⟩ := enterBody_failed (M := Mf) hx1.inv.free hMf hMc (m.heap[q]!).c _
-        have hc1' : ¬ st1.1.top.toNat < st1.1.cap.toNat := hc1
+        have hMc : room Mf = 0 := by show room st1.1 = 0; omega
+        rw [hfl, loop_failed (M := Mf) hMi hMf hMc]
+        obtain ⟨hh, hs', hr⟩ := enterBody_failed (M := Mf) hMi hMf hMc (m.heap[q]!).c _
         exact stepEnd_space (fun y hy => by rw [hh]; exact hx1.agree y hy) (by rw [hs'])
           ⟨hr.1.trans hx1.regs.1, hr.2.1.trans hx1.regs.2.1, hr.2.2.1.trans hx1.regs.2.2.1,
             hr.2.2.2.trans hx1.regs.2.2.2⟩
-          (by rw [hcost, ← hx1.regs.2.2.1]; omega)
+          (by rw [hcost]; have := ha1.spent; omega)
     · have hst' : st1.1.status ≠ 0 := by rw [hst]; decide
-      have hle' : m.cap.toNat ≤ st1.1.top.toNat := hle
-      have hc1 : ¬ st1.1.top < st1.1.cap := fun h => by
-        have : st1.1.cap = m.cap := by rw [heq]; rfl
-        have h' : st1.1.top.toNat < st1.1.cap.toNat := h
-        rw [this] at h'; omega
-      have hf1 : st1.1.free = NONE := by rw [heq]; exact hm.free
-      rw [allocSlot_full hf1 hc1, fail_of_status hst', loop_failed hf1 hst' hc1]
-      obtain ⟨hh, hs', hr⟩ := enterBody_failed hf1 hst' hc1 (m.heap[q]!).c _
+      rw [allocSlot_full hinv hr0, fail_of_status hst', loop_failed hinv hst' hr0]
+      obtain ⟨hh, hs', hr⟩ := enterBody_failed hinv hst' hr0 (m.heap[q]!).c _
       have h1 : EvalRegs m st1.1 := by rw [heq]; exact ⟨rfl, rfl, rfl, rfl⟩
       exact stepEnd_space (fun y hy => by rw [hh]; exact hag y hy) (by rw [hs', hst])
         ⟨hr.1.trans h1.1, hr.2.1.trans h1.2.1, hr.2.2.1.trans h1.2.2.1, hr.2.2.2.trans h1.2.2.2⟩

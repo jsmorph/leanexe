@@ -65,38 +65,46 @@ theorem ret_map (names : Array UInt64) (src : LeanExe.Bytes)
       8 * (lists.length + done.length + 2) := rfl
   let m0 : Machine := { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind }
   have hx0 : Ext m m0 := (Ext.refl hm he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl
-  by_cases h1 : m.top < m.cap
+  have hr0 : room m0 = room m := rfl
+  by_cases h1 : 0 < room m0
   · have hxa := Ext.alloc hx0.inv hx0.live (m := m0) h1 (kind := mkKind K_PAIR 0 0) (by decide)
       m.val (m.heap[i]!).d 0 0
-    generalize hm1 : allocSlot m0 (mkKind K_PAIR 0 0) m.val (m.heap[i]!).d 0 0 = m1 at hxa
+    have hs1 : (allocSlot m0 (mkKind K_PAIR 0 0) m.val (m.heap[i]!).d 0 0).heap[Fresh m0 0]! =
+        ⟨mkKind K_PAIR 0 0, m.val, (m.heap[i]!).d, 0, 0⟩ := by
+      rw [allocSlot_get hx0.inv h1, if_pos rfl]
+    have hv1 : (allocSlot m0 (mkKind K_PAIR 0 0) m.val (m.heap[i]!).d 0 0).val = ref (Fresh m0 0) :=
+      allocSlot_val hx0.inv h1 _ _ _ _ _
+    have hk1 : (allocSlot m0 (mkKind K_PAIR 0 0) m.val (m.heap[i]!).d 0 0).k = (m.heap[i]!).a :=
+      (allocSlot_regs hx0.inv h1 _ _ _ _ _).2.2.2
+    have ht1 : Fresh m0 0 < (allocSlot m0 (mkKind K_PAIR 0 0) m.val (m.heap[i]!).d 0 0).top.toNat :=
+      fresh_lt_allocSlot_top hx0.inv h1 _ _ _ _ _
+    have hr1 : room (allocSlot m0 (mkKind K_PAIR 0 0) m.val (m.heap[i]!).d 0 0) = room m0 - 1 :=
+      allocSlot_room hx0.inv h1 _ _ _ _ _
+    generalize allocSlot m0 (mkKind K_PAIR 0 0) m.val (m.heap[i]!).d 0 0 = m1
+      at hxa hs1 hv1 hk1 ht1 hr1 ⊢
     have hx1 := hx0.trans hxa
-    have ht1 : m1.top.toNat = m.top.toNat + 1 := by rw [← hm1]; exact allocSlot_top hx0.inv h1 _ _ _ _ _
-    have hs1 : m1.heap[m.top.toNat]! = ⟨mkKind K_PAIR 0 0, m.val, (m.heap[i]!).d, 0, 0⟩ := by
-      rw [← hm1, allocSlot_get hx0.inv h1, if_pos rfl]
-    have hv1 : m1.val = ref m.top.toNat := by rw [← hm1]; exact allocSlot_val hx0.inv h1 _ _ _ _ _
-    have hk1 : m1.k = (m.heap[i]!).a := by rw [← hm1, allocSlot_ok (m := m0) hm.free h1]
-    have hlt : m.top.toNat < 2 ^ 24 := by
-      have := hm.cap_le; have : m.top.toNat < m.cap.toNat := h1; omega
     have hd1 : ArgList φ m1.heap m1.top.toNat T m1.val (done ++ [v]).reverse := by
-      rw [hv1, show (done ++ [v]).reverse = v :: done.reverse by simp, ht1]
-      refine ArgList.fresh he.map hm.top_pos le_rfl (by omega) hlt
+      rw [hv1, show (done ++ [v]).reverse = v :: done.reverse by simp]
+      refine ArgList.fresh he.map (fresh_pos hx0.inv 0) (fresh_not_used hx0.inv 0) ht1
+        (fresh_lt24 hx0.inv h1)
         (by rw [hs1]; show kindByte (mkKind K_PAIR 0 0) = K_PAIR; decide) ?_ ?_
-      · rw [hs1]; exact (ht1 ▸ hx1.val hT hv : _)
-      · rw [hs1]; exact (ht1 ▸ hx1.args hT hd : _)
+      · rw [hs1]; exact hx1.val hT hv
+      · rw [hs1]; exact hx1.args hT hd
     have := mapNext_spec (pc := pc) (c := .ret v (.map f lists done :: k) s) true hT hx1
       (hx1.evalOk hT he) (hx1.val hT hfv) (hx1.args hT hl) hd1 (fun h => nomatch h)
       (by rw [hk1]; exact hx1.kont hT hk)
-      (by rw [ht1, hcost, List.length_append, List.length_singleton]; omega)
+      (by rw [hr1, hcost, List.length_append, List.length_singleton, hr0]; rw [hr0] at h1; omega)
     simpa using this
   · have hf1 : allocSlot m0 (mkKind K_PAIR 0 0) m.val (m.heap[i]!).d 0 0 =
         { m0 with status := S_SPACE, detail := 0, mode := DONE } := by
-      rw [allocSlot_full (m := m0) hm.free h1, fail_eq hx0.live]
+      rw [allocSlot_full hx0.inv (by omega), fail_eq hx0.live]
     rw [hf1]
     let mf : Machine := { m0 with status := S_SPACE, detail := 0, mode := DONE }
-    obtain ⟨hh, hs, hr⟩ := mapNext_failed (m1 := mf) hm.free (show S_SPACE ≠ 0 by decide) h1
+    obtain ⟨hh, hs, hr⟩ := mapNext_failed (m1 := mf) (hx0.inv.of_eq rfl rfl rfl rfl rfl rfl)
+      (show S_SPACE ≠ 0 by decide) (by show room m0 = 0; omega)
       (m.heap[i]!).b (m.heap[i]!).c m.val true
     exact stepEnd_space (fun x _ => by rw [hh]) hs hr
-      (by have : ¬ m.top.toNat < m.cap.toNat := h1; rw [hcost]; omega)
+      (by rw [hcost]; rw [hr0] at h1; omega)
 
 /-- The return of a call of `for-each`'s procedure: the next call follows (§6.9). -/
 theorem ret_forEach (names : Array UInt64) (src : LeanExe.Bytes)
@@ -130,7 +138,8 @@ theorem ret_forEach (names : Array UInt64) (src : LeanExe.Bytes)
     (Ext.refl hm he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl
   have := mapNext_spec (pc := pc) (c := .ret v (.forEach f lists :: k) s) (done := [])
     false hT hx0 (hx0.evalOk hT he) (hx0.val hT hfv) (hx0.args hT hl) .nil (fun _ => rfl)
-    (hx0.kont hT hk) (by show m.top.toNat + _ + 0 + 1 ≤ m.top.toNat + 8 * (lists.length + 2); omega)
+    (hx0.kont hT hk)
+    (by show room m + _ + 0 + 1 ≤ room m + 8 * (lists.length + 2); omega)
   simpa using this
 
 end Demos.Scheme.Refinement

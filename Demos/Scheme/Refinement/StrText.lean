@@ -15,11 +15,11 @@ symbol (`SymAt.strRead`) meet it.  From it, `stringByte`, `chunkAt`, and a curso
 `cursor_iter`), and `compareStrings` is the order `Strings.compareBytes` of the bytes
 (`compareStrings_eq`).
 
-`newString` allocates the chunks of a string and its header, or runs out of space before any
-allocation (`newString_spec`, `newString_fresh`).  `setChunkByte`, `copyBytes`, and
-`fillFromList` write the byte places of the fresh chunks, stated as a function of the position
-(`ChunkFn.write`, `copyBytes_spec`, `fillFromList_spec`), and keep the extension of the arena
-(`Ext.write`).  The fresh string with its bytes represents the reference's `Strings.newString`
+`newString` allocates the chunks of a string and its header at the slots of the next allocations,
+`Fresh m q`, or runs out of space before any allocation (`newString_spec`, `newString_fresh`).
+`setChunkByte`, `copyBytes`, and `fillFromList` write the byte places of the fresh chunks, stated
+as a function of the position (`ChunkFn.write`, `copyBytes_spec`, `fillFromList_spec`), and keep
+the extension of the arena (`Ext.write` of `StrBase.lean`).  The fresh string with its bytes represents the reference's `Strings.newString`
 under the map `strMap`, which places the string's identity on the header and its characters'
 locations on the chunks' bytes (`EvalOk.freshString`).  A write of a character into a mutable
 string is the reference's store write (`EvalOk.writeByte`). -/
@@ -574,10 +574,10 @@ theorem fillWord_byte {b : UInt64} (hb : b < 256) {K : Nat} (hK : K < 2 ^ 32) {r
         (Nat.pow_le_pow_right (by omega) (by omega)))]
       rfl
 
-/-- The slot that step `q` of `newString` allocates at slot `t + q`: chunk `C - 1 - q` of a
-string of `n` bytes `b` in `C` chunks, linked to the chunk allocated before it. -/
-def strChunkSlot (t n C q : Nat) (b flag : UInt64) : Slot :=
-  ⟨mkKind K_CHUNK CH_BYTES 0 ||| flag, if q = 0 then NONE else ref (t + q - 1),
+/-- The slot that allocation `q` of `newString` writes at `Fresh m q`: chunk `C - 1 - q` of a
+string of `n` bytes `b` in `C` chunks, linked to the slot of the allocation before it. -/
+def strChunkSlot (m : Machine) (n C q : Nat) (b flag : UInt64) : Slot :=
+  ⟨mkKind K_CHUNK CH_BYTES 0 ||| flag, if q = 0 then NONE else ref (Fresh m (q - 1)),
     Strings.fillWord b (UInt64.ofNat (n - 24 * (C - 1 - q))),
     Strings.fillWord b (UInt64.ofNat (n - 24 * (C - 1 - q) - 8)),
     Strings.fillWord b (UInt64.ofNat (n - 24 * (C - 1 - q) - 16))⟩
@@ -598,153 +598,112 @@ theorem newString_eq (m : Machine) (n b flag : UInt64) :
         allocSlot st.1 (mkKind K_STRING 0 0 ||| flag) n st.2 0 0 := rfl
 
 /-- `newString m n b flag` allocates the `C = (n + 23) / 24` chunks of the string from the last to
-the first and then its header, or fails with out of space, before any allocation, when the arena
-lacks `C + 1` free slots. -/
+the first at the slots `Fresh m 0` to `Fresh m (C - 1)` and then its header at `Fresh m C`, or
+fails with out of space, before any allocation, when fewer than `C + 1` slots are free. -/
 theorem newString_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {n : Nat} (hn : n < 2 ^ 32)
-    (b flag : UInt64) :
-    (m.cap.toNat < m.top.toNat + (n + 23) / 24 + 1 ∧
+    (b : UInt64) {flag : UInt64} (hfl : flag = 0 ∨ flag = MUTABLE) :
+    (room m < (n + 23) / 24 + 1 ∧
       Strings.newString m (UInt64.ofNat n) b flag = fail m S_SPACE 0) ∨
-    (m.top.toNat + (n + 23) / 24 + 1 ≤ m.cap.toNat ∧
-      ∃ H T, Strings.newString m (UInt64.ofNat n) b flag =
-          { m with heap := H, top := T, val := ref (m.top.toNat + (n + 23) / 24) } ∧
-        T.toNat = m.top.toNat + (n + 23) / 24 + 1 ∧ H.size = m.heap.size ∧
-        (∀ x < m.top.toNat, H[x]! = m.heap[x]!) ∧
-        (∀ q < (n + 23) / 24, H[m.top.toNat + q]! =
-          strChunkSlot m.top.toNat n ((n + 23) / 24) q b flag) ∧
-        H[m.top.toNat + (n + 23) / 24]! = ⟨mkKind K_STRING 0 0 ||| flag, UInt64.ofNat n,
-          if (n + 23) / 24 = 0 then NONE else ref (m.top.toNat + (n + 23) / 24 - 1), 0, 0⟩) := by
-  obtain ⟨t, ht⟩ : ∃ t, t = m.top.toNat := ⟨_, rfl⟩
+    ((n + 23) / 24 + 1 ≤ room m ∧ ∃ M, Strings.newString m (UInt64.ofNat n) b flag = M ∧
+      Inv M ∧ SameRegs m M ∧ Allocs m M ((n + 23) / 24 + 1) ∧
+      M.val = ref (Fresh m ((n + 23) / 24)) ∧
+      (∀ q < (n + 23) / 24, M.heap[Fresh m q]! = strChunkSlot m n ((n + 23) / 24) q b flag) ∧
+      M.heap[Fresh m ((n + 23) / 24)]! = ⟨mkKind K_STRING 0 0 ||| flag, UInt64.ofNat n,
+        if (n + 23) / 24 = 0 then NONE else ref (Fresh m ((n + 23) / 24 - 1)), 0, 0⟩) := by
   obtain ⟨C, hC⟩ : ∃ C, C = (n + 23) / 24 := ⟨_, rfl⟩
-  rw [← ht, ← hC]
-  have hcap := hm.cap_le
-  have hsize := hm.size
-  have htl := hm.top_le
-  have htp := hm.top_pos
+  rw [← hC]
+  have hk1 : (mkKind K_CHUNK CH_BYTES 0 ||| flag) &&& MARKED = 0 := by
+    rcases hfl with rfl | rfl <;> decide
+  have hk2 : (mkKind K_STRING 0 0 ||| flag) &&& MARKED = 0 := by
+    rcases hfl with rfl | rfl <;> decide
   have hn' : (UInt64.ofNat n).toNat = n := toNat_ofNat32 hn
   have hK : ((UInt64.ofNat n + 23) / 24).toNat = C := by
     rw [UInt64.toNat_div, UInt64.toNat_add, hn']
     show (n + 23) % 2 ^ 64 / 24 = C
     omega
-  rw [newString_eq, hm.freeCount_eq]
-  by_cases htc : t ≤ m.cap.toNat
-  · have hsub : (m.cap - m.top).toNat = m.cap.toNat - t := by
-      rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; omega)]; omega
-    by_cases hge : (UInt64.ofNat n + 23) / 24 ≥ m.cap - m.top
-    · left
-      rw [ite_eq_left hge]
-      have : m.cap.toNat - t ≤ C := by
-        rw [GE.ge, UInt64.le_iff_toNat_le, hsub, hK] at hge; exact hge
-      exact ⟨by omega, rfl⟩
-    · right
-      rw [ite_eq_right hge]
-      have hlt : C < m.cap.toNat - t := by
-        rw [GE.ge, UInt64.le_iff_toNat_le, hsub, hK] at hge; omega
-      refine ⟨by omega, ?_⟩
-      let P : Nat → Machine × UInt64 → Prop := fun j st =>
-        st.2 = (if j = 0 then NONE else ref (t + j - 1)) ∧ ∃ H T V,
-          st.1 = { m with heap := H, top := T, val := V } ∧ T.toNat = t + j ∧
-          H.size = m.heap.size ∧ (∀ x < t, H[x]! = m.heap[x]!) ∧
-          (∀ q < j, H[t + q]! = strChunkSlot t n C q b flag)
-      have h0 : P 0 (m, NONE) := ⟨rfl, m.heap, m.top, m.val, rfl, by omega, rfl, fun _ _ => rfl,
-        fun q hq => absurd hq (by omega)⟩
-      have hs : ∀ j s, j < ((UInt64.ofNat n + 23) / 24).toNat → P j s →
-          P (j + 1) (strStep (UInt64.ofNat n) b flag ((UInt64.ofNat n + 23) / 24)
-            (UInt64.ofNat j) s) := by
-        rintro j ⟨M, a⟩ hj ⟨ha, H, T, V, hM, hT, hHs, hag, hq⟩
-        simp only at ha hM
-        subst ha hM
-        rw [hK] at hj
-        have hlt' : ({ m with heap := H, top := T, val := V } : Machine).top <
-            ({ m with heap := H, top := T, val := V } : Machine).cap := by
-          show T < m.cap; rw [UInt64.lt_iff_toNat_lt]; omega
-        have hsz : t + j < H.size := by rw [hHs, hsize]; omega
-        have h1 : (1 : UInt64) ≤ (UInt64.ofNat n + 23) / 24 := by
-          rw [UInt64.le_iff_toNat_le, hK]; show 1 ≤ C; omega
-        have h2 : ((UInt64.ofNat n + 23) / 24 - 1).toNat = C - 1 := by
-          rw [UInt64.toNat_sub_of_le _ _ h1, hK]; rfl
-        have h3 : UInt64.ofNat j ≤ (UInt64.ofNat n + 23) / 24 - 1 := by
-          rw [UInt64.le_iff_toNat_le, h2, toNat_ofNat32 (by omega)]; omega
-        have hbase : 24 * ((UInt64.ofNat n + 23) / 24 - 1 - UInt64.ofNat j) =
-            UInt64.ofNat (24 * (C - 1 - j)) := by
-          apply UInt64.toNat_inj.mp
-          rw [UInt64.toNat_mul, UInt64.toNat_sub_of_le _ _ h3, h2, toNat_ofNat32 (by omega),
-            toNat_ofNat32 (by omega)]
-          show 24 * (C - 1 - j) % 2 ^ 64 = 24 * (C - 1 - j)
-          omega
-        have hb24 : 24 * (C - 1 - j) ≤ n := by omega
-        refine ⟨?_, H.set! (t + j) (strChunkSlot t n C j b flag), T + 1, mkRef T, ?_, ?_,
-          by simp [hHs], ?_, ?_⟩
-        · show (allocSlot _ _ _ _ _ _).val = _
-          rw [allocSlot_ok (m := { m with heap := H, top := T, val := V }) hm.free hlt']
-          show mkRef T = _
-          rw [mkRef_eq_ref (by omega), hT, ite_eq_right (show ¬ (j + 1 = 0) by omega)]
-          rfl
-        · show allocSlot _ _ _ _ _ _ = _
-          rw [allocSlot_ok (m := { m with heap := H, top := T, val := V }) hm.free hlt', hbase,
-            word_sub_if 8 hn hb24 (by decide),
-            word_sub_if 16 hn hb24 (by decide), ofNat_sub_ofNat hn hb24, hT]
-          rfl
-        · show (T + 1).toNat = _
-          rw [UInt64.toNat_add, show (1 : UInt64).toNat = 1 from rfl, Nat.mod_eq_of_lt (by omega)]
-          omega
-        · intro x hx; rw [set_get hsz, ite_eq_right (by omega), hag x hx]
-        · intro q hq'
-          rw [set_get hsz]
-          by_cases e : q = j
-          · subst e; rw [ite_eq_left rfl]
-          · rw [ite_eq_right (show t + q ≠ t + j by omega), hq q (by omega)]
-      have hfin := LeanExe.Dialect.loop_induction (n := (UInt64.ofNat n + 23) / 24)
-        (f := strStep (UInt64.ofNat n) b flag ((UInt64.ofNat n + 23) / 24)) P h0
-        (fun j s hj hP => hs j s hj hP)
-      rw [hK] at hfin
-      obtain ⟨hw, H, T, V, hst, hT, hHs, hag, hq⟩ := hfin
-      have hltT : ({ m with heap := H, top := T, val := V } : Machine).top <
-          ({ m with heap := H, top := T, val := V } : Machine).cap := by
-        show T < m.cap; rw [UInt64.lt_iff_toNat_lt]; omega
-      have hszT : t + C < H.size := by rw [hHs, hsize]; omega
-      refine ⟨H.set! (t + C) ⟨mkKind K_STRING 0 0 ||| flag, UInt64.ofNat n,
-        if C = 0 then NONE else ref (t + C - 1), 0, 0⟩, T + 1, ?_, ?_, by simp [hHs], ?_, ?_, ?_⟩
-      · dsimp only
-        rw [hst, hw, allocSlot_ok (m := { m with heap := H, top := T, val := V }) hm.free hltT]
-        dsimp only
-        rw [mkRef_eq_ref (show T.toNat < 2 ^ 61 by omega), hT]
-      · rw [UInt64.toNat_add, show (1 : UInt64).toNat = 1 from rfl, Nat.mod_eq_of_lt (by omega)]
-        omega
-      · intro x hx; rw [set_get hszT, ite_eq_right (by omega), hag x hx]
-      · intro q hq'; rw [set_get hszT, ite_eq_right (by omega), hq q hq']
-      · rw [set_get hszT, ite_eq_left rfl]
+  have htest := hm.freeCount_test (K := (UInt64.ofNat n + 23) / 24) (by rw [hK]; omega)
+  rw [hK] at htest
+  rw [newString_eq]
+  by_cases hge : (UInt64.ofNat n + 23) / 24 ≥ freeCount m
   · left
-    have hc0 : m.cap = 0 := UInt64.toNat_inj.mp (by show m.cap.toNat = 0; omega)
-    have ht1 : m.top = 1 := UInt64.toNat_inj.mp (by show m.top.toNat = 1; omega)
+    rw [ite_eq_left hge]
+    exact ⟨by have := htest.mp hge; omega, rfl⟩
+  rw [ite_eq_right hge]
+  by_cases hroom : C + 1 ≤ room m
+  · right
+    refine ⟨hroom, ?_⟩
+    let P : Nat → Machine × UInt64 → Prop := fun j st =>
+      st.2 = (if j = 0 then NONE else ref (Fresh m (j - 1))) ∧ Inv st.1 ∧ SameRegs m st.1 ∧
+        Allocs m st.1 j ∧ ∀ q < j, st.1.heap[Fresh m q]! = strChunkSlot m n C q b flag
+    have h0 : P 0 (m, NONE) := ⟨rfl, hm, rfl, Allocs.refl m, fun q hq => absurd hq (by omega)⟩
+    have hs : ∀ j s, j < ((UInt64.ofNat n + 23) / 24).toNat → P j s →
+        P (j + 1) (strStep (UInt64.ofNat n) b flag ((UInt64.ofNat n + 23) / 24)
+          (UInt64.ofNat j) s) := by
+      rintro j ⟨M, a⟩ hj ⟨ha, hM, hreg, hal, hq⟩
+      simp only at ha hM hreg hal hq
+      subst ha
+      rw [hK] at hj
+      have hr : 0 < room M := by have := hal.spent; omega
+      have hF : Fresh M 0 = Fresh m j := by rw [hal.fresh 0, Nat.zero_add]
+      have h1 : (1 : UInt64) ≤ (UInt64.ofNat n + 23) / 24 := by
+        rw [UInt64.le_iff_toNat_le, hK]; show 1 ≤ C; omega
+      have h2 : ((UInt64.ofNat n + 23) / 24 - 1).toNat = C - 1 := by
+        rw [UInt64.toNat_sub_of_le _ _ h1, hK]; rfl
+      have h3 : UInt64.ofNat j ≤ (UInt64.ofNat n + 23) / 24 - 1 := by
+        rw [UInt64.le_iff_toNat_le, h2, toNat_ofNat32 (by omega)]; omega
+      have hbase : 24 * ((UInt64.ofNat n + 23) / 24 - 1 - UInt64.ofNat j) =
+          UInt64.ofNat (24 * (C - 1 - j)) := by
+        apply UInt64.toNat_inj.mp
+        rw [UInt64.toNat_mul, UInt64.toNat_sub_of_le _ _ h3, h2, toNat_ofNat32 (by omega),
+          toNat_ofNat32 (by omega)]
+        show 24 * (C - 1 - j) % 2 ^ 64 = 24 * (C - 1 - j)
+        omega
+      have hb24 : 24 * (C - 1 - j) ≤ n := by omega
+      refine ⟨?_, allocSlot_inv hM hk1 _ _ _ _, hreg.alloc hM hr _ _ _ _ _,
+        hal.step hM hr _ _ _ _ _, fun q hq' => ?_⟩
+      · show (allocSlot _ _ _ _ _ _).val = _
+        rw [allocSlot_val hM hr, hF, ite_eq_right (show ¬ (j + 1 = 0) by omega)]
+        rfl
+      · show (allocSlot _ _ _ _ _ _).heap[Fresh m q]! = _
+        rw [allocSlot_get hM hr, hF]
+        by_cases e : q = j
+        · subst e
+          rw [ite_eq_left rfl, hbase, word_sub_if 8 hn hb24 (by decide),
+            word_sub_if 16 hn hb24 (by decide), ofNat_sub_ofNat hn hb24]
+          rfl
+        · rw [ite_eq_right (fun h => e (fresh_inj hm h)), hq q (by omega)]
+    have hfin := LeanExe.Dialect.loop_induction (n := (UInt64.ofNat n + 23) / 24)
+      (f := strStep (UInt64.ofNat n) b flag ((UInt64.ofNat n + 23) / 24)) P h0
+      (fun j s hj hP => hs j s hj hP)
+    rw [hK] at hfin
+    obtain ⟨hw, hM, hreg, hal, hq⟩ := hfin
+    generalize LeanExe.loop _ _ _ = st at hw hM hreg hal hq ⊢
+    have hr : 0 < room st.1 := by have := hal.spent; omega
+    have hF : Fresh st.1 0 = Fresh m C := by rw [hal.fresh 0, Nat.zero_add]
+    refine ⟨_, rfl, allocSlot_inv hM hk2 _ _ _ _, hreg.alloc hM hr _ _ _ _ _,
+      hal.step hM hr _ _ _ _ _, by rw [allocSlot_val hM hr, hF], fun q hq' => ?_, ?_⟩
+    · rw [allocSlot_get hM hr, hF, ite_eq_right (fun h => by have := fresh_inj hm h; omega),
+        hq q hq']
+    · rw [allocSlot_get hM hr, hF, ite_eq_left rfl, hw]
+  · left
+    have hc : m.cap.toNat = 0 := by
+      by_contra hc
+      exact hge (htest.mpr ⟨by omega, by omega⟩)
+    have hr0 := (hm.room_of_cap hc).1
     refine ⟨by omega, ?_⟩
-    have hnge : ¬ ((UInt64.ofNat n + 23) / 24 ≥ m.cap - m.top) := by
-      rw [hc0, ht1, GE.ge, UInt64.le_iff_toNat_le, hK]
-      show ¬ (18446744073709551615 ≤ C)
-      omega
-    rw [ite_eq_right hnge]
-    have hfull : ∀ M : Machine, M.top = m.top → M.cap = m.cap → ¬ M.top < M.cap := by
-      intro M h1 h2; rw [h1, h2, hc0, UInt64.lt_iff_toNat_lt]; exact Nat.not_lt_zero _
-    have hf1 : (fail m S_SPACE 0).top = m.top ∧ (fail m S_SPACE 0).cap = m.cap := by
-      rw [fail_of_zero hl]; exact ⟨rfl, rfl⟩
-    have hfs : (fail m S_SPACE 0).status ≠ 0 := by
-      rw [fail_of_zero hl]; show S_SPACE ≠ 0; decide
-    have hstep : ∀ M : Machine, (M = m ∨ M = fail m S_SPACE 0) → ∀ kind a b c d : UInt64,
-        allocSlot M kind a b c d = fail m S_SPACE 0 := by
-      rintro M (rfl | rfl) kind a b c d
-      · rw [allocSlot_full hm.free (hfull M rfl rfl)]
-      · rw [allocSlot_full (m := fail m S_SPACE 0) (by rw [fail_of_zero hl]; exact hm.free)
-          (hfull _ hf1.1 hf1.2), fail_of_status hfs]
+    have hstep := allocSlot_none hm hl hr0
     have hfin := LeanExe.Dialect.loop_induction (n := (UInt64.ofNat n + 23) / 24)
       (init := (m, NONE)) (f := strStep (UInt64.ofNat n) b flag ((UInt64.ofNat n + 23) / 24))
       (fun _ st => st.1 = m ∨ st.1 = fail m S_SPACE 0) (Or.inl rfl)
       (fun j st _ hP => Or.inr (hstep st.1 hP _ _ _ _ _))
-    dsimp only
     exact hstep _ hfin _ _ _ _ _
+
+/-! ## Bytes of words -/
 
 /-- The bytes of a chunk that `newString` fills: byte `k` of chunk `C - 1 - q` of a string of `n`
 bytes `b` is `b` below the string's end and 0 after it. -/
-theorem chunkByte_strChunk {h : Array Slot} {i : Nat} {t n C q : Nat} {b flag : UInt64}
-    (hi : h[i]! = strChunkSlot t n C q b flag) (hn : n < 2 ^ 32) (hb : b < 256) {k : Nat}
+theorem chunkByte_strChunk {h : Array Slot} {i : Nat} {m : Machine} {n C q : Nat} {b flag : UInt64}
+    (hi : h[i]! = strChunkSlot m n C q b flag) (hn : n < 2 ^ 32) (hb : b < 256) {k : Nat}
     (hk : k < 24) : chunkByte h i k = if 24 * (C - 1 - q) + k < n then b else 0 := by
   unfold chunkByte
   rw [hi]
@@ -1212,57 +1171,53 @@ theorem kindByte_strChunk (mu : Bool) :
     kindByte (mkKind K_CHUNK CH_BYTES 0 ||| strFlag mu) = K_CHUNK := by
   cases mu <;> decide
 
-/-- A fresh string of `n` bytes with the mutability flag `mu`, as `newString` leaves it: its `C`
-chunks at the slots from `t`, the last chunk first, each linked to the one before it, and its
-header at slot `t + C`. -/
-def FreshStr (h : Array Slot) (t C n : Nat) (mu : Bool) : Prop :=
-  (h[t + C]!).kind = mkKind K_STRING 0 0 ||| strFlag mu ∧ (h[t + C]!).a = UInt64.ofNat n ∧
-    (h[t + C]!).b = (if C = 0 then NONE else ref (t + C - 1)) ∧
-    ∀ q < C, (h[t + q]!).kind = mkKind K_CHUNK CH_BYTES 0 ||| strFlag mu ∧
-      (h[t + q]!).a = (if q = 0 then NONE else ref (t + q - 1))
+theorem strFlag_cases (mu : Bool) : strFlag mu = 0 ∨ strFlag mu = MUTABLE := by
+  cases mu
+  · exact Or.inl rfl
+  · exact Or.inr rfl
+
+/-- A fresh string of `n` bytes with the mutability flag `mu`, as `newString` from `m` leaves it:
+its `C` chunks at the slots of the first `C` allocations from `m`, the last chunk first, each linked
+to the one before it, and its header at the slot of allocation `C`. -/
+def FreshStr (h : Array Slot) (m : Machine) (C n : Nat) (mu : Bool) : Prop :=
+  (h[Fresh m C]!).kind = mkKind K_STRING 0 0 ||| strFlag mu ∧
+    (h[Fresh m C]!).a = UInt64.ofNat n ∧
+    (h[Fresh m C]!).b = (if C = 0 then NONE else ref (Fresh m (C - 1))) ∧
+    ∀ q < C, (h[Fresh m q]!).kind = mkKind K_CHUNK CH_BYTES 0 ||| strFlag mu ∧
+      (h[Fresh m q]!).a = (if q = 0 then NONE else ref (Fresh m (q - 1)))
 
 /-- Writes that keep the kind words and the field `a` of every slot and the header's field `b`
 keep a fresh string. -/
-theorem FreshStr.congr {h h' : Array Slot} {t C n : Nat} {mu : Bool} (hf : FreshStr h t C n mu)
+theorem FreshStr.congr {h h' : Array Slot} {m : Machine} {C n : Nat} {mu : Bool}
+    (hf : FreshStr h m C n mu)
     (hka : ∀ x : Nat, (h'[x]!).kind = (h[x]!).kind ∧ (h'[x]!).a = (h[x]!).a)
-    (hb : (h'[t + C]!).b = (h[t + C]!).b) : FreshStr h' t C n mu := by
+    (hb : (h'[Fresh m C]!).b = (h[Fresh m C]!).b) : FreshStr h' m C n mu := by
   obtain ⟨h1, h2, h3, h4⟩ := hf
   refine ⟨by rw [(hka _).1, h1], by rw [(hka _).2, h2], by rw [hb, h3], fun q hq => ?_⟩
   rw [(hka _).1, (hka _).2]; exact h4 q hq
 
-theorem freshSlots_succ (t n : Nat) : freshSlots t (n + 1) = (t + n) :: freshSlots t n := by
-  simp [freshSlots, List.range_succ]
-
-theorem mem_freshSlots {t n x : Nat} : x ∈ freshSlots t n ↔ t ≤ x ∧ x < t + n := by
-  unfold freshSlots
-  simp only [List.mem_map, List.mem_reverse, List.mem_range]
-  constructor
-  · rintro ⟨a, ha, rfl⟩; omega
-  · intro h; exact ⟨x - t, by omega, by omega⟩
-
-theorem freshSlots_nodup (t n : Nat) : (freshSlots t n).Nodup := by
-  unfold freshSlots
-  exact (List.nodup_reverse.mpr List.nodup_range).map (fun a b e => by simpa using e)
-
-theorem FreshStr.chunkList {h : Array Slot} {t C n : Nat} {mu : Bool} (hf : FreshStr h t C n mu)
-    (hpos : 1 ≤ t) {T : Nat} (hT : t + C ≤ T) (h24 : t + C ≤ 2 ^ 24) : ∀ C', C' ≤ C →
-    ChunkList h T (chunkOk CH_BYTES mu) (if C' = 0 then NONE else ref (t + C' - 1))
-      (freshSlots t C')
+theorem FreshStr.chunkList {h : Array Slot} {m : Machine} {C n : Nat} {mu : Bool}
+    (hf : FreshStr h m C n mu) (hm : Inv m) (hC : C ≤ room m) {T : Nat}
+    (hT : ∀ q < C, Fresh m q < T) : ∀ C', C' ≤ C →
+    ChunkList h T (chunkOk CH_BYTES mu) (if C' = 0 then NONE else ref (Fresh m (C' - 1)))
+      (freshSlots m C')
   | 0, _ => trivial
-  | C' + 1, hC => by
-    rw [freshSlots_succ, ite_eq_right (by omega)]
+  | C' + 1, hC' => by
+    rw [Str.freshSlots_succ, ite_eq_right (by omega), Nat.add_sub_cancel]
     obtain ⟨hk, ha⟩ := hf.2.2.2 C' (by omega)
-    refine ⟨⟨by rw [show t + (C' + 1) - 1 = t + C' by omega], by omega, by omega, by omega⟩,
+    refine ⟨⟨rfl, fresh_pos hm C', hT C' (by omega), fresh_lt24 hm (by omega)⟩,
       by rw [hk]; exact kindByte_strChunk mu, by rw [hk]; exact strFlag_chunk mu, ?_⟩
-    rw [ha]; exact FreshStr.chunkList hf hpos hT h24 C' (by omega)
+    rw [ha]; exact FreshStr.chunkList hf hm hC hT C' (by omega)
 
 /-- The shape of a fresh string. -/
-theorem FreshStr.shape {h : Array Slot} {t C n : Nat} {mu : Bool} (hf : FreshStr h t C n mu)
-    (hpos : 1 ≤ t) (hC : C = (n + 23) / 24) (hn : n < 2 ^ 32) {T : Nat} (hT : t + C < T)
-    (h24 : t + C < 2 ^ 24) : StrShape h T mu (ref (t + C)) (t + C) n (freshSlots t C) := by
-  refine ⟨⟨rfl, by omega, hT, h24⟩, by rw [hf.1, strFlag_header], hf.2.1, hn,
-    by rw [freshSlots_length, hC], ?_⟩
-  rw [hf.2.2.1]; exact hf.chunkList hpos (by omega) (by omega) C le_rfl
+theorem FreshStr.shape {h : Array Slot} {m : Machine} {C n : Nat} {mu : Bool}
+    (hf : FreshStr h m C n mu) (hm : Inv m) (hC : C = (n + 23) / 24) (hn : n < 2 ^ 32)
+    (hroom : C < room m) {T : Nat} (hT : ∀ q ≤ C, Fresh m q < T) :
+    StrShape h T mu (ref (Fresh m C)) (Fresh m C) n (freshSlots m C) := by
+  refine ⟨⟨rfl, fresh_pos hm C, hT C le_rfl, fresh_lt24 hm hroom⟩, by rw [hf.1, strFlag_header],
+    hf.2.1, hn, by rw [freshSlots_length, hC], ?_⟩
+  rw [hf.2.2.1]
+  exact hf.chunkList hm (by omega) (fun q hq => hT q (by omega)) C le_rfl
 
 theorem ChunkFn.congr {h : Array Slot} {cs : List Nat} {f g : Nat → UInt64} (hf : ChunkFn h cs f)
     (he : ∀ p < 24 * cs.length, f p = g p) : ChunkFn h cs g :=
@@ -1281,132 +1236,82 @@ theorem ref_eq_none {c : Nat} (hc : c < 2 ^ 61) (e : NONE = ref c) : c = 0 :=
 string whose bytes are `b` below `n` and 0 after, extending the arena. -/
 theorem newString_fresh {m : Machine} (hm : Inv m) (hl : m.status = 0) {n : Nat} (hn : n < 2 ^ 32)
     {b : UInt64} (hb : b < 256) (mu : Bool) :
-    (m.cap.toNat < m.top.toNat + (n + 23) / 24 + 1 ∧
+    (room m < (n + 23) / 24 + 1 ∧
       Strings.newString m (UInt64.ofNat n) b (strFlag mu) = fail m S_SPACE 0) ∨
-    (m.top.toNat + (n + 23) / 24 + 1 ≤ m.cap.toNat ∧ ∃ H T,
-      Strings.newString m (UInt64.ofNat n) b (strFlag mu) =
-        { m with heap := H, top := T, val := ref (m.top.toNat + (n + 23) / 24) } ∧
-      T.toNat = m.top.toNat + (n + 23) / 24 + 1 ∧
-      Ext m { m with heap := H, top := T, val := ref (m.top.toNat + (n + 23) / 24) } ∧
-      FreshStr H m.top.toNat ((n + 23) / 24) n mu ∧
-      ChunkFn H (freshSlots m.top.toNat ((n + 23) / 24)) (fun p => if p < n then b else 0)) := by
-  rcases newString_spec hm hl hn b (strFlag mu) with hF | ⟨hcap, H, T, hM, hT, hHs, hag, hq, hhd⟩
+    ((n + 23) / 24 + 1 ≤ room m ∧ ∃ M, Strings.newString m (UInt64.ofNat n) b (strFlag mu) = M ∧
+      SameRegs m M ∧ Allocs m M ((n + 23) / 24 + 1) ∧ M.val = ref (Fresh m ((n + 23) / 24)) ∧
+      Ext m M ∧ FreshStr M.heap m ((n + 23) / 24) n mu ∧
+      ChunkFn M.heap (freshSlots m ((n + 23) / 24)) (fun p => if p < n then b else 0)) := by
+  rcases newString_spec hm hl hn b (strFlag_cases mu) with hF |
+    ⟨hroom, M, hM, hinv, hreg, hal, hval, hq, hhd⟩
   · exact Or.inl hF
   right
-  refine ⟨hcap, H, T, hM, hT, ?_⟩
-  set t := m.top.toNat with ht
+  refine ⟨hroom, M, hM, hreg, hal, hval, ?_⟩
   set C := (n + 23) / 24 with hC
-  have htp := hm.top_pos
-  have hcl := hm.cap_le
-  have hf : FreshStr H t C n mu := by
+  have hf : FreshStr M.heap m C n mu := by
     refine ⟨by rw [hhd], by rw [hhd], by rw [hhd], fun q hq' => ?_⟩
     rw [hq q hq']; exact ⟨rfl, rfl⟩
-  have hkind : ∀ i, t ≤ i → i < T.toNat → kindByte (H[i]!).kind = K_CHUNK ∨
-      kindByte (H[i]!).kind = K_STRING := by
-    intro i h1 h2
-    by_cases e : i = t + C
-    · subst e; rw [hf.1]; exact Or.inr (kindByte_strHeader mu)
-    · rw [show i = t + (i - t) by omega, (hf.2.2.2 (i - t) (by omega)).1]
-      exact Or.inl (kindByte_strChunk mu)
-  have hlinks : ChunkLinks m.heap t → ChunkLinks H T.toNat := by
-    rintro ⟨hclo, huni⟩
-    have hk : Keep (fun _ => none) m.heap t H := keep_of_agree _ hag
-    have hnew : ∀ i c, t ≤ i → i < T.toNat → c < 2 ^ 61 → LinksTo H i c →
-        c = 0 ∨ (t ≤ c ∧ c + 1 = i) := by
-      intro i c h1 h2 hc hli
-      by_cases e : i = t + C
-      · subst e
-        rcases hli with ⟨_, hb'⟩ | ⟨hkb, _⟩
-        · rw [hf.2.2.1] at hb'
-          by_cases hC0 : C = 0
-          · rw [ite_eq_left hC0] at hb'; exact Or.inl (ref_eq_none hc hb')
-          · rw [ite_eq_right hC0] at hb'
-            have := (ref_inj (by omega) hc).mp hb'; exact Or.inr ⟨by omega, by omega⟩
-        · rw [hf.1, kindByte_strHeader] at hkb; exact absurd hkb (by decide)
-      · have hq' : i - t < C := by omega
-        obtain ⟨hk', ha'⟩ := hf.2.2.2 (i - t) hq'
-        rw [show t + (i - t) = i by omega] at hk' ha'
-        rcases hli with ⟨hkb | hkb, _⟩ | ⟨_, ha''⟩
-        · rw [hk', kindByte_strChunk] at hkb; exact absurd hkb (by decide)
-        · rw [hk', kindByte_strChunk] at hkb; exact absurd hkb (by decide)
-        · rw [ha'] at ha''
-          by_cases hq0 : i - t = 0
-          · rw [ite_eq_left hq0] at ha''; exact Or.inl (ref_eq_none hc ha'')
-          · rw [ite_eq_right hq0] at ha''
-            have := (ref_inj (by omega) hc).mp ha''; exact Or.inr ⟨by omega, by omega⟩
-    refine ⟨fun i c hi hc hli => ?_, fun i j c hi hj hc1 hc hli hlj => ?_⟩
-    · by_cases hit : i < t
-      · have := hclo i c hit hc ((LinksTo.keep hk hit).mp hli); omega
-      · rcases hnew i c (by omega) hi hc hli with h0 | ⟨_, h1⟩ <;> omega
-    · by_cases hit : i < t
-      · have hct := hclo i c hit hc ((LinksTo.keep hk hit).mp hli)
-        by_cases hjt : j < t
-        · exact huni i j c hit hjt hc1 hc ((LinksTo.keep hk hit).mp hli)
-            ((LinksTo.keep hk hjt).mp hlj)
-        · rcases hnew j c (by omega) hj hc hlj with h0 | ⟨h1, _⟩ <;> omega
-      · rcases hnew i c (by omega) hi hc hli with h0 | ⟨h1, h2⟩
-        · omega
-        · by_cases hjt : j < t
-          · have := hclo j c hjt hc ((LinksTo.keep hk hjt).mp hlj); omega
-          · rcases hnew j c (by omega) hj hc hlj with h0' | ⟨_, h2'⟩ <;> omega
-  refine ⟨⟨⟨by rw [hHs]; exact hm.size, hcl, by show 1 ≤ T.toNat; omega,
-      by show T.toNat ≤ max m.cap.toNat 1; omega, hm.out_size, hm.len_le,
-      hm.outCap_le, hm.free, hm.nfree⟩, hl, by show t ≤ T.toNat; omega, hag, fun i h1 h2 => ?_,
-      ⟨rfl, rfl, rfl, rfl⟩, rfl, hlinks⟩, hf, ?_⟩
-  · rcases hkind i h1 h2 with e | e <;> rw [e] <;> decide
+  have hkind : ∀ q < C + 1, kindByte (M.heap[Fresh m q]!).kind = K_CHUNK ∨
+      kindByte (M.heap[Fresh m q]!).kind = K_STRING := by
+    intro q hq'
+    by_cases e : q = C
+    · rw [e, hf.1]; exact Or.inr (kindByte_strHeader mu)
+    · rw [(hf.2.2.2 q (by omega)).1]; exact Or.inl (kindByte_strChunk mu)
+  have hnew : ∀ q < C + 1, ∀ c, c < 2 ^ 61 → LinksTo M.heap (Fresh m q) c →
+      c = 0 ∨ (1 ≤ q ∧ c = Fresh m (q - 1)) := by
+    intro q hq' c hc hli
+    by_cases e : q = C
+    · rw [e] at hli; rw [e]
+      rcases hli with ⟨_, hb'⟩ | ⟨hkb, _⟩
+      · rw [hf.2.2.1] at hb'
+        by_cases hC0 : C = 0
+        · rw [ite_eq_left hC0] at hb'; exact Or.inl (ref_eq_none hc hb')
+        · rw [ite_eq_right hC0] at hb'
+          exact Or.inr ⟨by omega, ((ref_inj (by have := fresh_lt24 hm (show C - 1 < room m by omega); omega) hc).mp hb').symm⟩
+      · rw [hf.1, kindByte_strHeader] at hkb; exact absurd hkb (by decide)
+    · obtain ⟨hk', ha'⟩ := hf.2.2.2 q (by omega)
+      rcases hli with ⟨hkb | hkb, _⟩ | ⟨_, ha''⟩
+      · rw [hk', kindByte_strChunk] at hkb; exact absurd hkb (by decide)
+      · rw [hk', kindByte_strChunk] at hkb; exact absurd hkb (by decide)
+      · rw [ha'] at ha''
+        by_cases hq0 : q = 0
+        · rw [ite_eq_left hq0] at ha''; exact Or.inl (ref_eq_none hc ha'')
+        · rw [ite_eq_right hq0] at ha''
+          exact Or.inr ⟨by omega, ((ref_inj (by have := fresh_lt24 hm (show q - 1 < room m by omega); omega) hc).mp ha'').symm⟩
+  have hk0 : ∀ q < C + 1, kindByte (M.heap[Fresh m q]!).kind ≠ 0 := fun q hq' => by
+    rcases hkind q hq' with e | e <;> rw [e] <;> decide
+  refine ⟨⟨hinv, by rw [hreg.status]; exact hl, hal.top, fun i hi => hal.used hm hi, hal.zero hm,
+    fun i hi => ?_, hreg.evalRegs, hreg.syms, fun hlk => Allocs.chunkLinks hm hal hlk hnew hk0⟩,
+    hf, ?_⟩
+  · obtain ⟨q, hq', rfl⟩ := hal.newIn hi
+    rcases hkind q hq' with e | e <;> rw [e] <;> decide
   · intro p hp
     rw [freshSlots_length] at hp
     rw [freshSlots_get (by omega), chunkByte_strChunk (hq _ (by omega)) hn hb (by omega),
       show 24 * (C - 1 - (C - 1 - p / 24)) + p % 24 = p by omega]
 
-/-- Writes into chunks above the start's allocation index that keep the kind words and the field
-`a` of every slot extend the arena as before. -/
-theorem Ext.write {m M : Machine} (hx : Ext m M) {cs : List Nat} {H : Array Slot}
-    (hsz : H.size = M.heap.size)
-    (hka : ∀ x : Nat, (H[x]!).kind = (M.heap[x]!).kind ∧ (H[x]!).a = (M.heap[x]!).a)
-    (hout : ∀ x, x ∉ cs → H[x]! = M.heap[x]!)
-    (hcs : ∀ x ∈ cs, m.top.toNat ≤ x ∧ kindByte (M.heap[x]!).kind = K_CHUNK) :
-    Ext m { M with heap := H } where
-  inv := ⟨by rw [hsz]; exact hx.inv.size, hx.inv.cap_le, hx.inv.top_pos, hx.inv.top_le,
-    hx.inv.out_size, hx.inv.len_le, hx.inv.outCap_le, hx.inv.free, hx.inv.nfree⟩
-  live := hx.live
-  top := hx.top
-  agree i hi := by
-    rw [show H[i]! = M.heap[i]! from hout i (fun hm => by have := (hcs i hm).1; omega)]
-    exact hx.agree i hi
-  noSym i h1 h2 := by
-    show kindByte (H[i]!).kind ≠ K_SYMBOL
-    rw [(hka i).1]; exact hx.noSym i h1 h2
-  regs := hx.regs
-  syms := hx.syms
-  links hl := by
-    have hlM := hx.links hl
-    have hiff : ∀ i c, LinksTo H i c ↔ LinksTo M.heap i c := by
-      intro i c
-      by_cases hi : i ∈ cs
-      · have hkb := (hcs i hi).2
-        unfold LinksTo
-        rw [(hka i).1, (hka i).2, hkb]
-        constructor
-        · rintro (⟨hk | hk, _⟩ | h); · exact absurd hk (by decide)
-          · exact absurd hk (by decide)
-          · exact Or.inr h
-        · rintro (⟨hk | hk, _⟩ | h); · exact absurd hk (by decide)
-          · exact absurd hk (by decide)
-          · exact Or.inr h
-      · unfold LinksTo; rw [hout i hi]
-    exact ⟨fun i c hi hc hli => hlM.1 i c hi hc ((hiff i c).mp hli),
-      fun i j c hi hj hc1 hc hli hlj => hlM.2 i j c hi hj hc1 hc ((hiff i c).mp hli)
-        ((hiff j c).mp hlj)⟩
+
+/-- The chunks of a fresh string from `m` were not in use at the start, are slots other than 0
+within the arena, and are chunks. -/
+theorem FreshStr.chunks {m M : Machine} {C n : Nat} {mu : Bool} (hm : Inv m) (hx : Ext m M)
+    (hf : FreshStr M.heap m C n mu) (hC : C < room m) :
+    ∀ x ∈ freshSlots m C, (¬ Used m.heap m.top.toNat x ∧ 1 ≤ x ∧
+      kindByte (M.heap[x]!).kind = K_CHUNK) ∧ x < M.heap.size := by
+  intro x hx'
+  obtain ⟨q, hq, rfl⟩ := Str.mem_freshSlots_iff.mp hx'
+  refine ⟨⟨fresh_not_used hm q, fresh_pos hm q, by rw [(hf.2.2.2 q hq).1]; exact kindByte_strChunk mu⟩,
+    ?_⟩
+  rw [hx.inv.size, hx.regs.2.2.1]; exact fresh_lt_cap hm (by omega)
 
 /-- The map after a fresh string whose identity is the location `L` and whose characters are the
-`n` locations from `L + 1`: the identity on the header at slot `t + C`, and character `j` on byte
-`j % 24` of chunk `j / 24`, at slot `t + (C - 1 - j / 24)`. -/
-def strMap (φ : LocMap) (L t C n : Nat) : LocMap := fun (l : Nat) =>
-  if l = L then some (.obj (t + C))
+`n` locations from `L + 1`: the identity on the header at the slot of allocation `C` from `m`, and
+character `j` on byte `j % 24` of chunk `j / 24`, at the slot of allocation `C - 1 - j / 24`. -/
+def strMap (φ : LocMap) (L : Nat) (m : Machine) (C n : Nat) : LocMap := fun (l : Nat) =>
+  if l = L then some (.obj (Fresh m C))
   else if L + 1 ≤ l ∧ l < L + 1 + n then
-    some (.byte (t + (C - 1 - (l - L - 1) / 24)) ((l - L - 1) % 24))
+    some (.byte (Fresh m (C - 1 - (l - L - 1) / 24)) ((l - L - 1) % 24))
   else φ l
+
 
 theorem newString_ref (s : State) (bs : List UInt8) (mu : Bool) :
     Demos.Scheme.Semantics.Strings.newString s bs mu =
@@ -1419,40 +1324,37 @@ theorem newString_ref (s : State) (bs : List UInt8) (mu : Bool) :
 and the invariants of evaluation hold. -/
 theorem EvalOk.freshString {φ : LocMap} {T : TopRel} {m M : Machine} {s : State} (hT : T.Stable)
     (he : EvalOk φ T m s) (hx : Ext m M) {n : Nat} {mu : Bool} {bs : List UInt8}
-    (hlen : bs.length = n) (hn : n < 2 ^ 32)
-    (htop : M.top.toNat = m.top.toNat + (n + 23) / 24 + 1)
-    (hf : FreshStr M.heap m.top.toNat ((n + 23) / 24) n mu)
-    (hb : ChunkChars M.heap (freshSlots m.top.toNat ((n + 23) / 24)) bs)
+    (hlen : bs.length = n) (hn : n < 2 ^ 32) (hroom : (n + 23) / 24 < room m)
+    (hlt : ∀ q ≤ (n + 23) / 24, Fresh m q < M.top.toNat)
+    (hf : FreshStr M.heap m ((n + 23) / 24) n mu)
+    (hb : ChunkChars M.heap (freshSlots m ((n + 23) / 24)) bs)
     (hascii : ∀ c ∈ bs, c < 128) :
-    Grows φ (strMap φ s.store.length m.top.toNat ((n + 23) / 24) n) m.heap m.top.toNat ∧
-    EvalOk (strMap φ s.store.length m.top.toNat ((n + 23) / 24) n) T M
+    Grows φ (strMap φ s.store.length m ((n + 23) / 24) n) m.heap m.top.toNat ∧
+    EvalOk (strMap φ s.store.length m ((n + 23) / 24) n) T M
       (Demos.Scheme.Semantics.Strings.newString s bs mu).2 ∧
-    ValRep (strMap φ s.store.length m.top.toNat ((n + 23) / 24) n) M.heap M.top.toNat T
-      (ref (m.top.toNat + (n + 23) / 24)) (Demos.Scheme.Semantics.Strings.newString s bs mu).1 := by
+    ValRep (strMap φ s.store.length m ((n + 23) / 24) n) M.heap M.top.toNat T
+      (ref (Fresh m ((n + 23) / 24))) (Demos.Scheme.Semantics.Strings.newString s bs mu).1 := by
   rw [newString_ref]
   subst hlen
-  obtain ⟨t, ht⟩ : ∃ t, t = m.top.toNat := ⟨_, rfl⟩
   obtain ⟨C, hC⟩ : ∃ C, C = (bs.length + 23) / 24 := ⟨_, rfl⟩
   obtain ⟨L, hL⟩ : ∃ L, L = s.store.length := ⟨_, rfl⟩
-  rw [← ht, ← hC] at htop hf hb ⊢
+  rw [← hC] at hroom hlt hf hb ⊢
   rw [← hL]
-  have hMi := hx.inv
-  have htp : 1 ≤ t := by have := he.inv.top_pos; omega
-  have h24 : t + C + 1 ≤ 2 ^ 24 := by have := hMi.top_le; have := hMi.cap_le; omega
+  have hm := he.inv
   have hnone : ∀ l : Nat, L ≤ l → φ l = none := fun l hl =>
     he.store.none_of_ge (show s.store.length ≤ l by omega)
-  obtain ⟨φ', hφ'⟩ : ∃ φ', φ' = strMap φ L t C bs.length := ⟨_, rfl⟩
+  obtain ⟨φ', hφ'⟩ : ∃ φ', φ' = strMap φ L m C bs.length := ⟨_, rfl⟩
   rw [← hφ']
   have hold : ∀ l : Nat, l < L → φ' l = φ l := fun l hl => by
     rw [hφ']; unfold strMap; rw [ite_eq_right (by omega), ite_eq_right (by omega)]
-  have hL' : φ' L = some (.obj (t + C)) := by rw [hφ']; unfold strMap; rw [ite_eq_left rfl]
+  have hL' : φ' L = some (.obj (Fresh m C)) := by rw [hφ']; unfold strMap; rw [ite_eq_left rfl]
   have hj' : ∀ j < bs.length, φ' (L + 1 + j) =
-      some (.byte (t + (C - 1 - j / 24)) (j % 24)) := fun j hj => by
+      some (.byte (Fresh m (C - 1 - j / 24)) (j % 24)) := fun j hj => by
     rw [hφ']; unfold strMap
     rw [ite_eq_right (by omega), ite_eq_left (by omega), show L + 1 + j - L - 1 = j by omega]
   have hcases : ∀ (l : Nat) p, φ' l = some p → φ l = none →
-      (l = L ∧ p = .obj (t + C)) ∨ (∃ j < bs.length, l = L + 1 + j ∧
-        p = .byte (t + (C - 1 - j / 24)) (j % 24)) := by
+      (l = L ∧ p = .obj (Fresh m C)) ∨ (∃ j < bs.length, l = L + 1 + j ∧
+        p = .byte (Fresh m (C - 1 - j / 24)) (j % 24)) := by
     intro l p e e'
     by_cases h1 : l = L
     · subst h1; rw [hL'] at e; cases e; exact Or.inl ⟨rfl, rfl⟩
@@ -1467,15 +1369,27 @@ theorem EvalOk.freshString {φ : LocMap} {T : TopRel} {m M : Machine} {s : State
     have hl : l < L := by
       by_contra hn; rw [hnone l (Nat.not_lt.mp hn)] at e; cases e
     rw [hold l hl]; exact e
+  have hkb : ∀ q ≤ C, kindByte (M.heap[Fresh m q]!).kind ≠ 0 := fun q hq => by
+    by_cases e : q = C
+    · rw [e, hf.1, kindByte_strHeader]; decide
+    · rw [(hf.2.2.2 q (by omega)).1, kindByte_strChunk]; decide
   have hslot : ∀ (l : Nat) p, φ' l = some p → φ l = none → ∀ i, p.slot = some i →
-      t ≤ i ∧ i < t + C + 1 := by
+      ∃ q ≤ C, i = Fresh m q := by
     intro l p e e' i hi
-    rcases hcases l p e e' with ⟨_, rfl⟩ | ⟨j, hj, _, rfl⟩ <;> cases hi <;> omega
-  have hg : Grows φ φ' m.heap t :=
-    ⟨hsub, fun l p e e' i hi => Or.inl (hslot l p e e' i hi).1⟩
-  have hmap : MapOk φ' M.top.toNat := by
+    rcases hcases l p e e' with ⟨_, rfl⟩ | ⟨j, hj, _, rfl⟩ <;> cases hi
+    · exact ⟨C, le_rfl, rfl⟩
+    · exact ⟨_, by omega, rfl⟩
+  have hfree : ∀ (l : Nat) p, φ' l = some p → φ l = none → ∀ i, p.slot = some i →
+      ¬ Used m.heap m.top.toNat i := fun l p e e' i hi => by
+    obtain ⟨q, _, rfl⟩ := hslot l p e e' i hi; exact fresh_not_used hm q
+  have hused : ∀ (l : Nat) p, φ' l = some p → φ l = none → ∀ i, p.slot = some i →
+      Used M.heap M.top.toNat i := fun l p e e' i hi => by
+    obtain ⟨q, hq, rfl⟩ := hslot l p e e' i hi
+    exact ⟨fresh_pos hm q, hlt q hq, hkb q hq⟩
+  have hg : Grows φ φ' m.heap m.top.toNat :=
+    ⟨hsub, fun l p e e' i hi => Or.inl (hfree l p e e' i hi)⟩
+  have hmap : MapOk φ' M.heap M.top.toNat := by
     have hφ := he.map
-    rw [← ht] at hφ
     have hold' : ∀ (l : Nat) p, φ' l = some p → φ l = some p ∨ φ l = none := fun l p e => by
       cases e' : φ l with
       | none => exact Or.inr rfl
@@ -1486,36 +1400,35 @@ theorem EvalOk.freshString {φ : LocMap} {T : TopRel} {m M : Machine} {s : State
       · exact hφ.inj a b p ha' hb'
       · obtain ⟨i, hi⟩ : ∃ i, p.slot = some i := by
           rcases hcases b p hb hb' with ⟨_, rfl⟩ | ⟨j, _, _, rfl⟩ <;> exact ⟨_, rfl⟩
-        have := hφ.below a p i ha' hi; have := (hslot b p hb hb' i hi).1; omega
+        exact absurd (hφ.below a p i ha' hi) (hfree b p hb hb' i hi)
       · obtain ⟨i, hi⟩ : ∃ i, p.slot = some i := by
           rcases hcases a p ha ha' with ⟨_, rfl⟩ | ⟨j, _, _, rfl⟩ <;> exact ⟨_, rfl⟩
-        have := hφ.below b p i hb' hi; have := (hslot a p ha ha' i hi).1; omega
+        exact absurd (hφ.below b p i hb' hi) (hfree a p ha ha' i hi)
       · rcases hcases a p ha ha' with ⟨ea, rfl⟩ | ⟨j, hj, ea, rfl⟩ <;>
           rcases hcases b _ hb hb' with ⟨eb, e⟩ | ⟨j', hj', eb, e⟩
         · rw [ea, eb]
         · cases e
         · cases e
         · simp only [Place.byte.injEq] at e
+          have hq := fresh_inj hm e.1
           have hjj : j = j' := by omega
           rw [ea, eb, hjj]
     · rcases hold' l p e with e' | e'
-      · have := hφ.below l p i e' hp; omega
-      · have := (hslot l p e e' i hp).2; omega
+      · exact hx.used (hφ.below l p i e' hp)
+      · exact hused l p e e' i hp
     · rcases hold' a _ ha with ha' | ha'
       · rcases hold' b _ hb with hb' | hb'
         · exact hφ.sep a b i f k ha' hb'
-        · have := hφ.below a _ i ha' rfl
-          have := (hslot b _ hb hb' i rfl).1; omega
+        · exact hfree b _ hb hb' i rfl (hφ.below a _ i ha' rfl)
       · rcases hcases a _ ha ha' with ⟨_, e⟩ | ⟨j, _, _, e⟩ <;> cases e
   have hs' : (⟨s.store ++ [.unspecified] ++ bs.map Val.char, s.globals⟩ : State).store.length =
       L + 1 + bs.length := by
     simp only [List.length_append, List.length_cons, List.length_nil, List.length_map, hL]
   refine ⟨hg, ?_, ?_⟩
-  · refine he.grow hT hx (by rw [← ht]; exact hg) (by rw [htop]; rw [htop] at hmap; exact hmap)
-      ⟨[.unspecified] ++ bs.map Val.char, by simp⟩ rfl ?_ (fun l hl hn' => by
-        rw [hold l (by omega)]; exact hn')
+  · refine he.grow hT hx hg hmap ⟨[.unspecified] ++ bs.map Val.char, by simp⟩ rfl ?_
+      (fun l hl hn' => by rw [hold l (by omega)]; exact hn')
     intro l p e e'
-    refine ⟨?_, ?_, fun i hi => by rw [← ht]; exact (hslot l p e e' i hi).1⟩
+    refine ⟨?_, ?_, hfree l p e e'⟩
     · rw [hs']
       rcases hcases l p e e' with ⟨h1, _⟩ | ⟨j, hj, h1, _⟩
       · rw [h1]; show L < L + 1 + bs.length; omega
@@ -1537,8 +1450,8 @@ theorem EvalOk.freshString {φ : LocMap} {T : TopRel} {m M : Machine} {s : State
         have := hb j hj
         rw [freshSlots_get (by omega)] at this
         exact this
-  · have hsh := hf.shape htp hC (by omega) (show t + C < M.top.toNat by omega) (by omega)
-    refine .str (cs := freshSlots t C) (by rw [List.length_range']; exact hsh) hL' fun j hj => ?_
+  · have hsh := hf.shape hm hC hn hroom hlt
+    refine .str (cs := freshSlots m C) (by rw [List.length_range']; exact hsh) hL' fun j hj => ?_
     rw [List.length_range'] at hj
     rw [getElem!_pos _ j (by rw [List.length_range']; exact hj), List.getElem_range', Nat.one_mul,
       hj' j hj, freshSlots_get (by omega)]
@@ -1673,14 +1586,14 @@ theorem keep_setChunkByte {φ : LocMap} {m : Machine} {t i k : Nat} {l : Loc}
 /-- A write of a character at the byte place of a location is the reference's write of the
 character at the location. -/
 theorem StoreRep.writeByte {φ : LocMap} {m : Machine} {t : Nat} {T : TopRel} {s : State}
-    (hT : T.Stable) (hs : StoreRep φ m.heap t T s) (hφ : MapOk φ t) (ht : t ≤ 2 ^ 24)
+    (hT : T.Stable) (hs : StoreRep φ m.heap t T s) (hφ : MapOk φ m.heap t) (ht : t ≤ 2 ^ 24)
     {l : Loc} {i k : Nat} (hl : φ l = some (.byte i k))
     (hmut : (m.heap[i]!).kind = mkKind K_CHUNK CH_BYTES 0 ||| MUTABLE) {c : UInt8}
     (hc : c < 128) :
     StoreRep φ (Strings.setChunkByte m (ref i) (UInt64.ofNat k) c.toUInt64).heap t T
       (s.write l (.char c)) := by
   obtain ⟨hlt, c0, _, _, hk24, hkb, _⟩ := hs l _ hl
-  have hit : i < t := hφ.below l _ i hl rfl
+  have hit : i < t := (hφ.below l _ i hl rfl).2.1
   have hsz : i < m.heap.size := lt_size_of_kind (by rw [hkb]; decide)
   have hk : Keep φ m.heap t (Strings.setChunkByte m (ref i) (UInt64.ofNat k) c.toUInt64).heap :=
     keep_setChunkByte hl hk24 (by omega) hmut _
@@ -1716,6 +1629,16 @@ theorem StoreRep.writeByte {φ : LocMap} {m : Machine} {t : Nat} {T : TopRel} {s
     | obj _ => trivial
     | prim _ => trivial
 
+/-- A write of a byte place of a mutable chunk changes neither the symbols nor the links: it keeps
+every kind word and field `a`, and every slot but the chunk. -/
+theorem setChunkByte_sym {m : Machine} {i k : Nat} (hi : i < 2 ^ 61) (hk : k < 24)
+    (hmut : (m.heap[i]!).kind = mkKind K_CHUNK CH_BYTES 0 ||| MUTABLE) (b : UInt64) {t : Nat}
+    {w : UInt64} {j : Nat} {x : Sym}
+    (hx : SymAt (Strings.setChunkByte m (ref i) (UInt64.ofNat k) b).heap t w j x) :
+    SymAt m.heap t w j x := by
+  rw [setChunkByte_eq m hi hk] at hx
+  exact hx.of_set_place (by rw [hmut]; exact storeField_mutChunk (by show 0 < k / 8 + 1; omega))
+
 /-- `string-set!`: a write of a character at the byte place of a location of a mutable string keeps
 the invariants of evaluation, with the reference's write at the location. -/
 theorem EvalOk.writeByte {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT : T.Stable)
@@ -1727,39 +1650,73 @@ theorem EvalOk.writeByte {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (h
   have hm := he.inv
   have h24 : m.top.toNat ≤ 2 ^ 24 := by have := hm.top_le; have := hm.cap_le; omega
   obtain ⟨hlt, c0, _, _, hk24, hkb, _⟩ := he.store l _ hl
-  have hit : i < m.top.toNat := he.map.below l _ i hl rfl
+  have hit : i < m.top.toNat := (he.map.below l _ i hl rfl).2.1
+  have hi61 : i < 2 ^ 61 := by omega
   have hsz : i < m.heap.size := lt_size_of_kind (by rw [hkb]; decide)
   have hk : Keep φ m.heap m.top.toNat
       (Strings.setChunkByte m (ref i) (UInt64.ofNat k) c.toUInt64).heap :=
-    keep_setChunkByte hl hk24 (by omega) hmut _
-  obtain ⟨hsz', hslots⟩ := setChunkByte_heap m (by omega : i < 2 ^ 61) hsz hk24 c.toUInt64
+    keep_setChunkByte hl hk24 hi61 hmut _
+  obtain ⟨hsz', hslots⟩ := setChunkByte_heap m hi61 hsz hk24 c.toUInt64
+  have hka : ∀ x : Nat, ((Strings.setChunkByte m (ref i) (UInt64.ofNat k) c.toUInt64).heap[x]!).kind =
+      (m.heap[x]!).kind ∧
+      ((Strings.setChunkByte m (ref i) (UInt64.ofNat k) c.toUInt64).heap[x]!).a = (m.heap[x]!).a :=
+    fun x => ⟨(hslots x).1, (hslots x).2.1⟩
+  have hout : ∀ x, x ∉ [i] →
+      (Strings.setChunkByte m (ref i) (UInt64.ofNat k) c.toUInt64).heap[x]! = m.heap[x]! :=
+    fun x hx => (hslots x).2.2 (fun e => hx (by rw [e]; exact List.mem_singleton_self i))
+  have hcs : ∀ x ∈ [i], kindByte (m.heap[x]!).kind = K_CHUNK := fun x hx => by
+    rw [List.mem_singleton.mp hx]; exact hkb
+  have hlinks := linksTo_write hka hout hcs
+  have hsym : ∀ {w j x}, SymAt (Strings.setChunkByte m (ref i) (UInt64.ofNat k) c.toUInt64).heap
+      m.top.toNat w j x → SymAt m.heap m.top.toNat w j x :=
+    fun hx => setChunkByte_sym hi61 hk24 hmut _ hx
   have hsame : ∀ j : Nat, kindByte (m.heap[j]!).kind ≠ K_CHUNK →
       (Strings.setChunkByte m (ref i) (UInt64.ofNat k) c.toUInt64).heap[j]! = m.heap[j]! :=
     fun j hj => (hslots j).2.2 (by rintro rfl; exact hj hkb)
-  refine ⟨⟨by rw [hsz']; exact hm.size, hm.cap_le, hm.top_pos, hm.top_le, hm.out_size, hm.len_le,
-    hm.outCap_le, hm.free, hm.nfree⟩, he.live, he.map,
-    he.store.writeByte hT he.map h24 hl hmut hc, ?_, ?_, ?_, ?_,
-    ?_, ⟨fun a b ha hb hli => he.links.1 a b ha hb ((LinksTo.keep hk ha).mp hli),
-      fun a b x ha hb h1 h2 hla hlb => he.links.2 a b x ha hb h1 h2 ((LinksTo.keep hk ha).mp hla)
-        ((LinksTo.keep hk hb).mp hlb)⟩⟩
+  have hinv : Inv (Strings.setChunkByte m (ref i) (UInt64.ofNat k) c.toUInt64) := by
+    have e : Strings.setChunkByte m (ref i) (UInt64.ofNat k) c.toUInt64 =
+        { m with heap := (Strings.setChunkByte m (ref i) (UInt64.ofNat k) c.toUInt64).heap } := by
+      rw [setChunkByte_eq m hi61 hk24]
+    rw [e]; exact hm.of_kind_a hsz' hka
+  refine ⟨hinv, he.live, he.map.mono hk le_rfl,
+    he.store.writeByte hT he.map h24 hl hmut hc, ?_, ?_, ?_, ?_, ?_,
+    ⟨fun a b ha hb hli => ?_,
+      fun a b x ha hb h1 h2 hla hlb => he.links.2 a b x ha hb h1 h2 ((hlinks a x).mp hla)
+        ((hlinks b x).mp hlb)⟩, ?_⟩
   · intro j x hx
-    have hx' : SymAt m.heap m.top.toNat (ref j) j x := hx.keep hk.symm le_rfl
-    have hkj : kindByte (m.heap[j]!).kind = K_SYMBOL := by
-      rw [hx'.2.1]; exact kindByte_symbol _ (kwCode_lt x)
-    have hj := hsame j (by rw [hkj]; decide)
+    have hx' : SymAt m.heap m.top.toNat (ref j) j x := hsym hx
+    have hj := hsame j (by rw [hx'.2.1.kindByte]; decide)
     show ((Strings.setChunkByte m (ref i) (UInt64.ofNat k) c.toUInt64).heap[j]!).b = UNBOUND ∧ _ ∨ _
     rw [hj]
     exact he.globals j x hx'
   · intro a b x ha hb
-    exact he.syms a b x (ha.keep hk.symm le_rfl) (hb.keep hk.symm le_rfl)
+    exact he.syms a b x (hsym ha) (hsym hb)
   · intro j hj hkj
-    rw [hk.kind hj] at hkj
+    rw [(hka j).1] at hkj
     obtain ⟨x, hx, hasc⟩ := he.symsWf j hj hkj
     exact ⟨x, hx.keep hk le_rfl, hasc⟩
-  · exact he.chain.keep hk le_rfl fun j h1 h2 => absurd h2 (Nat.not_lt.mpr h1)
+  · exact he.chain.keep hk le_rfl fun j hu _ => ⟨hu.1, hu.2.1, by rw [← (hka j).1]; exact hu.2.2⟩
   · refine he.fresh.step hk le_rfl (fun _ _ => rfl) fun l' _ hn => ⟨hn, ?_⟩
     have hne : l' ≠ l := by rintro rfl; rw [hl] at hn; cases hn
     rw [State.read_write s hlt, ite_eq_right hne]
+  · rcases he.links.1 a b ha hb ((hlinks a b).mp hli) with h0 | hu
+    · exact Or.inl h0
+    · exact Or.inr ⟨hu.1, hu.2.1, by rw [(hka b).1]; exact hu.2.2⟩
+  · intro j x hx ha
+    have hx' : SymAt m.heap m.top.toNat (ref j) j x := hsym hx
+    rw [(hka j).1] at ha
+    obtain ⟨hg, hr⟩ := he.unassigned j x hx' ha
+    refine ⟨hg, fun l' hl' => ?_⟩
+    have hne : l' ≠ l := by
+      rintro rfl
+      rcases he.globals j x hx' with ⟨-, hn, -⟩ | ⟨l'', hl'', hp⟩
+      · rw [show (s.write l' (.char c)).global x = s.global x from rfl, hn] at hl'; cases hl'
+      · rw [show (s.write l' (.char c)).global x = s.global x from rfl, hl''] at hl'
+        cases hl'
+        rw [hl] at hp; cases hp
+    show (s.write l (.char c)).read l' = _
+    rw [State.read_write s hlt, ite_eq_right hne]
+    exact hr l' hl'
 
 /-- The reading of a string survives a change of the arena that keeps its slot and its chunks. -/
 theorem StrRead.congr {h h' : Array Slot} {w : UInt64} {cs : List Nat} {bs : List UInt8}
@@ -1778,8 +1735,7 @@ theorem EvalOk.sym_ascii {φ : LocMap} {T : TopRel} {m : Machine} {s : State}
     (he : EvalOk φ T m s) {w : UInt64} {x : Sym} (hx : SymObj m.heap m.top.toNat w x) :
     ∀ b ∈ x, b < 128 := by
   obtain ⟨i, hi⟩ := hx
-  have hkb : kindByte (m.heap[i]!).kind = K_SYMBOL := by
-    rw [hi.2.1]; exact kindByte_symbol _ (kwCode_lt x)
+  have hkb : kindByte (m.heap[i]!).kind = K_SYMBOL := hi.2.1.kindByte
   obtain ⟨x', hx', hasc⟩ := he.symsWf i hi.1.2.2.1 hkb
   have hw : w = ref i := hi.1.1
   subst hw
@@ -1788,14 +1744,19 @@ theorem EvalOk.sym_ascii {φ : LocMap} {T : TopRel} {m : Machine} {s : State}
 
 /-! ## Shapes of strings -/
 
-/-- The chunks of a string lie below the bound, with the string's flag. -/
+/-- The chunks of a string are slots in use, with the string's flag. -/
 theorem StrShape.chunk {h : Array Slot} {t : Nat} {mu : Bool} {w : UInt64} {i n : Nat}
     {cs : List Nat} (hs : StrShape h t mu w i n cs) {x : Nat} (hx : x ∈ cs) :
-    x < t ∧ (h[x]!).kind = mkKind K_CHUNK CH_BYTES 0 ||| strFlag mu := by
-  obtain ⟨hxt, hok⟩ := hs.2.2.2.2.2.below x hx
-  refine ⟨hxt, ?_⟩
+    Used h t x ∧ (h[x]!).kind = mkKind K_CHUNK CH_BYTES 0 ||| strFlag mu := by
+  obtain ⟨-, hok⟩ := hs.2.2.2.2.2.below x hx
+  refine ⟨hs.2.2.2.2.2.used x hx, ?_⟩
   rw [hok]
   cases mu <;> decide
+
+/-- The header of a string is a slot in use. -/
+theorem StrShape.used {h : Array Slot} {t : Nat} {mu : Bool} {w : UInt64} {i n : Nat}
+    {cs : List Nat} (hs : StrShape h t mu w i n cs) : Used h t i :=
+  hs.1.used (by rw [hs.2.1]; unfold flagged; split <;> decide)
 
 /-- `isMutable` reads a string's flag. -/
 theorem StrShape.isMutable {h : Array Slot} {t : Nat} {mu : Bool} {w : UInt64} {i n : Nat}

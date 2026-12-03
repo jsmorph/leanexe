@@ -705,7 +705,7 @@ The machine's change broke three assumptions of track R: that `allocSlot` takes 
 ### Questions of G2 and G3
 
 15. Where the collection runs: in `runStep`, which `runWith` and `runForWith` iterate, or at the start of `step`, as "When a collection runs" states.  The runs are the same.  The recommendation is `runStep`, which keeps `step` the step of track R's statements.  Part G6 then proves that a collection keeps `ConfigRep` under the restricted map, and the run of `runStep` is a run of `step` with collections between its steps.
-16. The flag `ASSIGNED` in track R.  The recommendation is that G5 state `Keep`'s condition on kind words as equality or, for a symbol, the old word with `ASSIGNED` set, and `SymAt`'s kind word as `mkKind K_SYMBOL (kwCode s) 0` with or without the flag, and then restore `ret_define` and the assignment of a top-level variable in `EvalRule` and `StepSpec`.
+16. Decided as recommended, and G5 restates `Keep`, `SymAt`, and `EvalRule` so.  The question as it stood: the flag `ASSIGNED` in track R.  The recommendation is that G5 state `Keep`'s condition on kind words as equality or, for a symbol, the old word with `ASSIGNED` set, and `SymAt`'s kind word as `mkKind K_SYMBOL (kwCode s) 0` with or without the flag, and then restore `ret_define` and the assignment of a top-level variable in `EvalRule` and `StepSpec`.
 17. The test of every program in the design's Tests table asks for an arena of twice the most reachable slots, which fails for 74 programs because the reader and the expander allocate without collecting.  The recommendation is the arena that the case executable uses, twice the most slots in use after any step of a run that collects at every boundary, and the same bound in statement A's arithmetic, whose `stepCost` must also cover the allocations of the reader and the expander between two boundaries of the evaluator.
 18. `returnStep` reads field `a` of `()`, slot 2, as the first form when it returns to the frame `E_TOP` of a program without forms, and its value is unused.  The dialect returns the default slot for a read past the arena, while native Lean reports the read, which only an arena of 2 slots shows.  The recommendation is to leave the machine as it is.
 19. Where the mark stack lies: after the output buffer in `out`, as the round has it, in a third array field, which makes the compile many times slower until the verified compiler reflects such a record faster, or in slots after the arena's `cap` slots, which changes `Inv.size` and every step's reads past the arena.  The recommendation is `out`, and a separate task on the compiler's cost for records with three array fields, which a scratch record of the machine's shape with a write of one slot and a bump allocation reproduces in about a minute.
@@ -749,7 +749,67 @@ The coordinator decided question 20 as recommended: the two `scheme` case lines 
 
 The proof follows the four phases.  `markRoots_spec` states that the roots end marked and on the stack; `markLoop_step` keeps the worklist invariant `MarkInv`, under which every marked slot is live, every root is marked, and every marked slot off the stack has its edges' targets marked, and lowers the measure of the slots in use that are not marked plus the depth by one, which starts at most `top - 1` and so fits the fuel `top`; `unlink_spec` states the chain of the marked members of `ys`, which reads each member's field `c` before any write to it; and `sweep_spec` states the swept arena and the free list.  The module has 1,421 lines and checks in 5.1 s with 2.4 GiB on an ARM64 host.
 
-An independent review of the statements, which saw the request, the machine's code, and the statements without proofs, found no false statement: the reachability is exactly what the collector marks, `GcPre` holds of the machines that runs produce, and `Collected` determines the arena below `top`, the free list, the table, and the registers, leaving open only the stack's words above `outCap`.  Its one change was to derive the chain's lack of repeats instead of assuming it.  The proof then found the first form of that lemma false: `ref (2 ^ 61)` is `NONE`, since the shift wraps, so with `t = 2^61 + 1` the chain `[1, 2^61, 1]` exists; `Linked.nodup_of_le` holds for `t ≤ 2^61`, which every machine meets.  The review also named three needs of part G6: that no slot in use refers to a free slot, the invariant of symbols without `ASSIGNED`, which part G5 adds to `EvalOk`, and `Keep` and `SymAt` with the flag, which G5 restates.
+An independent review of the statements, which saw the request, the machine's code, and the statements without proofs, found no false statement: the reachability is exactly what the collector marks, `GcPre` holds of the machines that runs produce, and `Collected` determines the arena below `top`, the free list, the table, and the registers, leaving open only the stack's words above `outCap`.  Its one change was to derive the chain's lack of repeats instead of assuming it.  The proof then found the first form of that lemma false: `ref (2 ^ 61)` is `NONE`, since the shift wraps, so with `t = 2^61 + 1` the chain `[1, 2^61, 1]` exists.  `Linked.nodup_of_le` holds for `t ≤ 2^61`, which every machine meets.  The review also named three needs of part G6: that no slot in use refers to a free slot, the invariant of symbols without `ASSIGNED`, which part G5 adds to `EvalOk`, and `Keep` and `SymAt` with the flag, which G5 restates.
+
+## G5: track R on the free list
+
+Part G5 restates R1 to R3 for a machine whose free list may hold slots anywhere below `top`, as after a collection, and proves every module again, with question 16 of the collector round decided as recommended.  The old proofs named the slot of a step's `q`-th allocation `m.top.toNat + q`, stated that every slot below the start stays as it was, and bounded a rule's allocations by the growth of `top`.  The restated ones name it `Fresh m q`, state that every slot in use at the start stays as it was, and count allocations with `room m`, the free list's length plus the slots from `top`.
+
+| Statement | New form | Reason |
+|---|---|---|
+| `Inv` | the free list from `free` is a chain through field `a` (`Linked`) of the `nfree` slots `freeSlots m`, each below `top` with the kind word 0, and no kind word below `top` carries the mark; the fields `free = NONE` and `nfree = 0` of G2 are gone | the shape after a collection (`Collected`), and `GcPre` for the next collection |
+| `Used h t i`, `NewIn m m' i`, `room m`, `Fresh m q` | a slot in use (from 1 below `t`, kind byte not 0); a slot in use in `m'` that was not in use in `m`; the slots `allocSlot` can still serve; the slot of the `q`-th next allocation, the free list's slots in order and then the slots from `top` | the allocation lemmas: `allocSlot_ok` and `allocSlot_full` split on `0 < room m`, and after an allocation `Fresh m' q = Fresh m (q + 1)` and `room m' = room m - 1` |
+| `SymAt` | the kind word `mkKind K_SYMBOL (kwCode s) 0` with or without `ASSIGNED` (`SymKind`) | question 16: `setGlobal` sets the flag at `define` and `set!` |
+| `Keep φ h t h'` | over the slots in use below `t`, each keeping its kind word or, for a symbol, gaining `ASSIGNED` | a free slot below `top` may be allocated with any kind |
+| `Grows φ φ' h t` | new places on slots not in use in `h` below `t` | an allocation takes such a slot |
+| `MapOk φ h t` | every place on a slot in use below `t`; the map takes the arena | new places on a fresh slot cannot meet an old place |
+| `CodeAt`, `CodeRep`, `ChainRep`, `TopRep`, `TopChainRep` | a set `N` of node slots and a bound `t` for symbols in place of the range `lo hi` | an expansion's nodes need not be consecutive |
+| `RunCode`, `RunChain` | `∃ N, (∀ i, N i → i < t) ∧ CodeRep h t N ...` | the same |
+| `ExpRegs` | lets `free` and `nfree` change | an expansion allocates from the free list |
+| `ExpEnd`, `TopEnd` | the nodes are `NewIn m m'`; new slots are no symbols, strings, vectors, or chunks; out of space only when `room m < cost`; otherwise `room m ≤ room m' + cost` and every slot in use at the start unchanged | the slots of an expansion |
+| `EvalOk` | `map : MapOk φ m.heap m.top.toNat`, and the new field `unassigned`: a symbol without `ASSIGNED` keeps its spelling's initial top-level location with its initial content | part G6: a collection may drop such a symbol, and a later `intern` builds an equal one, which `FreshGlobals` must then describe |
+| `ChunkLinks` | a link of a string, a vector, or a chunk ends at slot 0 or at a slot in use, in place of a slot below `top` | a link to a free slot let an allocation give one chunk two predecessors |
+| `StepEnd`, `StepEndIO` | out of space only when `room m < stepCost pc c`; otherwise `room m ≤ room m' + stepCost pc c` | the count of a rule's allocations |
+| `EvalRule` | the rules of `define` and of the assignment of a top-level variable again | question 16 |
+
+An independent review of the restated statements, which saw the request, the old and new statements without proofs, the machine, and G4's statements, found five faults, all corrected before the proofs: `ExpRegs` and `SameRegs` fixed `free` and `nfree`; `freeCount_toNat` failed for an arena of 0 slots, where `cap - top` wraps, and now assumes `1 ≤ cap`; `node_end` and the lemmas of `Keep` still assumed allocation at `top`; and `Linked` was defined twice.  It found the rest correct: `Fresh` is the slot of the next allocations and exactly `room m` of them succeed, `Keep` with `Grows` lets every relation survive an allocation from the free list and a store write, `MapOk` stays injective, `NewIn` composes across nested expansions, and `setGlobal` is the only write of a symbol's kind word outside the collector.  It proposed `unassigned`, which a second review found true of every machine of a run, kept by every rule, and sufficient for `FreshGlobals` after a collection drops a symbol without the flag.  It named the needs of G6 and G8 that the next section lists.
+
+Two statements failed in the proofs.  `Linked.nodup` was false without a bound: `ref (2 ^ 61)` is `NONE`, so with `t = 2^61 + 1` the chain `[1, 2^61, 1]` exists.  It now assumes `t ≤ 2^61`.  `ChunkLinks` bounded a link only by `top`, so a garbage chunk in use could link to the free list's head, which `list->vector` then allocates as its own chunk under a new header, and two slots link to one chunk.  Its first clause now requires a link to end at slot 0 or at a slot in use, which a third review found true of every machine of a run, after a collection too, since the links are traced fields.
+
+The proofs ran as four tasks on modules of their own, each building against the others' released modules: R1 and R2 (`Arena` to `ExpandList`), the first half of R3 (`EvalSpec` to `EvalClosure`), its second half (`EvalPrim` to `EvalVector`), and the families (`StrBase` to `Families`).  The internal statements follow the main ones: `Ext` states that the slots in use at the start and slot 0 stay as they were and that the new slots are no symbols; `Allocs m m' n` states that `n` allocations led from `m` to `m'` (`room m' + n = room m`, `Fresh m' q = Fresh m (q + n)`); the walks of `reverseOnto`, `carsAndCdrs`, `append`, `list->vector`, and the families' strings and vectors allocate at `Fresh m q`; and `ret_define` and the assignment of a top-level variable return through `SymAt.of_assign`, `StoreRep.assign`, and `GlobalsRep.assign`.
+
+The restatement changed 39 of the 46 modules of track R, 7,162 lines added and 5,443 removed, against the plan's 2,700 to 4,000 changed lines and 1,250 added for the 31 modules before the families' 14.  `Arena` grew most (604 lines), with the free list's lemmas and those of `Fresh`, `room`, and `Linked`.  The four tasks took 40, 68, 28, and 44 minutes, partly at once, and two of them released their modules again after `ChunkLinks` changed.
+
+The tests of G5 ran on an ARM64 host with 19 cores, in the tree of the earlier commits with the 46 modules of track R in place.  Each task had first built its own modules against the others' released ones.
+
+| Test | Command | Result |
+|---|---|---|
+| The full build | `make build` | exit 0; the 39 changed modules and those that import them built in about 2 minutes at 12 jobs |
+| Track R | the axioms of every theorem of `Demos.Scheme.Refinement` | 2,047 theorems, none with an axiom other than `propext`, `Classical.choice`, and `Quot.sound` |
+| The modules together | a file that imports the 46 modules of `Demos/Scheme/Refinement/` | loads; the first attempt found `Plain` declared by `ExpandGen` and by `EvalBase`, two tasks' helpers, and the expander's is now `XPlain` |
+| No gaps | a search for `sorry`, `admit`, and `native_decide` in `Demos/Scheme/Refinement/` | none |
+
+### Needs of G6 and G8
+
+The reviews of G4 and G5 named what the parts after G5 need beyond these statements.
+
+| Need | Part | Recommendation |
+|---|---|---|
+| The relation `T` of the frames of the top level must survive a collection, which frees slots that `Keep` keeps and restricts the map, while `TopRel.Stable` covers only `Keep` and `Grows` | G6 and R7 | a second stability hypothesis on `T` for a collection, which the composition's `T` proves (question 21) |
+| `EvalRegs` compares all of `out` through `consoleRegs`, and a collection rewrites the mark stack's words above `outCap` | G6 | compare `out` below `outCap` only where a statement spans a collection, and leave the step statements as they are, since no collection runs inside `Reach` (question 22) |
+| `StepSpec` gives a run of `step`, while the export runs `runStep`, which may collect before any step from `EVAL`, `RETURN`, or `APPLY`; a rule simulated in several steps that passes through those modes could meet a collection where `ConfigRep` does not hold | G6 | state in `StepSpec` that every machine strictly inside the simulated steps is in another mode, which holds today: every rule takes one step but those of the output procedures, which pass through the printer's modes (question 23) |
+| The relations leave some traced fields free (field `d` of `E_FN`, `E_IF`, and `E_SEQ`, fields `c` and `d` of `E_FNV`, `E_GSET`, and `E_GDEF`, fields `b` to `d` of `C_CONST` and `C_GREF`), where the machine writes 0; a reference there would keep a slot alive that no object of the reference counts | G8 | add to the relations of frames and code nodes that each traced field that no clause reads holds no reference (question 24) |
+| After a collection drops a symbol without `ASSIGNED`, `FreshGlobals` must hold of its spelling | G6 | `EvalOk.unassigned`, added in G5, gives it with `SymsUnique` and `GlobalsRep` |
+| A slot in use must not refer to a free slot through a traced field, or the next allocation would overwrite a live object | G6 | the relations name only slots in use; garbage that refers to a free slot is harmless, and a collection frees it with its targets, so `Collected` re-establishes what G6 needs |
+
+The reader's failed allocation of a chunk after the first leaves the previous chunk linking to itself, with status `S_SPACE`.  Part R4 must not claim `ChunkLinks` at that end.
+
+### Questions of this round
+
+21. The stability of `T` under a collection.  The recommendation is a hypothesis `T.StableGc` beside `T.Stable`, stated with the restricted map and `Collected`, which part R7's `T` proves.
+22. `consoleRegs` and the mark stack's words.  The recommendation is to keep `EvalRegs` for a step and to compare `out` below `outCap` in G6's statement of a collection and in the bridge from `runStep` to `Reach`.
+23. Collections inside the steps of one rule.  The recommendation is to add to `StepSpec`'s conclusion that the machines strictly inside its steps are in modes other than `EVAL`, `RETURN`, and `APPLY`, proved in G6 for each rule, most of which take one step.
+24. Traced fields that no relation reads.  The recommendation is to state in G8, before the bound of statement B, that such fields hold no reference, as a field of `KontRep`'s and `CodeRep`'s clauses or as a separate invariant of `EvalOk`.
 
 ## Plan
 
@@ -787,7 +847,7 @@ An independent review of the statements, which saw the request, the machine's co
 - [x] G2: the collector in the machine.
 - [x] G3: the collector's tests, native and on the emitted module.
 - [x] G4: the collector's proof at the level of the machine.
-- [ ] G5: R1 to R3 on the free list.
+- [x] G5: R1 to R3 on the free list, with question 16.
 - [ ] G6: the relations' stability under a collection.
 - [ ] G7: the remaining forms of R2 on G5's statements.
 - [ ] G8: proper tail recursion in space, statements B and A.

@@ -10,7 +10,11 @@ of the table of names and of the arities, the dispatch of a call to `stringsAppl
 of the arity, and the interface `StrSim` of one procedure, from which `strings_sim_of` gives the
 family's hypothesis.  The lemmas of the namespace `Str` serve the proofs of the procedures: the end
 of a call that returns a value without touching the arena, the end of an error, the words of the
-arguments, and the machine's tests of the kinds of the arguments. -/
+arguments, and the machine's tests of the kinds of the arguments.  The section on allocations
+serves the procedures that allocate: runs of allocations with `Allocs` of `EvalList.lean` and the
+registers they keep (`SameRegs`), the test of free slots in `newString` and `newVector`
+(`Inv.freeCount_test`), writes into fresh chunks (`Ext.write`), and the links of fresh chunks, each
+of which names the chunk allocated before it (`Allocs.chunkLinks`). -/
 
 namespace Demos.Scheme.Refinement
 
@@ -237,7 +241,7 @@ theorem restriction {pc : Prim → List Val → State → Nat} {T : TopRel} {src
       (.fault (.restriction r), w) := by
   rw [fail_eq he.live]
   exact StepEnd.io hw ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _,
-    ⟨rfl, rfl, rfl, rfl⟩, Or.inr ⟨rfl, by show m.top.toNat ≤ _; omega⟩⟩
+    ⟨rfl, rfl, rfl, rfl⟩, Or.inr ⟨rfl, by show room m ≤ room m + _; omega⟩⟩
 
 /-! ## Arguments -/
 
@@ -356,10 +360,267 @@ theorem isChar_charWord (c : UInt8) : isChar (charWord c) = true := by
 
 end Str
 
-/-- The slots that a machine before its first collection can allocate: those from `top`, which
-`newString` and `newVector` test. -/
-theorem Inv.freeCount_eq {m : Machine} (hm : Inv m) : freeCount m = m.cap - m.top := by
-  unfold freeCount; rw [hm.nfree, UInt64.zero_add]
+/-! ## Allocations -/
+
+/-- An allocation keeps every register but the arena, the allocation index, the value register,
+and the free list. -/
+theorem SameRegs.alloc {m M : Machine} (hs : SameRegs m M) (hM : Inv M) (h : 0 < room M)
+    (kind a b c d : UInt64) : SameRegs m (allocSlot M kind a b c d) := by
+  unfold SameRegs at hs ⊢
+  rw [allocSlot_ok hM h]
+  rw [hs]
+
+/-- The registers of `EvalRegs`, the status, the chain of symbols, and the frame chain stay over
+allocations. -/
+theorem SameRegs.evalRegs {m M : Machine} (hs : SameRegs m M) : EvalRegs m M := by
+  rw [hs]; exact ⟨rfl, rfl, rfl, rfl⟩
+
+theorem SameRegs.status {m M : Machine} (hs : SameRegs m M) : M.status = m.status := by
+  rw [hs]
+
+theorem SameRegs.syms {m M : Machine} (hs : SameRegs m M) : M.syms = m.syms := by
+  rw [hs]
+
+theorem SameRegs.k {m M : Machine} (hs : SameRegs m M) : M.k = m.k := by
+  rw [hs]
+
+theorem SameRegs.heap {m M : Machine} (hs : SameRegs m M) (H : Array Slot) :
+    SameRegs m { M with heap := H } := by
+  unfold SameRegs at hs ⊢
+  rw [hs]
+
+theorem SameRegs.val {m M : Machine} (hs : SameRegs m M) (V : UInt64) :
+    SameRegs m { M with val := V } := by
+  unfold SameRegs at hs ⊢
+  rw [hs]
+
+/-- A machine with no free slot has an empty free list and its index at the capacity. -/
+theorem Inv.stuck {m : Machine} (hm : Inv m) (h : room m = 0) : m.free = NONE ∧ ¬ m.top < m.cap := by
+  have hn : m.nfree.toNat = 0 := by unfold room at h; omega
+  refine ⟨?_, fun hc => by have : m.top.toNat < m.cap.toNat := hc; unfold room at h; omega⟩
+  by_contra hf
+  obtain ⟨i, rest, hfs, -⟩ := hm.free_head hf
+  have := hm.freeLen; rw [hfs, List.length_cons] at this; omega
+
+/-- An allocation with an empty free list and the index at the capacity fails. -/
+theorem allocSlot_stuck {m : Machine} (hf : m.free = NONE) (h : ¬ m.top < m.cap)
+    (kind a b c d : UInt64) : allocSlot m kind a b c d = fail m S_SPACE 0 := by
+  unfold allocSlot; rw [ite_eq_right (by rw [hf]; decide), ite_eq_right h]
+
+/-- A write of a slot of a run of allocations keeps the run. -/
+theorem Allocs.set {m M : Machine} {n : Nat} (ha : Allocs m M n) (hM : Inv M) {i : Nat}
+    (hi : ∃ q < n, i = Fresh m q) (hk : kindByte (M.heap[i]!).kind ≠ 0) (s' : Slot) :
+    Allocs m { M with heap := M.heap.set! i s' } n where
+  spent := ha.spent
+  fresh q := by rw [fresh_set hM (not_free_of_kind hM hk) s' q]; exact ha.fresh q
+  top := ha.top
+  lt := ha.lt
+  above := ha.above
+  same j hj := by
+    obtain ⟨q, hq, rfl⟩ := hi
+    show (M.heap.set! (Fresh m q) s')[j]! = _
+    by_cases hsz : Fresh m q < M.heap.size
+    · rw [set_get hsz, ite_eq_right (hj q hq)]; exact ha.same j hj
+    · rw [set_get_out hsz]; exact ha.same j hj
+
+/-- An arena of no slots has no free slot: the index is 1 and the free list is empty. -/
+theorem Inv.room_of_cap {m : Machine} (hm : Inv m) (hc : m.cap.toNat = 0) :
+    room m = 0 ∧ m.top.toNat = 1 ∧ m.nfree.toNat = 0 := by
+  have h1 := hm.top_le; have h2 := hm.top_pos
+  have ht : m.top.toNat = 1 := by omega
+  have hn : m.nfree.toNat = 0 := by
+    rw [← hm.freeLen]
+    cases e : freeSlots m with
+    | nil => rfl
+    | cons i rest =>
+      have := hm.free_mem (show i ∈ freeSlots m by rw [e]; simp)
+      omega
+  unfold room; omega
+
+/-- The test of `newString` and `newVector` before `K` chunks and a header: it holds, and the call
+fails before any allocation, exactly when fewer than `K + 1` slots are free, but on an arena of no
+slots, where the test fails and the first allocation fails. -/
+theorem Inv.freeCount_test {m : Machine} (hm : Inv m) {K : UInt64}
+    (hK : K.toNat < 18446744073709551615) :
+    K ≥ freeCount m ↔ 1 ≤ m.cap.toNat ∧ room m ≤ K.toNat := by
+  by_cases hc : 1 ≤ m.cap.toNat
+  · rw [GE.ge, UInt64.le_iff_toNat_le, freeCount_toNat hm hc]
+    exact ⟨fun h => ⟨hc, h⟩, fun h => h.2⟩
+  · obtain ⟨-, ht, hn⟩ := hm.room_of_cap (by omega)
+    have hc0 : m.cap = 0 := UInt64.toNat_inj.mp (by show m.cap.toNat = 0; omega)
+    have ht1 : m.top = 1 := UInt64.toNat_inj.mp (by show m.top.toNat = 1; omega)
+    have hn0 : m.nfree = 0 := UInt64.toNat_inj.mp (by show m.nfree.toNat = 0; omega)
+    have hf : (freeCount m).toNat = 18446744073709551615 := by
+      unfold freeCount; rw [hc0, ht1, hn0]; rfl
+    rw [GE.ge, UInt64.le_iff_toNat_le, hf]
+    omega
+
+/-- With no free slot, every allocation fails and the failure stays. -/
+theorem allocSlot_none {m : Machine} (hm : Inv m) (hl : m.status = 0) (h : room m = 0) :
+    ∀ M : Machine, (M = m ∨ M = fail m S_SPACE 0) → ∀ kind a b c d : UInt64,
+      allocSlot M kind a b c d = fail m S_SPACE 0 := by
+  have hfi : Inv (fail m S_SPACE 0) := by
+    rw [fail_of_zero hl]; exact hm.of_eq rfl rfl rfl rfl rfl rfl
+  have hfr : room (fail m S_SPACE 0) = 0 := by rw [fail_of_zero hl]; exact h
+  have hfs : (fail m S_SPACE 0).status ≠ 0 := by
+    rw [fail_of_zero hl]; show S_SPACE ≠ 0; decide
+  rintro M (rfl | rfl) kind a b c d
+  · exact allocSlot_full hm h _ _ _ _ _
+  · rw [allocSlot_full hfi hfr, fail_of_status hfs]
+
+namespace Str
+
+/-! The slots of the first `C` allocations from `m`, the last first, are `freshSlots m C` of
+`EvalMap.lean`: the chunks of a string or a vector that `newString` or `newVector` allocates, from
+its first chunk. -/
+
+theorem freshSlots_succ (m : Machine) (C : Nat) :
+    freshSlots m (C + 1) = Fresh m C :: freshSlots m C := by
+  simp [freshSlots, List.range_succ]
+
+theorem mem_freshSlots_iff {m : Machine} {C x : Nat} :
+    x ∈ freshSlots m C ↔ ∃ q < C, x = Fresh m q := by
+  unfold freshSlots
+  simp only [List.mem_map, List.mem_reverse, List.mem_range]
+  constructor
+  · rintro ⟨q, hq, rfl⟩; exact ⟨q, hq, rfl⟩
+  · rintro ⟨q, hq, rfl⟩; exact ⟨q, hq, rfl⟩
+
+theorem freshSlots_nodup {m : Machine} (hm : Inv m) (C : Nat) : (freshSlots m C).Nodup := by
+  unfold freshSlots
+  exact (List.nodup_reverse.mpr List.nodup_range).map fun a b e => fresh_inj hm e
+
+/-- The slot of allocation `C` is none of the slots of the allocations before it. -/
+theorem fresh_not_mem {m : Machine} (hm : Inv m) (C : Nat) : Fresh m C ∉ freshSlots m C :=
+  fun h => by
+    obtain ⟨q, hq, e⟩ := mem_freshSlots_iff.mp h
+    have := fresh_inj hm e; omega
+
+end Str
+
+/-! ## Writes into fresh chunks -/
+
+/-- `chainSlots` through field `a` reads field `a` alone. -/
+theorem chainSlots_congr_a {h h' : Array Slot} (ha : ∀ x : Nat, (h'[x]!).a = (h[x]!).a) :
+    ∀ n w, chainSlots h' Slot.a n w = chainSlots h Slot.a n w
+  | 0, _ => rfl
+  | n + 1, w => by
+    unfold chainSlots; rw [ha, chainSlots_congr_a ha n]
+
+/-- Writes that keep the kind word and field `a` of every slot keep the shape. -/
+theorem Inv.of_kind_a {m : Machine} (hm : Inv m) {H : Array Slot} (hsz : H.size = m.heap.size)
+    (hka : ∀ x : Nat, (H[x]!).kind = (m.heap[x]!).kind ∧ (H[x]!).a = (m.heap[x]!).a) :
+    Inv { m with heap := H } := by
+  have hfs : freeSlots { m with heap := H } = freeSlots m :=
+    chainSlots_congr_a (fun x => (hka x).2) _ _
+  refine ⟨hsz.trans hm.size, hm.cap_le, hm.top_pos, hm.top_le, hm.out_size, hm.len_le,
+    hm.outCap_le, ?_, by rw [hfs]; exact hm.freeLen, ?_, ?_⟩
+  · rw [hfs]; exact hm.freeList.congr fun i _ => (hka i).2
+  · rw [hfs]; intro i hi; show (H[i]!).kind = 0; rw [(hka i).1]; exact hm.freeKind i hi
+  · intro i hi; show (H[i]!).kind &&& MARKED = 0; rw [(hka i).1]; exact hm.unmarked i hi
+
+/-- Writes into chunks that keep the kind word and field `a` of every slot keep every link. -/
+theorem linksTo_write {h H : Array Slot} {cs : List Nat}
+    (hka : ∀ x : Nat, (H[x]!).kind = (h[x]!).kind ∧ (H[x]!).a = (h[x]!).a)
+    (hout : ∀ x, x ∉ cs → H[x]! = h[x]!) (hcs : ∀ x ∈ cs, kindByte (h[x]!).kind = K_CHUNK)
+    (i c : Nat) : LinksTo H i c ↔ LinksTo h i c := by
+  by_cases hi : i ∈ cs
+  · have hkb := hcs i hi
+    unfold LinksTo
+    rw [(hka i).1, (hka i).2, hkb]
+    constructor
+    · rintro (⟨hk | hk, _⟩ | h)
+      · exact absurd hk (by decide)
+      · exact absurd hk (by decide)
+      · exact Or.inr h
+    · rintro (⟨hk | hk, _⟩ | h)
+      · exact absurd hk (by decide)
+      · exact absurd hk (by decide)
+      · exact Or.inr h
+  · unfold LinksTo; rw [hout i hi]
+
+/-- Writes into chunks that were not in use at the start, keeping the kind word and field `a` of
+every slot, extend the arena as before. -/
+theorem Ext.write {m M : Machine} (hx : Ext m M) {cs : List Nat} {H : Array Slot}
+    (hsz : H.size = M.heap.size)
+    (hka : ∀ x : Nat, (H[x]!).kind = (M.heap[x]!).kind ∧ (H[x]!).a = (M.heap[x]!).a)
+    (hout : ∀ x, x ∉ cs → H[x]! = M.heap[x]!)
+    (hcs : ∀ x ∈ cs, ¬ Used m.heap m.top.toNat x ∧ 1 ≤ x ∧ kindByte (M.heap[x]!).kind = K_CHUNK) :
+    Ext m { M with heap := H } where
+  inv := hx.inv.of_kind_a hsz hka
+  live := hx.live
+  top := hx.top
+  agree i hi := by
+    rw [show H[i]! = M.heap[i]! from hout i (fun hm => (hcs i hm).1 hi)]
+    exact hx.agree i hi
+  zero := by
+    rw [show H[0]! = M.heap[0]! from hout 0 (fun hm => by have := (hcs 0 hm).2.1; omega)]
+    exact hx.zero
+  noSym i hi := by
+    have hu : NewIn m M i := ⟨hi.1, hi.2.1, hi.2.2.1, by rw [← (hka i).1]; exact hi.2.2.2⟩
+    show kindByte (H[i]!).kind ≠ K_SYMBOL
+    rw [(hka i).1]; exact hx.noSym i hu
+  regs := hx.regs
+  syms := hx.syms
+  links hl := by
+    have hlM := hx.links hl
+    have hiff := linksTo_write hka hout fun x hx' => (hcs x hx').2.2
+    refine ⟨fun i c hi hc hli => ?_, fun i j c hi hj hc1 hc hli hlj =>
+      hlM.2 i j c hi hj hc1 hc ((hiff i c).mp hli) ((hiff j c).mp hlj)⟩
+    rcases hlM.1 i c hi hc ((hiff i c).mp hli) with h0 | hu
+    · exact Or.inl h0
+    · exact Or.inr ⟨hu.1, hu.2.1, by show kindByte (H[c]!).kind ≠ 0; rw [(hka c).1]; exact hu.2.2⟩
+
+/-! ## Links of fresh chunks -/
+
+/-- Allocations each of which links to no slot but that of the allocation before it keep the links
+of chunks. -/
+theorem Allocs.chunkLinks {m M : Machine} {n : Nat} (hm : Inv m) (ha : Allocs m M n)
+    (hlk : ChunkLinks m.heap m.top.toNat)
+    (hnew : ∀ q < n, ∀ c, c < 2 ^ 61 → LinksTo M.heap (Fresh m q) c →
+      c = 0 ∨ (1 ≤ q ∧ c = Fresh m (q - 1)))
+    (hkind : ∀ q < n, kindByte (M.heap[Fresh m q]!).kind ≠ 0) :
+    ChunkLinks M.heap M.top.toNat := by
+  have hcases : ∀ i, i < M.top.toNat → (∃ q < n, i = Fresh m q) ∨
+      (i < m.top.toNat ∧ M.heap[i]! = m.heap[i]!) := by
+    intro i hi
+    by_cases hf : ∃ q < n, i = Fresh m q
+    · exact Or.inl hf
+    · have hne : ∀ q < n, i ≠ Fresh m q := fun q hq e => hf ⟨q, hq, e⟩
+      refine Or.inr ⟨?_, ha.same i hne⟩
+      by_contra hge
+      obtain ⟨q, hq, e⟩ := ha.above i (by omega) hi
+      exact hne q hq e
+  have hold : ∀ i c, i < m.top.toNat → 1 ≤ c → c < 2 ^ 61 → LinksTo m.heap i c →
+      Used m.heap m.top.toNat c := fun i c hi h1 hc hli => by
+    rcases hlk.1 i c hi hc hli with h0 | hu
+    · omega
+    · exact hu
+  have hfu : ∀ q < n, Used M.heap M.top.toNat (Fresh m q) := fun q hq =>
+    ⟨fresh_pos hm q, ha.lt q hq, hkind q hq⟩
+  refine ⟨fun i c hi hc hli => ?_, fun i j c hi hj h1 hc hli hlj => ?_⟩
+  · rcases hcases i hi with ⟨q, hq, rfl⟩ | ⟨hit, he⟩
+    · rcases hnew q hq c hc hli with h0 | ⟨hq1, rfl⟩
+      · exact Or.inl h0
+      · exact Or.inr (hfu (q - 1) (by omega))
+    · rcases hlk.1 i c hit hc ((LinksTo.congr he).mp hli) with h0 | hu
+      · exact Or.inl h0
+      · exact Or.inr ⟨hu.1, by have := hu.2.1; have := ha.top; omega,
+          by rw [ha.used hm hu]; exact hu.2.2⟩
+  · rcases hcases i hi with ⟨q, hq, rfl⟩ | ⟨hit, he⟩ <;>
+      rcases hcases j hj with ⟨q', hq', rfl⟩ | ⟨hjt, he'⟩
+    · rcases hnew q hq c hc hli with h0 | ⟨hq1, rfl⟩
+      · omega
+      · rcases hnew q' hq' _ hc hlj with h0' | ⟨hq1', e⟩
+        · have := fresh_pos hm (q - 1); omega
+        · have := fresh_inj hm e; rw [show q = q' by omega]
+    · rcases hnew q hq c hc hli with h0 | ⟨hq1, rfl⟩
+      · omega
+      · exact absurd (hold j _ hjt h1 hc ((LinksTo.congr he').mp hlj)) (fresh_not_used hm _)
+    · rcases hnew q' hq' c hc hlj with h0 | ⟨hq1, rfl⟩
+      · omega
+      · exact absurd (hold i _ hit h1 hc ((LinksTo.congr he).mp hli)) (fresh_not_used hm _)
+    · exact hlk.2 i j c hit hjt h1 hc ((LinksTo.congr he).mp hli) ((LinksTo.congr he').mp hlj)
 
 /-! ## The interface of the procedures -/
 

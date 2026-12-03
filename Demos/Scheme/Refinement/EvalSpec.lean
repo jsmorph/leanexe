@@ -45,12 +45,14 @@ def LinksTo (h : Array Slot) (i c : Nat) : Prop :=
   ((kindByte (h[i]!).kind = K_STRING ∨ kindByte (h[i]!).kind = K_VECTOR) ∧ (h[i]!).b = ref c) ∨
     (kindByte (h[i]!).kind = K_CHUNK ∧ (h[i]!).a = ref c)
 
-/-- The links of the slots below `t` stay below `t`, and no two slots below `t` link to one slot
-other than slot 0: every chunk is the first chunk of one string or vector or the next chunk of one
-chunk, so that the chunks of a string or a vector are distinct and belong to it alone, and the
-element locations of distinct vectors are distinct.  The bound `2 ^ 61` keeps `ref c` injective. -/
+/-- The links of the slots below `t` end at slot 0 or at a slot in use below `t`, and no two slots
+below `t` link to one slot other than slot 0: every chunk is the first chunk of one string or vector
+or the next chunk of one chunk, so that the chunks of a string or a vector are distinct and belong
+to it alone, and the element locations of distinct vectors are distinct.  A link to a free slot,
+which a later allocation takes, would let two objects share that slot.  The bound `2 ^ 61` keeps
+`ref c` injective. -/
 def ChunkLinks (h : Array Slot) (t : Nat) : Prop :=
-  (∀ i c, i < t → c < 2 ^ 61 → LinksTo h i c → c < t) ∧
+  (∀ i c, i < t → c < 2 ^ 61 → LinksTo h i c → c = 0 ∨ Used h t c) ∧
     ∀ i j c, i < t → j < t → 1 ≤ c → c < 2 ^ 61 → LinksTo h i c → LinksTo h j c → i = j
 
 /-- A spelling that no symbol below `t` has keeps its initial top-level location, which no place
@@ -62,13 +64,14 @@ def FreshGlobals (φ : LocMap) (h : Array Slot) (t : Nat) (s : State) : Prop :=
 
 /-- The invariants of evaluation: the shape of the record, no decided outcome, the map, the
 store, the top-level environment, interned symbols, every symbol slot a symbol with a spelling of
-ASCII bytes,
-the chain of interned symbols from `syms`, the initial top-level locations of the spellings
-without symbols, and the links of chunks. -/
+ASCII bytes, the chain of interned symbols from `syms`, the initial top-level locations of the
+spellings without symbols, the links of chunks, and, for a symbol without the flag `ASSIGNED`, the
+initial top-level location of its spelling with its initial content, so that a collection may drop
+such a symbol from the table and a later `intern` of the spelling builds an equal one. -/
 structure EvalOk (φ : LocMap) (T : TopRel) (m : Machine) (s : State) : Prop where
   inv : Inv m
   live : m.status = 0
-  map : MapOk φ m.top.toNat
+  map : MapOk φ m.heap m.top.toNat
   store : StoreRep φ m.heap m.top.toNat T s
   globals : GlobalsRep φ m.heap m.top.toNat s
   syms : SymsUnique m.heap m.top.toNat
@@ -77,6 +80,9 @@ structure EvalOk (φ : LocMap) (T : TopRel) (m : Machine) (s : State) : Prop whe
   chain : SymChain m.heap m.top.toNat m.syms
   fresh : FreshGlobals φ m.heap m.top.toNat s
   links : ChunkLinks m.heap m.top.toNat
+  unassigned : ∀ i x, SymAt m.heap m.top.toNat (ref i) i x → (m.heap[i]!).kind &&& ASSIGNED = 0 →
+    s.global x = Demos.Scheme.Semantics.initState.global x ∧
+    ∀ l, s.global x = some l → s.read l = Demos.Scheme.Semantics.initState.read l
 
 /-- The entry of the text of a run-time error. -/
 def errEntry : RunError → UInt64
@@ -118,16 +124,12 @@ def ConfigRep (φ : LocMap) (T : TopRel) (m : Machine) : Config → Prop
   | .fault f => FaultRep m f
 
 /-- The configurations whose rule the evaluator's part covers: every rule but those of the frames of
-the top level and of an empty continuation, and, until part G5 restates `Keep` and `SymAt` for the
-flag `ASSIGNED` that a definition or an assignment sets on a symbol's kind word, those of a
-definition and of an assignment of a top-level variable. -/
+the top level and of an empty continuation. -/
 def EvalRule : Config → Prop
   | .eval .. => True
   | .apply .. => True
   | .ret _ (.top .. :: _) _ => False
   | .ret _ [] _ => False
-  | .ret _ (.define _ :: _) _ => False
-  | .ret _ (.assign x ρ :: _) _ => (ρ.lookup x).isSome = true
   | .ret .. => True
   | _ => False
 
@@ -167,14 +169,15 @@ def EvalRegs (m m' : Machine) : Prop :=
   m'.forms = m.forms ∧ m'.runMode = m.runMode ∧ m'.cap = m.cap ∧ consoleRegs m' = consoleRegs m
 
 /-- The end of the simulation of a rule of `step` from `m`, the configuration `c` before it and
-`c'` after it, that leaves the registers of the console's world: out of space, only when the
-arena lacks the rule's cost in free slots, or the machine represents the configuration after the
-rule.  The rules of the evaluator end so, and `StepEndIO` follows. -/
+`c'` after it, that leaves the registers of the console's world: out of space, only when fewer
+slots than the rule's cost are free (`room`), or the machine represents the configuration after the
+rule, having allocated at most the rule's cost.  The rules of the evaluator end so, and `StepEndIO`
+follows. -/
 def StepEnd (pc : Prim → List Val → State → Nat) (T : TopRel) (φ : LocMap) (m m' : Machine)
     (c c' : Config) : Prop :=
   ∃ φ', Grows φ φ' m.heap m.top.toNat ∧ Keep φ' m.heap m.top.toNat m'.heap ∧ EvalRegs m m' ∧
-    ((m'.status = S_SPACE ∧ m.cap.toNat < m.top.toNat + stepCost pc c) ∨
-     (ConfigRep φ' T m' c' ∧ m'.top.toNat ≤ m.top.toNat + stepCost pc c))
+    ((m'.status = S_SPACE ∧ room m < stepCost pc c) ∨
+     (ConfigRep φ' T m' c' ∧ room m ≤ room m' + stepCost pc c))
 
 /-- The console's world in the machine of the export `run`: the session `H_RUN` with its flags,
 the console input empty and the program's text read, and the output so far in the output buffer
@@ -185,21 +188,21 @@ def WorldRep (src : LeanExe.Bytes) (m : Machine) (w : Demos.Scheme.Semantics.Por
     ∀ i < w.out.length, m.out[i + 1]! = (w.out[i]!).toUInt64
 
 /-- The end of the simulation of the rule of `c` in the world `w` from `m`, whose configuration and
-world after the rule are `r`: out of space, only when the arena lacks the rule's cost in free
-slots; the output limit, only when the output after the rule and the status byte exceed the output
+world after the rule are `r`: out of space, only when fewer slots than the rule's cost are free;
+the output limit, only when the output after the rule and the status byte exceed the output
 buffer; either of them when the rule leaves its configuration and world unchanged, so that the
 reference run repeats the rule without end; or the machine represents the configuration and the
-world after the rule.  The registers of `RunRegs` stay in every case, and out of space keeps the
+world after the rule, having allocated at most the rule's cost.  The registers of `RunRegs` stay in every case, and out of space keeps the
 mark and the bytes of the output before the rule, which the outcome's bytes hold. -/
 def StepEndIO (pc : Prim → List Val → State → Nat) (T : TopRel) (src : LeanExe.Bytes)
     (φ : LocMap) (m m' : Machine) (c : Config) (w : Demos.Scheme.Semantics.Ports.World)
     (r : Config × Demos.Scheme.Semantics.Ports.World) : Prop :=
   RunRegs m m' ∧
     ((m'.status = S_SPACE ∧ m'.outMark = m.outMark ∧ (∀ i < m.outMark.toNat, m'.out[i]! = m.out[i]!) ∧
-       (m.cap.toNat < m.top.toNat + stepCost pc c ∨ r = (c, w))) ∨
+       (room m < stepCost pc c ∨ r = (c, w))) ∨
      (m'.status = S_OUTPUT ∧ (m.outCap.toNat < r.2.out.length + 1 ∨ r = (c, w))) ∨
      (∃ φ', Grows φ φ' m.heap m.top.toNat ∧ Keep φ' m.heap m.top.toNat m'.heap ∧
-       ConfigRep φ' T m' r.1 ∧ WorldRep src m' r.2 ∧ m'.top.toNat ≤ m.top.toNat + stepCost pc c))
+       ConfigRep φ' T m' r.1 ∧ WorldRep src m' r.2 ∧ room m ≤ room m' + stepCost pc c))
 
 /-- The frame at the bottom of a continuation that `T` relates is a frame below the bound that is no
 frame of the printer, so that the printer of an output procedure stops at the continuation of its

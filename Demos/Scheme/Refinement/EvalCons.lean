@@ -34,25 +34,27 @@ theorem simple_cons {pc : Prim → List Val → State → Nat} {T : TopRel} {φ 
   show StepEnd pc T φ m (returnVal (allocSlot m PAIRM (argY m) (argX m) 0 0)
       (allocSlot m PAIRM (argY m) (argX m) 0 0).val) c
     (.ret (s.cons a b true).1 k (s.cons a b true).2)
-  by_cases h1 : m.top < m.cap
+  by_cases h1 : 0 < room m
   · have hx1 := Ext.alloc hm he.live h1 (kind := PAIRM) (by decide) (argY m) (argX m) 0 0
-    have ht1 := allocSlot_top hm h1 PAIRM (argY m) (argX m) 0 0
-    have hs1 := allocSlot_get hm h1 PAIRM (argY m) (argX m) 0 0 m.top.toNat
-    rw [if_pos rfl] at hs1
+    have hs1 : (allocSlot m PAIRM (argY m) (argX m) 0 0).heap[Fresh m 0]! =
+        ⟨PAIRM, argY m, argX m, 0, 0⟩ := by
+      rw [allocSlot_get hm h1, ite_eq_left rfl]
     have hv1 := allocSlot_val hm h1 PAIRM (argY m) (argX m) 0 0
-    have hk1 : (allocSlot m PAIRM (argY m) (argX m) 0 0).k = m.k := by rw [allocSlot_ok hm.free h1]
-    generalize allocSlot m PAIRM (argY m) (argX m) 0 0 = m1 at hx1 ht1 hs1 hv1 hk1 ⊢
-    obtain ⟨hg, he1, hr1⟩ := he.consAt hT hx1 ht1 hs1 hy hx
+    have hk1 := (allocSlot_regs hm h1 PAIRM (argY m) (argX m) 0 0).2.2.2
+    have hr1 := allocSlot_room hm h1 PAIRM (argY m) (argX m) 0 0
+    have hF1 := fresh_lt_allocSlot_top hm h1 PAIRM (argY m) (argX m) 0 0
+    generalize allocSlot m PAIRM (argY m) (argX m) 0 0 = m1 at hx1 hs1 hv1 hk1 hr1 hF1 ⊢
+    obtain ⟨hg, he1, hr1'⟩ := he.consAt hT hx1 (fresh_not_used hm 0) (fresh_pos hm 0) hF1
+      (fresh_lt24 hm h1) hs1 hy hx
     refine stepEnd_grow (hx1.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
-      ⟨rfl, by show ValRep _ _ _ T m1.val _; rw [hv1]; exact hr1,
+      ⟨rfl, by show ValRep _ _ _ T m1.val _; rw [hv1]; exact hr1',
         by show KontRep _ _ _ T m1.k k; rw [hk1]; exact Ext.kontG hT hx1 hg hk, he1.of_regs _ _⟩
-      (by show m1.top.toNat ≤ _; omega)
+      (by show room m ≤ room m1 + _; omega)
   · have hf1 : allocSlot m PAIRM (argY m) (argX m) 0 0 =
         { m with status := S_SPACE, detail := 0, mode := DONE } := by
-      rw [allocSlot_full hm.free h1, fail_of_zero he.live]
+      rw [allocSlot_full hm (by omega), fail_of_zero he.live]
     rw [hf1]
-    exact stepEnd_space (fun _ _ => rfl) rfl ⟨rfl, rfl, rfl, rfl⟩
-      (by have : ¬ m.top.toNat < m.cap.toNat := h1; omega)
+    exact stepEnd_space (fun _ _ => rfl) rfl ⟨rfl, rfl, rfl, rfl⟩ (by omega)
 
 theorem isMutable_pair {h : Array Slot} {i : Nat} (hi : i < 2 ^ 61) {mu : Bool} {n : UInt64}
     (hk : (h[i]!).kind = pairKind mu n) : isMutable h (ref i) = mu := by
@@ -97,9 +99,9 @@ theorem simple_setField {pc : Prim → List Val → State → Nat} {T : TopRel} 
           intro l f hf hl
           have hkp : Keep φ m.heap m.top.toNat (m.heap.set! i ((m.heap[i]!).set f (argX m))) :=
             keep_set_place (hsf f hf) ⟨l, Or.inl hl⟩
-          have hev := he.write hT hl (hsf f hf) hx
+          have hev := he.write hT hl (hsf f hf) hx (by rw [hkd, kindByte_pairKind]; decide)
           refine ⟨φ, Grows.refl φ m.heap _, hkp, ⟨rfl, rfl, rfl, rfl⟩,
-            Or.inr ⟨⟨rfl, .unspecified, ?_, hev.of_regs _ _⟩, by show m.top.toNat ≤ _; omega⟩⟩
+            Or.inr ⟨⟨rfl, .unspecified, ?_, hev.of_regs _ _⟩, by show room m ≤ room m + _; omega⟩⟩
           exact hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp (Grows.refl φ m.heap _) le_rfl hr)
             hkp (Grows.refl φ m.heap _) le_rfl
         cases b
@@ -130,14 +132,15 @@ theorem freshList_end {pc : Prim → List Val → State → Nat} {T : TopRel} {�
   have hm := he.inv
   have hlen : is.length = xs.length := hcars.length_eq
   rcases reverseOnto_spec hm he.live hch (acc := NILV) with
-    ⟨_, hx, hsr, htop, hfp, hhead⟩ | ⟨hcap, hst, hag, hr, _⟩
-  · generalize reverseOnto m l NILV = M at hx hsr htop hfp hhead
-    obtain ⟨φ', hg, he', hr'⟩ := he.ofFresh hT .nil xs hx (by rw [htop, hlen])
-      (by rw [← hlen]; exact hfp) (fun j hj => Forall₂.get hcars j (by omega))
+    ⟨h1, hx, hA, hsr, hfp, hhead⟩ | ⟨hcap, hst, hag, hr, _⟩
+  · generalize reverseOnto m l NILV = M at hx hA hsr hfp hhead
+    obtain ⟨φ', hg, he', hr'⟩ := he.ofFresh hT .nil xs hx (by omega)
+      (fun j hj => hA.lt j (by omega)) (by rw [← hlen]; exact hfp)
+      (fun j hj => Forall₂.get hcars j (by omega))
     refine stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
       ⟨rfl, by show ValRep _ _ _ T M.val _; rw [hhead, hlen]; exact hr',
         by show KontRep _ _ _ T M.k k; rw [hsr]; exact Ext.kontG hT hx hg hk, he'.of_regs _ _⟩
-      (by show M.top.toNat ≤ _; omega)
+      (by show room m ≤ room M + _; have := hA.spent; omega)
   · exact stepEnd_space hag hst hr (by omega)
 
 /-- `list` (§6.3) returns a fresh list of its arguments. -/
@@ -256,7 +259,7 @@ theorem simple_num {pc : Prim → List Val → State → Nat} {T : TopRel} {φ :
     simp only [beq_eq_false_iff_ne.mpr h0, Bool.false_eq_true, ite_false]
     rw [fail_of_zero he.live]
     refine ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
-      Or.inr ⟨?_, by show m.top.toNat ≤ _; omega⟩⟩
+      Or.inr ⟨?_, by show room m ≤ room m + _; omega⟩⟩
     cases f with
     | error e =>
       refine ⟨by rw [hst]; rfl, fun x hx => ?_⟩

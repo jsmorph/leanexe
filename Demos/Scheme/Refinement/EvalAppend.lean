@@ -21,35 +21,33 @@ theorem reverseOnto_failed {M : Machine} (hs : M.status ≠ 0) (l acc : UInt64) 
   simp (disch := (apply walkCond_of_status; simpa using hs)) only [repeatWhile_stop0]
 
 /-- One list of `append`: a copy of the list `Y` at the chain of `L` onto the result so far `acc`,
-in `2 n` fresh slots, or out of space. -/
+in `2 n` slots of the next allocations, or out of space. -/
 theorem copyOnto_spec {φ : LocMap} {T : TopRel} {M : Machine} {s : State} (hT : T.Stable)
     (he : EvalOk φ T M s) {L acc : UInt64} {tv : Val} {is : List Nat} {Y : List Val}
     (hacc : ValRep φ M.heap M.top.toNat T acc tv) (hch : Chain M.heap M.top.toNat L is)
     (hcars : List.Forall₂ (fun i v => ValRep φ M.heap M.top.toNat T (M.heap[i]!).a v) is Y) :
     let M2 := reverseOnto (reverseOnto M L NILV) (reverseOnto M L NILV).val acc
-    (Ext M M2 ∧ M2.top.toNat = M.top.toNat + 2 * Y.length ∧ M2.k = M.k ∧
+    (Ext M M2 ∧ room M2 + 2 * Y.length = room M ∧ M2.k = M.k ∧
       ∃ φ', Grows φ φ' M.heap M.top.toNat ∧ EvalOk φ' T M2 (s.listTail Y tv).2 ∧
         ValRep φ' M2.heap M2.top.toNat T M2.val (s.listTail Y tv).1) ∨
-    (M2.status = S_SPACE ∧ (∀ x < M.top.toNat, M2.heap[x]! = M.heap[x]!) ∧ EvalRegs M M2 ∧
-      M.cap.toNat < M.top.toNat + 2 * Y.length) := by
+    (M2.status = S_SPACE ∧ (∀ x, Used M.heap M.top.toNat x → M2.heap[x]! = M.heap[x]!) ∧
+      EvalRegs M M2 ∧ room M < 2 * Y.length) := by
   intro M2
   have hm := he.inv
   have hlen : is.length = Y.length := hcars.length_eq
   rcases reverseOnto_spec hm he.live hch (acc := NILV) with
-    ⟨h1, hx1, hsr1, htop1, hfp1, hhead1⟩ | ⟨hcap1, hst1, hag1, hr1, _⟩
+    ⟨h1, hx1, hA1, hsr1, hfp1, hhead1⟩ | ⟨hcap1, hst1, hag1, hr1, _, _⟩
   · have hM2 : M2 = reverseOnto (reverseOnto M L NILV) (reverseOnto M L NILV).val acc := rfl
-    generalize reverseOnto M L NILV = M1 at hx1 hsr1 htop1 hfp1 hhead1 hM2
-    have h24 : M.top.toNat + Y.length ≤ 2 ^ 24 := by
-      have := hm.top_le; have := hm.cap_le; rcases h1 with h | h <;> omega
-    have hchT := Chain.ofFresh hm.top_pos is.length hfp1 (by omega) M1.top.toNat (by omega)
+    generalize reverseOnto M L NILV = M1 at hx1 hA1 hsr1 hfp1 hhead1 hM2
+    have hchT := Chain.ofFresh hm is.length hfp1 h1 M1.top.toNat hA1.lt
     rw [← hhead1] at hchT
     have he1 := hx1.evalOk hT he
     rcases reverseOnto_spec hx1.inv hx1.live hchT (acc := acc) with
-      ⟨_, hx2, hsr2, htop2, hfp2, hhead2⟩ | ⟨hcap2, hst2, hag2, hr2, _⟩
-    · rw [← hM2] at hx2 hsr2 htop2 hfp2 hhead2
-      rw [freshSlots_length] at htop2 hfp2 hhead2
+      ⟨h2, hx2, hA2, hsr2, hfp2, hhead2⟩ | ⟨hcap2, hst2, hag2, hr2, _, _⟩
+    · rw [← hM2] at hx2 hA2 hsr2 hfp2 hhead2
+      rw [freshSlots_length] at h2 hA2 hfp2 hhead2
       have hv : ∀ j < Y.reverse.length, ValRep φ M1.heap M1.top.toNat T
-          ((fun j => (M1.heap[(freshSlots M.top.toNat is.length)[j]!]!).a) j) Y.reverse[j]! := by
+          ((fun j => (M1.heap[(freshSlots M is.length)[j]!]!).a) j) Y.reverse[j]! := by
         intro j hj
         rw [List.length_reverse] at hj
         simp only
@@ -60,19 +58,19 @@ theorem copyOnto_spec {φ : LocMap} {T : TopRel} {M : Machine} {s : State} (hT :
         rw [show is.length - 1 - j = Y.length - 1 - j by omega] at this ⊢
         exact hx1.val hT this
       obtain ⟨φ', hg, he2, hr2⟩ := he1.ofFresh hT (hx1.val hT hacc) Y.reverse hx2
-        (by rw [htop2, List.length_reverse, hlen])
+        (by rw [List.length_reverse, ← hlen]; exact h2)
+        (fun j hj => hA2.lt j (by rw [List.length_reverse, ← hlen] at hj; exact hj))
         (by rw [List.length_reverse, ← hlen]; exact hfp2) hv
       rw [List.reverse_reverse] at he2 hr2
-      refine Or.inl ⟨hx1.trans hx2, by rw [htop2, htop1]; omega, ?_, φ', Grows.of_ext hx1 hg, he2,
+      refine Or.inl ⟨hx1.trans hx2, by have := hA1.spent; have := hA2.spent; omega, ?_, φ',
+        Grows.of_ext hx1 hg, he2,
         by rw [hhead2]; rw [List.length_reverse, ← hlen] at hr2; exact hr2⟩
       rw [hsr2, hsr1]
     · rw [← hM2] at hst2 hag2 hr2
-      refine Or.inr ⟨hst2, fun x hx => by rw [hag2 x (by omega), hx1.agree x hx],
-        ⟨hr2.1.trans hx1.regs.1, hr2.2.1.trans hx1.regs.2.1, hr2.2.2.1.trans hx1.regs.2.2.1,
-          hr2.2.2.2.trans hx1.regs.2.2.2⟩, ?_⟩
       rw [freshSlots_length] at hcap2
-      have : M1.cap = M.cap := hx1.regs.2.2.1
-      rw [this] at hcap2; omega
+      refine Or.inr ⟨hst2, fun x hx => by rw [hag2 x (hx1.used hx), hx1.agree x hx],
+        ⟨hr2.1.trans hx1.regs.1, hr2.2.1.trans hx1.regs.2.1, hr2.2.2.1.trans hx1.regs.2.2.1,
+          hr2.2.2.2.trans hx1.regs.2.2.2⟩, by have := hA1.spent; omega⟩
   · have hs1 : (reverseOnto M L NILV).status ≠ 0 := by rw [hst1]; decide
     have hM2 : M2 = { reverseOnto M L NILV with val := acc } := reverseOnto_failed hs1 _ _
     rw [hM2]
@@ -132,18 +130,20 @@ theorem mapM_none {f : Val → Option (List Val)} : ∀ l : List Val, (∃ v ∈
 
 /-! ## `append` -/
 
-/-- The cars of a chain keep representing their values in an arena that agrees below the bound. -/
+/-- The cars of a chain keep representing their values in an arena that agrees on the slots in
+use. -/
 theorem cars_lift {φ φ' : LocMap} {h h' : Array Slot} {t t' : Nat} {T : TopRel} {l : UInt64}
-    {is : List Nat} (hc : Chain h t l is) (hag : ∀ i < t, h'[i]! = h[i]!)
+    {is : List Nat} (hc : Chain h t l is) (hag : ∀ i, Used h t i → h'[i]! = h[i]!)
     (hv : ∀ w v, ValRep φ h t T w v → ValRep φ' h' t' T w v) :
     ∀ {xs : List Val}, List.Forall₂ (fun i v => ValRep φ h t T (h[i]!).a v) is xs →
       List.Forall₂ (fun i v => ValRep φ' h' t' T (h'[i]!).a v) is xs := by
   induction hc with
   | nil => intro xs hf; cases hf; exact .nil
-  | cons ho _ _ ih =>
+  | cons ho hk _ ih =>
     intro xs hf
     cases hf with
-    | cons h1 h2 => exact .cons (by rw [hag _ ho.2.2.1]; exact hv _ _ h1) (ih h2)
+    | cons h1 h2 =>
+      exact .cons (by rw [hag _ (ho.used (by rw [hk]; decide))]; exact hv _ _ h1) (ih h2)
 
 theorem sum_take_succ (Ys : List (List Val)) {j : Nat} (hj : j < Ys.length) :
     ((Ys.take (j + 1)).map List.length).sum = ((Ys.take j).map List.length).sum + Ys[j]!.length := by
@@ -253,12 +253,12 @@ theorem append_sim : SimpleSim .append := by
     let I : Nat → Machine × UInt64 × UInt64 → Prop := fun j st =>
       j ≤ isF.length ∧ st.2.1 = chainWord isF j ∧
       ((Ext m st.1 ∧ st.1.k = m.k ∧
-          st.1.top.toNat ≤ m.top.toNat + 2 * ((Ys.take j).map List.length).sum ∧
+          room st.1 + 2 * ((Ys.take j).map List.length).sum = room m ∧
           ∃ φj, Grows φ φj m.heap m.top.toNat ∧
             EvalOk φj T st.1 (appendFold (Ys.take j) (last, s)).2 ∧
             ValRep φj st.1.heap st.1.top.toNat T st.2.2 (appendFold (Ys.take j) (last, s)).1) ∨
-       (st.1.status = S_SPACE ∧ (∀ x < m.top.toNat, st.1.heap[x]! = m.heap[x]!) ∧
-          EvalRegs m st.1 ∧ m.cap.toNat < m.top.toNat + 2 * (Ys.map List.length).sum))
+       (st.1.status = S_SPACE ∧ (∀ x, Used m.heap m.top.toNat x → st.1.heap[x]! = m.heap[x]!) ∧
+          EvalRegs m st.1 ∧ room m < 2 * (Ys.map List.length).sum))
     have h0 : I 0 (m, (m.heap[pA]!).b, (m.heap[pA]!).a) :=
       ⟨Nat.zero_le _, hchF.get.1, Or.inl ⟨Ext.refl hm he.live, rfl, by simp,
         φ, Grows.refl φ m.heap _, he, hlast⟩⟩
@@ -277,11 +277,12 @@ theorem append_sim : SimpleSim .append := by
         simp only [Bool.and_eq_true] at hcond
         rw [isPair_chainWord hchF'] at hcond
         have hjn : j < isF.length := of_decide_eq_true hcond.2
-        obtain ⟨hoj, _, hnext⟩ := hchF.get.2 j hjn
+        obtain ⟨hoj, hkj, hnext⟩ := hchF.get.2 j hjn
+        have huj : Used m.heap m.top.toNat isF[j]! := hoj.used (by rw [hkj]; decide)
         have hl : fa M.heap (chainWord isF j) = (m.heap[isF[j]!]!).a := by
-          rw [chainWord_lt hjn, fa_ref _ hoj.lt, hx.agree _ hoj.2.2.1]
+          rw [chainWord_lt hjn, fa_ref _ hoj.lt, hx.agree _ huj]
         have hnx : fb M.heap (chainWord isF j) = chainWord isF (j + 1) := by
-          rw [chainWord_lt hjn, fb_ref _ hoj.lt, hx.agree _ hoj.2.2.1, hnext]
+          rw [chainWord_lt hjn, fb_ref _ hoj.lt, hx.agree _ huj, hnext]
         rw [hl, hnx]
         obtain ⟨isL, hchL, hcarsL⟩ := hY j hjn
         have hchL' := hchL.agree hx.agree hx.top
@@ -290,15 +291,14 @@ theorem append_sim : SimpleSim .append := by
         refine ⟨by omega, rfl, ?_⟩
         rcases copyOnto_spec hT heM hacc hchL' hcarsL' with
           ⟨hx2, htop2, hk2, φ', hg', he2, hr2⟩ | ⟨hst2, hag2, hr2, hcap2⟩
-        · refine Or.inl ⟨hx.trans hx2, hk2.trans hkM, by rw [htop2, hsum]; omega, φ',
-            hg.trans hg' hx.top (fun i hi => by rw [hx.agree i hi]), ?_, ?_⟩
+        · refine Or.inl ⟨hx.trans hx2, hk2.trans hkM, by rw [hsum]; dsimp only; omega, φ',
+            hg.trans hg' (fun i hi => ⟨hx.used hi, by rw [hx.agree i hi]⟩), ?_, ?_⟩
           · rw [appendFold_succ Ys _ (by omega)]; exact he2
           · rw [appendFold_succ Ys _ (by omega)]; exact hr2
         · have := sum_take_le Ys (j + 1)
-          have hcM : M.cap = m.cap := hx.regs.2.2.1
-          refine Or.inr ⟨hst2, fun x hx' => by rw [hag2 x (by have := hx.top; omega), hx.agree x hx'],
+          refine Or.inr ⟨hst2, fun x hx' => by rw [hag2 x (hx.used hx'), hx.agree x hx'],
             ⟨hr2.1.trans hx.regs.1, hr2.2.1.trans hx.regs.2.1, hr2.2.2.1.trans hx.regs.2.2.1,
-              hr2.2.2.2.trans hx.regs.2.2.2⟩, by rw [hcM] at hcap2; omega⟩
+              hr2.2.2.2.trans hx.regs.2.2.2⟩, by omega⟩
       · obtain ⟨hst, _⟩ := hF
         simp only [Bool.and_eq_true, beq_iff_eq] at hcond
         exact absurd hcond.1 (by simp only at hst; rw [hst]; decide)
@@ -327,7 +327,7 @@ theorem append_sim : SimpleSim .append := by
       rw [hje, ← hYl, List.take_length] at heM hacc htopM
       refine stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
         ⟨rfl, hacc, by show KontRep _ _ _ T st.1.k k; rw [hkM]; exact Ext.kontG hT hx hg hk,
-          heM.of_regs _ _⟩ (by show st.1.top.toNat ≤ _; rw [hcost]; omega)
+          heM.of_regs _ _⟩ (by show room m ≤ room st.1 + _; rw [hcost]; omega)
     · obtain ⟨hst, hag, hr, hcap⟩ := hF
       exact stepEnd_space hag hst hr (by rw [hcost]; omega)
 

@@ -269,8 +269,8 @@ theorem apply_apply (names : Array UInt64) (src : LeanExe.Bytes)
       have hcl : (ps.map (Demos.Scheme.Semantics.carOf s)).length ≤ copyLen s [f0, lst] := by
         rw [copyLen_two, elems_eq s lst, hq']; simp
       rcases reverseOnto_spec hm he.live hch (acc := NILV) with
-        ⟨h1, hx, hsr, htop, hfp, hhead⟩ | ⟨hcap, hst, hag, hr, _⟩
-      · generalize reverseOnto m (m.heap[p]!).a NILV = M at h1 hx hsr htop hfp hhead
+        ⟨h1, hx, hA, hsr, hfp, hhead⟩ | ⟨hcap, hst, hag, hr, _⟩
+      · generalize reverseOnto m (m.heap[p]!).a NILV = M at h1 hx hA hsr hfp hhead
         let M' : Machine := { M with
                               val := (m.heap[q]!).a
                               args := M.val
@@ -281,13 +281,13 @@ theorem apply_apply (names : Array UInt64) (src : LeanExe.Bytes)
         refine stepEnd_ext hxm ⟨rfl, hx.val hT hf0, ?_, by simp, by simp; omega,
           by show KontRep _ _ _ T M.k k; rw [hsr]; exact hx.kont hT hk,
           (hx.evalOk hT he).congr rfl rfl rfl rfl rfl rfl rfl rfl⟩
-          (by show M.top.toNat ≤ _; rw [htop, hcost]; omega)
+          (by show room m ≤ room M + _; have := hA.spent; rw [hcost]; omega)
         show ArgList φ M.heap M.top.toNat T M.val _
         rw [hhead, hlen']
-        have := ArgList.ofFresh he.map (htl := ArgList.nil (φ := φ) (h := M.heap)
-          (t := M.top.toNat) (T := T)) hm.top_pos (ps.map (Demos.Scheme.Semantics.carOf s))
+        have := ArgList.ofFresh he.map hm (htl := ArgList.nil (φ := φ) (h := M.heap)
+          (t := M.top.toNat) (T := T)) (ps.map (Demos.Scheme.Semantics.carOf s))
           (w := fun j => (m.heap[is[j]!]!).a) (by rw [← hlen']; exact hfp) (by omega)
-          (by have := hm.top_le; have := hm.cap_le; rcases h1 with h | h <;> omega)
+          (fun j hj => hA.lt j (by omega))
           (fun j hj => hx.val hT (Forall₂.get hcars j (by omega)))
         simpa using this
       · exact stepEnd_space hag hst hr (by rw [hcost]; omega)
@@ -315,16 +315,15 @@ theorem mapStart_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {�
   obtain ⟨is, hch, hcars⟩ := hargs.chain
   have hlen : is.length = lists.length + 1 := by rw [hcars.length_eq]; simp
   rcases reverseOnto_spec hm he.live hch (acc := NILV) with
-    ⟨h1, hx, hsr, htop, hfp, hhead⟩ | ⟨hcap, hst, hag, hr, hfull⟩
-  · generalize reverseOnto m m.args NILV = M at h1 hx hsr htop hfp hhead
+    ⟨h1, hx, hA, hsr, hfp, hhead⟩ | ⟨hcap, hst, hag, hr, hinv, hfull⟩
+  · generalize reverseOnto m m.args NILV = M at h1 hx hA hsr hfp hhead
     have hal : ArgList φ M.heap M.top.toNat T M.val (f :: lists) := by
       rw [hhead]
-      have := ArgList.ofFresh he.map (htl := ArgList.nil (φ := φ) (h := M.heap)
-        (t := M.top.toNat) (T := T)) hm.top_pos (f :: lists).reverse
+      have := ArgList.ofFresh he.map hm (htl := ArgList.nil (φ := φ) (h := M.heap)
+        (t := M.top.toNat) (T := T)) (f :: lists).reverse
         (w := fun j => (m.heap[is[j]!]!).a) (by rw [← hcars.length_eq]; exact hfp)
-        (by rw [← hcars.length_eq]; omega)
-        (by rw [← hcars.length_eq]; have := hm.top_le; have := hm.cap_le
-            rcases h1 with h | h <;> omega)
+        (by rw [← hcars.length_eq]; exact h1)
+        (fun j hj => hA.lt j (by rw [hcars.length_eq]; exact hj))
         (fun j hj => hx.val hT (Forall₂.get hcars j (by rw [hcars.length_eq]; exact hj)))
       rw [← hcars.length_eq] at this
       simpa using this
@@ -344,23 +343,23 @@ theorem mapStart_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {�
           { M with status := S_ERROR + M_TYPE, detail := 0, mode := DONE } := fail_eq hx.live _ _
       rw [hf']
       exact ⟨φ, Grows.refl φ m.heap _, keep_of_agree φ hx.agree, hx.regs,
-        Or.inr ⟨⟨rfl, fun _ h => nomatch h⟩, by show M.top.toNat ≤ _; omega⟩⟩
+        Or.inr ⟨⟨rfl, fun _ h => nomatch h⟩,
+          by show room m ≤ room M + _; have := hA.spent; omega⟩⟩
     | true =>
       simp only [Bool.not_true, Bool.false_eq_true, ite_false]
       have := mapNext_spec (pc := pc) (c := c) (done := []) isMap hT hx (hx.evalOk hT he) hfv hrest
-        .nil (fun _ => rfl) (by rw [hsr]; exact hx.kont hT hk) (by simp; omega)
+        .nil (fun _ => rfl) (by rw [hsr]; exact hx.kont hT hk)
+        (by have := hA.spent; simp only [List.length_nil]; omega)
       exact this
-  · have hst' : M_TYPE = M_TYPE := rfl
-    have hfM := reverseOnto_free hm.free m.args NILV
-    generalize reverseOnto m m.args NILV = M at hcap hst hag hr hfull hfM
+  · generalize reverseOnto m m.args NILV = M at hcap hst hag hr hinv hfull
     have hs0 : M.status ≠ 0 := by rw [hst]; decide
     by_cases hp : (!isProcedure M.heap (fa M.heap M.val)) = true
     · simp only [hp, ite_true]
       unfold runError; rw [fail_of_status hs0]
       exact stepEnd_space hag hst hr (by omega)
     · simp only [hp, Bool.false_eq_true, ite_false]
-      obtain ⟨hh, hs, hr'⟩ := mapNext_failed hfM hs0 hfull (fa M.heap M.val) (fb M.heap M.val) NILV
-        isMap
+      obtain ⟨hh, hs, hr'⟩ := mapNext_failed hinv hs0 hfull (fa M.heap M.val) (fb M.heap M.val)
+        NILV isMap
       exact stepEnd_space (fun x hx => by rw [hh]; exact hag x hx) (by rw [hs, hst])
         ⟨hr'.1.trans hr.1, hr'.2.1.trans hr.2.1, hr'.2.2.1.trans hr.2.2.1, hr'.2.2.2.trans hr.2.2.2⟩
         (by omega)

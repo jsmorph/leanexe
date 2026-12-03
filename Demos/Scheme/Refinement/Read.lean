@@ -147,7 +147,7 @@ theorem DatumRep.kindAt {h : Array Slot} {t : Nat} {w : UInt64} {d : Datum}
   | nil => exact kindAt_of_tag h (by decide)
   | sym hs =>
     obtain ⟨i, ho, hk, _⟩ := hs
-    rw [kindAt_obj h ho, hk]; exact kindByte_symbol _ (kwCode_lt _)
+    rw [kindAt_obj h ho]; exact hk.kindByte
   | str hs _ =>
     rw [kindAt_obj h hs.1, hs.2.1]; exact kindByte_flagged _ _ (by decide)
   | pair ho hk _ _ =>
@@ -303,16 +303,23 @@ theorem kwCode_le (s : Sym) : (kwCode s).toNat ≤ 20 := by
   rw [UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega)]
   exact this
 
+/-- The keyword code of a symbol's kind word, with or without the flag `ASSIGNED`. -/
+theorem SymKind.subOf {s : Sym} {k : UInt64} (h : SymKind s k) :
+    Demos.Scheme.Machine.subOf k = kwCode s := by
+  have := kwCode_le s
+  rcases h with rfl | rfl
+  · exact subOf_mkKind (by decide) (by show (kwCode s).toNat < 256; omega)
+  · rw [subOf_or_assigned]
+    exact subOf_mkKind (by decide) (by show (kwCode s).toNat < 256; omega)
+
 theorem SymObj.keywordOf {h : Array Slot} {t : Nat} {w : UInt64} {s : Sym}
     (hs : SymObj h t w s) : keywordOf h w = kwCode s := by
   obtain ⟨i, ho, hk, _⟩ := hs
-  have hkb : kindAt h w = K_SYMBOL := by
-    rw [kindAt_obj h ho, hk]; exact kindByte_symbol _ (kwCode_lt _)
+  have hkb : kindAt h w = K_SYMBOL := by rw [kindAt_obj h ho]; exact hk.kindByte
   have hsl : slotAt h w = h[i]! := by rw [ho.1]; exact slotAt_ref h ho.lt
-  have := kwCode_le s
   unfold Demos.Scheme.Machine.keywordOf isKind subAt
-  simp only [hkb, hsl, hk, beq_self_eq_true, if_true]
-  exact subOf_mkKind (by decide) (by show (kwCode s).toNat < 256; omega)
+  simp only [hkb, hsl, beq_self_eq_true, if_true]
+  exact hk.subOf
 
 theorem kwCode_eq_zero (s : Sym) : kwCode s = 0 ↔ Demos.Scheme.Semantics.isKeyword s = false := by
   unfold kwCode Demos.Scheme.Semantics.isKeyword
@@ -387,7 +394,7 @@ theorem ValRep.class {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w : 
   | sym hs =>
     obtain ⟨i, ho, hk, _⟩ := hs
     refine ⟨by rw [ho.1]; exact tag_ref ho.lt, ?_⟩
-    rw [kindAt_obj h ho, hk]; exact kindByte_symbol _ (kwCode_lt _)
+    rw [kindAt_obj h ho]; exact hk.kindByte
   | nil => exact ⟨rfl, kindAt_of_tag h (by decide)⟩
   | unspecified => exact ⟨rfl, kindAt_of_tag h (by decide)⟩
   | undefined => exact ⟨rfl, kindAt_of_tag h (by decide)⟩
@@ -467,7 +474,7 @@ macro "class_ne" : tactic =>
 set_option linter.unusedSimpArgs false in
 /-- `eq?` and `eqv?`: two words are equal exactly when the values they represent are `eqv`
 (§6.2, the reference's `eqv`). -/
-theorem ValRep.eqv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} (hφ : MapOk φ t)
+theorem ValRep.eqv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} (hφ : MapOk φ h t)
     (hu : SymsUnique h t) {w w' : UInt64} {v v' : Val} (hv : ValRep φ h t T w v)
     (hv' : ValRep φ h t T w' v') : (w == w') = Demos.Scheme.Semantics.eqv v v' := by
   have hinj := hφ.inj

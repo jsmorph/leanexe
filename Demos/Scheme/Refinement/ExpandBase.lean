@@ -18,22 +18,16 @@ open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env
 
 /-! ## Ends of one step -/
 
-/-- The shape invariant depends only on the arena, the allocation index, the output buffer, and
-the free list. -/
-theorem Inv.of_eq {m m' : Machine} (hm : Inv m) (h1 : m'.heap = m.heap) (h2 : m'.cap = m.cap)
-    (h3 : m'.top = m.top) (h4 : m'.out = m.out) (h5 : m'.outLen = m.outLen)
-    (h6 : m'.outCap = m.outCap) (h7 : m'.free = m.free := by rfl)
-    (h8 : m'.nfree = m.nfree := by rfl) : Inv m' :=
-  ⟨by rw [h1, h2]; exact hm.size, by rw [h2]; exact hm.cap_le, by rw [h3]; exact hm.top_pos,
-    by rw [h3, h2]; exact hm.top_le, by rw [h4, h6, h2]; exact hm.out_size,
-    by rw [h5, h6]; exact hm.len_le, by rw [h6]; exact hm.outCap_le, by rw [h7]; exact hm.free,
-    by rw [h8]; exact hm.nfree⟩
-
 theorem fail_eq {m : Machine} (h : m.status = 0) (st d : UInt64) :
     fail m st d = { m with status := st, detail := d, mode := DONE } := fail_of_zero h st d
 
 /-- The kind byte of a slot that links to no chunk: no string, vector, or chunk. -/
 abbrev NoLink (kb : UInt64) : Prop := kb ≠ K_STRING ∧ kb ≠ K_VECTOR ∧ kb ≠ K_CHUNK
+
+/-- No slot is in use in `m'` and not in `m` when the two have one arena and one index. -/
+theorem not_newIn {m m' : Machine} (h1 : m'.heap = m.heap) (h2 : m'.top = m.top) (i : Nat) :
+    ¬ NewIn m m' i := by
+  rintro ⟨hn, hu⟩; rw [h1, h2] at hu; exact hn hu
 
 /-- An expansion that ends with a syntax error and changes nothing else. -/
 theorem expEnd_error {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {err : SyntaxError}
@@ -43,18 +37,19 @@ theorem expEnd_error {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {err 
   have e : syntaxError m entry detail =
       { m with status := S_SYNTAX + entry, detail := detail, mode := DONE } := fail_eq hs.live _ _
   rw [e]
-  exact ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl rfl, rfl, le_rfl, hs.noSyms,
-    fun i h1 h2 => absurd h2 (Nat.not_lt.mpr h1), Or.inr (Or.inr ⟨err, rfl, hne, fun _ _ => rfl, he⟩)⟩
+  exact ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl, rfl, le_rfl, hs.noSyms,
+    fun i hi => absurd hi (not_newIn rfl rfl i),
+    Or.inr (Or.inr ⟨err, rfl, hne, fun _ _ => rfl, he⟩)⟩
 
 /-- An expansion whose one step allocates the node of the code and returns it. -/
 theorem expEnd_node {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {e : Expr}
     (hs : ExpStart t0 m d σ) (sub a b c : UInt64) (hsub : sub < 65536) (hcost : 1 ≤ cost)
-    (hc : m.top < m.cap → CodeRep (node m sub a b c).heap m.top.toNat (m.top.toNat + 1)
-      (ExpConst (node m sub a b c).heap m.top.toNat) σ (ref m.top.toNat) e) :
+    (hc : 0 < room m → CodeRep (node m sub a b c).heap m.top.toNat (NewIn m (node m sub a b c))
+      (ExpConst (node m sub a b c).heap m.top.toNat) σ (ref (Fresh m 0)) e) :
     ExpEnd t0 m (expanded (node m sub a b c) (node m sub a b c).val) σ cost (.ok e) := by
   have hm := hs.inv
-  by_cases h : m.top < m.cap
-  · obtain ⟨hinv, htop, hval, hslot, hbelow⟩ := node_end hm h sub a b c
+  by_cases h : 0 < room m
+  · obtain ⟨hinv, hval, hslot, hother, htop, habove, hnew, hroom, _⟩ := node_end hm h sub a b c hsub
     have hcode := hc h
     have hn : expanded (node m sub a b c) (node m sub a b c).val =
         { node m sub a b c with mode := EXPANDED } := by
@@ -62,50 +57,60 @@ theorem expEnd_node {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {e : E
       rfl
     have hnode : node m sub a b c =
         { m with heap := (node m sub a b c).heap, top := (node m sub a b c).top,
-                 val := (node m sub a b c).val } := by
-      unfold node; rw [allocSlot_ok hm.free h]
+                 val := (node m sub a b c).val, free := (node m sub a b c).free,
+                 nfree := (node m sub a b c).nfree } := by
+      unfold node; rw [allocSlot_ok hm h]
+    have hkb : kindByte (codeKind sub) = K_CODE := kindByte_codeKind sub hsub
     rw [hn]
-    refine ⟨⟨hinv.size, hinv.cap_le, hinv.top_pos, hinv.top_le, hinv.out_size, hinv.len_le,
-      hinv.outCap_le, hinv.free, hinv.nfree⟩, ?_,
-      by show _ ≤ (node m sub a b c).top.toNat; rw [htop]; omega,
-      ?_, ?_, ?_⟩
+    refine ⟨hinv.of_eq rfl rfl rfl rfl rfl rfl, ?_, htop, ?_, ?_, ?_⟩
     · show { node m sub a b c with mode := EXPANDED } = _
       rw [hnode]
     · intro i hi hi'
       show kindByte ((node m sub a b c).heap[i]!).kind ≠ K_SYMBOL
       change i < (node m sub a b c).top.toNat at hi'
-      rw [htop] at hi'
-      by_cases e : i = m.top.toNat
+      by_cases e : i = Fresh m 0
       · subst e; rw [hslot]; show kindByte (codeKind sub) ≠ _
-        rw [kindByte_codeKind sub hsub]; decide
-      · rw [hbelow i (by omega)]; exact hs.noSyms i hi (by omega)
-    · intro i hi hi'
-      show NoLink (kindByte ((node m sub a b c).heap[i]!).kind)
-      change i < (node m sub a b c).top.toNat at hi'
-      rw [htop] at hi'
-      rw [show i = m.top.toNat by omega, hslot]; show NoLink (kindByte (codeKind sub))
-      rw [kindByte_codeKind sub hsub]; decide
-    · refine Or.inr (Or.inl ⟨e, rfl, ?_, rfl, ?_, ?_, hbelow, ?_⟩)
+        rw [hkb]; decide
+      · rw [hother i e]
+        by_cases hlt : i < m.top.toNat
+        · exact hs.noSyms i hi hlt
+        · exact absurd (habove i (by omega) hi') e
+    · intro i hi
+      have e : i = Fresh m 0 := (hnew i).mp hi
+      show kindByte ((node m sub a b c).heap[i]!).kind ≠ K_SYMBOL ∧
+        NoLink (kindByte ((node m sub a b c).heap[i]!).kind)
+      rw [e, hslot]; show kindByte (codeKind sub) ≠ _ ∧ NoLink (kindByte (codeKind sub))
+      rw [hkb]; decide
+    · refine Or.inr (Or.inl ⟨e, rfl, ?_, rfl, ?_, ?_, fun i hi => hother i ?_, ?_⟩)
       · show (node m sub a b c).status = 0
         rw [hnode]; exact hs.live
       · show (node m sub a b c).k = m.k
         rw [hnode]
-      · show (node m sub a b c).top.toNat ≤ _
-        rw [htop]; omega
-      · show CodeRep (node m sub a b c).heap _ (node m sub a b c).top.toNat _ σ
+      · show room m ≤ room (node m sub a b c) + cost
+        rw [hroom]; omega
+      · rintro rfl; exact fresh_not_used hm 0 hi
+      · show CodeRep (node m sub a b c).heap _ (NewIn m (node m sub a b c)) _ σ
           (node m sub a b c).val e
-        rw [htop, hval]; exact hcode
-  · have hn : node m sub a b c = { m with status := S_SPACE, detail := 0, mode := DONE } := by
-      unfold node; rw [allocSlot_full hm.free h, fail_eq hs.live]
+        rw [hval]; exact hcode
+  · have h0 : room m = 0 := by omega
+    have hn : node m sub a b c = { m with status := S_SPACE, detail := 0, mode := DONE } := by
+      unfold node; rw [allocSlot_full hm h0, fail_eq hs.live]
     have hn' : expanded (node m sub a b c) (node m sub a b c).val =
         { m with status := S_SPACE, detail := 0, mode := EXPANDED, val := m.val } := by
       rw [hn]; rfl
     rw [hn']
-    refine ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl rfl, rfl, le_rfl, hs.noSyms,
-      fun i h1 h2 => absurd h2 (Nat.not_lt.mpr h1), Or.inl ⟨rfl, ?_⟩⟩
-    have : ¬ m.top.toNat < m.cap.toNat := h
-    show m.cap.toNat < m.top.toNat + cost
+    refine ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl, rfl, le_rfl, hs.noSyms,
+      fun i hi => absurd hi (not_newIn rfl rfl i), Or.inl ⟨rfl, ?_⟩⟩
     omega
+
+/-- The node at the slot of the next allocation is a code node that the allocation put in use. -/
+theorem node_at {m M : Machine} (hm : Inv m) (h : 0 < room m) {sub a b c : UInt64}
+    (hslot : M.heap[Fresh m 0]! = ⟨codeKind sub, a, b, c, 0⟩)
+    (hnew : ∀ j, NewIn m M j ↔ j = Fresh m 0) :
+    CodeAt M.heap (NewIn m M) (ref (Fresh m 0)) (Fresh m 0) sub :=
+  ⟨rfl, fresh_pos hm 0, (hnew _).mpr rfl,
+    by have := fresh_lt_cap hm h; have := hm.cap_le; omega, 0,
+    (congrArg Slot.kind hslot).trans rfl⟩
 
 theorem datumSize_pos (d : Datum) : 1 ≤ datumSize d := by
   cases d <;> simp [datumSize]
@@ -147,17 +152,10 @@ theorem expand_const (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {m 
   rw [step_EXPAND names src hm, expandStep_const hs.data hk.1 hk.2.1 hk.2.2.1 hk.2.2.2, hex]
   refine expEnd_node hs _ _ _ _ (by decide) (by unfold expCost; have := datumCost_pos d; omega)
     fun h => ?_
-  obtain ⟨_, _, _, hslot, hbelow⟩ := node_end hs.inv h C_CONST m.x 0 0
+  obtain ⟨_, _, hslot, hother, _, _, hnew, _, _⟩ := node_end hs.inv h C_CONST m.x 0 0
   have hsame : DataSame m.heap (node m C_CONST m.x 0 0).heap m.top.toNat :=
-    DataSame.of_agree hbelow
-  have hlt : m.top.toNat < 2 ^ 24 := by
-    have := hs.inv.top_le; have := hs.inv.cap_le
-    have : m.top.toNat < m.cap.toNat := h
-    omega
-  have hat : CodeAt (node m C_CONST m.x 0 0).heap m.top.toNat (m.top.toNat + 1) (ref m.top.toNat)
-      m.top.toNat C_CONST :=
-    ⟨rfl, hs.inv.top_pos, le_rfl, Nat.lt_succ_self _, hlt, 0, (congrArg Slot.kind hslot).trans rfl⟩
-  refine .const hat ?_
+    DataSame.of_agree fun i hi => hother i fun e => fresh_not_used hs.inv 0 (e ▸ hi)
+  refine .const (node_at hs.inv h hslot hnew) ?_
   rw [hslot]
   exact hs.data.same hsame
 
@@ -223,30 +221,25 @@ theorem expand_sym (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {m : 
       unfold expandStep
       simp only [hp, Bool.false_eq_true, ↓reduceIte, bne_self_eq_false, hk, hkw, hz]
     rw [hstep, hvar]
-    have hlt : ∀ h : m.top < m.cap, m.top.toNat < 2 ^ 24 := fun h => by
-      have := hs.inv.top_le; have := hs.inv.cap_le
-      have : m.top.toNat < m.cap.toNat := h
-      omega
     cases hsi : scopeIndex σ (.id s) with
     | some n =>
       have hr : scopeResult σ (.id s) = (n, true) := by unfold scopeResult; rw [hsi]
       rw [hr]
       simp only [ite_true]
       refine expEnd_node hs _ _ _ _ (by decide) (by unfold expCost datumCost; omega) fun h => ?_
-      obtain ⟨_, _, _, hslot, _⟩ := node_end hs.inv h C_LREF (UInt64.ofNat n) 0 0
+      obtain ⟨_, _, hslot, _, _, _, hnew, _, _⟩ := node_end hs.inv h C_LREF (UInt64.ofNat n) 0 0
       have hn24 : n < 2 ^ 24 := by
         have := scopeIndex_lt hsi; have := hs.len; omega
-      exact .lref ⟨rfl, hs.inv.top_pos, le_rfl, Nat.lt_succ_self _, hlt h, 0,
-        (congrArg Slot.kind hslot).trans rfl⟩ (by rw [hslot]) hn24 hsi
+      exact .lref (node_at hs.inv h hslot hnew) (by rw [hslot]) hn24 hsi
     | none =>
       have hr : scopeResult σ (.id s) = (σ.length, false) := by unfold scopeResult; rw [hsi]
       rw [hr]
       simp only [Bool.false_eq_true, ite_false]
       refine expEnd_node hs _ _ _ _ (by decide) (by unfold expCost datumCost; omega) fun h => ?_
-      obtain ⟨_, _, _, hslot, hbelow⟩ := node_end hs.inv h C_GREF m.x 0 0
-      refine .gref ⟨rfl, hs.inv.top_pos, le_rfl, Nat.lt_succ_self _, hlt h, 0,
-        (congrArg Slot.kind hslot).trans rfl⟩ ?_ hsi
+      obtain ⟨_, _, hslot, hother, _, _, hnew, _, _⟩ := node_end hs.inv h C_GREF m.x 0 0
+      refine .gref (node_at hs.inv h hslot hnew) ?_ hsi
       rw [hslot]
-      exact hsym.same (DataSame.of_agree hbelow)
+      exact hsym.same (DataSame.of_agree fun i hi => hother i fun e =>
+        fresh_not_used hs.inv 0 (e ▸ hi))
 
 end Demos.Scheme.Refinement

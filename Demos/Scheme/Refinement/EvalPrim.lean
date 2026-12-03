@@ -149,41 +149,42 @@ theorem apply_callcc (names : Array UInt64) (src : LeanExe.Bytes)
         have hcost : stepCost pc (.apply (.proc tag (.prim .callcc)) [x] k s) =
             8 * ([x].length + 1) + 4 * copyLen s [x] + pc .callcc [x] s := rfl
         have hE : Plain (kindByte (mkKind K_ESCAPE 0 0)) := by decide
-        by_cases h1 : m.top < m.cap
+        by_cases h1 : 0 < room m
         · let L := s.store.length
-          have hpl : (Place.obj m.top.toNat).slot = some m.top.toNat := rfl
+          have hpl : (Place.obj (Fresh m 0)).slot = some (Fresh m 0) := rfl
           have he1 := he.alloc hT h1 (mkKind K_ESCAPE 0 0) m.k 0 0 0 hE hpl (v := .unspecified)
             trivial
           have hx1 := Ext.alloc hm he.live h1 hE m.k 0 0 0
-          have ht1 := allocSlot_top hm h1 (mkKind K_ESCAPE 0 0) m.k 0 0 0
-          have hs1 := allocSlot_get hm h1 (mkKind K_ESCAPE 0 0) m.k 0 0 0 m.top.toNat
-          rw [if_pos rfl] at hs1
+          have hs1 : (allocSlot m (mkKind K_ESCAPE 0 0) m.k 0 0 0).heap[Fresh m 0]! =
+              ⟨mkKind K_ESCAPE 0 0, m.k, 0, 0, 0⟩ := by
+            rw [allocSlot_get hm h1, ite_eq_left rfl]
           have hv1 := allocSlot_val hm h1 (mkKind K_ESCAPE 0 0) m.k 0 0 0
-          have hk1 : (allocSlot m (mkKind K_ESCAPE 0 0) m.k 0 0 0).k = m.k := by
-            rw [allocSlot_ok hm.free h1]
+          have hk1 := (allocSlot_regs hm h1 (mkKind K_ESCAPE 0 0) m.k 0 0 0).2.2.2
+          have hr1 := allocSlot_room hm h1 (mkKind K_ESCAPE 0 0) m.k 0 0 0
+          have hF1 := fresh_lt_allocSlot_top hm h1 (mkKind K_ESCAPE 0 0) m.k 0 0 0
           have hL : φ L = none := he.store.none_of_ge le_rfl
-          have hg1 : Grows φ (φ.set L (.obj m.top.toNat)) m.heap m.top.toNat :=
-            Grows.set_fresh hL hpl le_rfl
+          have hg1 : Grows φ (φ.set L (.obj (Fresh m 0))) m.heap m.top.toNat :=
+            Grows.set_fresh hL hpl (fresh_not_used hm 0)
           generalize allocSlot m (mkKind K_ESCAPE 0 0) m.k 0 0 0 = m1
-            at he1 hx1 ht1 hs1 hv1 hk1 ⊢
-          by_cases h2 : m1.top < m1.cap
-          · have hx2 := Ext.alloc hx1.inv hx1.live h2 (kind := mkKind K_PAIR 0 0) (by decide)
+            at he1 hx1 hs1 hv1 hk1 hr1 hF1 ⊢
+          have hm1 := hx1.inv
+          by_cases h2 : 0 < room m1
+          · have hx2 := Ext.alloc hm1 hx1.live h2 (kind := mkKind K_PAIR 0 0) (by decide)
               m1.val NILV 0 0
-            have ht2 := allocSlot_top hx1.inv h2 (mkKind K_PAIR 0 0) m1.val NILV 0 0
-            have hs2 := allocSlot_get hx1.inv h2 (mkKind K_PAIR 0 0) m1.val NILV 0 0 m1.top.toNat
-            rw [if_pos rfl] at hs2
-            have hv2 := allocSlot_val hx1.inv h2 (mkKind K_PAIR 0 0) m1.val NILV 0 0
-            have hk2 : (allocSlot m1 (mkKind K_PAIR 0 0) m1.val NILV 0 0).k = m1.k := by
-              rw [allocSlot_ok hx1.inv.free h2]
+            have hs2 : (allocSlot m1 (mkKind K_PAIR 0 0) m1.val NILV 0 0).heap[Fresh m1 0]! =
+                ⟨mkKind K_PAIR 0 0, m1.val, NILV, 0, 0⟩ := by
+              rw [allocSlot_get hm1 h2, ite_eq_left rfl]
+            have hv2 := allocSlot_val hm1 h2 (mkKind K_PAIR 0 0) m1.val NILV 0 0
+            have hk2 := (allocSlot_regs hm1 h2 (mkKind K_PAIR 0 0) m1.val NILV 0 0).2.2.2
+            have hr2 := allocSlot_room hm1 h2 (mkKind K_PAIR 0 0) m1.val NILV 0 0
+            have hF2 := fresh_lt_allocSlot_top hm1 h2 (mkKind K_PAIR 0 0) m1.val NILV 0 0
             generalize allocSlot m1 (mkKind K_PAIR 0 0) m1.val NILV 0 0 = m2
-              at hx2 ht2 hs2 hv2 hk2 ⊢
-            have hlt2 : m1.top.toNat < 2 ^ 24 := by
-              have := hx2.inv.top_le; have := hx2.inv.cap_le; omega
+              at hx2 hs2 hv2 hk2 hr2 hF2 ⊢
             have hx12 := hx1.trans hx2
-            have hkp : Keep (φ.set L (.obj m.top.toNat)) m.heap m.top.toNat m2.heap :=
+            have hkp : Keep (φ.set L (.obj (Fresh m 0))) m.heap m.top.toNat m2.heap :=
               hx12.keep _
             have hT' : ∀ w pending rest, T φ m.heap m.top.toNat w pending rest →
-                T (φ.set L (.obj m.top.toNat)) m2.heap m2.top.toNat w pending rest :=
+                T (φ.set L (.obj (Fresh m 0))) m2.heap m2.top.toNat w pending rest :=
               fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp hg1 hx12.top hr
             let M' : Machine := { m2 with
                                   val := (m.heap[pa]!).a
@@ -194,33 +195,38 @@ theorem apply_callcc (names : Array UInt64) (src : LeanExe.Bytes)
             refine stepEnd_grow hxm hg1 ⟨rfl, hx.keep hT' hkp hg1 hx12.top, ?_, rfl, by simp,
               by show KontRep _ _ _ T m2.k k; rw [hk2, hk1]; exact hk.keep hT' hkp hg1 hx12.top,
               (hx2.evalOk hT he1).congr rfl rfl rfl rfl rfl rfl rfl rfl⟩
-              (by show m2.top.toNat ≤ _; rw [ht2, ht1, hcost]; simp; omega)
+              (by show room m ≤ room m2 + _
+                  rw [hr2, hr1, hcost, List.length_singleton]; omega)
             show ArgList _ m2.heap m2.top.toNat T m2.val [.proc L (.escape k)]
-            rw [hv2, ht2]
-            refine ArgList.fresh he1.map (by have := hm.top_pos; omega) le_rfl (by omega) hlt2
-              (by rw [hs2]; show kindByte (mkKind K_PAIR 0 0) = K_PAIR; decide) ?_ (by rw [hs2]; exact .nil)
+            rw [hv2]
+            refine ArgList.fresh he1.map (fresh_pos hm1 0) (fresh_not_used hm1 0) hF2
+              (fresh_lt24 hm1 h2) (by rw [hs2]; show kindByte (mkKind K_PAIR 0 0) = K_PAIR; decide)
+              ?_ (by rw [hs2]; exact .nil)
             rw [hs2, hv1]
-            have hsm : m2.heap[m.top.toNat]! = ⟨mkKind K_ESCAPE 0 0, m.k, 0, 0, 0⟩ := by
-              rw [hx2.agree _ (by omega), hs1]
-            refine .escape ⟨rfl, hm.top_pos, by omega, by omega⟩ (by rw [hsm]) ?_ ?_
-            · show (if L = L then _ else _) = _; rw [if_pos rfl]
-            · rw [hsm]; exact (ht2 ▸ hk.keep hT' hkp hg1 hx12.top : _)
+            have hu1 : Used m1.heap m1.top.toNat (Fresh m 0) :=
+              ⟨fresh_pos hm 0, hF1, by rw [hs1]; show kindByte (mkKind K_ESCAPE 0 0) ≠ 0; decide⟩
+            have hsm : m2.heap[Fresh m 0]! = ⟨mkKind K_ESCAPE 0 0, m.k, 0, 0, 0⟩ := by
+              rw [hx2.agree _ hu1, hs1]
+            refine .escape ⟨rfl, fresh_pos hm 0, lt_of_lt_of_le hF1 hx2.top, fresh_lt24 hm h1⟩
+              (by rw [hsm]) ?_ ?_
+            · show (if L = L then _ else _) = _; rw [ite_eq_left rfl]
+            · rw [hsm]; exact hk.keep hT' hkp hg1 hx12.top
           · have hf2 : allocSlot m1 (mkKind K_PAIR 0 0) m1.val NILV 0 0 =
                 { m1 with status := S_SPACE, detail := 0, mode := DONE } := by
-              rw [allocSlot_full hx1.inv.free h2, fail_of_zero hx1.live]
+              rw [allocSlot_full hm1 (by omega), fail_of_zero hx1.live]
             rw [hf2]
             exact stepEnd_space (fun y hy => hx1.agree y hy) rfl hx1.regs
-              (by have : ¬ m1.top.toNat < m1.cap.toNat := h2
-                  rw [ht1, show m1.cap = m.cap from hx1.regs.2.2.1, hcost] at *; simp; omega)
+              (by rw [hcost, List.length_singleton]; omega)
         · have hf1 : allocSlot m (mkKind K_ESCAPE 0 0) m.k 0 0 0 =
               { m with status := S_SPACE, detail := 0, mode := DONE } := by
-            rw [allocSlot_full hm.free h1, fail_of_zero he.live]
+            rw [allocSlot_full hm (by omega), fail_of_zero he.live]
           rw [hf1]
           let mf : Machine := { m with status := S_SPACE, detail := 0, mode := DONE }
           have hf2 : allocSlot mf (mkKind K_PAIR 0 0) mf.val NILV 0 0 = mf := by
-            rw [allocSlot_full (m := mf) hm.free h1, fail_of_status (show S_SPACE ≠ 0 by decide)]
+            rw [allocSlot_full (m := mf) (hm.of_eq rfl rfl rfl rfl rfl rfl) (by show room m = 0; omega),
+              fail_of_status (show S_SPACE ≠ 0 by decide)]
           rw [hf2]
           exact stepEnd_space (fun _ _ => rfl) rfl ⟨rfl, rfl, rfl, rfl⟩
-            (by have : ¬ m.top.toNat < m.cap.toNat := h1; rw [hcost]; simp; omega)
+            (by rw [hcost, List.length_singleton]; omega)
 
 end Demos.Scheme.Refinement

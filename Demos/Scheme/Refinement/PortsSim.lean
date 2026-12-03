@@ -231,19 +231,24 @@ theorem WorldRep.append {m m' : Machine} {b : List UInt8} (hw : WorldRep src m w
       simp [List.getElem!_eq_getElem?_getD,
         List.getElem?_append_right (show w.out.length ≤ i by omega)]
 
-/-- The invariants of evaluation after the printer's or the reader's frames. -/
+/-- The invariants of evaluation after the printer's or the reader's frames: the slots in use and
+slot 0 unchanged, and a frame in every slot in use that was not in use. -/
 theorem EvalOk.frames {m' : Machine} (hT : T.Stable) (he : EvalOk φ T m s) (hinv : Inv m')
     (hlive : m'.status = 0) (ht : m.top.toNat ≤ m'.top.toNat)
-    (hag : ∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!)
-    (hfr : ∀ i, m.top.toNat ≤ i → i < m'.top.toNat → kindByte (m'.heap[i]!).kind = K_FRAME)
+    (hag : ∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!)
+    (h0 : m'.heap[0]! = m.heap[0]!)
+    (hfr : ∀ i, NewIn m m' i → kindByte (m'.heap[i]!).kind = K_FRAME)
     (hsy : m'.syms = m.syms) : EvalOk φ T m' s :=
-  he.extend hT hinv hlive ht hag
-    (fun i h1 h2 => by rw [hfr i h1 h2]; decide) hsy
-    (fun hl => hl.keep (keep_of_agree φ hag) ht fun i c h1 h2 hli => by
-      have hk := hfr i h1 h2
+  he.extend hT hinv hlive ht hag h0 (fun i hi => by rw [hfr i hi]; decide) hsy
+    (fun hl => hl.keep (keep_of_agree φ hag) ht he.inv.top_pos h0 fun i c h1 h2 hu hli => by
+      have hk : kindByte (m'.heap[i]!).kind = K_FRAME ∨ kindByte (m'.heap[i]!).kind = 0 := by
+        by_cases hu' : Used m'.heap m'.top.toNat i
+        · exact Or.inl (hfr i ⟨hu, hu'⟩)
+        · right; by_contra hne; exact hu' ⟨h1, h2, hne⟩
       rcases hli with ⟨hkb, _⟩ | ⟨hkb, _⟩
-      · rcases hkb with hkb | hkb <;> rw [hk] at hkb <;> exact absurd hkb (by decide)
-      · rw [hk] at hkb; exact absurd hkb (by decide))
+      · rcases hkb with hkb | hkb <;> rcases hk with hk | hk <;> rw [hk] at hkb <;>
+          exact absurd hkb (by decide)
+      · rcases hk with hk | hk <;> rw [hk] at hkb <;> exact absurd hkb (by decide))
 
 /-- `write-char` and `newline`: one byte, then the unspecified value. -/
 theorem ports_byte {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.World} {b : UInt8}
@@ -280,23 +285,23 @@ theorem ports_byte {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Worl
     have e15 : m2.outCap = m.outCap := by rw [hwo, emit_ok hroom]
     have e16 : m2.forms = m.forms := by rw [hwo, emit_ok hroom]
     have e17 : m2.runMode = m.runMode := by rw [hwo, emit_ok hroom]
+    have e18 : m2.free = m.free := by rw [hwo, emit_ok hroom]
+    have e19 : m2.nfree = m.nfree := by rw [hwo, emit_ok hroom]
     have hem2 : Emitted m m2 [b.toUInt64] :=
       ⟨by rw [e13]; exact hem.len, by rw [e12]; exact hem.size,
         fun i hi => by rw [e12]; exact hem.below i hi, fun j hj => by rw [e12]; exact hem.new j hj⟩
     have hinv2 : Inv m2 := by
       have hlen := hem2.len
-      exact ⟨by rw [e1, e14]; exact he.inv.size, by rw [e14]; exact he.inv.cap_le,
-        by rw [e2]; exact he.inv.top_pos, by rw [e2, e14]; exact he.inv.top_le,
-        by rw [hem2.size, e15, e14]; exact he.inv.out_size,
-        by rw [hlen, e15]; simp only [List.length_singleton]; omega,
-        by rw [e15]; exact he.inv.outCap_le, by rw [hwo, emit_ok hroom]; exact he.inv.free,
-        by rw [hwo, emit_ok hroom]; exact he.inv.nfree⟩
+      exact PrintSim.inv_of_out he.inv e1 e14 e2 hem2.size
+        (by rw [hlen, e15]; simp only [List.length_singleton]; omega) e15 e18 e19
     refine ⟨⟨e16, e17, e14, e15⟩, Or.inr (Or.inr ⟨φ, Grows.refl φ m.heap _,
       keep_of_agree φ (fun i _ => by rw [e1]), ⟨e4, by rw [e5]; exact .unspecified,
         by rw [e1, e2, e3]; exact hk,
-        he.frames hT hinv2 e6 (by rw [e2]) (fun i _ => by rw [e1])
-          (fun i h1 h2 => by rw [e2] at h2; omega) e7⟩,
-      WorldRep.append (b := [b]) hw e8 e9 e10 e11 hem2, by rw [e2]; omega⟩)⟩
+        he.frames hT hinv2 e6 (by rw [e2]) (fun i _ => by rw [e1]) (by rw [e1])
+          (fun i hi => absurd (show Used m.heap m.top.toNat i by rw [← e1, ← e2]; exact hi.2)
+            hi.1) e7⟩,
+      WorldRep.append (b := [b]) hw e8 e9 e10 e11 hem2,
+      by show room m ≤ room m2 + _; unfold room; rw [e19, e14, e2]; omega⟩)⟩
   · rw [emit_full hroom, fail_of_zero he.live, writeOut_failed (by show S_OUTPUT ≠ 0; decide)]
     refine ⟨⟨rfl, rfl, rfl, rfl⟩, Or.inr (Or.inl ⟨rfl, Or.inl ?_⟩)⟩
     have h6 := hw.2.2.2.2.2.1
@@ -324,7 +329,7 @@ theorem ports_rchar {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Wor
   rw [hr]
   refine StepEnd.io hw ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
     Or.inr ⟨⟨rfl, .eof, hk, he.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩,
-      by show m.top.toNat ≤ _; omega⟩⟩
+      by show room m ≤ room m + _; omega⟩⟩
 
 end cases2
 
@@ -383,19 +388,19 @@ theorem ports_read {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Worl
   generalize hm2 : step names src m = m2 at hstep
   have r1 : Reach names src 1 m m2 := by
     rw [← hm2]; exact Reach.one he.live (not_done_of_apply hmode)
-  by_cases hroom : m.top < m.cap
-  · rw [pushFrame_ok hm hroom] at hstep
-    have hlt : m.top.toNat < m.cap.toNat := hroom
-    have hsz : m.top.toNat < m.heap.size := by rw [hm.size]; exact hlt
-    have htop := top_succ_toNat hm hroom
-    have hF61 : m.top.toNat < 2 ^ 61 := by have := hm.top_lt; omega
-    have hslot : m2.heap[m.top.toNat]! = ⟨mkKind K_FRAME R_BASE 0, m.k, 0, 0, 0⟩ := by
+  have hkb : kindByte (mkKind K_FRAME R_BASE 0) = K_FRAME := kindByte_mkKind (by decide) (by decide)
+  by_cases hroom : 0 < room m
+  · have hok := allocSlot_ok hm hroom (mkKind K_FRAME R_BASE 0) m.k 0 0 0
+    rw [pushFrame_ok hm hroom] at hstep
+    have hsz : Fresh m 0 < m.heap.size := by rw [hm.size]; exact fresh_lt_cap hm hroom
+    have hF61 : Fresh m 0 < 2 ^ 61 := by have := fresh_lt24 hm hroom; omega
+    have hslot : m2.heap[Fresh m 0]! = ⟨mkKind K_FRAME R_BASE 0, m.k, 0, 0, 0⟩ := by
       rw [hstep]
-      show (m.heap.set! m.top.toNat _)[m.top.toNat]! = _
-      rw [LeanExe.Dialect.get_set _ _ _ _ hsz, if_pos rfl]
-    obtain ⟨lc, lp, tl, lo, hrs⟩ := readStep_base (src := src) (mm := m2) (F := m.top.toNat)
+      show (m.heap.set! (Fresh m 0) _)[Fresh m 0]! = _
+      rw [set_get hsz, ite_eq_left rfl]
+    obtain ⟨lc, lp, tl, lo, hrs⟩ := readStep_base (src := src) (mm := m2) (F := Fresh m 0)
       (by rw [hstep]; exact hw.2.2.1) (by rw [hstep]; show m.flags ||| _ ||| _ = _; rw [hw.flags])
-      (by rw [hstep]) hm.top_pos hF61 (by rw [hslot]) (by rw [hslot])
+      (by rw [hstep]) (fresh_pos hm 0) hF61 (by rw [hslot]) (by rw [hslot])
     have hstep2 := (step_READ src (by rw [hstep])).trans hrs
     generalize hm3 : step names src m2 = m3 at hstep2
     have r2 : Reach names src 1 m2 m3 := by
@@ -403,48 +408,52 @@ theorem ports_read {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Worl
       exact Reach.one (by rw [hstep]; exact he.live) (by rw [hstep]; show READ ≠ DONE; decide)
     refine ⟨2, m3, by omega, r1.trans r2, ?_⟩
     rw [hslot] at hstep2
-    have e1 : m3.heap = m.heap.set! m.top.toNat ⟨mkKind K_FRAME R_BASE 0, m.k, 0, 0, 0⟩ := by
-      rw [hstep2, hstep]
-    have e2 : m3.top = m.top + 1 := by rw [hstep2, hstep]
-    have hag : ∀ i < m.top.toNat, m3.heap[i]! = m.heap[i]! := fun i hi => by
-      rw [e1, LeanExe.Dialect.get_set _ _ _ _ hsz, if_neg (by omega)]
-    have htop3 : m3.top.toNat = m.top.toNat + 1 := by rw [e2, htop]
+    have hA : (allocSlot m (mkKind K_FRAME R_BASE 0) m.k 0 0 0).heap = m3.heap := by
+      rw [hok, hstep2, hstep]
+    have hAt : (allocSlot m (mkKind K_FRAME R_BASE 0) m.k 0 0 0).top = m3.top := by
+      rw [hok, hstep2, hstep]
+    have hroom3 : room (allocSlot m (mkKind K_FRAME R_BASE 0) m.k 0 0 0) = room m3 := by
+      rw [hok, hstep2, hstep]; rfl
+    have hag : ∀ i, Used m.heap m.top.toNat i → m3.heap[i]! = m.heap[i]! := fun i hi => by
+      rw [← hA]; exact allocSlot_get_used hm _ _ _ _ _ hi
+    have h0 : m3.heap[0]! = m.heap[0]! := by rw [← hA]; exact allocSlot_zero hm _ _ _ _ _
+    have hle : m.top.toNat ≤ m3.top.toNat := by rw [← hAt]; exact allocSlot_top_le hm _ _ _ _ _
     have hinv3 : Inv m3 := by
-      have := allocSlot_inv hm (mkKind K_FRAME R_BASE 0) m.k 0 0 0
-      rw [allocSlot_ok hm.free hroom] at this
-      exact this.of_eq (by rw [e1]) (by rw [hstep2, hstep]) (by rw [e2])
+      have := allocSlot_inv hm (mkKind_and_marked (k := K_FRAME) (s := R_BASE) (n := 0) (by decide)
+        (by decide)) m.k 0 0 0
+      rw [hok] at this
+      exact this.of_eq (by rw [hstep2, hstep]) (by rw [hstep2, hstep]) (by rw [hstep2, hstep])
         (by rw [hstep2, hstep]) (by rw [hstep2, hstep]) (by rw [hstep2, hstep])
         (by rw [hstep2, hstep]) (by rw [hstep2, hstep])
-    have hfr : ∀ i, m.top.toNat ≤ i → i < m3.top.toNat →
-        kindByte (m3.heap[i]!).kind = K_FRAME := by
-      intro i h1 h2
-      rw [htop3] at h2
-      have : i = m.top.toNat := by omega
-      subst this
-      rw [e1, LeanExe.Dialect.get_set _ _ _ _ hsz, if_pos rfl]
-      exact kindByte_mkKind (by decide) (by decide)
+    have hfr : ∀ i, NewIn m m3 i → kindByte (m3.heap[i]!).kind = K_FRAME := by
+      intro i hi
+      have hu : Used (allocSlot m (mkKind K_FRAME R_BASE 0) m.k 0 0 0).heap
+          (allocSlot m (mkKind K_FRAME R_BASE 0) m.k 0 0 0).top.toNat i := by
+        rw [hA, hAt]; exact hi.2
+      rcases (allocSlot_used hm hroom (by rw [hkb]; decide) m.k 0 0 0 i).mp hu with hu1 | rfl
+      · exact absurd hu1 hi.1
+      · rw [← hA, allocSlot_get hm hroom, ite_eq_left rfl]; exact hkb
+    have hrm := allocSlot_room hm hroom (mkKind K_FRAME R_BASE 0) m.k 0 0 0
     have hkeep : Keep φ m.heap m.top.toNat m3.heap := keep_of_agree φ hag
     have hTr : ∀ wq pending rest, T φ m.heap m.top.toNat wq pending rest →
         T φ m3.heap m3.top.toNat wq pending rest := fun _ _ _ hr =>
-      hT _ _ _ _ _ _ _ _ _ hkeep (Grows.refl φ m.heap _) (by omega) hr
+      hT _ _ _ _ _ _ _ _ _ hkeep (Grows.refl φ m.heap _) hle hr
     have hk3 : m3.k = m.k := by rw [hstep2]
     have hv3 : m3.val = EOFV := by rw [hstep2]
     refine ⟨⟨by rw [hstep2, hstep], by rw [hstep2, hstep], by rw [hstep2, hstep],
       by rw [hstep2, hstep]⟩, Or.inr (Or.inr ⟨φ, Grows.refl φ m.heap _, hkeep,
       ⟨by rw [hstep2], by rw [hv3]; exact .eof,
-        by rw [hk3]; exact hk.keep hTr hkeep (Grows.refl φ m.heap _) (by omega),
-        he.frames hT hinv3 (by rw [hstep2, hstep]; exact he.live) (by omega) hag hfr
+        by rw [hk3]; exact hk.keep hTr hkeep (Grows.refl φ m.heap _) hle,
+        he.frames hT hinv3 (by rw [hstep2, hstep]; exact he.live) hle hag h0 hfr
           (by rw [hstep2, hstep])⟩, ?_, by omega⟩)⟩
     have hc3 : consoleRegs m3 = consoleRegs m := by
       rw [hstep2, hstep]
       simp only [consoleRegs, hw.flags]
     exact hw.congr hc3
-  · rw [pushFrame_eq, allocSlot_full hm.free hroom, fail_of_zero he.live] at hstep
+  · rw [pushFrame_eq, allocSlot_full hm (by omega), fail_of_zero he.live] at hstep
     refine ⟨1, m2, Nat.one_pos, r1, ⟨by rw [hstep], by rw [hstep], by rw [hstep],
       by rw [hstep]⟩, Or.inl ⟨by rw [hstep], by rw [hstep], fun _ _ => by rw [hstep],
-      Or.inl ?_⟩⟩
-    have : ¬ m.top.toNat < m.cap.toNat := hroom
-    omega
+      Or.inl (by omega)⟩⟩
 
 end cases3
 
@@ -457,13 +466,6 @@ variable {pc : Prim → List Val → State → Nat} {T : TopRel} {src : LeanExe.
 theorem PRegs.host {m₁ m₂ : Machine} (hr : PRegs m₁ m₂) : m₂.host = m₁.host := by rw [hr]
 theorem PRegs.pos {m₁ m₂ : Machine} (hr : PRegs m₁ m₂) : m₂.pos = m₁.pos := by rw [hr]
 theorem PRegs.syms {m₁ m₂ : Machine} (hr : PRegs m₁ m₂) : m₂.syms = m₁.syms := by rw [hr]
-
-theorem Emitted.congr {m₀ m₁ m₂ m₃ : Machine} {ws : List UInt64} (h : Emitted m₁ m₂ ws)
-    (h1 : m₁.out = m₀.out) (h2 : m₁.outLen = m₀.outLen) (h3 : m₃.out = m₂.out)
-    (h4 : m₃.outLen = m₂.outLen) : Emitted m₀ m₃ ws :=
-  ⟨by rw [h4, ← h2]; exact h.len, by rw [h3, ← h1]; exact h.size,
-    fun i hi => by rw [h3, ← h1]; exact h.below i (by rw [h2]; exact hi),
-    fun j hj => by rw [h3, ← h2]; exact h.new j hj⟩
 
 /-- `write` and `display` on one argument: the printer, then the unspecified value; or, for a
 circular structure, the output limit or out of space. -/
@@ -486,9 +488,8 @@ theorem ports_print {d : Bool} {v : Val} {c : Config}
   have hfl := hw.flags
   have hp1 : PInv m.heap m.top.toNat d m1 := by
     rw [hstep]
-    refine ⟨hm.of_eq rfl rfl rfl rfl rfl rfl, he.live, le_rfl, fun _ _ => rfl,
-      fun i h1 h2 => absurd h2 (by show ¬ i < m.top.toNat; omega), ?_⟩
-    exact hfd
+    exact ⟨hm.of_eq rfl rfl rfl rfl rfl rfl, he.live, le_rfl, fun _ _ => rfl, rfl,
+      fun i h1 h2 => absurd h2 h1, hfd⟩
   have hmode1 : m1.mode = PRINT := by rw [hstep]
   have hx1 : m1.x = wv := by rw [hstep]
   have e_out : m1.out = m.out := by rw [hstep]
@@ -507,7 +508,7 @@ theorem ports_print {d : Bool} {v : Val} {c : Config}
   have e_flags : m1.flags = fl := by rw [hstep]
   have hlenw := hw.2.2.2.2.2.1
   have hmarkw := hw.2.2.2.2.1
-  rcases print_run (src := src) hT he.map he.store he.links hm.top_pos hp1 hmode1 hx1 hv with
+  rcases print_run (src := src) hT he.map he.store he.links hp1 hmode1 hx1 hv with
     ⟨b, hb, k1, m2, hr2, hend⟩ | ⟨hnone, k1, m2, hr2, hst2, hf2⟩
   · rw [hb] at hr
     subst hr
@@ -518,7 +519,11 @@ theorem ports_print {d : Bool} {v : Val} {c : Config}
         rcases KontRep.top_frame hB hk with h | ⟨i, sub, n, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
         · exact Or.inl (by rw [hk2', h])
         · refine Or.inr ⟨i, sub, n, by rw [hk2', h1], h2, by omega, ?_, h6, h7, h8, h9⟩
-          rw [hpre.inv.agree i h3]; exact h5)
+          have hs65 : sub < 65536 := by
+            have : sub.toNat < 256 := h6
+            show sub.toNat < 65536; omega
+          rw [hpre.inv.agree i ⟨h2, h3, by rw [h5, kindByte_mkKind (by decide) hs65]; decide⟩]
+          exact h5)
       generalize hm3 : step names src m2 = m3
       have hs3 : m3 = { m2 with mode := m2.aux } := by rw [← hm3, step_PRINTK src hmode2, hpf]
       have r3 : Reach names src 1 m2 m3 := by
@@ -560,23 +565,29 @@ theorem ports_print {d : Bool} {v : Val} {c : Config}
       have hinv2 := hpre.inv.inv
       have hinv4 : Inv m4 := hinv2.of_eq f_heap (by rw [f_cap, hpre.regs.cap, e_cap]) f_top f_out
         f_len (by rw [f_ocap, hpre.regs.outCap, e_ocap]) (by rw [hs4, hs3]) (by rw [hs4, hs3])
-      have hagm : ∀ i < m.top.toNat, m4.heap[i]! = m.heap[i]! := fun i hi => by
+      have hagm : ∀ i, Used m.heap m.top.toNat i → m4.heap[i]! = m.heap[i]! := fun i hi => by
         rw [f_heap]; exact hpre.inv.agree i hi
+      have h04 : m4.heap[0]! = m.heap[0]! := by rw [f_heap]; exact hpre.inv.zero
       have htop4 : m.top.toNat ≤ m4.top.toNat := by rw [f_top]; exact hpre.inv.top
-      have hfr4 : ∀ i, m.top.toNat ≤ i → i < m4.top.toNat → kindByte (m4.heap[i]!).kind = K_FRAME :=
-        fun i h1 h2 => by rw [f_heap]; exact hpre.inv.frames i h1 (by rw [← f_top]; exact h2)
+      have hfr4 : ∀ i, NewIn m m4 i → kindByte (m4.heap[i]!).kind = K_FRAME :=
+        fun i hi => by
+          rw [f_heap]
+          exact hpre.inv.frames i hi.1 (by rw [← f_heap, ← f_top]; exact hi.2)
       have hkeep : Keep φ m.heap m.top.toNat m4.heap := keep_of_agree φ hagm
       have hTr : ∀ wq pending rest, T φ m.heap m.top.toNat wq pending rest →
           T φ m4.heap m4.top.toNat wq pending rest := fun _ _ _ hr =>
         hT _ _ _ _ _ _ _ _ _ hkeep (Grows.refl φ m.heap _) htop4 hr
       have hem : Emitted m m4 (wordsOf b) := hpre.out.congr e_out e_len f_out f_len
-      have htopb : m4.top.toNat ≤ m.top.toNat + b.length := by
-        rw [f_top]; have := hpre.top; rw [e_top] at this; exact this
+      have hroomb : room m ≤ room m4 + b.length := by
+        have e1 : room m1 = room m := by rw [hstep]; rfl
+        have e4 : room m4 = room m2 := by rw [hs4, hs3]; rfl
+        have := hpre.cost
+        omega
       refine ⟨1 + k1 + 1 + 1, m4, by omega, ((r1.trans hr2).trans r3).trans r4,
         ⟨f_forms, f_rm, f_cap, f_ocap⟩, Or.inr (Or.inr ⟨φ, Grows.refl φ m.heap _, hkeep,
         ⟨by rw [hs4], by rw [show m4.val = UNSPEC by rw [hs4]]; exact .unspecified,
           by rw [f_k]; exact hk.keep hTr hkeep (Grows.refl φ m.heap _) htop4,
-          he.frames hT hinv4 f_status htop4 hagm hfr4 f_syms⟩,
+          he.frames hT hinv4 f_status htop4 hagm h04 hfr4 f_syms⟩,
         WorldRep.append hw f_host f_flags f_pos f_mark hem, by omega⟩)⟩
     · refine ⟨1 + k1, m2, by omega, r1.trans hr2, ⟨hf2.forms.trans e_forms,
         hf2.runMode.trans e_rm, hf2.cap.trans e_cap, hf2.outCap.trans e_ocap⟩,
@@ -588,7 +599,8 @@ theorem ports_print {d : Bool} {v : Val} {c : Config}
         hf2.runMode.trans e_rm, hf2.cap.trans e_cap, hf2.outCap.trans e_ocap⟩,
         Or.inl ⟨hs2, hf2.outMark.trans e_mark, fun i hi => ?_, Or.inl ?_⟩⟩
       · rw [hf2.below i (by rw [e_len, ← hmarkw]; exact hi), e_out]
-      · rw [e_cap, e_top] at hcap2; omega
+      · have e1 : room m1 = room m := by rw [hstep]; rfl
+        omega
   · rw [hnone] at hr
     subst hr
     rcases hst2 with hs2 | hs2

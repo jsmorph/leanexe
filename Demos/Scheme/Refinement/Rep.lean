@@ -10,17 +10,19 @@ slots of the executable interpreter represent the data that the reader produces,
 expander produces, and the values, environments, continuations, and stores of the reference
 machine, with the lemmas that keep them as the arena evolves.
 
-Every relation takes the arena `h` and a bound `t`, the allocation index, and reads only objects
-below `t`, so an allocation keeps it.  A store location of the reference machine corresponds to a
+Every relation takes the arena `h` and a bound `t`, the allocation index, and reads only slots in
+use below `t`, each of a fixed kind other than 0, so an allocation, which takes a slot that is not
+in use, keeps it.  A store location of the reference machine corresponds to a
 place in the arena (`Place`): a field of a slot, such as the car of a pair or the value of a cell,
 a byte of a string's chunk, the identity of an object, or the identity of a standard procedure.  A
 map `φ` from locations to places, injective where defined, connects the two stores.  The value
 relation `ValRep` states the shape of an object and the places of its locations, and `StoreRep`
 states the contents of the places, so the relation of a cyclic structure is finite.
 
-`Keep φ h t h'` is the evolution that the relations survive: below `t`, every slot keeps its kind,
-and a field changes only where a store write may change it, at a place of `φ` in a field that holds
-a location's content.  An allocation, a write of a fresh slot of the expander, and a store write
+`Keep φ h t h'` is the evolution that the relations survive: every slot in use below `t` keeps its
+kind, but that a symbol may gain the flag `ASSIGNED`, and a field changes only where a store write
+may change it, at a place of `φ` in a field that holds a location's content.  The relations name
+only slots in use, so a collection's free slots, which allocations reuse, are outside them.  An allocation, a write of a fresh slot of the expander, and a store write
 of the evaluator each give `Keep`.  The kinds 12 to 14 of the tracks (flonum, port, engine) hold no
 place today: a new kind that holds locations adds its fields to `storeField` and its constructors
 to the relations, and the existing clauses do not change.
@@ -102,10 +104,15 @@ that is no keyword. -/
 def kwCode (s : Sym) : UInt64 :=
   (((Demos.Scheme.Semantics.keywords.findIdx? (· == s)).map (· + 1)).getD 0).toUInt64
 
+/-- The kind word of the symbol of the spelling `s`: the keyword code of `s`, with or without the
+flag `ASSIGNED`, which a definition or an assignment of the symbol's top-level value sets. -/
+def SymKind (s : Sym) (kind : UInt64) : Prop :=
+  kind = mkKind K_SYMBOL (kwCode s) 0 ∨ kind = mkKind K_SYMBOL (kwCode s) 0 ||| ASSIGNED
+
 /-- Slot `i` is the symbol of the spelling `s`: its kind word holds the keyword code of `s`, and its
 field `a` refers to an immutable string of the bytes of `s`. -/
 def SymAt (h : Array Slot) (t : Nat) (w : UInt64) (i : Nat) (s : Sym) : Prop :=
-  Obj t w i ∧ (h[i]!).kind = mkKind K_SYMBOL (kwCode s) 0 ∧
+  Obj t w i ∧ SymKind s (h[i]!).kind ∧
     ∃ j cs, StrShape h t false (h[i]!).a j s.length cs ∧ StrBytes h cs s
 
 def SymObj (h : Array Slot) (t : Nat) (w : UInt64) (s : Sym) : Prop := ∃ i, SymAt h t w i s
@@ -170,67 +177,67 @@ def scopeIndex : List Var → Var → Option Nat
   | [], _ => none
   | y :: σ, x => if y = x then some 0 else (scopeIndex σ x).map (· + 1)
 
-/-- `w` refers to a code node of subkind `sub` at slot `i`, with `lo ≤ i < hi`.  The count of its
-kind word, which holds the source location of a call, an `if`, a `set!`, a `lambda`, a `begin`,
+/-- `w` refers to a code node of subkind `sub` at slot `i`, one of the slots `N`.  The count of
+its kind word, which holds the source location of a call, an `if`, a `set!`, a `lambda`, a `begin`,
 or a definition, is free. -/
-def CodeAt (h : Array Slot) (lo hi : Nat) (w : UInt64) (i : Nat) (sub : UInt64) : Prop :=
-  w = ref i ∧ 1 ≤ lo ∧ lo ≤ i ∧ i < hi ∧ i < 2 ^ 24 ∧ ∃ n, (h[i]!).kind = mkKind K_CODE sub n
+def CodeAt (h : Array Slot) (N : Nat → Prop) (w : UInt64) (i : Nat) (sub : UInt64) : Prop :=
+  w = ref i ∧ 1 ≤ i ∧ N i ∧ i < 2 ^ 24 ∧ ∃ n, (h[i]!).kind = mkKind K_CODE sub n
 
 mutual
 
 /-- The code of `Demos.Scheme.Machine.Code`: `w` represents the expression `e` of §7.2.1 in the
 scope `σ`, the variables of the enclosing lambdas from the innermost, with every node of the code
-at a slot from `lo` below `hi`.  `K i w k` states that the word `w` of the constant node at slot
-`i` represents the constant `k`; the expander's and the evaluator's relations differ there only.
-Symbols lie below `lo`. -/
-inductive CodeRep (h : Array Slot) (lo hi : Nat) (K : Nat → UInt64 → Const → Prop) :
+at a slot of `N`.  `K i w k` states that the word `w` of the constant node at slot `i` represents
+the constant `k`; the expander's and the evaluator's relations differ there only.  Symbols lie
+below `t`. -/
+inductive CodeRep (h : Array Slot) (t : Nat) (N : Nat → Prop) (K : Nat → UInt64 → Const → Prop) :
     List Var → UInt64 → Expr → Prop
-  | const {σ w i k} : CodeAt h lo hi w i C_CONST → K i (h[i]!).a k →
-      CodeRep h lo hi K σ w (.const k)
-  | lref {σ w i x n} : CodeAt h lo hi w i C_LREF → (h[i]!).a = UInt64.ofNat n → n < 2 ^ 24 →
-      scopeIndex σ x = some n → CodeRep h lo hi K σ w (.var x)
-  | gref {σ w i s} : CodeAt h lo hi w i C_GREF → SymObj h lo (h[i]!).a s →
-      scopeIndex σ (.id s) = none → CodeRep h lo hi K σ w (.var (.id s))
-  | lset {σ w i x n e} : CodeAt h lo hi w i C_LSET → (h[i]!).a = UInt64.ofNat n → n < 2 ^ 24 →
-      scopeIndex σ x = some n → CodeRep h lo hi K σ (h[i]!).b e → CodeRep h lo hi K σ w (.set x e)
-  | gset {σ w i s e} : CodeAt h lo hi w i C_GSET → SymObj h lo (h[i]!).a s →
-      scopeIndex σ (.id s) = none → CodeRep h lo hi K σ (h[i]!).b e →
-      CodeRep h lo hi K σ w (.set (.id s) e)
-  | ite {σ w i c a b} : CodeAt h lo hi w i C_IF → ChainRep h lo hi K σ (h[i]!).a [c, a, b] →
-      CodeRep h lo hi K σ w (.ite c a b)
-  | lam {σ w i fs r body last} : CodeAt h lo hi w i C_LAMBDA →
+  | const {σ w i k} : CodeAt h N w i C_CONST → K i (h[i]!).a k →
+      CodeRep h t N K σ w (.const k)
+  | lref {σ w i x n} : CodeAt h N w i C_LREF → (h[i]!).a = UInt64.ofNat n → n < 2 ^ 24 →
+      scopeIndex σ x = some n → CodeRep h t N K σ w (.var x)
+  | gref {σ w i s} : CodeAt h N w i C_GREF → SymObj h t (h[i]!).a s →
+      scopeIndex σ (.id s) = none → CodeRep h t N K σ w (.var (.id s))
+  | lset {σ w i x n e} : CodeAt h N w i C_LSET → (h[i]!).a = UInt64.ofNat n → n < 2 ^ 24 →
+      scopeIndex σ x = some n → CodeRep h t N K σ (h[i]!).b e → CodeRep h t N K σ w (.set x e)
+  | gset {σ w i s e} : CodeAt h N w i C_GSET → SymObj h t (h[i]!).a s →
+      scopeIndex σ (.id s) = none → CodeRep h t N K σ (h[i]!).b e →
+      CodeRep h t N K σ w (.set (.id s) e)
+  | ite {σ w i c a b} : CodeAt h N w i C_IF → ChainRep h t N K σ (h[i]!).a [c, a, b] →
+      CodeRep h t N K σ w (.ite c a b)
+  | lam {σ w i fs r body last} : CodeAt h N w i C_LAMBDA →
       (h[i]!).a = UInt64.ofNat fs.length → fs.length < 2 ^ 24 →
       (h[i]!).b = (if r.isSome then 1 else 0) →
-      ChainRep h lo hi K (fs ++ r.toList ++ σ) (h[i]!).c (body ++ [last]) →
-      CodeRep h lo hi K σ w (.lam fs r body last)
-  | app {σ w i f args} : CodeAt h lo hi w i C_APP → CodeRep h lo hi K σ (h[i]!).a f →
-      ChainRep h lo hi K σ (h[i]!).b args → args.length < 2 ^ 24 →
-      CodeRep h lo hi K σ w (.app f args)
+      ChainRep h t N K (fs ++ r.toList ++ σ) (h[i]!).c (body ++ [last]) →
+      CodeRep h t N K σ w (.lam fs r body last)
+  | app {σ w i f args} : CodeAt h N w i C_APP → CodeRep h t N K σ (h[i]!).a f →
+      ChainRep h t N K σ (h[i]!).b args → args.length < 2 ^ 24 →
+      CodeRep h t N K σ w (.app f args)
 
 /-- A chain of code cells: `NONE` for no expression, and otherwise a cell whose field `a` holds the
 first expression and field `b` the rest. -/
-inductive ChainRep (h : Array Slot) (lo hi : Nat) (K : Nat → UInt64 → Const → Prop) :
+inductive ChainRep (h : Array Slot) (t : Nat) (N : Nat → Prop) (K : Nat → UInt64 → Const → Prop) :
     List Var → UInt64 → List Expr → Prop
-  | nil {σ} : ChainRep h lo hi K σ NONE []
-  | cons {σ w i e es} : CodeAt h lo hi w i C_CHAIN → CodeRep h lo hi K σ (h[i]!).a e →
-      ChainRep h lo hi K σ (h[i]!).b es → ChainRep h lo hi K σ w (e :: es)
+  | nil {σ} : ChainRep h t N K σ NONE []
+  | cons {σ w i e es} : CodeAt h N w i C_CHAIN → CodeRep h t N K σ (h[i]!).a e →
+      ChainRep h t N K σ (h[i]!).b es → ChainRep h t N K σ w (e :: es)
 
 end
 
 /-- A top-level form: an expression in the empty scope, or a definition, whose node `C_GDEF` holds
 the symbol and the expression. -/
-inductive TopRep (h : Array Slot) (lo hi : Nat) (K : Nat → UInt64 → Const → Prop) :
+inductive TopRep (h : Array Slot) (t : Nat) (N : Nat → Prop) (K : Nat → UInt64 → Const → Prop) :
     UInt64 → TopForm → Prop
-  | expr {w e} : CodeRep h lo hi K [] w e → TopRep h lo hi K w (.expr e)
-  | define {w i x e} : CodeAt h lo hi w i C_GDEF → SymObj h lo (h[i]!).a x →
-      CodeRep h lo hi K [] (h[i]!).b e → TopRep h lo hi K w (.define x e)
+  | expr {w e} : CodeRep h t N K [] w e → TopRep h t N K w (.expr e)
+  | define {w i x e} : CodeAt h N w i C_GDEF → SymObj h t (h[i]!).a x →
+      CodeRep h t N K [] (h[i]!).b e → TopRep h t N K w (.define x e)
 
 /-- The chain of a datum's top-level forms. -/
-inductive TopChainRep (h : Array Slot) (lo hi : Nat) (K : Nat → UInt64 → Const → Prop) :
+inductive TopChainRep (h : Array Slot) (t : Nat) (N : Nat → Prop) (K : Nat → UInt64 → Const → Prop) :
     UInt64 → List TopForm → Prop
-  | nil : TopChainRep h lo hi K NONE []
-  | cons {w i f fs} : CodeAt h lo hi w i C_CHAIN → TopRep h lo hi K (h[i]!).a f →
-      TopChainRep h lo hi K (h[i]!).b fs → TopChainRep h lo hi K w (f :: fs)
+  | nil : TopChainRep h t N K NONE []
+  | cons {w i f fs} : CodeAt h N w i C_CHAIN → TopRep h t N K (h[i]!).a f →
+      TopChainRep h t N K (h[i]!).b fs → TopChainRep h t N K w (f :: fs)
 
 /-- The constants of the expander's code: a datum of the program's text, `<undefined>`, the
 unspecified value, or a standard procedure that a rule names. -/
@@ -294,17 +301,21 @@ def storeField (kind : UInt64) (f : Fin 4) : Bool :=
   (kindByte kind == K_SYMBOL && f.val == 1) ||
   (kindByte kind == K_CHUNK && kind &&& MUTABLE != 0 && 0 < f.val)
 
-/-- The evolution of the arena that the relations survive: below `t`, every slot keeps its kind
-word, and a field changes only where it holds a location's content under `φ` in a field that a
-store write may change. -/
+/-- The evolution of the arena that the relations survive: every slot in use below `t` keeps its
+kind word, but that a symbol may gain the flag `ASSIGNED`, and a field changes only where it holds
+a location's content under `φ` in a field that a store write may change.  A slot that is not in use
+may change in any way. -/
 def Keep (φ : LocMap) (h : Array Slot) (t : Nat) (h' : Array Slot) : Prop :=
-  ∀ i < t, (h'[i]!).kind = (h[i]!).kind ∧
+  ∀ i, Used h t i →
+    ((h'[i]!).kind = (h[i]!).kind ∨
+      (kindByte (h[i]!).kind = K_SYMBOL ∧ (h'[i]!).kind = (h[i]!).kind ||| ASSIGNED)) ∧
     ∀ f, (h'[i]!).field f = (h[i]!).field f ∨ (storeField (h[i]!).kind f ∧ Touch φ i f)
 
-/-- `φ'` extends `φ` by places of fresh slots, from `t`, and by top-level values of symbols. -/
+/-- `φ'` extends `φ` by places of slots that are not in use in `h` below `t`, which fresh
+allocations take, and by top-level values of symbols. -/
 def Grows (φ φ' : LocMap) (h : Array Slot) (t : Nat) : Prop :=
   φ.Sub φ' ∧ ∀ l p, φ' l = some p → φ l = none → ∀ i, p.slot = some i →
-    t ≤ i ∨ (kindByte (h[i]!).kind = K_SYMBOL ∧ p = .field i 1)
+    ¬ Used h t i ∨ (kindByte (h[i]!).kind = K_SYMBOL ∧ p = .field i 1)
 
 /-! ## Values, environments, and continuations -/
 
@@ -346,11 +357,11 @@ def RunConst (φ : LocMap) (h : Array Slot) (t : Nat) (i : Nat) (w : UInt64) : C
 /-- The evaluator's code: the code of an expression with every node below `t`. -/
 def RunCode (φ : LocMap) (h : Array Slot) (t : Nat) (σ : List Var) (w : UInt64) (e : Expr) :
     Prop :=
-  ∃ lo hi, lo ≤ hi ∧ hi ≤ t ∧ CodeRep h lo hi (RunConst φ h t) σ w e
+  ∃ N : Nat → Prop, (∀ i, N i → i < t) ∧ CodeRep h t N (RunConst φ h t) σ w e
 
 def RunChain (φ : LocMap) (h : Array Slot) (t : Nat) (σ : List Var) (w : UInt64)
     (es : List Expr) : Prop :=
-  ∃ lo hi, lo ≤ hi ∧ hi ≤ t ∧ ChainRep h lo hi (RunConst φ h t) σ w es
+  ∃ N : Nat → Prop, (∀ i, N i → i < t) ∧ ChainRep h t N (RunConst φ h t) σ w es
 
 /-- A frame of subkind `sub` with the count `n` at slot `i`. -/
 def FrameAt (h : Array Slot) (t : Nat) (w : UInt64) (i : Nat) (sub n : UInt64) : Prop :=
@@ -466,11 +477,12 @@ def GlobalsRep (φ : LocMap) (h : Array Slot) (t : Nat) (s : State) : Prop :=
     ((h[i]!).b = UNBOUND ∧ s.global x = none ∧ ∀ l, φ l ≠ some (.field i 1)) ∨
     (∃ l, s.global x = some l ∧ φ l = some (.field i 1))
 
-/-- The map is injective, every place lies below `t`, no slot holds both a field place and a byte
-place, and the identity of each standard procedure that has a code is the place of its code. -/
-structure MapOk (φ : LocMap) (t : Nat) : Prop where
+/-- The map is injective, every place lies on a slot in use below `t`, no slot holds both a field
+place and a byte place, and the identity of each standard procedure that has a code is the place of
+its code. -/
+structure MapOk (φ : LocMap) (h : Array Slot) (t : Nat) : Prop where
   inj : φ.Inj
-  below : ∀ l p i, φ l = some p → p.slot = some i → i < t
+  below : ∀ l p i, φ l = some p → p.slot = some i → Used h t i
   sep : ∀ l l' i f k, φ l = some (.field i f) → φ l' ≠ some (.byte i k)
   prims : ∀ p c, PrimRep p c → φ (Demos.Scheme.Semantics.primTag p) = some (.prim c)
 

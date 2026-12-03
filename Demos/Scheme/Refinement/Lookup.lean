@@ -18,10 +18,10 @@ open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env
 
 /-! ## The footprint of the expander -/
 
-/-- Below `t`, every slot of `h'` other than a code node and a frame that is no scope entry is the
-slot of `h`. -/
+/-- Every slot in use below `t` of `h'` other than a code node and a frame that is no scope entry
+is the slot of `h`. -/
 def DataSame (h h' : Array Slot) (t : Nat) : Prop :=
-  ∀ i < t, ((kindByte (h[i]!).kind ≠ K_CODE ∧ kindByte (h[i]!).kind ≠ K_FRAME) ∨
+  ∀ i, Used h t i → ((kindByte (h[i]!).kind ≠ K_CODE ∧ kindByte (h[i]!).kind ≠ K_FRAME) ∨
     (h[i]!).kind = mkKind K_FRAME X_SCOPE 0) → h'[i]! = h[i]!
 
 theorem DataSame.refl (h : Array Slot) (t : Nat) : DataSame h h t := fun _ _ _ => rfl
@@ -30,16 +30,17 @@ theorem DataSame.trans {h h' h'' : Array Slot} {t t' : Nat} (h₁ : DataSame h h
     (h₂ : DataSame h' h'' t') (ht : t ≤ t') : DataSame h h'' t := by
   intro i hi hk
   have e := h₁ i hi hk
-  rw [h₂ i (by omega) (by rw [e]; exact hk), e]
+  have hi' : Used h' t' i := ⟨hi.1, by have := hi.2.1; omega, by rw [e]; exact hi.2.2⟩
+  rw [h₂ i hi' (by rw [e]; exact hk), e]
 
-theorem DataSame.of_agree {h h' : Array Slot} {t : Nat} (hag : ∀ i < t, h'[i]! = h[i]!) :
+theorem DataSame.of_agree {h h' : Array Slot} {t : Nat} (hag : ∀ i, Used h t i → h'[i]! = h[i]!) :
     DataSame h h' t := fun i hi _ => hag i hi
 
 theorem DataSame.mono {h h' : Array Slot} {t t' : Nat} (hd : DataSame h h' t) (ht : t' ≤ t) :
-    DataSame h h' t' := fun i hi hk => hd i (by omega) hk
+    DataSame h h' t' := fun i hi hk => hd i (hi.mono ht) hk
 
 /-- A data slot: no code node and no frame. -/
-theorem DataSame.data {h h' : Array Slot} {t i : Nat} (hd : DataSame h h' t) (hi : i < t)
+theorem DataSame.data {h h' : Array Slot} {t i : Nat} (hd : DataSame h h' t) (hi : Used h t i)
     (hk : kindByte (h[i]!).kind ≠ K_CODE) (hf : kindByte (h[i]!).kind ≠ K_FRAME) :
     h'[i]! = h[i]! := hd i hi (Or.inl ⟨hk, hf⟩)
 
@@ -48,7 +49,7 @@ theorem ChunkList.same {h h' : Array Slot} {t : Nat} {ok : UInt64 → Prop} (hd 
       ∀ i ∈ cs, h'[i]! = h[i]!
   | _, [], _ => ⟨trivial, fun _ hi => absurd hi List.not_mem_nil⟩
   | _, i :: cs, ⟨ho, hkb, hok, hrest⟩ => by
-    have e := hd.data ho.2.2.1 (by rw [hkb]; decide) (by rw [hkb]; decide)
+    have e := hd.data (ho.used (by rw [hkb]; decide)) (by rw [hkb]; decide) (by rw [hkb]; decide)
     have ⟨hr, hs⟩ := ChunkList.same (ok := ok) (c := (h[i]!).a) (cs := cs) hd hrest
     refine ⟨⟨ho, by rw [e]; exact hkb, by rw [e]; exact hok, by rw [e]; exact hr⟩, ?_⟩
     intro j hj
@@ -61,7 +62,7 @@ theorem StrShape.same {h h' : Array Slot} {t : Nat} {m : Bool} {w : UInt64} {i n
     StrShape h' t m w i n cs ∧ ∀ j ∈ cs, h'[j]! = h[j]! := by
   obtain ⟨ho, hkind, ha, hn, hlen, hcl⟩ := hs
   have hkb := StrShape.mono_kind ⟨ho, hkind, ha, hn, hlen, hcl⟩
-  have e := hd.data ho.2.2.1 (by rw [hkb]; decide) (by rw [hkb]; decide)
+  have e := hd.data (ho.used (by rw [hkb]; decide)) (by rw [hkb]; decide) (by rw [hkb]; decide)
   have ⟨hcl', hsame⟩ := hcl.same hd
   exact ⟨⟨ho, by rw [e]; exact hkind, by rw [e]; exact ha, hn, hlen, by rw [e]; exact hcl'⟩, hsame⟩
 
@@ -75,8 +76,8 @@ theorem StrBytes.same {h h' : Array Slot} {cs : List Nat} {bs : List UInt8}
 theorem SymAt.same {h h' : Array Slot} {t : Nat} {w : UInt64} {i : Nat} {s : Sym}
     (hd : DataSame h h' t) (hs : SymAt h t w i s) : SymAt h' t w i s := by
   obtain ⟨ho, hkind, j, cs, hstr, hbytes⟩ := hs
-  have hkb : kindByte (h[i]!).kind = K_SYMBOL := by rw [hkind]; exact kindByte_symbol _ (kwCode_lt s)
-  have e := hd.data ho.2.2.1 (by rw [hkb]; decide) (by rw [hkb]; decide)
+  have hkb : kindByte (h[i]!).kind = K_SYMBOL := hkind.kindByte
+  have e := hd.data (ho.used (by rw [hkb]; decide)) (by rw [hkb]; decide) (by rw [hkb]; decide)
   have ⟨hstr', hsame⟩ := hstr.same hd
   exact ⟨ho, by rw [e]; exact hkind, j, cs, by rw [e]; exact hstr', hbytes.same hsame⟩
 
@@ -97,12 +98,12 @@ theorem DatumRep.same {h h' : Array Slot} {t : Nat} {w : UInt64} {d : Datum}
   | @pair w i n a d ho hkind _ _ iha ihd =>
     have hkb : kindByte (h[i]!).kind = K_PAIR := by
       rw [hkind]; exact kindByte_mkKind (by decide) (by decide)
-    have e := hdd.data ho.2.2.1 (by rw [hkb]; decide) (by rw [hkb]; decide)
+    have e := hdd.data (ho.used (by rw [hkb]; decide)) (by rw [hkb]; decide) (by rw [hkb]; decide)
     exact .pair ho (by rw [e]; exact hkind) (by rw [e]; exact iha) (by rw [e]; exact ihd)
   | @vec w i cs es hs _ ih =>
     obtain ⟨ho, hkind, ha, hn, hlen, hcl⟩ := hs
     have hkb : kindByte (h[i]!).kind = K_VECTOR := by rw [hkind]; unfold flagged; decide
-    have e := hdd.data ho.2.2.1 (by rw [hkb]; decide) (by rw [hkb]; decide)
+    have e := hdd.data (ho.used (by rw [hkb]; decide)) (by rw [hkb]; decide) (by rw [hkb]; decide)
     have ⟨hcl', hsame⟩ := hcl.same hdd
     refine .vec ⟨ho, by rw [e]; exact hkind, by rw [e]; exact ha, hn, hlen, by rw [e]; exact hcl'⟩
       fun j hj => ?_
@@ -117,7 +118,7 @@ theorem ScopeRep.same {h h' : Array Slot} {t : Nat} {w : UInt64} {σ : List Var}
   induction hs with
   | nil => exact .nil
   | @cons w i s σ ho hkind hsym _ ih =>
-    have e := hd i ho.2.2.1 (Or.inr hkind)
+    have e := hd i (ho.used (by rw [hkind]; decide)) (Or.inr hkind)
     exact .cons ho (by rw [e]; exact hkind) (by rw [e]; exact hsym.same hd) (by rw [e]; exact ih)
 
 /-! ## Environments -/

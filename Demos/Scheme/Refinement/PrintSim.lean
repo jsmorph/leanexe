@@ -14,7 +14,8 @@ symbol's spelling and a string's characters, with the escapes of `writeStr` when
 The printer's steps then follow the reference's calls by induction on the fuel: from `PRINT` with
 the word of a value whose printed form is `some b`, the run reaches `PRINTK` with the same frame on
 top and `b` appended to the output, or the output limit exactly when `b` does not fit, or out of
-space only when the free slots are at most the length of `b`, which bounds the frames; from
+space only when the free slots are at most the length of `b`, which bounds the frames, each a slot
+that the printer allocates, from the free list or from `top`; from
 `PRINTK` with a frame `P_TAIL` or `P_VEC` on top, the same holds for the rest of a list and of a
 vector.  A
 value whose printed form is `none` at every fuel makes the run fail, since it writes at least `n`
@@ -1026,7 +1027,7 @@ theorem emitAtom_spec {φ : LocMap} {t : Nat} {T : TopRel} {s : State} {m : Mach
     have hD : (w == UNDEF) = false := beq_of_tag (by rw [ht]; decide)
     have hE : (w == EOFV) = false := beq_of_tag (by rw [ht]; decide)
     have hkind : kindAt m.heap w = K_SYMBOL := by
-      rw [kindAt_obj _ ho', hk]; exact kindByte_symbol _ (kwCode_lt _)
+      rw [kindAt_obj _ ho']; exact hk.kindByte
     unfold emitAtom
     simp only [h1, hF, hT, hN, hU, hD, hE, h2, h3, hkind, Bool.false_eq_true, if_false,
       beq_self_eq_true, if_true]
@@ -1129,11 +1130,12 @@ theorem step_PRINTK (src : LeanExe.Bytes) {m : Machine} (hm : m.mode = PRINTK) :
   simp [hm, PRINT, PRINTK, EVAL, RETURN, APPLY, READ, EXPAND, EXPANDED, EXP_OR, EXP_AND, EXP_COND,
     EXP_QQ, CASECL, TOPWALK, TOP, TOPCODE, CONV, CONVK, M1NEXT]
 
-/-- `m'` differs from `m` only in the registers of the printer. -/
+/-- `m'` differs from `m` only in the registers of the printer and in the arena, the allocation
+index, and the free list, from which its frames come. -/
 def PRegs (m m' : Machine) : Prop :=
   m' = { m with
     heap := m'.heap, top := m'.top, val := m'.val, x := m'.x, k := m'.k,
-    mode := m'.mode, out := m'.out, outLen := m'.outLen }
+    mode := m'.mode, out := m'.out, outLen := m'.outLen, free := m'.free, nfree := m'.nfree }
 
 theorem PRegs.refl (m : Machine) : PRegs m m := rfl
 
@@ -1156,8 +1158,36 @@ theorem PRegs.outMark {m m' : Machine} (hr : PRegs m m') : m'.outMark = m.outMar
 theorem PRegs.status {m m' : Machine} (hr : PRegs m m') : m'.status = m.status := by rw [hr]
 theorem PRegs.flags {m m' : Machine} (hr : PRegs m m') : m'.flags = m.flags := by rw [hr]
 theorem PRegs.aux {m m' : Machine} (hr : PRegs m m') : m'.aux = m.aux := by rw [hr]
-theorem PRegs.free {m m' : Machine} (hr : PRegs m m') : m'.free = m.free := by rw [hr]
-theorem PRegs.nfree {m m' : Machine} (hr : PRegs m m') : m'.nfree = m.nfree := by rw [hr]
+
+/-- The shape after a change of the output buffer's contents and length within its capacity. -/
+theorem PrintSim.inv_of_out {m m' : Machine} (hm : Inv m) (h1 : m'.heap = m.heap)
+    (h2 : m'.cap = m.cap) (h3 : m'.top = m.top) (h4 : m'.out.size = m.out.size)
+    (h5 : m'.outLen.toNat ≤ m'.outCap.toNat) (h6 : m'.outCap = m.outCap) (h7 : m'.free = m.free)
+    (h8 : m'.nfree = m.nfree) : Inv m' := by
+  have hf : freeSlots m' = freeSlots m := by unfold freeSlots; rw [h1, h7, h8]
+  exact ⟨by rw [h1, h2]; exact hm.size, by rw [h2]; exact hm.cap_le, by rw [h3]; exact hm.top_pos,
+    by rw [h3, h2]; exact hm.top_le, by rw [h4, h6, h2]; exact hm.out_size, h5,
+    by rw [h6]; exact hm.outCap_le, by rw [hf, h1, h3, h7]; exact hm.freeList,
+    by rw [hf, h8]; exact hm.freeLen, by rw [hf, h1]; exact hm.freeKind,
+    by rw [h1, h3]; exact hm.unmarked⟩
+
+theorem Emitted.congr {m₀ m₁ m₂ m₃ : Machine} {ws : List UInt64} (h : Emitted m₁ m₂ ws)
+    (h1 : m₁.out = m₀.out) (h2 : m₁.outLen = m₀.outLen) (h3 : m₃.out = m₂.out)
+    (h4 : m₃.outLen = m₂.outLen) : Emitted m₀ m₃ ws :=
+  ⟨by rw [h4, ← h2]; exact h.len, by rw [h3, ← h1]; exact h.size,
+    fun i hi => by rw [h3, ← h1]; exact h.below i (by rw [h2]; exact hi),
+    fun j hj => by rw [h3, ← h2]; exact h.new j hj⟩
+
+/-- A frame's kind byte is not 0. -/
+theorem PrintSim.frame_ne {sub : UInt64} (hs : sub < 256) : kindByte (mkKind K_FRAME sub 0) ≠ 0 := by
+  rw [kindByte_mkKind (by decide) (by have : sub.toNat < 256 := hs; show sub.toNat < 65536; omega)]
+  decide
+
+/-- A chunk of a chain is a slot in use. -/
+theorem PrintSim.chunk_used {h : Array Slot} {t : Nat} {ok : UInt64 → Prop} {c : UInt64}
+    {cs : List Nat} (hcl : ChunkList h t ok c cs) {q : Nat} (hq : q < cs.length) :
+    Used h t cs[q]! :=
+  (chunkList_obj hcl q hq).1.used (by rw [(chunkList_obj hcl q hq).2.1]; decide)
 
 theorem FRegs.pregs {m₀ m m' : Machine} (hf : FRegs m₀ m) (hr : PRegs m m')
     (hl : m'.outLen = m.outLen) (ho : m'.out = m.out) : FRegs m₀ m' :=
@@ -1175,24 +1205,26 @@ section printer
 
 variable (φ : LocMap) (T : TopRel) (s : State) (h0 : Array Slot) (t0 : Nat) (d : Bool)
 
-/-- The machine during the printer's run from a start with the arena `h0` below `t0`: the shape, no
-decided outcome, the arena below `t0`, frames above it, and the flag `F_DISPLAY` as `d`. -/
+/-- The machine during the printer's run from a start with the arena `h0` and the allocation index
+`t0`: the shape, no decided outcome, the slots in use at the start and slot 0 unchanged, a frame in
+every slot in use that was not in use at the start, and the flag `F_DISPLAY` as `d`. -/
 structure PInv (m : Machine) : Prop where
   inv : Inv m
   live : m.status = 0
   top : t0 ≤ m.top.toNat
-  agree : ∀ i < t0, m.heap[i]! = h0[i]!
-  frames : ∀ i, t0 ≤ i → i < m.top.toNat → kindByte (m.heap[i]!).kind = K_FRAME
+  agree : ∀ i, Used h0 t0 i → m.heap[i]! = h0[i]!
+  zero : m.heap[0]! = h0[0]!
+  frames : ∀ i, ¬ Used h0 t0 i → Used m.heap m.top.toNat i → kindByte (m.heap[i]!).kind = K_FRAME
   disp : (m.flags &&& F_DISPLAY != 0) = d
 
-/-- A run of the printer from `m` to `m'` that wrote the bytes `p` and changed no slot below
-`m`'s index but `F`. -/
+/-- A run of the printer from `m` to `m'` that wrote the bytes `p`, allocated at most as many
+slots, and changed no slot in use at `m` but `F`. -/
 structure Pre (m m' : Machine) (p : List UInt8) (F : Nat) : Prop where
   inv : PInv h0 t0 d m'
   out : Emitted m m' (wordsOf p)
-  top : m'.top.toNat ≤ m.top.toNat + p.length
+  cost : room m ≤ room m' + p.length
   grow : m.top.toNat ≤ m'.top.toNat
-  agree : ∀ i < m.top.toNat, i ≠ F → m'.heap[i]! = m.heap[i]!
+  agree : ∀ i, Used m.heap m.top.toNat i → i ≠ F → m'.heap[i]! = m.heap[i]!
   regs : PRegs m m'
 
 /-- The end of the printer's run from `m` for the bytes `b`: `PRINTK` with `K` on top and `b`
@@ -1201,9 +1233,19 @@ at most the length of `b`. -/
 def Ends (m : Machine) (b : List UInt8) (K : UInt64) (F : Nat) (m' : Machine) : Prop :=
   (Pre h0 t0 d m m' b F ∧ m'.mode = PRINTK ∧ m'.k = K) ∨
   (m'.status = S_OUTPUT ∧ m.outCap.toNat < m.outLen.toNat + b.length ∧ FRegs m m') ∨
-  (m'.status = S_SPACE ∧ m.cap.toNat ≤ m.top.toNat + b.length ∧ FRegs m m')
+  (m'.status = S_SPACE ∧ room m ≤ b.length ∧ FRegs m m')
 
 variable {φ T s h0 t0 d}
+
+/-- A slot in use at the start is in use during the run. -/
+theorem PInv.used {m : Machine} (hp : PInv h0 t0 d m) {i : Nat} (hi : Used h0 t0 i) :
+    Used m.heap m.top.toNat i :=
+  ⟨hi.1, by have := hi.2.1; have := hp.top; omega, by rw [hp.agree i hi]; exact hi.2.2⟩
+
+/-- A slot in use at the start of a run of the printer is in use at its end. -/
+theorem Pre.used {m m' : Machine} {p : List UInt8} {F : Nat} (h : Pre h0 t0 d m m' p F) {i : Nat}
+    (hi : Used m.heap m.top.toNat i) (hiF : i ≠ F) : Used m'.heap m'.top.toNat i :=
+  ⟨hi.1, by have := hi.2.1; have := h.grow; omega, by rw [h.agree i hi hiF]; exact hi.2.2⟩
 
 theorem Pre.fregs {m m' : Machine} {p : List UInt8} {F : Nat} (h : Pre h0 t0 d m m' p F) :
     FRegs m m' := by
@@ -1213,14 +1255,17 @@ theorem Pre.fregs {m m' : Machine} {p : List UInt8} {F : Nat} (h : Pre h0 t0 d m
 
 theorem Pre.trans {m₁ m₂ m₃ : Machine} {p q : List UInt8} {F F' : Nat}
     (h₁ : Pre h0 t0 d m₁ m₂ p F) (h₂ : Pre h0 t0 d m₂ m₃ q F')
-    (hF : F' = F ∨ m₁.top.toNat ≤ F') : Pre h0 t0 d m₁ m₃ (p ++ q) F where
+    (hF : F' = F ∨ ¬ Used m₁.heap m₁.top.toNat F') : Pre h0 t0 d m₁ m₃ (p ++ q) F where
   inv := h₂.inv
   out := by rw [wordsOf_append]; exact h₁.out.trans h₂.out
-  top := by have := h₁.top; have := h₂.top; rw [List.length_append]; omega
+  cost := by have := h₁.cost; have := h₂.cost; rw [List.length_append]; omega
   grow := le_trans h₁.grow h₂.grow
   agree i hi hiF := by
-    have := h₁.grow
-    rw [h₂.agree i (by omega) (by rcases hF with rfl | hF <;> omega), h₁.agree i hi hiF]
+    have hiF' : i ≠ F' := by
+      rcases hF with rfl | hF
+      · exact hiF
+      · rintro rfl; exact hF hi
+    rw [h₂.agree i (h₁.used hi hiF) hiF', h₁.agree i hi hiF]
   regs := h₁.regs.trans h₂.regs
 
 
@@ -1228,7 +1273,7 @@ theorem Pre.trans {m₁ m₂ m₃ : Machine} {p q : List UInt8} {F F' : Nat}
 /-- The failures of `Ends`. -/
 def Fails (m : Machine) (b : List UInt8) (m' : Machine) : Prop :=
   (m'.status = S_OUTPUT ∧ m.outCap.toNat < m.outLen.toNat + b.length ∧ FRegs m m') ∨
-  (m'.status = S_SPACE ∧ m.cap.toNat ≤ m.top.toNat + b.length ∧ FRegs m m')
+  (m'.status = S_SPACE ∧ room m ≤ b.length ∧ FRegs m m')
 
 theorem Fails.mono {m m' : Machine} {b b' : List UInt8} (h : Fails m b m')
     (hl : b.length ≤ b'.length) : Fails m b' m' := by
@@ -1241,22 +1286,22 @@ theorem Fails.ends {m m' : Machine} {b : List UInt8} {K : UInt64} {F : Nat} (h :
 
 theorem Fails.prefix {m m₁ m₂ : Machine} {p q : List UInt8} (hf : FRegs m m₁)
     (hlen : m₁.outLen.toNat = m.outLen.toNat + p.length)
-    (htop : m₁.top.toNat ≤ m.top.toNat + p.length) (hcap : m₁.cap = m.cap)
+    (hroom : room m ≤ room m₁ + p.length)
     (hocap : m₁.outCap = m.outCap) (h : Fails m₁ q m₂) : Fails m (p ++ q) m₂ := by
   rcases h with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩
   · refine Or.inl ⟨h1, ?_, hf.trans h3⟩
     rw [hocap, hlen] at h2; rw [List.length_append]; omega
   · refine Or.inr ⟨h1, ?_, hf.trans h3⟩
-    rw [hcap] at h2; rw [List.length_append]; omega
+    rw [List.length_append]; omega
 
 theorem Ends.prefix {m m₁ m₂ : Machine} {p q : List UInt8} {K : UInt64} {F F₁ : Nat}
-    (hp : Pre h0 t0 d m m₁ p F) (hF : F₁ = F ∨ m.top.toNat ≤ F₁) (h : Ends h0 t0 d m₁ q K F₁ m₂) :
-    Ends h0 t0 d m (p ++ q) K F m₂ := by
+    (hp : Pre h0 t0 d m m₁ p F) (hF : F₁ = F ∨ ¬ Used m.heap m.top.toNat F₁)
+    (h : Ends h0 t0 d m₁ q K F₁ m₂) : Ends h0 t0 d m (p ++ q) K F m₂ := by
   rcases h with ⟨hpre, hmode, hk⟩ | hf
   · exact Or.inl ⟨hp.trans hpre hF, hmode, hk⟩
   · have hlen := hp.out.len
     rw [wordsOf_length] at hlen
-    exact Or.inr (Fails.prefix hp.fregs hlen hp.top hp.regs.cap hp.regs.outCap hf)
+    exact Or.inr (Fails.prefix hp.fregs hlen hp.cost hp.regs.outCap hf)
 
 theorem PInv.regs {m m' : Machine} (hp : PInv h0 t0 d m) (h1 : m'.heap = m.heap)
     (h2 : m'.top = m.top) (h3 : m'.status = m.status) (h4 : m'.flags = m.flags)
@@ -1267,17 +1312,23 @@ theorem PInv.regs {m m' : Machine} (hp : PInv h0 t0 d m) (h1 : m'.heap = m.heap)
   live := by rw [h3]; exact hp.live
   top := by rw [h2]; exact hp.top
   agree i hi := by rw [h1]; exact hp.agree i hi
-  frames i hi hi' := by rw [h1]; exact hp.frames i hi (by rw [h2] at hi'; exact hi')
+  zero := by rw [h1]; exact hp.zero
+  frames i hi hu := by
+    have hu' : Used m.heap m.top.toNat i := by rw [← h1, ← h2]; exact hu
+    rw [h1]; exact hp.frames i hi hu'
   disp := by rw [h4]; exact hp.disp
 
 /-- A change of the registers `x`, `k`, `val`, and `mode` alone. -/
 theorem Pre.ofRegs {m m' : Machine} (hp : PInv h0 t0 d m) (hr : PRegs m m') (h1 : m'.heap = m.heap)
-    (h2 : m'.top = m.top) (h6 : m'.out = m.out) (h7 : m'.outLen = m.outLen) (F : Nat) :
+    (h2 : m'.top = m.top) (h6 : m'.out = m.out) (h7 : m'.outLen = m.outLen)
+    (h9 : m'.free = m.free) (h10 : m'.nfree = m.nfree) (F : Nat) :
     Pre h0 t0 d m m' [] F where
-  inv := hp.regs h1 h2 hr.status hr.flags hr.cap h6 h7 hr.outCap hr.free hr.nfree
+  inv := hp.regs h1 h2 hr.status hr.flags hr.cap h6 h7 hr.outCap h9 h10
   out := ⟨by rw [h7]; rfl, by rw [h6], fun i _ => by rw [h6],
     fun j hj => absurd hj (by simp [wordsOf])⟩
-  top := by rw [h2]; simp
+  cost := by
+    have : room m' = room m := by unfold room; rw [h10, hr.cap, h2]
+    simp [this]
   grow := by rw [h2]
   agree i _ _ := by rw [h1]
   regs := hr
@@ -1287,80 +1338,96 @@ theorem Pre.emits {m m' : Machine} {p : List UInt8} (hp : PInv h0 t0 d m) (hr : 
     (he : Emitted m m' (wordsOf p)) (hfit : m.outLen.toNat + p.length ≤ m.outCap.toNat) (F : Nat) :
     Pre h0 t0 d m m' p F where
   inv := by
-    have hm := hp.inv
     have hc : m'.outCap = m.outCap := by rw [hr]
-    have hcap : m'.cap = m.cap := by rw [hr]
-    refine ⟨by rw [hr]; exact hm.size, by rw [hr]; exact hm.cap_le, by rw [hr]; exact hm.top_pos,
-      by rw [hr]; exact hm.top_le, by rw [he.size, hc, hcap]; exact hm.out_size,
-      by rw [he.len, hc, wordsOf_length]; exact hfit, by rw [hc]; exact hm.outCap_le,
-      by rw [hr]; exact hm.free, by rw [hr]; exact hm.nfree⟩ |> fun hinv =>
-      ⟨hinv, by rw [hr]; exact hp.live, by rw [hr]; exact hp.top,
-        fun i hi => by rw [hr]; exact hp.agree i hi,
-        fun i hi hi' => by rw [hr]; exact hp.frames i hi (by rw [hr] at hi'; exact hi'),
-        by rw [hr]; exact hp.disp⟩
+    refine ⟨PrintSim.inv_of_out hp.inv (by rw [hr]) (by rw [hr]) (by rw [hr]) he.size
+      (by rw [he.len, hc, wordsOf_length]; exact hfit) hc (by rw [hr]) (by rw [hr]),
+      by rw [hr]; exact hp.live, by rw [hr]; exact hp.top,
+      fun i hi => by rw [hr]; exact hp.agree i hi, by rw [hr]; exact hp.zero,
+      fun i hi hu => by rw [hr] at hu ⊢; exact hp.frames i hi hu, by rw [hr]; exact hp.disp⟩
   out := he
-  top := by rw [hr]; simp
+  cost := by
+    have : room m' = room m := by rw [hr]; rfl
+    omega
   grow := by rw [hr]
   agree i _ _ := by rw [hr]
   regs := by unfold PRegs; rw [hr]
 
-/-- A fresh frame after writes of at least one byte. -/
+/-- A fresh frame, on the free list's first slot or on slot `top`, after writes of at least one
+byte that left the count of free slots as it was. -/
 theorem Pre.push {m m₁ : Machine} {p : List UInt8} {F : Nat} (h₁ : Pre h0 t0 d m m₁ p F)
-    (htop₁ : m₁.top = m.top) (hp1 : 1 ≤ p.length) (hroom : m₁.top < m₁.cap) {sub : UInt64}
+    (hroom₁ : room m₁ = room m) (hp1 : 1 ≤ p.length) (hroom : 0 < room m₁) {sub : UInt64}
     (hsub : sub < 256) (b c e : UInt64) :
     Pre h0 t0 d m (pushFrame m₁ sub b c e) p F := by
   have hp := h₁.inv
   have hm := hp.inv
-  have hlt : m₁.top.toNat < m₁.cap.toNat := hroom
-  have hsz : m₁.top.toNat < m₁.heap.size := by rw [hm.size]; exact hlt
-  have htop := top_succ_toNat hm hroom
-  have hinv : Inv (pushFrame m₁ sub b c e) := by
-    have := allocSlot_inv hm (mkKind K_FRAME sub 0) m₁.k b c e
-    exact this.of_eq rfl rfl rfl rfl rfl rfl
   have hs256 : sub < 65536 := by
     have : sub.toNat < 256 := hsub
     show sub.toNat < 65536; omega
+  have hkb : kindByte (mkKind K_FRAME sub 0) = K_FRAME := kindByte_mkKind (by decide) hs256
+  have hAinv := allocSlot_inv hm (mkKind_and_marked (k := K_FRAME) (s := sub) (n := 0) (by decide)
+    hs256) m₁.k b c e
+  have hAok := allocSlot_ok hm hroom (mkKind K_FRAME sub 0) m₁.k b c e
+  have hle := allocSlot_top_le hm (mkKind K_FRAME sub 0) m₁.k b c e
+  have hrm := allocSlot_room hm hroom (mkKind K_FRAME sub 0) m₁.k b c e
+  have hget := allocSlot_get hm hroom (mkKind K_FRAME sub 0) m₁.k b c e
+  have hused := allocSlot_used hm hroom (kind := mkKind K_FRAME sub 0) (by rw [hkb]; decide)
+    m₁.k b c e
   have hr := h₁.regs
-  rw [pushFrame_ok hm hroom] at hinv ⊢
-  refine ⟨⟨hinv, hp.live, ?_, fun i hi => ?_, fun i hi hi' => ?_, hp.disp⟩,
-    ⟨h₁.out.len, h₁.out.size, h₁.out.below, h₁.out.new⟩, ?_, ?_, fun i hi hiF => ?_, ?_⟩
-  · show t0 ≤ (m₁.top + 1).toNat; have := hp.top; omega
-  · show (m₁.heap.set! m₁.top.toNat _)[i]! = _
-    rw [LeanExe.Dialect.get_set _ _ _ _ hsz, if_neg (by have := hp.top; omega)]
-    exact hp.agree i hi
-  · show kindByte ((m₁.heap.set! m₁.top.toNat _)[i]!).kind = K_FRAME
-    rw [LeanExe.Dialect.get_set _ _ _ _ hsz]
-    by_cases h2 : i = m₁.top.toNat
-    · rw [if_pos h2]
-      exact kindByte_mkKind (by decide) hs256
-    · rw [if_neg h2]
-      exact hp.frames i hi (by change i < (m₁.top + 1).toNat at hi'; omega)
-  · show (m₁.top + 1).toNat ≤ m.top.toNat + p.length; rw [htop, htop₁]; omega
-  · show m.top.toNat ≤ (m₁.top + 1).toNat; rw [htop, htop₁]; omega
-  · show (m₁.heap.set! m₁.top.toNat _)[i]! = _
-    rw [LeanExe.Dialect.get_set _ _ _ _ hsz, if_neg (by rw [htop₁]; omega)]
-    exact h₁.agree i hi hiF
-  · unfold PRegs at hr ⊢; rw [hr]
+  rw [pushFrame_eq]
+  generalize hA : allocSlot m₁ (mkKind K_FRAME sub 0) m₁.k b c e = A at hAinv hAok hle hrm hget hused
+  have hAst : A.status = m₁.status := by rw [hAok]
+  have hAfl : A.flags = m₁.flags := by rw [hAok]
+  have hAout : A.out = m₁.out := by rw [hAok]
+  have hAlen : A.outLen = m₁.outLen := by rw [hAok]
+  refine ⟨⟨hAinv.of_eq rfl rfl rfl rfl rfl rfl, by show A.status = 0; rw [hAst]; exact hp.live,
+      le_trans hp.top hle, fun i hi => ?_, ?_, fun i hi hu => ?_,
+      by show (A.flags &&& F_DISPLAY != 0) = d; rw [hAfl]; exact hp.disp⟩,
+    h₁.out.congr rfl rfl hAout hAlen, ?_, le_trans h₁.grow hle, fun i hi hiF => ?_, ?_⟩
+  · show A.heap[i]! = h0[i]!
+    rw [← hA, allocSlot_get_used hm _ _ _ _ _ (hp.used hi), hp.agree i hi]
+  · show A.heap[0]! = h0[0]!
+    rw [← hA, allocSlot_zero hm, hp.zero]
+  · change Used A.heap A.top.toNat i at hu
+    show kindByte (A.heap[i]!).kind = K_FRAME
+    rcases (hused i).mp hu with hu1 | rfl
+    · rw [← hA, allocSlot_get_used hm _ _ _ _ _ hu1]
+      exact hp.frames i hi hu1
+    · rw [hget, ite_eq_left rfl]; exact hkb
+  · show room m ≤ room A + p.length
+    have := h₁.cost
+    omega
+  · show A.heap[i]! = m.heap[i]!
+    rw [← hA, allocSlot_get_used hm _ _ _ _ _ (h₁.used hi hiF), h₁.agree i hi hiF]
+  · unfold PRegs at hr ⊢
+    rw [hAok]
+    rw [hr]
 
-/-- A write of the printer's own frame `F`. -/
-theorem Pre.set {m : Machine} (hp : PInv h0 t0 d m) {F : Nat} (hF : t0 ≤ F)
-    (hFt : F < m.top.toNat) {s' : Slot} (hk : kindByte s'.kind = K_FRAME) :
+/-- A write of the printer's own frame `F`, a slot in use that was not in use at the start. -/
+theorem Pre.set {m : Machine} (hp : PInv h0 t0 d m) {F : Nat} (hF1 : 1 ≤ F)
+    (hF0 : ¬ Used h0 t0 F) (hFt : F < m.top.toNat) (hFk : kindByte (m.heap[F]!).kind = K_FRAME)
+    {s' : Slot} (hk : kindByte s'.kind = K_FRAME) (hmk : s'.kind &&& MARKED = 0) :
     Pre h0 t0 d m { m with heap := m.heap.set! F s' } [] F := by
   have hm := hp.inv
-  have hsz : F < m.heap.size := lt_size_of_kind (by rw [hp.frames F hF hFt]; decide)
-  refine ⟨⟨inv_set hm F s', hp.live, hp.top, fun i hi => ?_, fun i hi hi' => ?_, hp.disp⟩,
+  have hsz : F < m.heap.size := lt_size_of_kind (by rw [hFk]; decide)
+  have hget : ∀ i, (m.heap.set! F s')[i]! = if i = F then s' else m.heap[i]! :=
+    fun i => set_get hsz s' i
+  refine ⟨⟨inv_set hm (not_free_of_kind hm (by rw [hFk]; decide)) (fun _ => hmk), hp.live, hp.top,
+      fun i hi => ?_, ?_, fun i hi hu => ?_, hp.disp⟩,
     ⟨by simp [wordsOf], rfl, fun _ _ => rfl, fun j hj => absurd hj (by simp [wordsOf])⟩,
-    by simp, le_rfl, fun i _ hiF => ?_, rfl⟩
+    by show room m ≤ room m + _; omega, le_rfl, fun i _ hiF => ?_, rfl⟩
   · show (m.heap.set! F s')[i]! = _
-    rw [LeanExe.Dialect.get_set _ _ _ _ hsz, if_neg (by omega)]; exact hp.agree i hi
-  · show kindByte ((m.heap.set! F s')[i]!).kind = K_FRAME
-    rw [LeanExe.Dialect.get_set _ _ _ _ hsz]
-    split
-    · exact hk
-    · exact hp.frames i hi hi'
+    rw [hget, ite_eq_right (by rintro rfl; exact hF0 hi)]; exact hp.agree i hi
+  · show (m.heap.set! F s')[0]! = _
+    rw [hget, ite_eq_right (by omega)]; exact hp.zero
+  · obtain ⟨hu1, hu2, hu3⟩ := hu
+    change kindByte ((m.heap.set! F s')[i]!).kind ≠ 0 at hu3
+    show kindByte ((m.heap.set! F s')[i]!).kind = K_FRAME
+    rw [hget] at hu3 ⊢
+    by_cases e : i = F
+    · rw [ite_eq_left e]; exact hk
+    · rw [ite_eq_right e] at hu3 ⊢; exact hp.frames i hi ⟨hu1, hu2, hu3⟩
   · show (m.heap.set! F s')[i]! = _
-    rw [LeanExe.Dialect.get_set _ _ _ _ hsz, if_neg hiF]
-
+    rw [hget, ite_eq_right hiF]
 
 theorem emitsW_eq_emit (m : Machine) (b : UInt8) : emitsW m (wordsOf [b]) = emit m b.toUInt64 := rfl
 
@@ -1384,11 +1451,12 @@ theorem emits_then {m : Machine} (hp : PInv h0 t0 d m) (p : List UInt8) (g : Mac
     obtain ⟨hs', hf'⟩ := hgf _ hs hf
     exact Or.inl ⟨hs', by omega, hf'⟩
 
-/-- A step that sets registers other than the output and the arena. -/
+/-- A step that sets registers other than the output, the arena, and the free list. -/
 theorem Pre.upd {m m₁ m₂ : Machine} {p : List UInt8} {F : Nat} (h : Pre h0 t0 d m m₁ p F)
     (hr : PRegs m₁ m₂) (h1 : m₂.heap = m₁.heap) (h2 : m₂.top = m₁.top) (h6 : m₂.out = m₁.out)
-    (h7 : m₂.outLen = m₁.outLen) : Pre h0 t0 d m m₂ p F := by
-  have := h.trans (Pre.ofRegs h.inv hr h1 h2 h6 h7 F) (Or.inl rfl)
+    (h7 : m₂.outLen = m₁.outLen) (h9 : m₂.free = m₁.free := by rfl)
+    (h10 : m₂.nfree = m₁.nfree := by rfl) : Pre h0 t0 d m m₂ p F := by
+  have := h.trans (Pre.ofRegs h.inv hr h1 h2 h6 h7 h9 h10 F) (Or.inl rfl)
   rwa [List.append_nil] at this
 
 /-- The first step of a list or a vector: writes, a fresh frame, and the first element in `x`. -/
@@ -1407,9 +1475,10 @@ def popStep (m : Machine) (p : List UInt8) (K : UInt64) : Machine :=
 theorem emit_push {m : Machine} (hp : PInv h0 t0 d m) (p : List UInt8) (hp1 : 1 ≤ p.length)
     {sub : UInt64} (hsub : sub < 256) (b c e xv : UInt64) :
     (Pre h0 t0 d m (pushStep m p sub b c e xv) p m.top.toNat ∧
-      (pushStep m p sub b c e xv).heap[m.top.toNat]! = ⟨mkKind K_FRAME sub 0, m.k, b, c, e⟩ ∧
-      (pushStep m p sub b c e xv).k = ref m.top.toNat ∧
-      (pushStep m p sub b c e xv).top.toNat = m.top.toNat + 1 ∧
+      (pushStep m p sub b c e xv).heap[Fresh m 0]! = ⟨mkKind K_FRAME sub 0, m.k, b, c, e⟩ ∧
+      (pushStep m p sub b c e xv).k = ref (Fresh m 0) ∧ 1 ≤ Fresh m 0 ∧
+      ¬ Used m.heap m.top.toNat (Fresh m 0) ∧
+      Fresh m 0 < (pushStep m p sub b c e xv).top.toNat ∧
       (pushStep m p sub b c e xv).mode = m.mode ∧ (pushStep m p sub b c e xv).x = xv) ∨
     ∀ q, p.length ≤ q.length → Fails m q (pushStep m p sub b c e xv) := by
   unfold pushStep
@@ -1417,37 +1486,39 @@ theorem emit_push {m : Machine} (hp : PInv h0 t0 d m) (p : List UInt8) (hp1 : 1 
   · rw [wordsOf_length] at hfit
     have hpre := Pre.emits hp hr he hfit m.top.toNat
     generalize hm1 : emitsW m (wordsOf p) = m₁ at hr he hpre
-    have htop₁ : m₁.top = m.top := by rw [hr]
     have hk₁ : m₁.k = m.k := by rw [hr]
     have hmode₁ : m₁.mode = m.mode := by rw [hr]
-    by_cases hroom : m₁.top < m₁.cap
+    have hroom₁ : room m₁ = room m := by rw [hr]; rfl
+    have hF₁ : Fresh m₁ 0 = Fresh m 0 := by rw [hr]; rfl
+    have hm := hp.inv
+    by_cases hroom : 0 < room m₁
     · left
-      have hpush := hpre.push htop₁ hp1 hroom hsub b c e
+      have hpush := hpre.push hroom₁ hp1 hroom hsub b c e
       have hm₁ := hpre.inv.inv
       have hok := pushFrame_ok hm₁ hroom sub b c e
-      refine ⟨hpush.upd rfl rfl rfl rfl rfl, ?_, ?_, ?_, ?_, rfl⟩
-      · show (pushFrame m₁ sub b c e).heap[m.top.toNat]! = _
-        rw [hok, ← htop₁]
-        show (m₁.heap.set! m₁.top.toNat _)[m₁.top.toNat]! = _
-        rw [LeanExe.Dialect.get_set _ _ _ _ (by rw [hm₁.size]; exact hroom), if_pos rfl, hk₁]
-      · show (pushFrame m₁ sub b c e).k = _; rw [hok, htop₁]
-      · show (pushFrame m₁ sub b c e).top.toNat = _; rw [hok]
-        show (m₁.top + 1).toNat = _; rw [top_succ_toNat hm₁ hroom, htop₁]
+      have hFlt := fresh_lt_allocSlot_top hm₁ hroom (mkKind K_FRAME sub 0) m₁.k b c e
+      refine ⟨hpush.upd rfl rfl rfl rfl rfl, ?_, ?_, fresh_pos hm 0, fresh_not_used hm 0, ?_, ?_,
+        rfl⟩
+      · show (pushFrame m₁ sub b c e).heap[Fresh m 0]! = _
+        rw [hok, ← hF₁]
+        show (m₁.heap.set! (Fresh m₁ 0) _)[Fresh m₁ 0]! = _
+        rw [set_get (by rw [hm₁.size]; exact fresh_lt_cap hm₁ hroom), ite_eq_left rfl, hk₁]
+      · show (pushFrame m₁ sub b c e).k = _; rw [hok, hF₁]
+      · show Fresh m 0 < (pushFrame m₁ sub b c e).top.toNat
+        rw [← hF₁]; exact hFlt
       · show (pushFrame m₁ sub b c e).mode = _; rw [hok]; exact hmode₁
     · right
       intro q hq
       have hfr := hpre.fregs
       have hs₁ : m₁.status = 0 := hpre.inv.live
+      have hr0 : room m₁ = 0 := by omega
       have hfull' : (pushFrame m₁ sub b c e).status = S_SPACE := by
-        rw [pushFrame_full hpre.inv.inv.free hroom, fail_of_zero hs₁]
-      refine Or.inr ⟨hfull', ?_, ?_⟩
-      · have : m₁.cap.toNat ≤ m₁.top.toNat := by
-          have : ¬ m₁.top.toNat < m₁.cap.toNat := hroom; omega
-        rw [htop₁, hpre.regs.cap] at this; omega
-      · have : FRegs m₁ (pushFrame m₁ sub b c e) := by
-          unfold pushFrame; rw [allocSlot_full hpre.inv.inv.free hroom, fail_of_zero hs₁]
-          exact (FRegs.refl m₁).congr rfl rfl rfl rfl rfl rfl rfl
-        exact (hfr.trans this).congr rfl rfl rfl rfl rfl rfl rfl
+        rw [pushFrame_full hpre.inv.inv hr0, fail_of_zero hs₁]
+      refine Or.inr ⟨hfull', by omega, ?_⟩
+      have : FRegs m₁ (pushFrame m₁ sub b c e) := by
+        unfold pushFrame; rw [allocSlot_full hpre.inv.inv hr0, fail_of_zero hs₁]
+        exact (FRegs.refl m₁).congr rfl rfl rfl rfl rfl rfl rfl
+      exact (hfr.trans this).congr rfl rfl rfl rfl rfl rfl rfl
   · right
     intro q hq
     rw [wordsOf_length] at hfull
@@ -1455,13 +1526,14 @@ theorem emit_push {m : Machine} (hp : PInv h0 t0 d m) (p : List UInt8) (hp1 : 1 
     exact Or.inl ⟨by show (pushFrame _ sub b c e).status = S_OUTPUT; rw [hs', hs], by omega,
       hf'.congr rfl rfl rfl rfl rfl rfl rfl⟩
 
-theorem emit_set {m : Machine} (hp : PInv h0 t0 d m) (p : List UInt8) {F : Nat} (hF : t0 ≤ F)
-    (hFt : F < m.top.toNat) (s' : Slot) (hk : kindByte s'.kind = K_FRAME) (xv md : UInt64) :
+theorem emit_set {m : Machine} (hp : PInv h0 t0 d m) (p : List UInt8) {F : Nat} (hF1 : 1 ≤ F)
+    (hF0 : ¬ Used h0 t0 F) (hFt : F < m.top.toNat) (hFk : kindByte (m.heap[F]!).kind = K_FRAME)
+    (s' : Slot) (hk : kindByte s'.kind = K_FRAME) (hmk : s'.kind &&& MARKED = 0) (xv md : UInt64) :
     (Pre h0 t0 d m (setStep m p F s' xv md) p F ∧ (setStep m p F s' xv md).heap[F]! = s' ∧
       (setStep m p F s' xv md).k = m.k ∧ (setStep m p F s' xv md).top = m.top ∧
       (setStep m p F s' xv md).x = xv ∧ (setStep m p F s' xv md).mode = md) ∨
     ∀ q, p.length ≤ q.length → Fails m q (setStep m p F s' xv md) := by
-  have hsz : F < m.heap.size := lt_size_of_kind (by rw [hp.frames F hF hFt]; decide)
+  have hsz : F < m.heap.size := lt_size_of_kind (by rw [hFk]; decide)
   unfold setStep
   rcases emitsW_spec hp.inv.outOk hp.live (wordsOf p) with ⟨hfit, hr, he⟩ | ⟨hfull, hs, hf⟩
   · rw [wordsOf_length] at hfit
@@ -1470,11 +1542,12 @@ theorem emit_set {m : Machine} (hp : PInv h0 t0 d m) (p : List UInt8) {F : Nat} 
     have htop₁ : m₁.top = m.top := by rw [hr]
     have hheap₁ : m₁.heap = m.heap := by rw [hr]
     left
-    have hset := hpre.trans (Pre.set hpre.inv hF (by rw [htop₁]; exact hFt) hk) (Or.inl rfl)
+    have hset := hpre.trans (Pre.set hpre.inv hF1 hF0 (by rw [htop₁]; exact hFt)
+      (by rw [hheap₁]; exact hFk) hk hmk) (Or.inl rfl)
     rw [List.append_nil] at hset
     refine ⟨hset.upd rfl rfl rfl rfl rfl, ?_, by show m₁.k = _; rw [hr], htop₁, rfl, rfl⟩
     show (m₁.heap.set! F s')[F]! = s'
-    rw [LeanExe.Dialect.get_set _ _ _ _ (by rw [hheap₁]; exact hsz), if_pos rfl]
+    rw [set_get (by rw [hheap₁]; exact hsz), ite_eq_left rfl]
   · right
     intro q hq
     rw [wordsOf_length] at hfull
@@ -1634,7 +1707,7 @@ theorem PInv.val {m : Machine} (hT : T.Stable) (hp : PInv h0 t0 d m) {w : UInt64
   hv.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ (keep_of_agree φ hp.agree) (Grows.refl φ h0 t0)
     le_rfl hr) (keep_of_agree φ hp.agree) (Grows.refl φ h0 t0) le_rfl
 
-theorem PInv.store {m : Machine} (hT : T.Stable) (hp : PInv h0 t0 d m) (hmap : MapOk φ t0)
+theorem PInv.store {m : Machine} (hT : T.Stable) (hp : PInv h0 t0 d m) (hmap : MapOk φ h0 t0)
     (hst : StoreRep φ h0 t0 T s) : StoreRep φ m.heap t0 T s := fun l p hl =>
   ⟨(hst l p hl).1, (hst l p hl).2.keep hT (keep_of_agree φ hp.agree) (Grows.refl φ h0 t0) le_rfl
     fun i hi => hp.agree i (hmap.below l p i hl hi)⟩
@@ -1643,7 +1716,7 @@ theorem Pre.fails {m m₁ m₂ : Machine} {p q : List UInt8} {F : Nat} (hp : Pre
     (h : Fails m₁ q m₂) : Fails m (p ++ q) m₂ := by
   have hlen := hp.out.len
   rw [wordsOf_length] at hlen
-  exact Fails.prefix hp.fregs hlen hp.top hp.regs.cap hp.regs.outCap h
+  exact Fails.prefix hp.fregs hlen hp.cost hp.regs.outCap h
 
 theorem reach_first {src : LeanExe.Bytes} {m m₁ : Machine} (hs : m.status = 0) (hd : m.mode ≠ DONE)
     (he : step names src m = m₁) : Reach names src 1 m m₁ := by
@@ -1660,22 +1733,22 @@ def VS (src : LeanExe.Bytes) (n : Nat) : Prop :=
 variable (φ T s h0 t0 d) in
 /-- The printer on the rest of a list at the fuel `n`, from `PRINTK` with its frame `F` on top. -/
 def TS (src : LeanExe.Bytes) (n : Nat) : Prop :=
-  ∀ m F u b, PInv h0 t0 d m → m.mode = PRINTK → m.k = ref F → t0 ≤ F → F < m.top.toNat →
-    (m.heap[F]!).kind = mkKind K_FRAME P_TAIL 0 → ValRep φ h0 t0 T (m.heap[F]!).b u →
-    printTail d s n u = some b →
+  ∀ m F u b, PInv h0 t0 d m → m.mode = PRINTK → m.k = ref F → 1 ≤ F → ¬ Used h0 t0 F →
+    F < m.top.toNat → (m.heap[F]!).kind = mkKind K_FRAME P_TAIL 0 →
+    ValRep φ h0 t0 T (m.heap[F]!).b u → printTail d s n u = some b →
     ∃ k m', Reach names src k m m' ∧ Ends h0 t0 d m b (m.heap[F]!).a F m'
 
 variable (φ T s h0 t0 d) in
 /-- The printer on the elements of a vector from the `j`-th at the fuel `n`, from `PRINTK` with
 its frame `F` on top. -/
 def ES (src : LeanExe.Bytes) (n : Nat) : Prop :=
-  ∀ m F tag ls mm j b, PInv h0 t0 d m → m.mode = PRINTK → m.k = ref F → t0 ≤ F →
-    F < m.top.toNat → (m.heap[F]!).kind = mkKind K_FRAME P_VEC 0 →
+  ∀ m F tag ls mm j b, PInv h0 t0 d m → m.mode = PRINTK → m.k = ref F → 1 ≤ F →
+    ¬ Used h0 t0 F → F < m.top.toNat → (m.heap[F]!).kind = mkKind K_FRAME P_VEC 0 →
     ValRep φ h0 t0 T (m.heap[F]!).b (.vec tag ls mm) → (m.heap[F]!).c = UInt64.ofNat j →
     j ≤ ls.length → printElems d s n ((ls.drop j).map s.read) = some b →
     ∃ k m', Reach names src k m m' ∧ Ends h0 t0 d m b (m.heap[F]!).a F m'
 
-theorem vs_atom {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
+theorem vs_atom {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
     (hst : StoreRep φ h0 t0 T s) {n : Nat}
     {m : Machine} {w : UInt64} {v : Val} {b : List UInt8} (hp : PInv h0 t0 d m)
     (hmode : m.mode = PRINT) (hx : m.x = w) (hv : ValRep φ h0 t0 T w v) (ha : IsAtom v)
@@ -1713,7 +1786,7 @@ theorem vs_pair {src : LeanExe.Bytes} (hst : StoreRep φ h0 t0 T s) {n : Nat}
   | pair ho hk hla hld =>
   rename_i i _
   have hi := ho.lt
-  have hagi : m.heap[i]! = h0[i]! := hp.agree i ho.2.2.1
+  have hagi : m.heap[i]! = h0[i]! := hp.agree i (ho.used (by rw [hk, kindByte_pairKind]; decide))
   have hkb : kindByte (m.heap[i]!).kind = K_PAIR := by rw [hagi, hk]; exact kindByte_pairKind _ _
   have hcar : ValRep φ h0 t0 T (m.heap[i]!).a (s.read a) := by rw [hagi]; exact (hst a _ hla).2
   have hcdr : ValRep φ h0 t0 T (m.heap[i]!).b (s.read dd) := by rw [hagi]; exact (hst dd _ hld).2
@@ -1721,20 +1794,21 @@ theorem vs_pair {src : LeanExe.Bytes} (hst : StoreRep φ h0 t0 T s) {n : Nat}
     rw [step_PRINT src hmode]; exact printStep_pair hx ho.1 hi hkb
   have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) hstep
   rcases emit_push hp [40] (by simp) (show P_TAIL < 256 by decide) (m.heap[i]!).b 0 0
-      (m.heap[i]!).a with ⟨hpre, hF, hk1, htop1, hmode1, hx1'⟩ | hfail
+      (m.heap[i]!).a with ⟨hpre, hF, hk1, hFp, hFn, hFlt, hmode1, hx1'⟩ | hfail
   · obtain ⟨k1, m2, hr2, hend2⟩ := ihV _ _ _ x hpre.inv (by rw [hmode1, hmode]) hx1' hcar hx1
     rcases hend2 with ⟨hpre2, hmode2, hk2⟩ | hfail2
-    · have hF2 : m2.heap[m.top.toNat]! =
+    · have hF2 : m2.heap[Fresh m 0]! =
           ⟨mkKind K_FRAME P_TAIL 0, m.k, (m.heap[i]!).b, 0, 0⟩ := by
-        rw [hpre2.agree _ (by rw [htop1]; omega) (by rw [htop1]; omega), hF]
+        rw [hpre2.agree _ ⟨hFp, hFlt, by rw [hF]; exact PrintSim.frame_ne (by decide)⟩ (by omega), hF]
       have hgrow := hpre2.grow
-      obtain ⟨k2, m3, hr3, hend3⟩ := ihT m2 m.top.toNat (s.read dd) y hpre2.inv hmode2
-        (by rw [hk2, hk1]) hp.top (by rw [htop1] at hgrow; omega) (by rw [hF2])
+      obtain ⟨k2, m3, hr3, hend3⟩ := ihT m2 (Fresh m 0) (s.read dd) y hpre2.inv hmode2
+        (by rw [hk2, hk1]) hFp (fun hu => hFn (hp.used hu)) (by omega) (by rw [hF2])
         (by rw [hF2]; exact hcdr) hy1
       rw [hF2] at hend3
       refine ⟨1 + k1 + k2, m3, (r1.trans hr2).trans hr3, ?_⟩
-      have hpre12 := hpre.trans hpre2 (Or.inr (by rw [htop1]; omega))
-      have := Ends.prefix hpre12 (Or.inl rfl) hend3
+      have hpre12 := hpre.trans hpre2
+        (Or.inr fun hu => by have := hu.2.1; have := hpre.grow; omega)
+      have := Ends.prefix hpre12 (Or.inr hFn) hend3
       simpa using this
     · refine ⟨1 + k1, m2, r1.trans hr2, Or.inr ((hpre.fails hfail2).mono ?_)⟩
       simp
@@ -1785,7 +1859,8 @@ theorem vs_vec {src : LeanExe.Bytes} (hst : StoreRep φ h0 t0 T s) {n : Nat}
         (m.heap[cs[0 / 3]!]!).field ⟨0 % 3 + 1, by omega⟩ :=
       vectorRef_eq (j := 0) ho.1 hi hcl (by omega) (by omega)
     have hobj := (chunkList_obj hcl 0 hcs0).1
-    have hagc : m.heap[cs[0 / 3]!]! = h0[cs[0 / 3]!]! := hp.agree _ hobj.2.2.1
+    have hagc : m.heap[cs[0 / 3]!]! = h0[cs[0 / 3]!]! :=
+      hp.agree _ (PrintSim.chunk_used hshape.2.2.2.2.2 (by omega))
     have hrel0 : ValRep φ h0 t0 T ((h0[cs[0 / 3]!]!).field ⟨0 % 3 + 1, by omega⟩)
         (s.read (l :: rest)[0]!) := (hst _ _ (hls 0 (by simp))).2
     have hrel : ValRep φ h0 t0 T (vectorRef m.heap w 0) (s.read l) := by
@@ -1794,19 +1869,20 @@ theorem vs_vec {src : LeanExe.Bytes} (hst : StoreRep φ h0 t0 T s) {n : Nat}
     have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
       (by rw [step_PRINT src hmode, hstep])
     rcases emit_push hp [35, 40] (by simp) (show P_VEC < 256 by decide) w 1 0
-        (vectorRef m.heap w 0) with ⟨hpre, hF, hk1, htop1, hmode1, hx1'⟩ | hfail
+        (vectorRef m.heap w 0) with ⟨hpre, hF, hk1, hFp, hFn, hFlt, hmode1, hx1'⟩ | hfail
     · obtain ⟨k1, m2, hr2, hend2⟩ := ihV _ _ _ x hpre.inv (by rw [hmode1, hmode]) hx1' hrel hx1
       rcases hend2 with ⟨hpre2, hmode2, hk2⟩ | hfail2
-      · have hF2 : m2.heap[m.top.toNat]! = ⟨mkKind K_FRAME P_VEC 0, m.k, w, 1, 0⟩ := by
-          rw [hpre2.agree _ (by rw [htop1]; omega) (by rw [htop1]; omega), hF]
+      · have hF2 : m2.heap[Fresh m 0]! = ⟨mkKind K_FRAME P_VEC 0, m.k, w, 1, 0⟩ := by
+          rw [hpre2.agree _ ⟨hFp, hFlt, by rw [hF]; exact PrintSim.frame_ne (by decide)⟩ (by omega), hF]
         have hgrow := hpre2.grow
-        obtain ⟨k2, m3, hr3, hend3⟩ := ihE m2 m.top.toNat tag (l :: rest) mm 1 y hpre2.inv hmode2
-          (by rw [hk2, hk1]) hp.top (by rw [htop1] at hgrow; omega) (by rw [hF2])
+        obtain ⟨k2, m3, hr3, hend3⟩ := ihE m2 (Fresh m 0) tag (l :: rest) mm 1 y hpre2.inv hmode2
+          (by rw [hk2, hk1]) hFp (fun hu => hFn (hp.used hu)) (by omega) (by rw [hF2])
           (by rw [hF2]; exact hv0) (by rw [hF2]; rfl) (by simp) (by simpa using hy1)
         rw [hF2] at hend3
         refine ⟨1 + k1 + k2, m3, (r1.trans hr2).trans hr3, ?_⟩
-        have hpre12 := hpre.trans hpre2 (Or.inr (by rw [htop1]; omega))
-        have := Ends.prefix hpre12 (Or.inl rfl) hend3
+        have hpre12 := hpre.trans hpre2
+          (Or.inr fun hu => by have := hu.2.1; have := hpre.grow; omega)
+        have := Ends.prefix hpre12 (Or.inr hFn) hend3
         simpa using this
       · refine ⟨1 + k1, m2, r1.trans hr2, Or.inr ((hpre.fails hfail2).mono ?_)⟩
         simp
@@ -1835,12 +1911,10 @@ theorem not_isPair {h : Array Slot} {t : Nat} {w : UInt64} {u : Val} (hu : ValRe
   | proc _ q => cases q <;> rfl
   | _ => rfl
 
-theorem ts_step {src : LeanExe.Bytes} (hT : T.Stable) (hst : StoreRep φ h0 t0 T s)
-    (ht0 : 1 ≤ t0) {n : Nat}
+theorem ts_step {src : LeanExe.Bytes} (hT : T.Stable) (hst : StoreRep φ h0 t0 T s) {n : Nat}
     (ihV : VS φ T s h0 t0 d src n) (ihT : TS φ T s h0 t0 d src n) :
     TS φ T s h0 t0 d src (n + 1) := by
-  intro m F u b hp hmode hk hF0 hFt hkind hu hb
-  have hF1 : 1 ≤ F := le_trans ht0 hF0
+  intro m F u b hp hmode hk hF1 hF0 hFt hkind hu hb
   have hF61 : F < 2 ^ 61 := by have := hp.inv.top_lt; omega
   have hsub : subOf (m.heap[F]!).kind = P_TAIL := by
     rw [hkind]; exact subOf_mkKind (by decide) (by decide)
@@ -1871,7 +1945,8 @@ theorem ts_step {src : LeanExe.Bytes} (hT : T.Stable) (hst : StoreRep φ h0 t0 T
     | pair ho hkp hla hld =>
     rename_i i _
     have hi := ho.lt
-    have hagi : m.heap[i]! = h0[i]! := hp.agree i ho.2.2.1
+    have hagi : m.heap[i]! = h0[i]! :=
+      hp.agree i (ho.used (by rw [hkp, kindByte_pairKind]; decide))
     have hkb : kindByte (m.heap[i]!).kind = K_PAIR := by
       rw [hagi, hkp]; exact kindByte_pairKind _ _
     have hpair := isPair_of_kind ho.1 hi hkb
@@ -1880,21 +1955,22 @@ theorem ts_step {src : LeanExe.Bytes} (hT : T.Stable) (hst : StoreRep φ h0 t0 T
     have hcar : ValRep φ h0 t0 T (m.heap[i]!).a (s.read a) := by rw [hagi]; exact (hst a _ hla).2
     have hcdr : ValRep φ h0 t0 T (m.heap[i]!).b (s.read dd) := by rw [hagi]; exact (hst dd _ hld).2
     have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) (hstepF.trans hpf)
-    rcases emit_set hp [32] hF0 hFt ⟨(m.heap[F]!).kind, (m.heap[F]!).a, (m.heap[i]!).b,
-        (m.heap[F]!).c, (m.heap[F]!).d⟩ hfk (m.heap[i]!).a PRINT with
+    rcases emit_set hp [32] hF1 hF0 hFt hfk ⟨(m.heap[F]!).kind, (m.heap[F]!).a, (m.heap[i]!).b,
+        (m.heap[F]!).c, (m.heap[F]!).d⟩ hfk (hp.inv.unmarked F hFt) (m.heap[i]!).a PRINT with
       ⟨hpre, hF1', hk1, htop1, hx1', hmode1⟩ | hfail
     · obtain ⟨k1, m2, hr2, hend2⟩ := ihV _ _ _ x hpre.inv hmode1 hx1' hcar hx1
       rcases hend2 with ⟨hpre2, hmode2, hk2⟩ | hfail2
       · have hF2 : m2.heap[F]! = ⟨(m.heap[F]!).kind, (m.heap[F]!).a, (m.heap[i]!).b,
             (m.heap[F]!).c, (m.heap[F]!).d⟩ := by
-          rw [hpre2.agree _ (by rw [htop1]; exact hFt) (by rw [htop1]; omega), hF1']
+          rw [hpre2.agree _ ⟨hF1, by rw [htop1]; exact hFt, by rw [hF1']; exact
+              (by rw [hfk]; decide : kindByte (m.heap[F]!).kind ≠ 0)⟩ (by rw [htop1]; omega), hF1']
         have hgrow := hpre2.grow
         obtain ⟨k2, m3, hr3, hend3⟩ := ihT m2 F (s.read dd) y hpre2.inv hmode2
-          (by rw [hk2, hk1, hk]) hF0 (by rw [htop1] at hgrow; omega) (by rw [hF2]; exact hkind)
+          (by rw [hk2, hk1, hk]) hF1 hF0 (by rw [htop1] at hgrow; omega) (by rw [hF2]; exact hkind)
           (by rw [hF2]; exact hcdr) hy1
         rw [hF2] at hend3
         refine ⟨1 + k1 + k2, m3, (r1.trans hr2).trans hr3, ?_⟩
-        have hpre12 := hpre.trans hpre2 (Or.inr (by rw [htop1]))
+        have hpre12 := hpre.trans hpre2 (Or.inr fun hu => by have := hu.2.1; rw [htop1] at this; omega)
         have := Ends.prefix hpre12 (Or.inl rfl) hend3
         simpa using this
       · refine ⟨1 + k1, m2, r1.trans hr2, Or.inr ((hpre.fails hfail2).mono ?_)⟩
@@ -1908,14 +1984,16 @@ theorem ts_step {src : LeanExe.Bytes} (hT : T.Stable) (hst : StoreRep φ h0 t0 T
     have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) (hstepF.trans hpf)
     have hck : kindByte (mkKind K_FRAME P_CLOSE 0) = K_FRAME :=
       kindByte_mkKind (by decide) (by decide)
-    rcases emit_set hp [32, 46, 32] hF0 hFt ⟨mkKind K_FRAME P_CLOSE 0, (m.heap[F]!).a, wu,
-        (m.heap[F]!).c, (m.heap[F]!).d⟩ hck wu PRINT with
+    rcases emit_set hp [32, 46, 32] hF1 hF0 hFt hfk ⟨mkKind K_FRAME P_CLOSE 0, (m.heap[F]!).a,
+        wu, (m.heap[F]!).c, (m.heap[F]!).d⟩ hck (mkKind_and_marked (by decide) (by decide)) wu
+        PRINT with
       ⟨hpre, hF1', hk1, htop1, hx1', hmode1⟩ | hfail
     · obtain ⟨k1, m2, hr2, hend2⟩ := ihV _ _ _ x hpre.inv hmode1 hx1' hu hx1
       rcases hend2 with ⟨hpre2, hmode2, hk2⟩ | hfail2
       · have hF2 : m2.heap[F]! = ⟨mkKind K_FRAME P_CLOSE 0, (m.heap[F]!).a, wu,
             (m.heap[F]!).c, (m.heap[F]!).d⟩ := by
-          rw [hpre2.agree _ (by rw [htop1]; exact hFt) (by rw [htop1]; omega), hF1']
+          rw [hpre2.agree _ ⟨hF1, by rw [htop1]; exact hFt, by
+              rw [hF1']; exact PrintSim.frame_ne (by decide)⟩ (by rw [htop1]; omega), hF1']
         have hk2' : m2.k = ref F := by rw [hk2, hk1, hk]
         have hpf2 := printFrame_eq hk2' hF1 hF61
         have hsub2 : subOf (mkKind K_FRAME P_CLOSE 0) = P_CLOSE :=
@@ -1928,12 +2006,12 @@ theorem ts_step {src : LeanExe.Bytes} (hT : T.Stable) (hst : StoreRep φ h0 t0 T
           ((step_PRINTK src hmode2).trans hpf2)
         rcases emit_pop hpre2.inv [41] (m.heap[F]!).a F with ⟨hpre3, hmd3, hkk3⟩ | hfail3
         · refine ⟨1 + k1 + 1, _, (r1.trans hr2).trans r3, Or.inl ⟨?_, by rw [hmd3, hmode2], hkk3⟩⟩
-          have hpre12 := hpre.trans hpre2 (Or.inr (by rw [htop1]))
+          have hpre12 := hpre.trans hpre2 (Or.inr fun hu => by have := hu.2.1; rw [htop1] at this; omega)
           have := hpre12.trans hpre3 (Or.inl rfl)
           rw [bytes_dot]
           simpa using this
         · refine ⟨1 + k1 + 1, _, (r1.trans hr2).trans r3, Or.inr ?_⟩
-          have hpre12 := hpre.trans hpre2 (Or.inr (by rw [htop1]))
+          have hpre12 := hpre.trans hpre2 (Or.inr fun hu => by have := hu.2.1; rw [htop1] at this; omega)
           have := hpre12.fails (hfail3 [41] le_rfl)
           rw [bytes_dot]
           exact this.mono (by simp)
@@ -1942,11 +2020,10 @@ theorem ts_step {src : LeanExe.Bytes} (hT : T.Stable) (hst : StoreRep φ h0 t0 T
     · exact ⟨1, _, r1, Or.inr (hfail _ (by rw [bytes_dot]; simp))⟩
 
 
-theorem es_step {src : LeanExe.Bytes} (hst : StoreRep φ h0 t0 T s) (ht0 : 1 ≤ t0) {n : Nat}
+theorem es_step {src : LeanExe.Bytes} (hst : StoreRep φ h0 t0 T s) {n : Nat}
     (ihV : VS φ T s h0 t0 d src n) (ihE : ES φ T s h0 t0 d src n) :
     ES φ T s h0 t0 d src (n + 1) := by
-  intro m F tag ls mm j b hp hmode hk hF0 hFt hkind hv hc hj hb
-  have hF1 : 1 ≤ F := le_trans ht0 hF0
+  intro m F tag ls mm j b hp hmode hk hF1 hF0 hFt hkind hv hc hj hb
   have hF61 : F < 2 ^ 61 := by have := hp.inv.top_lt; omega
   have hsub : subOf (m.heap[F]!).kind = P_VEC := by
     rw [hkind]; exact subOf_mkKind (by decide) (by decide)
@@ -2002,34 +2079,37 @@ theorem es_step {src : LeanExe.Bytes} (hst : StoreRep φ h0 t0 T s) (ht0 : 1 ≤
         (m.heap[cs[j / 3]!]!).field ⟨j % 3 + 1, by omega⟩ :=
       vectorRef_eq ho.1 hi hcl hj3 (by omega)
     have hobj := (chunkList_obj hcl (j / 3) (by omega)).1
-    have hagc : m.heap[cs[j / 3]!]! = h0[cs[j / 3]!]! := hp.agree _ hobj.2.2.1
+    have hagc : m.heap[cs[j / 3]!]! = h0[cs[j / 3]!]! :=
+      hp.agree _ (PrintSim.chunk_used hshape.2.2.2.2.2 (by omega))
     have hrel : ValRep φ h0 t0 T (vectorRef m.heap wv (UInt64.ofNat j)) (s.read ls[j]!) := by
       rw [hel, hagc]; exact (hst _ _ (hls j hjl')).2
     have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) (hstepF.trans hpf)
-    rcases emit_set hp [32] hF0 hFt ⟨(m.heap[F]!).kind, (m.heap[F]!).a, wv,
-        UInt64.ofNat j + 1, (m.heap[F]!).d⟩ hfk (vectorRef m.heap wv (UInt64.ofNat j)) PRINT with
+    rcases emit_set hp [32] hF1 hF0 hFt hfk ⟨(m.heap[F]!).kind, (m.heap[F]!).a, wv,
+        UInt64.ofNat j + 1, (m.heap[F]!).d⟩ hfk (hp.inv.unmarked F hFt)
+        (vectorRef m.heap wv (UInt64.ofNat j)) PRINT with
       ⟨hpre, hF1', hk1, htop1, hx1', hmode1⟩ | hfail
     · obtain ⟨k1, m2, hr2, hend2⟩ := ihV _ _ _ x hpre.inv hmode1 hx1' hrel hx1
       rcases hend2 with ⟨hpre2, hmode2, hk2⟩ | hfail2
       · have hF2 : m2.heap[F]! = ⟨(m.heap[F]!).kind, (m.heap[F]!).a, wv, UInt64.ofNat j + 1,
             (m.heap[F]!).d⟩ := by
-          rw [hpre2.agree _ (by rw [htop1]; exact hFt) (by rw [htop1]; omega), hF1']
+          rw [hpre2.agree _ ⟨hF1, by rw [htop1]; exact hFt, by rw [hF1']; exact
+              (by rw [hfk]; decide : kindByte (m.heap[F]!).kind ≠ 0)⟩ (by rw [htop1]; omega), hF1']
         have hgrow := hpre2.grow
         obtain ⟨k2, m3, hr3, hend3⟩ := ihE m2 F tag ls mm (j + 1) y hpre2.inv hmode2
-          (by rw [hk2, hk1, hk]) hF0 (by rw [htop1] at hgrow; omega) (by rw [hF2]; exact hkind)
+          (by rw [hk2, hk1, hk]) hF1 hF0 (by rw [htop1] at hgrow; omega) (by rw [hF2]; exact hkind)
           (by rw [hF2]; rw [← hwv]; exact hv0)
           (by rw [hF2]; show UInt64.ofNat j + 1 = UInt64.ofNat (j + 1); rw [UInt64.ofNat_add]; rfl)
           (by omega) hy1
         rw [hF2] at hend3
         refine ⟨1 + k1 + k2, m3, (r1.trans hr2).trans hr3, ?_⟩
-        have hpre12 := hpre.trans hpre2 (Or.inr (by rw [htop1]))
+        have hpre12 := hpre.trans hpre2 (Or.inr fun hu => by have := hu.2.1; rw [htop1] at this; omega)
         have := Ends.prefix hpre12 (Or.inl rfl) hend3
         simpa using this
       · refine ⟨1 + k1, m2, r1.trans hr2, Or.inr ((hpre.fails hfail2).mono ?_)⟩
         simp
     · exact ⟨1, _, r1, Or.inr (hfail _ (by simp))⟩
 
-theorem vs_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
+theorem vs_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
     (hst : StoreRep φ h0 t0 T s) {n : Nat} (ihV : VS φ T s h0 t0 d src n)
     (ihT : TS φ T s h0 t0 d src n) (ihE : ES φ T s h0 t0 d src n) :
     VS φ T s h0 t0 d src (n + 1) := by
@@ -2040,15 +2120,15 @@ theorem vs_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
   | _ => exact vs_atom hT hmap hst hp hmode hx hv trivial hb
 
 /-- The printer's run for every fuel. -/
-theorem print_all {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
-    (hst : StoreRep φ h0 t0 T s) (ht0 : 1 ≤ t0) :
+theorem print_all {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
+    (hst : StoreRep φ h0 t0 T s) :
     ∀ n, VS φ T s h0 t0 d src n ∧ TS φ T s h0 t0 d src n ∧ ES φ T s h0 t0 d src n
   | 0 => ⟨(fun _ _ _ _ _ _ _ _ hb => by rw [printVal_zero] at hb; cases hb),
-      (fun _ _ _ _ _ _ _ _ _ _ _ hb => by rw [printTail_zero] at hb; cases hb),
-      (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hb => by rw [printElems_zero] at hb; cases hb)⟩
+      (fun _ _ _ _ _ _ _ _ _ _ _ _ hb => by rw [printTail_zero] at hb; cases hb),
+      (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hb => by rw [printElems_zero] at hb; cases hb)⟩
   | n + 1 =>
-    have ⟨ihV, ihT, ihE⟩ := print_all hT hmap hst ht0 n
-    ⟨vs_step hT hmap hst ihV ihT ihE, ts_step hT hst ht0 ihV ihT, es_step hst ht0 ihV ihE⟩
+    have ⟨ihV, ihT, ihE⟩ := print_all hT hmap hst n
+    ⟨vs_step hT hmap hst ihV ihT ihE, ts_step hT hst ihV ihT, es_step hst ihV ihE⟩
 
 
 /-! ## A printed form that does not end -/
@@ -2124,33 +2204,33 @@ def NV (src : LeanExe.Bytes) (n : Nat) : Prop :=
 variable (φ T s h0 t0 d) in
 /-- The printer on the rest of a list whose printed form does not end. -/
 def NT (src : LeanExe.Bytes) (n : Nat) : Prop :=
-  ∀ m F u, PInv h0 t0 d m → m.mode = PRINTK → m.k = ref F → t0 ≤ F → F < m.top.toNat →
-    (m.heap[F]!).kind = mkKind K_FRAME P_TAIL 0 → ValRep φ h0 t0 T (m.heap[F]!).b u →
-    (∀ k, Path s k (.tail u)) → ∃ k m', Reach names src k m m' ∧ Writes m n m'
+  ∀ m F u, PInv h0 t0 d m → m.mode = PRINTK → m.k = ref F → 1 ≤ F → ¬ Used h0 t0 F →
+    F < m.top.toNat → (m.heap[F]!).kind = mkKind K_FRAME P_TAIL 0 →
+    ValRep φ h0 t0 T (m.heap[F]!).b u → (∀ k, Path s k (.tail u)) → ∃ k m', Reach names src k m m' ∧ Writes m n m'
 
 variable (φ T s h0 t0 d) in
 /-- The printer on the elements of a vector whose printed form does not end. -/
 def NE (src : LeanExe.Bytes) (n : Nat) : Prop :=
-  ∀ m F tag ls mm j, PInv h0 t0 d m → m.mode = PRINTK → m.k = ref F → t0 ≤ F →
-    F < m.top.toNat → (m.heap[F]!).kind = mkKind K_FRAME P_VEC 0 →
+  ∀ m F tag ls mm j, PInv h0 t0 d m → m.mode = PRINTK → m.k = ref F → 1 ≤ F →
+    ¬ Used h0 t0 F → F < m.top.toNat → (m.heap[F]!).kind = mkKind K_FRAME P_VEC 0 →
     ValRep φ h0 t0 T (m.heap[F]!).b (.vec tag ls mm) → (m.heap[F]!).c = UInt64.ofNat j →
     j ≤ ls.length → (∀ k, Path s k (.elems ((ls.drop j).map s.read))) →
     ∃ k m', Reach names src k m m' ∧ Writes m n m'
 
 
-theorem nv_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
-    (hst : StoreRep φ h0 t0 T s) (ht0 : 1 ≤ t0) {n : Nat} (ihV : NV φ T s h0 t0 d src n)
+theorem nv_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
+    (hst : StoreRep φ h0 t0 T s) {n : Nat} (ihV : NV φ T s h0 t0 d src n)
     (ihT : NT φ T s h0 t0 d src n) (ihE : NE φ T s h0 t0 d src n) :
     NV φ T s h0 t0 d src (n + 1) := by
   intro m w v hp hmode hx hv hinf
-  have hall := print_all (src := src) (d := d) hT hmap hst ht0
+  have hall := print_all (src := src) (d := d) hT hmap hst
   cases v with
   | pair a dd mm =>
     cases hv with
     | pair ho hk hla hld =>
     rename_i i _
     have hi := ho.lt
-    have hagi : m.heap[i]! = h0[i]! := hp.agree i ho.2.2.1
+    have hagi : m.heap[i]! = h0[i]! := hp.agree i (ho.used (by rw [hk, kindByte_pairKind]; decide))
     have hkb : kindByte (m.heap[i]!).kind = K_PAIR := by
       rw [hagi, hk]; exact kindByte_pairKind _ _
     have hcar : ValRep φ h0 t0 T (m.heap[i]!).a (s.read a) := by rw [hagi]; exact (hst a _ hla).2
@@ -2160,7 +2240,7 @@ theorem nv_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
       rw [step_PRINT src hmode]; exact printStep_pair hx ho.1 hi hkb
     have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) hstep
     rcases emit_push hp [40] (by simp) (show P_TAIL < 256 by decide) (m.heap[i]!).b 0 0
-        (m.heap[i]!).a with ⟨hpre, hF, hk1, htop1, hmode1, hx1'⟩ | hfail
+        (m.heap[i]!).a with ⟨hpre, hF, hk1, hFp, hFn, hFlt, hmode1, hx1'⟩ | hfail
     · by_cases hcf : ∀ k, Path s k (.val (s.read a))
       · obtain ⟨k1, m2, hr2, hw2⟩ := ihV _ _ _ hpre.inv (by rw [hmode1, hmode]) hx1' hcar hcf
         exact ⟨1 + k1, m2, r1.trans hr2, hpre.writes hw2 (by simp)⟩
@@ -2172,14 +2252,16 @@ theorem nv_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
         obtain ⟨k1, m2, hr2, hend2⟩ := (hall k0).1 _ _ _ x hpre.inv (by rw [hmode1, hmode]) hx1'
           hcar hx0
         rcases hend2 with ⟨hpre2, hmode2, hk2⟩ | hfail2
-        · have hF2 : m2.heap[m.top.toNat]! =
+        · have hF2 : m2.heap[Fresh m 0]! =
               ⟨mkKind K_FRAME P_TAIL 0, m.k, (m.heap[i]!).b, 0, 0⟩ := by
-            rw [hpre2.agree _ (by rw [htop1]; omega) (by rw [htop1]; omega), hF]
+            rw [hpre2.agree _ ⟨hFp, hFlt, by rw [hF]; exact PrintSim.frame_ne (by decide)⟩
+              (by omega), hF]
           have hgrow := hpre2.grow
-          obtain ⟨k2, m3, hr3, hw3⟩ := ihT m2 m.top.toNat (s.read dd) hpre2.inv hmode2
-            (by rw [hk2, hk1]) hp.top (by rw [htop1] at hgrow; omega) (by rw [hF2])
+          obtain ⟨k2, m3, hr3, hw3⟩ := ihT m2 (Fresh m 0) (s.read dd) hpre2.inv hmode2
+            (by rw [hk2, hk1]) hFp (fun hu => hFn (hp.used hu)) (by omega) (by rw [hF2])
             (by rw [hF2]; exact hcdr) hcdrI
-          have hpre12 := hpre.trans hpre2 (Or.inr (by rw [htop1]; omega))
+          have hpre12 := hpre.trans hpre2
+            (Or.inr fun hu => by have := hu.2.1; have := hpre.grow; omega)
           exact ⟨1 + k1 + k2, m3, (r1.trans hr2).trans hr3, hpre12.writes hw3 (by simp)⟩
         · exact ⟨1 + k1, m2, r1.trans hr2, (hpre.fails hfail2).writes⟩
     · exact ⟨1, _, r1, (hfail [40] le_rfl).writes⟩
@@ -2214,7 +2296,8 @@ theorem nv_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
         (m.heap[cs[0 / 3]!]!).field ⟨0 % 3 + 1, by omega⟩ :=
       vectorRef_eq (j := 0) ho.1 hi hcl (by omega) (by omega)
     have hobj := (chunkList_obj hcl 0 hcs0).1
-    have hagc : m.heap[cs[0 / 3]!]! = h0[cs[0 / 3]!]! := hp.agree _ hobj.2.2.1
+    have hagc : m.heap[cs[0 / 3]!]! = h0[cs[0 / 3]!]! :=
+      hp.agree _ (PrintSim.chunk_used hshape.2.2.2.2.2 (by omega))
     have hrel0 : ValRep φ h0 t0 T ((h0[cs[0 / 3]!]!).field ⟨0 % 3 + 1, by omega⟩)
         (s.read (l :: rest)[0]!) := (hst _ _ (hls 0 (by simp))).2
     have hrel : ValRep φ h0 t0 T (vectorRef m.heap w 0) (s.read l) := by
@@ -2223,7 +2306,7 @@ theorem nv_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
     have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
       (by rw [step_PRINT src hmode, hstep])
     rcases emit_push hp [35, 40] (by simp) (show P_VEC < 256 by decide) w 1 0
-        (vectorRef m.heap w 0) with ⟨hpre, hF, hk1, htop1, hmode1, hx1'⟩ | hfail
+        (vectorRef m.heap w 0) with ⟨hpre, hF, hk1, hFp, hFn, hFlt, hmode1, hx1'⟩ | hfail
     · by_cases hcf : ∀ k, Path s k (.val (s.read l))
       · obtain ⟨k1, m2, hr2, hw2⟩ := ihV _ _ _ hpre.inv (by rw [hmode1, hmode]) hx1' hrel hcf
         exact ⟨1 + k1, m2, r1.trans hr2, hpre.writes hw2 (by simp)⟩
@@ -2235,13 +2318,15 @@ theorem nv_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
         obtain ⟨k1, m2, hr2, hend2⟩ := (hall k0).1 _ _ _ x hpre.inv (by rw [hmode1, hmode]) hx1'
           hrel hx0
         rcases hend2 with ⟨hpre2, hmode2, hk2⟩ | hfail2
-        · have hF2 : m2.heap[m.top.toNat]! = ⟨mkKind K_FRAME P_VEC 0, m.k, w, 1, 0⟩ := by
-            rw [hpre2.agree _ (by rw [htop1]; omega) (by rw [htop1]; omega), hF]
+        · have hF2 : m2.heap[Fresh m 0]! = ⟨mkKind K_FRAME P_VEC 0, m.k, w, 1, 0⟩ := by
+            rw [hpre2.agree _ ⟨hFp, hFlt, by rw [hF]; exact PrintSim.frame_ne (by decide)⟩
+              (by omega), hF]
           have hgrow := hpre2.grow
-          obtain ⟨k2, m3, hr3, hw3⟩ := ihE m2 m.top.toNat tag (l :: rest) mm 1 hpre2.inv hmode2
-            (by rw [hk2, hk1]) hp.top (by rw [htop1] at hgrow; omega) (by rw [hF2])
+          obtain ⟨k2, m3, hr3, hw3⟩ := ihE m2 (Fresh m 0) tag (l :: rest) mm 1 hpre2.inv hmode2
+            (by rw [hk2, hk1]) hFp (fun hu => hFn (hp.used hu)) (by omega) (by rw [hF2])
             (by rw [hF2]; exact hv0) (by rw [hF2]; rfl) (by simp) (by simpa using hrestI)
-          have hpre12 := hpre.trans hpre2 (Or.inr (by rw [htop1]; omega))
+          have hpre12 := hpre.trans hpre2
+            (Or.inr fun hu => by have := hu.2.1; have := hpre.grow; omega)
           exact ⟨1 + k1 + k2, m3, (r1.trans hr2).trans hr3, hpre12.writes hw3 (by simp)⟩
         · exact ⟨1 + k1, m2, r1.trans hr2, (hpre.fails hfail2).writes⟩
     · exact ⟨1, _, r1, (hfail [35, 40] le_rfl).writes⟩
@@ -2251,12 +2336,11 @@ theorem nv_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
     simp [Item.next] at hy
 
 
-theorem nt_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
-    (hst : StoreRep φ h0 t0 T s) (ht0 : 1 ≤ t0) {n : Nat} (ihV : NV φ T s h0 t0 d src n)
+theorem nt_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
+    (hst : StoreRep φ h0 t0 T s) {n : Nat} (ihV : NV φ T s h0 t0 d src n)
     (ihT : NT φ T s h0 t0 d src n) : NT φ T s h0 t0 d src (n + 1) := by
-  intro m F u hp hmode hk hF0 hFt hkind hu hinf
-  have hall := print_all (src := src) (d := d) hT hmap hst ht0
-  have hF1 : 1 ≤ F := le_trans ht0 hF0
+  intro m F u hp hmode hk hF1 hF0 hFt hkind hu hinf
+  have hall := print_all (src := src) (d := d) hT hmap hst
   have hF61 : F < 2 ^ 61 := by have := hp.inv.top_lt; omega
   have hsub : subOf (m.heap[F]!).kind = P_TAIL := by
     rw [hkind]; exact subOf_mkKind (by decide) (by decide)
@@ -2280,7 +2364,8 @@ theorem nt_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
     | pair ho hkp hla hld =>
     rename_i i _
     have hi := ho.lt
-    have hagi : m.heap[i]! = h0[i]! := hp.agree i ho.2.2.1
+    have hagi : m.heap[i]! = h0[i]! :=
+      hp.agree i (ho.used (by rw [hkp, kindByte_pairKind]; decide))
     have hkb : kindByte (m.heap[i]!).kind = K_PAIR := by
       rw [hagi, hkp]; exact kindByte_pairKind _ _
     have hpair := isPair_of_kind ho.1 hi hkb
@@ -2290,8 +2375,8 @@ theorem nt_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
     have hcdr : ValRep φ h0 t0 T (m.heap[i]!).b (s.read dd) := by
       rw [hagi]; exact (hst dd _ hld).2
     have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) (hstepF.trans hpf)
-    rcases emit_set hp [32] hF0 hFt ⟨(m.heap[F]!).kind, (m.heap[F]!).a, (m.heap[i]!).b,
-        (m.heap[F]!).c, (m.heap[F]!).d⟩ hfk (m.heap[i]!).a PRINT with
+    rcases emit_set hp [32] hF1 hF0 hFt hfk ⟨(m.heap[F]!).kind, (m.heap[F]!).a, (m.heap[i]!).b,
+        (m.heap[F]!).c, (m.heap[F]!).d⟩ hfk (hp.inv.unmarked F hFt) (m.heap[i]!).a PRINT with
       ⟨hpre, hF1', hk1, htop1, hx1', hmode1⟩ | hfail
     · by_cases hcf : ∀ k, Path s k (.val (s.read a))
       · obtain ⟨k1, m2, hr2, hw2⟩ := ihV _ _ _ hpre.inv hmode1 hx1' hcar hcf
@@ -2305,12 +2390,13 @@ theorem nt_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
         rcases hend2 with ⟨hpre2, hmode2, hk2⟩ | hfail2
         · have hF2 : m2.heap[F]! = ⟨(m.heap[F]!).kind, (m.heap[F]!).a, (m.heap[i]!).b,
               (m.heap[F]!).c, (m.heap[F]!).d⟩ := by
-            rw [hpre2.agree _ (by rw [htop1]; exact hFt) (by rw [htop1]; omega), hF1']
+            rw [hpre2.agree _ ⟨hF1, by rw [htop1]; exact hFt, by rw [hF1']; exact
+              (by rw [hfk]; decide : kindByte (m.heap[F]!).kind ≠ 0)⟩ (by rw [htop1]; omega), hF1']
           have hgrow := hpre2.grow
           obtain ⟨k2, m3, hr3, hw3⟩ := ihT m2 F (s.read dd) hpre2.inv hmode2
-            (by rw [hk2, hk1, hk]) hF0 (by rw [htop1] at hgrow; omega) (by rw [hF2]; exact hkind)
+            (by rw [hk2, hk1, hk]) hF1 hF0 (by rw [htop1] at hgrow; omega) (by rw [hF2]; exact hkind)
             (by rw [hF2]; exact hcdr) hcdrI
-          have hpre12 := hpre.trans hpre2 (Or.inr (by rw [htop1]))
+          have hpre12 := hpre.trans hpre2 (Or.inr fun hu => by have := hu.2.1; rw [htop1] at this; omega)
           exact ⟨1 + k1 + k2, m3, (r1.trans hr2).trans hr3, hpre12.writes hw3 (by simp)⟩
         · exact ⟨1 + k1, m2, r1.trans hr2, (hpre.fails hfail2).writes⟩
     · exact ⟨1, _, r1, (hfail [32] le_rfl).writes⟩
@@ -2326,19 +2412,19 @@ theorem nt_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
     have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) (hstepF.trans hpf)
     have hck : kindByte (mkKind K_FRAME P_CLOSE 0) = K_FRAME :=
       kindByte_mkKind (by decide) (by decide)
-    rcases emit_set hp [32, 46, 32] hF0 hFt ⟨mkKind K_FRAME P_CLOSE 0, (m.heap[F]!).a, wu,
-        (m.heap[F]!).c, (m.heap[F]!).d⟩ hck wu PRINT with
+    rcases emit_set hp [32, 46, 32] hF1 hF0 hFt hfk ⟨mkKind K_FRAME P_CLOSE 0, (m.heap[F]!).a,
+        wu, (m.heap[F]!).c, (m.heap[F]!).d⟩ hck (mkKind_and_marked (by decide) (by decide)) wu
+        PRINT with
       ⟨hpre, hF1', hk1, htop1, hx1', hmode1⟩ | hfail
     · obtain ⟨k1, m2, hr2, hw2⟩ := ihV _ _ _ hpre.inv hmode1 hx1' hu huI
       exact ⟨1 + k1, m2, r1.trans hr2, hpre.writes hw2 (by simp)⟩
     · exact ⟨1, _, r1, (hfail [32, 46, 32] le_rfl).writes⟩
 
-theorem ne_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
-    (hst : StoreRep φ h0 t0 T s) (ht0 : 1 ≤ t0) {n : Nat} (ihV : NV φ T s h0 t0 d src n)
+theorem ne_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
+    (hst : StoreRep φ h0 t0 T s) {n : Nat} (ihV : NV φ T s h0 t0 d src n)
     (ihE : NE φ T s h0 t0 d src n) : NE φ T s h0 t0 d src (n + 1) := by
-  intro m F tag ls mm j hp hmode hk hF0 hFt hkind hv hc hj hinf
-  have hall := print_all (src := src) (d := d) hT hmap hst ht0
-  have hF1 : 1 ≤ F := le_trans ht0 hF0
+  intro m F tag ls mm j hp hmode hk hF1 hF0 hFt hkind hv hc hj hinf
+  have hall := print_all (src := src) (d := d) hT hmap hst
   have hF61 : F < 2 ^ 61 := by have := hp.inv.top_lt; omega
   have hsub : subOf (m.heap[F]!).kind = P_VEC := by
     rw [hkind]; exact subOf_mkKind (by decide) (by decide)
@@ -2389,12 +2475,14 @@ theorem ne_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
       (m.heap[cs[j / 3]!]!).field ⟨j % 3 + 1, by omega⟩ :=
     vectorRef_eq ho.1 hi hcl hj3 (by omega)
   have hobj := (chunkList_obj hcl (j / 3) (by omega)).1
-  have hagc : m.heap[cs[j / 3]!]! = h0[cs[j / 3]!]! := hp.agree _ hobj.2.2.1
+  have hagc : m.heap[cs[j / 3]!]! = h0[cs[j / 3]!]! :=
+    hp.agree _ (PrintSim.chunk_used hshape.2.2.2.2.2 (by omega))
   have hrel : ValRep φ h0 t0 T (vectorRef m.heap wv (UInt64.ofNat j)) (s.read ls[j]!) := by
     rw [hel, hagc]; exact (hst _ _ (hls j hjl')).2
   have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) (hstepF.trans hpf)
-  rcases emit_set hp [32] hF0 hFt ⟨(m.heap[F]!).kind, (m.heap[F]!).a, wv,
-      UInt64.ofNat j + 1, (m.heap[F]!).d⟩ hfk (vectorRef m.heap wv (UInt64.ofNat j)) PRINT with
+  rcases emit_set hp [32] hF1 hF0 hFt hfk ⟨(m.heap[F]!).kind, (m.heap[F]!).a, wv,
+      UInt64.ofNat j + 1, (m.heap[F]!).d⟩ hfk (hp.inv.unmarked F hFt)
+      (vectorRef m.heap wv (UInt64.ofNat j)) PRINT with
     ⟨hpre, hF1', hk1, htop1, hx1', hmode1⟩ | hfail
   · by_cases hcf : ∀ k, Path s k (.val (s.read ls[j]!))
     · obtain ⟨k1, m2, hr2, hw2⟩ := ihV _ _ _ hpre.inv hmode1 hx1' hrel hcf
@@ -2408,38 +2496,39 @@ theorem ne_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
       rcases hend2 with ⟨hpre2, hmode2, hk2⟩ | hfail2
       · have hF2 : m2.heap[F]! = ⟨(m.heap[F]!).kind, (m.heap[F]!).a, wv, UInt64.ofNat j + 1,
             (m.heap[F]!).d⟩ := by
-          rw [hpre2.agree _ (by rw [htop1]; exact hFt) (by rw [htop1]; omega), hF1']
+          rw [hpre2.agree _ ⟨hF1, by rw [htop1]; exact hFt, by rw [hF1']; exact
+              (by rw [hfk]; decide : kindByte (m.heap[F]!).kind ≠ 0)⟩ (by rw [htop1]; omega), hF1']
         have hgrow := hpre2.grow
         obtain ⟨k2, m3, hr3, hw3⟩ := ihE m2 F tag ls mm (j + 1) hpre2.inv hmode2
-          (by rw [hk2, hk1, hk]) hF0 (by rw [htop1] at hgrow; omega) (by rw [hF2]; exact hkind)
+          (by rw [hk2, hk1, hk]) hF1 hF0 (by rw [htop1] at hgrow; omega) (by rw [hF2]; exact hkind)
           (by rw [hF2]; rw [← hwv]; exact hv0)
           (by rw [hF2]; show UInt64.ofNat j + 1 = UInt64.ofNat (j + 1); rw [UInt64.ofNat_add]; rfl)
           (by omega) hrestI
-        have hpre12 := hpre.trans hpre2 (Or.inr (by rw [htop1]))
+        have hpre12 := hpre.trans hpre2 (Or.inr fun hu => by have := hu.2.1; rw [htop1] at this; omega)
         exact ⟨1 + k1 + k2, m3, (r1.trans hr2).trans hr3, hpre12.writes hw3 (by simp)⟩
       · exact ⟨1 + k1, m2, r1.trans hr2, (hpre.fails hfail2).writes⟩
   · exact ⟨1, _, r1, (hfail [32] le_rfl).writes⟩
 
-theorem none_all {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
-    (hst : StoreRep φ h0 t0 T s) (ht0 : 1 ≤ t0) :
+theorem none_all {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
+    (hst : StoreRep φ h0 t0 T s) :
     ∀ n, NV φ T s h0 t0 d src n ∧ NT φ T s h0 t0 d src n ∧ NE φ T s h0 t0 d src n
   | 0 => ⟨fun m _ _ hp _ _ _ _ => ⟨0, m, .refl m, Writes.zero hp.inv hp.live⟩,
-      fun m _ _ hp _ _ _ _ _ _ _ => ⟨0, m, .refl m, Writes.zero hp.inv hp.live⟩,
-      fun m _ _ _ _ _ hp _ _ _ _ _ _ _ _ _ => ⟨0, m, .refl m, Writes.zero hp.inv hp.live⟩⟩
+      fun m _ _ hp _ _ _ _ _ _ _ _ => ⟨0, m, .refl m, Writes.zero hp.inv hp.live⟩,
+      fun m _ _ _ _ _ hp _ _ _ _ _ _ _ _ _ _ => ⟨0, m, .refl m, Writes.zero hp.inv hp.live⟩⟩
   | n + 1 =>
-    have ⟨ihV, ihT, ihE⟩ := none_all hT hmap hst ht0 n
-    ⟨nv_step hT hmap hst ht0 ihV ihT ihE, nt_step hT hmap hst ht0 ihV ihT,
-      ne_step hT hmap hst ht0 ihV ihE⟩
+    have ⟨ihV, ihT, ihE⟩ := none_all hT hmap hst n
+    ⟨nv_step hT hmap hst ihV ihT ihE, nt_step hT hmap hst ihV ihT,
+      ne_step hT hmap hst ihV ihE⟩
 
 /-- A value whose printed form does not end at any fuel makes the run fail: the output limit or
 out of space, with the registers of a failure. -/
-theorem print_none {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0)
-    (hst : StoreRep φ h0 t0 T s) (ht0 : 1 ≤ t0) {m : Machine} {w : UInt64} {v : Val}
+theorem print_none {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
+    (hst : StoreRep φ h0 t0 T s) {m : Machine} {w : UInt64} {v : Val}
     (hp : PInv h0 t0 d m) (hmode : m.mode = PRINT) (hx : m.x = w) (hv : ValRep φ h0 t0 T w v)
     (hinf : ∀ k, printVal d s k v = none) :
     ∃ k m', Reach names src k m m' ∧ (m'.status = S_OUTPUT ∨ m'.status = S_SPACE) ∧ FRegs m m' := by
   have hpath : ∀ k, Path s k (.val v) := fun k => (printItem_none_iff d s k (.val v)).mp (hinf k)
-  obtain ⟨k, m', hr, hw⟩ := (none_all (src := src) (d := d) hT hmap hst ht0
+  obtain ⟨k, m', hr, hw⟩ := (none_all (src := src) (d := d) hT hmap hst
     (m.outCap.toNat + 1)).1 m w v hp hmode hx hv hpath
   rcases hw with ⟨_, hinv', hcap, hlen⟩ | hfail
   · exfalso
@@ -2576,7 +2665,7 @@ theorem field_inj {i i' : Nat} {f f' : Fin 4} (e : Place.field i f = Place.field
   cases e; exact ⟨rfl, rfl⟩
 
 /-- The values that the relation relates own their locations. -/
-theorem owned_of (hmap : MapOk φ t) (hst : StoreRep φ h t T s) (hl : ChunkLinks h t) :
+theorem owned_of (hmap : MapOk φ h t) (hst : StoreRep φ h t T s) (hl : ChunkLinks h t) :
     Owned s (fun u => ∃ w, ValRep φ h t T w u) := by
   have vecNodup : ∀ {w i n m cs}, VecShape h t m w i n cs → cs.Nodup := by
     intro w i n m cs hvs
@@ -2747,8 +2836,8 @@ and stops in `PRINTK` with the same frame on top, or reaches the output limit ex
 does not fit, or out of space only when the free slots are at most the form's length; when the
 reference's printed form is `none`, the run reaches the output limit or out of space. -/
 theorem print_run {φ : LocMap} {T : TopRel} {s : State} {h0 : Array Slot} {t0 : Nat} {d : Bool}
-    {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ t0) (hst : StoreRep φ h0 t0 T s)
-    (hl : ChunkLinks h0 t0) (ht0 : 1 ≤ t0) {m : Machine} {w : UInt64} {v : Val}
+    {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0) (hst : StoreRep φ h0 t0 T s)
+    (hl : ChunkLinks h0 t0) {m : Machine} {w : UInt64} {v : Val}
     (hp : PInv h0 t0 d m) (hmode : m.mode = PRINT) (hx : m.x = w) (hv : ValRep φ h0 t0 T w v) :
     (∃ b, Demos.Scheme.Semantics.Console.print d s v = some b ∧
       ∃ k m', Reach names src k m m' ∧ Ends h0 t0 d m b m.k m.top.toNat m') ∨
@@ -2758,10 +2847,10 @@ theorem print_run {φ : LocMap} {T : TopRel} {s : State} {h0 : Array Slot} {t0 :
   rw [print_eq]
   cases e : printVal d s s.fuel v with
   | some b =>
-    exact Or.inl ⟨b, rfl, ((print_all (src := src) (d := d) hT hmap hst ht0) s.fuel).1 m w v b hp
+    exact Or.inl ⟨b, rfl, ((print_all (src := src) (d := d) hT hmap hst) s.fuel).1 m w v b hp
       hmode hx hv e⟩
   | none =>
     have hall := printVal_none_all (owned_of hmap hst hl) ⟨w, hv⟩ e
-    exact Or.inr ⟨rfl, print_none hT hmap hst ht0 hp hmode hx hv hall⟩
+    exact Or.inr ⟨rfl, print_none hT hmap hst hp hmode hx hv hall⟩
 
 end Demos.Scheme.Refinement

@@ -10,9 +10,10 @@ An expansion starts in one of the modes `EXPAND`, `EXP_OR`, `EXP_AND`, `EXP_COND
 with the datum's word in `x`, the scope in `env`, and a frame chain `k` that it must return to
 (`ExpStart`).  It ends (`ExpEnd`) in one of three ways: out of space, only when the arena lacks the
 datum's cost in free slots; with the syntax error that the reference function gives; or in mode
-`EXPANDED` above the same frame chain, with the code of the reference's expression in `val`.  Every
-slot below the start stays as it was, so the owner's frames and every datum survive, and the
-registers that the expander does not use keep their values.
+`EXPANDED` above the same frame chain, with the code of the reference's expression in `val`, every
+node of it a slot that the expansion allocated.  Every slot in use at the start stays as it was, so
+the owner's frames and every datum survive, and the registers that the expander does not use keep
+their values.
 
 `ExpanderSpec` and `TopSpec` are the main statements of the part; they are definitions until
 their proofs are complete, and the theorems below prove the cases of the atoms, the empty
@@ -70,29 +71,33 @@ structure ExpStart (t0 : Nat) (m : Machine) (d : Datum) (σ : List Var) : Prop w
   depth : m.mode = EXP_QQ → m.nargs.toNat + datumSize d < 2 ^ 32
 
 /-- The registers that an expansion uses, the source location `loc` of the form under expansion
-among them: all others keep their values. -/
+and the free list among them: all others keep their values. -/
 def ExpRegs (m m' : Machine) : Prop :=
   m' = { m with heap := m'.heap, top := m'.top, x := m'.x, env := m'.env, val := m'.val,
                 nargs := m'.nargs, mode := m'.mode, k := m'.k, status := m'.status,
-                detail := m'.detail, loc := m'.loc }
+                detail := m'.detail, loc := m'.loc, free := m'.free, nfree := m'.nfree }
 
-/-- The end of an expansion from `m` with the reference result `r`.  Every slot below the start
-is unchanged unless the run ran out of space: after a failed allocation the rest of the step may
-write through a stale word, and the outcome *out of space* reads no slot.  The slots that the
-expansion allocates are no symbols, strings, vectors, or chunks. -/
+/-- The end of an expansion from `m` with the reference result `r`.  Every slot in use at the
+start is unchanged unless the run ran out of space: after a failed allocation the rest of the step
+may write through a stale word, and the outcome *out of space* reads no slot.  The slots that the
+expansion allocates are no symbols, strings, vectors, or chunks, and it allocates at most `cost`
+slots: out of space only when fewer than `cost` slots are free at the start (`room`). -/
 structure ExpEnd (t0 : Nat) (m m' : Machine) (σ : List Var) (cost : Nat)
     (r : Except SyntaxError Expr) : Prop where
   inv : Inv m'
   regs : ExpRegs m m'
   top_le : m.top.toNat ≤ m'.top.toNat
   noSyms : ∀ i, t0 ≤ i → i < m'.top.toNat → kindByte (m'.heap[i]!).kind ≠ K_SYMBOL
-  plain : ∀ i, m.top.toNat ≤ i → i < m'.top.toNat → kindByte (m'.heap[i]!).kind ≠ K_STRING ∧
-    kindByte (m'.heap[i]!).kind ≠ K_VECTOR ∧ kindByte (m'.heap[i]!).kind ≠ K_CHUNK
-  out : (m'.status = S_SPACE ∧ m.cap.toNat < m.top.toNat + cost) ∨
+  plain : ∀ i, NewIn m m' i → kindByte (m'.heap[i]!).kind ≠ K_SYMBOL ∧
+    kindByte (m'.heap[i]!).kind ≠ K_STRING ∧ kindByte (m'.heap[i]!).kind ≠ K_VECTOR ∧
+    kindByte (m'.heap[i]!).kind ≠ K_CHUNK
+  out : (m'.status = S_SPACE ∧ room m < cost) ∨
     (∃ e, r = .ok e ∧ m'.status = 0 ∧ m'.mode = EXPANDED ∧ m'.k = m.k ∧
-      m'.top.toNat ≤ m.top.toNat + cost ∧ (∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!) ∧
-      CodeRep m'.heap m.top.toNat m'.top.toNat (ExpConst m'.heap m.top.toNat) σ m'.val e) ∨
-    (∃ err, r = .error err ∧ m'.status ≠ 0 ∧ (∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!) ∧
+      room m ≤ room m' + cost ∧
+      (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
+      CodeRep m'.heap m.top.toNat (NewIn m m') (ExpConst m'.heap m.top.toNat) σ m'.val e) ∨
+    (∃ err, r = .error err ∧ m'.status ≠ 0 ∧
+      (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
       SynErr m'.heap m'.top.toNat m'.status m'.detail err)
 
 /-- The expansions that a mode starts: `expand` in `EXPAND`, the rules of `or`, `and`, and `cond`
@@ -115,19 +120,23 @@ def ExpanderSpec : Prop :=
 
 /-- The end of the expansion of a top-level datum: out of space, a syntax error, or the mode
 `TOPCODE` above the same frame chain with the chain of the datum's top-level forms in `val`.  The
-slots that the expansion allocates are no symbols, strings, vectors, or chunks. -/
+slots that the expansion allocates are no symbols, strings, vectors, or chunks, and it allocates at
+most `cost` slots. -/
 structure TopEnd (t0 : Nat) (m m' : Machine) (cost : Nat)
     (r : Except SyntaxError (List TopForm)) : Prop where
   inv : Inv m'
   top_le : m.top.toNat ≤ m'.top.toNat
   noSyms : ∀ i, t0 ≤ i → i < m'.top.toNat → kindByte (m'.heap[i]!).kind ≠ K_SYMBOL
-  plain : ∀ i, m.top.toNat ≤ i → i < m'.top.toNat → kindByte (m'.heap[i]!).kind ≠ K_STRING ∧
-    kindByte (m'.heap[i]!).kind ≠ K_VECTOR ∧ kindByte (m'.heap[i]!).kind ≠ K_CHUNK
-  out : (m'.status = S_SPACE ∧ m.cap.toNat < m.top.toNat + cost) ∨
+  plain : ∀ i, NewIn m m' i → kindByte (m'.heap[i]!).kind ≠ K_SYMBOL ∧
+    kindByte (m'.heap[i]!).kind ≠ K_STRING ∧ kindByte (m'.heap[i]!).kind ≠ K_VECTOR ∧
+    kindByte (m'.heap[i]!).kind ≠ K_CHUNK
+  out : (m'.status = S_SPACE ∧ room m < cost) ∨
     (∃ fs, r = .ok fs ∧ m'.status = 0 ∧ m'.mode = TOPCODE ∧ m'.k = m.k ∧
-      m'.top.toNat ≤ m.top.toNat + cost ∧ (∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!) ∧
-      TopChainRep m'.heap m.top.toNat m'.top.toNat (ExpConst m'.heap m.top.toNat) m'.val fs) ∨
-    (∃ err, r = .error err ∧ m'.status ≠ 0 ∧ (∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!) ∧
+      room m ≤ room m' + cost ∧
+      (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
+      TopChainRep m'.heap m.top.toNat (NewIn m m') (ExpConst m'.heap m.top.toNat) m'.val fs) ∨
+    (∃ err, r = .error err ∧ m'.status ≠ 0 ∧
+      (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
       SynErr m'.heap m'.top.toNat m'.status m'.detail err)
 
 /-- The main statement of part R2 for the top level: `topExpand` on a datum's word, the call that
@@ -152,16 +161,33 @@ theorem kwCode_keyword {s : Sym} (h : Demos.Scheme.Semantics.isKeyword s = true)
     kwCode s ≠ 0 := by
   intro e; rw [kwCode_eq_zero] at e; rw [h] at e; exact absurd e (by decide)
 
-/-- A slot allocated at `top` lies above every slot below the start. -/
-theorem node_end {m : Machine} (hm : Inv m) (h : m.top < m.cap) (sub a b c : UInt64) :
+/-- A node at the slot of the next allocation, which no slot in use is: the allocation keeps every
+other slot, and the node is the one slot that it puts in use. -/
+theorem node_end {m : Machine} (hm : Inv m) (h : 0 < room m) (sub a b c : UInt64)
+    (hsub : sub < 65536 := by decide) :
     let m' := node m sub a b c
-    Inv m' ∧ m'.top.toNat = m.top.toNat + 1 ∧ m'.val = ref m.top.toNat ∧
-      m'.heap[m.top.toNat]! = ⟨codeKind sub, a, b, c, 0⟩ ∧
-      (∀ i < m.top.toNat, m'.heap[i]! = m.heap[i]!) := by
+    Inv m' ∧ m'.val = ref (Fresh m 0) ∧ m'.heap[Fresh m 0]! = ⟨codeKind sub, a, b, c, 0⟩ ∧
+      (∀ i, i ≠ Fresh m 0 → m'.heap[i]! = m.heap[i]!) ∧ m.top.toNat ≤ m'.top.toNat ∧
+      (∀ i, m.top.toNat ≤ i → i < m'.top.toNat → i = Fresh m 0) ∧
+      (∀ j, NewIn m m' j ↔ j = Fresh m 0) ∧ room m' = room m - 1 ∧
+      (∀ q, Fresh m' q = Fresh m (q + 1)) := by
   intro m'
-  refine ⟨allocSlot_inv hm _ _ _ _ _, allocSlot_top hm h _ _ _ _ _, allocSlot_val hm h _ _ _ _ _,
-    ?_, fun i hi => allocSlot_get_lt hm _ _ _ _ _ hi⟩
-  show (allocSlot m _ _ _ _ _).heap[m.top.toNat]! = _
-  rw [allocSlot_get hm h, if_pos rfl]
+  have hkb : kindByte (codeKind sub) ≠ 0 := by rw [kindByte_codeKind sub hsub]; decide
+  refine ⟨allocSlot_inv hm (mkKind_and_marked (by decide) hsub) _ _ _ _,
+    allocSlot_val hm h _ _ _ _ _, ?_, fun i hi => ?_, allocSlot_top_le hm _ _ _ _ _,
+    fun i h1 h2 => allocSlot_above hm h _ _ _ _ _ h1 h2, fun j => ?_,
+    allocSlot_room hm h _ _ _ _ _, allocSlot_fresh hm h _ _ _ _ _⟩
+  · show (allocSlot m _ _ _ _ _).heap[Fresh m 0]! = _
+    rw [allocSlot_get hm h, if_pos rfl]
+  · show (allocSlot m _ _ _ _ _).heap[i]! = _
+    rw [allocSlot_get hm h, if_neg hi]
+  · show ¬ Used m.heap m.top.toNat j ∧
+      Used (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat j ↔ _
+    rw [allocSlot_used hm h hkb]
+    constructor
+    · rintro ⟨hn, hu | e⟩
+      · exact absurd hu hn
+      · exact e
+    · rintro rfl; exact ⟨fresh_not_used hm 0, Or.inr rfl⟩
 
 end Demos.Scheme.Refinement

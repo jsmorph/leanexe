@@ -23,12 +23,6 @@ namespace Demos.Scheme.Refinement
 
 open Demos.Scheme.Machine
 
-/-- The chain of slots from the word `w` through the link `link` of each slot: the slots `is`, each
-from 1 below `t`, ending with `NONE`. -/
-def Linked (h : Array Slot) (t : Nat) (link : Slot → UInt64) : UInt64 → List Nat → Prop
-  | w, [] => w = NONE
-  | w, i :: is => w = ref i ∧ 1 ≤ i ∧ i < t ∧ Linked h t link (link h[i]!) is
-
 /-- The word `w` refers to slot `j`, a slot in use from 1 below `t`: its kind byte is not 0. -/
 def PointsTo (h : Array Slot) (t : Nat) (w : UInt64) (j : Nat) : Prop :=
   w = ref j ∧ 1 ≤ j ∧ j < t ∧ kindByte (h[j]!).kind ≠ 0
@@ -75,7 +69,7 @@ def Live (m : Machine) (ys : List Nat) (j : Nat) : Prop :=
 /-- The machine on which a collection runs: the arena of `cap` slots, at most `2^24`; `top` from 1
 to `cap`, or 1 when `cap` is 0; the array `out` of the output buffer's `outCap` words, at most
 `2^24`, and the mark stack's `cap` words; no kind word below `top` with the mark; and the chain
-`ys` of interned symbols from `syms` through field `c`, which has no repeats (`Linked.nodup_of_le`). -/
+`ys` of interned symbols from `syms` through field `c`, which has no repeats (`Linked.nodup`). -/
 structure GcPre (m : Machine) (ys : List Nat) : Prop where
   size : m.heap.size = m.cap.toNat
   cap_le : m.cap.toNat ≤ 2 ^ 24
@@ -120,12 +114,6 @@ structure Collected (m : Machine) (ys : List Nat) (m' : Machine) : Prop where
   unmarked : ∀ i < m.top.toNat, (m'.heap[i]!).kind &&& MARKED = 0
 
 /-! ## Words and kind words -/
-
-theorem ref_ne_none {i : Nat} (h1 : 1 ≤ i) (hi : i < 2 ^ 61) : ref i ≠ NONE := by
-  intro e
-  have := congrArg UInt64.toNat e
-  rw [ref_toNat hi, show NONE.toNat = 1 from rfl] at this
-  omega
 
 theorem ref_ne_zero {i : Nat} (hi : i < 2 ^ 61) : ref i ≠ 0 := by
   intro e
@@ -321,27 +309,6 @@ section Chains
 
 variable {h h' : Array Slot} {t : Nat} {link : Slot → UInt64}
 
-theorem Linked.bound {w : UInt64} {is : List Nat} (hl : Linked h t link w is) :
-    ∀ i ∈ is, 1 ≤ i ∧ i < t := by
-  induction is generalizing w with
-  | nil => intro i hi; simp at hi
-  | cons j is ih =>
-    obtain ⟨_, h1, h2, hl⟩ := hl
-    intro i hi
-    rcases List.mem_cons.mp hi with rfl | hi
-    · exact ⟨h1, h2⟩
-    · exact ih hl i hi
-
-theorem Linked.congr {w : UInt64} {is : List Nat} (hl : Linked h t link w is)
-    (he : ∀ i ∈ is, link h'[i]! = link h[i]!) : Linked h' t link w is := by
-  induction is generalizing w with
-  | nil => exact hl
-  | cons j is ih =>
-    obtain ⟨e, h1, h2, hl⟩ := hl
-    refine ⟨e, h1, h2, ?_⟩
-    rw [he j (by simp)]
-    exact ih hl fun i hi => he i (by simp [hi])
-
 theorem Seg.congr {w v : UInt64} {is : List Nat} (hs : Seg h t link w is v)
     (he : ∀ i ∈ is, link h'[i]! = link h[i]!) : Seg h' t link w is v := by
   induction is generalizing w with
@@ -371,56 +338,6 @@ theorem Seg.linked {w : UInt64} {is : List Nat} (hs : Seg h t link w is NONE) :
     obtain ⟨e, hi1, hi2, hs⟩ := hs
     exact ⟨e, hi1, hi2, ih hs⟩
 
-/-- Below `2^61` slots, distinct slots have distinct words, so a word starts one chain. -/
-theorem Linked.unique (ht : t ≤ 2 ^ 61) {w : UInt64} {is is' : List Nat}
-    (h1 : Linked h t link w is) (h2 : Linked h t link w is') : is = is' := by
-  induction is generalizing w is' with
-  | nil =>
-    cases is' with
-    | nil => rfl
-    | cons j is' =>
-      have h1' : w = NONE := h1
-      obtain ⟨e, hj, hjt, -⟩ := h2
-      exact absurd (e.symm.trans h1') (ref_ne_none hj (by omega))
-  | cons i is ih =>
-    obtain ⟨e1, hi, hit, h1⟩ := h1
-    cases is' with
-    | nil =>
-      have h2' : w = NONE := h2
-      exact absurd (e1.symm.trans h2') (ref_ne_none hi (by omega))
-    | cons j is' =>
-      obtain ⟨e2, hj, hjt, h2⟩ := h2
-      have hij : i = j := (ref_inj (by omega) (by omega)).mp (e1.symm.trans e2)
-      subst hij
-      rw [ih h1 h2]
-
-theorem Linked.append_right {w : UInt64} {as bs : List Nat}
-    (hl : Linked h t link w (as ++ bs)) : ∃ u, Linked h t link u bs := by
-  induction as generalizing w with
-  | nil => exact ⟨w, hl⟩
-  | cons i as ih =>
-    obtain ⟨-, -, -, hl⟩ := hl
-    exact ih hl
-
-/-- A chain below slot `2^61` visits each slot once: there distinct slots have distinct words, so a
-slot visited twice would make the chain from its first visit equal to the shorter chain from its
-second.  Above `2^61` the words wrap, `ref (2 ^ 61)` being `NONE`, and a chain may repeat. -/
-theorem Linked.nodup_of_le (ht : t ≤ 2 ^ 61) {w : UInt64} {is : List Nat}
-    (hl : Linked h t link w is) : is.Nodup := by
-  induction is generalizing w with
-  | nil => exact List.nodup_nil
-  | cons i is ih =>
-    obtain ⟨-, hi, hit, hrest⟩ := hl
-    refine List.nodup_cons.mpr ⟨fun hmem => ?_, ih hrest⟩
-    obtain ⟨pre, post, rfl⟩ := List.append_of_mem hmem
-    obtain ⟨u, hu⟩ := Linked.append_right hrest
-    obtain ⟨-, hu1, hu2, hu3⟩ := hu
-    have hw : Linked h t link (ref i) (i :: (pre ++ i :: post)) := ⟨rfl, hi, hit, hrest⟩
-    have := congrArg List.length
-      (Linked.unique ht hw (show Linked h t link (ref i) (i :: post) from ⟨rfl, hu1, hu2, hu3⟩))
-    simp only [List.length_cons, List.length_append] at this
-    omega
-
 end Chains
 
 /-! ## The machine before the collection -/
@@ -439,7 +356,7 @@ theorem lt_size (hp : GcPre m ys) {j : Nat} (h1 : 1 ≤ j) (hj : j < m.top.toNat
 theorem ys_bound (hp : GcPre m ys) : ∀ j ∈ ys, 1 ≤ j ∧ j < m.top.toNat := hp.syms.bound
 
 theorem ys_nodup (hp : GcPre m ys) : ys.Nodup :=
-  hp.syms.nodup_of_le (by have := hp.top_le'; omega)
+  hp.syms.nodup (by have := hp.top_le'; omega)
 
 theorem ys_length (hp : GcPre m ys) : ys.length ≤ m.top.toNat - 1 :=
   length_le_of_nodup hp.ys_nodup hp.ys_bound
@@ -1063,7 +980,7 @@ theorem unlink_spec {M : Machine} {ys : List Nat}
     (hl : Linked M.heap M.top.toNat Slot.c M.syms ys) (h1 : 1 ≤ M.top.toNat)
     (hT : M.top.toNat ≤ 2 ^ 24) (hsz : ∀ j ∈ ys, j < M.heap.size) :
     Unlinked M ys (unlinkSymbols M) := by
-  have hnd : ys.Nodup := hl.nodup_of_le (by omega)
+  have hnd : ys.Nodup := hl.nodup (by omega)
   have hb := hl.bound
   have hlen : ys.length ≤ M.top.toNat - 1 := length_le_of_nodup hnd hb
   unfold unlinkSymbols

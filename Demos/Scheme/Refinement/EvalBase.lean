@@ -10,11 +10,17 @@ the machine, which reads the constant node's field `a`: an atom, the object of a
 its place, `<undefined>`, the unspecified value, or a standard procedure, whose identity is the
 place of its code.
 
-The chain of interned symbols survives `Keep` and fresh slots that are no symbols
+The chain of interned symbols survives `Keep` and new slots that are no symbols
 (`SymChain.keep`).  A spelling without a symbol keeps its initial top-level location when the
 symbols stay, the other spellings keep their locations, and the locations in use without places
 keep their contents and gain none (`FreshGlobals.step`); such a location lies in the store, since
-every location of the initial top-level environment holds a value. -/
+every location of the initial top-level environment holds a value.
+
+An allocation takes the free list's first slot or else slot `top` (`allocSlot_top_cases`), so the
+slots from the old index below the new one are the allocated slot alone.  `EvalOk.ext_core` states
+the invariants of evaluation after steps that keep every slot in use, allocate slots that are no
+symbols, and add places on slots that were not in use; the lemmas of single allocations and of
+extensions of the arena follow from it. -/
 
 namespace Demos.Scheme.Refinement
 
@@ -75,8 +81,8 @@ theorem DatumRep.atom_state {h : Array Slot} {t : Nat} {w : UInt64} {d : Datum}
 invariants of evaluation. -/
 theorem EvalOk.of_regs {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (he : EvalOk φ T m s)
     (v mode : UInt64) : EvalOk φ T { m with val := v, mode := mode } s :=
-  ⟨he.inv.of_eq rfl rfl rfl rfl rfl rfl rfl, he.live, he.map, he.store, he.globals, he.syms,
-    he.symsWf, he.chain, he.fresh, he.links⟩
+  ⟨he.inv.of_eq rfl rfl rfl rfl rfl rfl, he.live, he.map, he.store, he.globals, he.syms,
+    he.symsWf, he.chain, he.fresh, he.links, he.unassigned⟩
 
 /-- A step that returns a value without touching the arena. -/
 theorem stepEnd_ret {pc : Prim → List Val → State → Nat}
@@ -85,7 +91,7 @@ theorem stepEnd_ret {pc : Prim → List Val → State → Nat}
     (he : EvalOk φ T m s) (hv : ValRep φ m.heap m.top.toNat T w v) :
     StepEnd pc T φ m (returnVal m w) c (.ret v k s) :=
   ⟨φ, Grows.refl φ m.heap m.top.toNat, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
-    Or.inr ⟨⟨rfl, hv, hk, he.of_regs _ _⟩, by show m.top.toNat ≤ _; omega⟩⟩
+    Or.inr ⟨⟨rfl, hv, hk, he.of_regs _ _⟩, by show room m ≤ room m + _; omega⟩⟩
 
 /-- The value of a constant (§7.2's `K`), as the reference's rule returns it. -/
 def constVal (s : State) : Const → Val × State
@@ -109,13 +115,12 @@ theorem eval_const (names : Array UInt64) (src : LeanExe.Bytes)
       StepEnd pc T φ m m' (.eval (.const c) ρ k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.eval (.const c) ρ k s)) := by
-  obtain ⟨hmode, ⟨lo, hi, _, hhi, hcode⟩, _, hk, he⟩ := hc
+  obtain ⟨hmode, ⟨N, _, hcode⟩, _, hk, he⟩ := hc
   cases hcode with
   | @const _ _ i _ hat hK =>
-    have hi24 : i < 2 ^ 61 := by have := hat.2.2.2.2.1; omega
+    have hi24 : i < 2 ^ 61 := by have := hat.2.2.2.1; omega
     have hslot : slotAt m.heap m.x = m.heap[i]! := by rw [hat.1]; exact slotAt_ref _ hi24
-    have hsub : subOf (m.heap[i]!).kind = C_CONST := by
-      exact hat.sub_eq
+    have hsub : subOf (m.heap[i]!).kind = C_CONST := hat.sub_eq
     have hstep : evalStep m = returnVal m (m.heap[i]!).a := by
       unfold evalStep; simp only [hslot, hsub]; simp
     refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
@@ -146,19 +151,20 @@ theorem SymList.keep {φ : LocMap} {h h' : Array Slot} {t t' : Nat} (hk : Keep �
     (ht : t ≤ t') : ∀ (is : List Nat) {w : UInt64}, SymList h t w is → SymList h' t' w is
   | [], _, hl => hl
   | i :: is, _, ⟨ho, hkb, hl⟩ => by
-    have hi := ho.2.2.1
+    have hi : Used h t i := ho.used (by rw [hkb]; decide)
     have hc : (h'[i]!).c = (h[i]!).c := hk.field hi 2 (storeField_symbol_c hkb)
-    exact ⟨ho.mono ht, by rw [hk.kind hi]; exact hkb, by rw [hc]; exact SymList.keep hk ht is hl⟩
+    exact ⟨ho.mono ht, by rw [hk.kindByte hi]; exact hkb, by rw [hc]; exact SymList.keep hk ht is hl⟩
 
-/-- The chain of symbols survives `Keep` and fresh slots that are no symbols. -/
+/-- The chain of symbols survives `Keep` and new slots that are no symbols: every symbol after the
+step is a slot in use before it. -/
 theorem SymChain.keep {φ : LocMap} {h h' : Array Slot} {t t' : Nat} {w : UInt64}
     (hc : SymChain h t w) (hk : Keep φ h t h') (ht : t ≤ t')
-    (hnew : ∀ i, t ≤ i → i < t' → kindByte (h'[i]!).kind ≠ K_SYMBOL) : SymChain h' t' w := by
+    (hold : ∀ i, Used h' t' i → kindByte (h'[i]!).kind = K_SYMBOL → Used h t i) :
+    SymChain h' t' w := by
   obtain ⟨is, hl, hnd, hall⟩ := hc
   refine ⟨is, SymList.keep hk ht is hl, hnd, fun i h1 h2 hkb => ?_⟩
-  by_cases hi : i < t
-  · exact hall i h1 hi (by rw [← hk.kind hi]; exact hkb)
-  · exact absurd hkb (hnew i (by omega) h2)
+  have hu := hold i ⟨h1, h2, by rw [hkb]; decide⟩ hkb
+  exact hall i h1 hu.2.1 (by rw [← hk.kindByte hu]; exact hkb)
 
 /-- The value is not `<undefined>`. -/
 def defined : Val → Bool
@@ -233,23 +239,78 @@ theorem FreshGlobals.grow {φ φ' ψ : LocMap} {h h' : Array Slot} {t t' : Nat} 
   hf.step hk ht (fun x _ => by unfold State.global; rw [hglob])
     fun l hl hn => ⟨hloc l hl hn, State.read_prefix hpre hl⟩
 
+/-! ## Symbols without the flag `ASSIGNED` -/
+
+/-- The symbols whose kind word lacks the flag `ASSIGNED` keep the initial top-level locations of
+their spellings with their initial contents: the field `unassigned` of `EvalOk`. -/
+def Unassigned (h : Array Slot) (t : Nat) (s : State) : Prop :=
+  ∀ i x, SymAt h t (ref i) i x → (h[i]!).kind &&& ASSIGNED = 0 →
+    s.global x = Demos.Scheme.Semantics.initState.global x ∧
+    ∀ l, s.global x = some l → s.read l = Demos.Scheme.Semantics.initState.read l
+
+theorem or_assigned_and_assigned (x : UInt64) : (x ||| ASSIGNED) &&& ASSIGNED = ASSIGNED := by
+  apply UInt64.toNat_inj.mp
+  rw [UInt64.toNat_and, UInt64.toNat_or]
+  show (x.toNat ||| 2 ^ 10) &&& 2 ^ 10 = 2 ^ 10
+  apply Nat.eq_of_testBit_eq
+  intro j
+  rw [Nat.testBit_and, Nat.testBit_or, Nat.testBit_two_pow]
+  by_cases hj : 10 = j
+  · simp [hj]
+  · simp [hj]
+
+/-- A kind word that `Keep` admits and that lacks the flag `ASSIGNED` is the old one. -/
+theorem KindKept.unassigned {k k' : UInt64} (h : KindKept k k') (ha : k' &&& ASSIGNED = 0) :
+    k' = k := by
+  rcases h with e | ⟨_, e⟩
+  · exact e
+  · rw [e, or_assigned_and_assigned] at ha; exact absurd ha (by decide)
+
+/-- The symbols without the flag after steps that keep the symbols, extend the store, and keep the
+top-level environment. -/
+theorem Unassigned.grow {φ : LocMap} {h h' : Array Slot} {t t' : Nat} {s s' : State}
+    (hu : Unassigned h t s) (hk : Keep φ h t h')
+    (hsym : ∀ i x, SymAt h' t' (ref i) i x → SymAt h t (ref i) i x)
+    (hpre : s.store <+: s'.store) (hglob : s'.globals = s.globals) : Unassigned h' t' s' := by
+  intro i x hx ha
+  have hx0 := hsym i x hx
+  have hui : Used h t i := hx0.1.used (by rw [hx0.2.1.kindByte]; decide)
+  have ha0 : (h[i]!).kind &&& ASSIGNED = 0 := by
+    rw [← (hk.kindKept hui).unassigned ha]; exact ha
+  obtain ⟨hg, hr⟩ := hu i x hx0 ha0
+  have hgl : s'.global x = s.global x := by unfold State.global; rw [hglob]
+  refine ⟨hgl.trans hg, fun l hl => ?_⟩
+  rw [hgl] at hl
+  rw [State.read_prefix hpre (init_global_lt (hg ▸ hl) (hr l hl)), hr l hl]
+
 /-! ## The links of chunks -/
 
-/-- The kind byte of a slot that is no symbol and links to no chunk. -/
+/-- The kind byte of a slot in use that is no symbol and links to no chunk. -/
 abbrev Plain (kb : UInt64) : Prop :=
-  kb ≠ K_SYMBOL ∧ kb ≠ K_STRING ∧ kb ≠ K_VECTOR ∧ kb ≠ K_CHUNK
+  kb ≠ K_SYMBOL ∧ kb ≠ K_STRING ∧ kb ≠ K_VECTOR ∧ kb ≠ K_CHUNK ∧ kb ≠ 0
 
 theorem LinksTo.of_plain {h : Array Slot} {i c : Nat} (hp : Plain (kindByte (h[i]!).kind)) :
     ¬ LinksTo h i c := by
   rintro (⟨hk | hk, _⟩ | ⟨hk, _⟩)
   · exact hp.2.1 hk
   · exact hp.2.2.1 hk
-  · exact hp.2.2.2 hk
+  · exact hp.2.2.2.1 hk
 
-/-- A slot below `t` links to the same slots after `Keep`: its kind stays, and the field `b` of a
+/-- The links of a slot depend on the slot alone. -/
+theorem LinksTo.congr {h h' : Array Slot} {i c : Nat} (he : h'[i]! = h[i]!) :
+    LinksTo h' i c ↔ LinksTo h i c := by
+  unfold LinksTo; rw [he]
+
+/-- A slot that links lies in use. -/
+theorem LinksTo.used {h : Array Slot} {t i c : Nat} (hl : LinksTo h i c) (h1 : 1 ≤ i)
+    (hi : i < t) : Used h t i := by
+  refine ⟨h1, hi, ?_⟩
+  rcases hl with ⟨hk | hk, _⟩ | ⟨hk, _⟩ <;> rw [hk] <;> decide
+
+/-- A slot in use links to the same slots after `Keep`: its kind byte stays, and the field `b` of a
 string or a vector and the field `a` of a chunk are no store fields. -/
 theorem LinksTo.keep {φ : LocMap} {h h' : Array Slot} {t i c : Nat} (hk : Keep φ h t h')
-    (hi : i < t) : LinksTo h' i c ↔ LinksTo h i c := by
+    (hi : Used h t i) : LinksTo h' i c ↔ LinksTo h i c := by
   have hb : (kindByte (h[i]!).kind = K_STRING ∨ kindByte (h[i]!).kind = K_VECTOR) →
       (h'[i]!).b = (h[i]!).b := fun hkb => hk.field hi 1 (by
     rcases hkb with hkb | hkb <;>
@@ -258,7 +319,7 @@ theorem LinksTo.keep {φ : LocMap} {h h' : Array Slot} {t i c : Nat} (hk : Keep 
   have ha : kindByte (h[i]!).kind = K_CHUNK → (h'[i]!).a = (h[i]!).a := fun hkb =>
     hk.field hi 0 (by unfold storeField; rw [hkb]; simp [K_SYMBOL, K_PAIR, K_CELL, K_CHUNK])
   unfold LinksTo
-  rw [hk.kind hi]
+  rw [hk.kindByte hi]
   constructor
   · rintro (⟨hkb, e⟩ | ⟨hkb, e⟩)
     · exact Or.inl ⟨hkb, by rw [← hb hkb]; exact e⟩
@@ -267,22 +328,187 @@ theorem LinksTo.keep {φ : LocMap} {h h' : Array Slot} {t i c : Nat} (hk : Keep 
     · exact Or.inl ⟨hkb, by rw [hb hkb]; exact e⟩
     · exact Or.inr ⟨hkb, by rw [ha hkb]; exact e⟩
 
-/-- The links of chunks survive `Keep` and fresh slots that link to no slot. -/
-theorem ChunkLinks.keep {φ : LocMap} {h h' : Array Slot} {t t' : Nat} (hl : ChunkLinks h t)
-    (hk : Keep φ h t h') (ht : t ≤ t') (hnew : ∀ i c, t ≤ i → i < t' → ¬ LinksTo h' i c) :
-    ChunkLinks h' t' := by
+/-- The links of chunks survive a step that keeps every slot in use in use and after which every
+link below the new bound is a link of the same slot below the old bound. -/
+theorem ChunkLinks.back {h h' : Array Slot} {t t' : Nat} (hl : ChunkLinks h t)
+    (hu : ∀ c, Used h t c → Used h' t' c)
+    (hb : ∀ i c, i < t' → LinksTo h' i c → i < t ∧ LinksTo h i c) : ChunkLinks h' t' := by
   refine ⟨fun i c hi hc hli => ?_, fun i j c hi hj h1 hc hli hlj => ?_⟩
-  · by_cases hit : i < t
-    · have := hl.1 i c hit hc ((LinksTo.keep hk hit).mp hli); omega
-    · exact absurd hli (hnew i c (by omega) hi)
-  · by_cases hit : i < t
-    · by_cases hjt : j < t
-      · exact hl.2 i j c hit hjt h1 hc ((LinksTo.keep hk hit).mp hli)
-          ((LinksTo.keep hk hjt).mp hlj)
-      · exact absurd hlj (hnew j c (by omega) hj)
-    · exact absurd hli (hnew i c (by omega) hi)
+  · obtain ⟨hit, hli'⟩ := hb i c hi hli
+    rcases hl.1 i c hit hc hli' with h0 | hc'
+    · exact Or.inl h0
+    · exact Or.inr (hu c hc')
+  · obtain ⟨hit, hli'⟩ := hb i c hi hli
+    obtain ⟨hjt, hlj'⟩ := hb j c hj hlj
+    exact hl.2 i j c hit hjt h1 hc hli' hlj'
 
-/-! ## Allocation -/
+/-- The links of chunks survive `Keep`, an unchanged slot 0, and new slots that link to no slot. -/
+theorem ChunkLinks.keep {φ : LocMap} {h h' : Array Slot} {t t' : Nat} (hl : ChunkLinks h t)
+    (hk : Keep φ h t h') (ht : t ≤ t') (hpos : 1 ≤ t) (h0 : h'[0]! = h[0]!)
+    (hnew : ∀ i c, 1 ≤ i → i < t' → ¬ Used h t i → ¬ LinksTo h' i c) : ChunkLinks h' t' :=
+  hl.back (fun c hc => hk.used hc ht) fun i c hi hli => by
+    by_cases i0 : i = 0
+    · subst i0; exact ⟨hpos, (LinksTo.congr h0).mp hli⟩
+    · by_cases hu : Used h t i
+      · exact ⟨hu.2.1, (LinksTo.keep hk hu).mp hli⟩
+      · exact absurd hli (hnew i c (by omega) hi hu)
+
+/-! ## One allocation -/
+
+/-- An allocation takes a slot of the free list below `top` and keeps `top`, or takes slot `top`
+and advances it. -/
+theorem allocSlot_top_cases {m : Machine} (hm : Inv m) (h : 0 < room m) (kind a b c d : UInt64) :
+    ((allocSlot m kind a b c d).top.toNat = m.top.toNat ∧ Fresh m 0 < m.top.toNat) ∨
+    ((allocSlot m kind a b c d).top.toNat = m.top.toNat + 1 ∧ Fresh m 0 = m.top.toNat) := by
+  rw [allocSlot_top hm h]
+  by_cases hf : m.free = NONE
+  · have hn := hm.nfree_zero hf
+    rw [if_pos hf]
+    refine Or.inr ⟨rfl, ?_⟩
+    rw [fresh_of_le (by omega)]; omega
+  · rw [if_neg hf]
+    exact Or.inl ⟨rfl, fresh_lt_top hm hf⟩
+
+theorem fresh_lt_allocSlot_top {m : Machine} (hm : Inv m) (h : 0 < room m)
+    (kind a b c d : UInt64) : Fresh m 0 < (allocSlot m kind a b c d).top.toNat := by
+  rcases allocSlot_top_cases hm h kind a b c d with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> omega
+
+theorem fresh_lt24 {m : Machine} (hm : Inv m) {q : Nat} (hq : q < room m) : Fresh m q < 2 ^ 24 := by
+  have := fresh_lt_cap hm hq; have := hm.cap_le; omega
+
+/-- An allocation leaves slot 0. -/
+theorem allocSlot_zero {m : Machine} (hm : Inv m) (kind a b c d : UInt64) :
+    (allocSlot m kind a b c d).heap[0]! = m.heap[0]! := by
+  by_cases h : 0 < room m
+  · rw [allocSlot_get hm h, if_neg (show (0 : Nat) ≠ Fresh m 0 by have := fresh_pos hm 0; omega)]
+  · rw [allocSlot_full hm (by omega)]; unfold fail; split <;> rfl
+
+/-- The registers of an allocation that does not run out of space. -/
+theorem allocSlot_regs {m : Machine} (hm : Inv m) (h : 0 < room m) (kind a b c d : UInt64) :
+    (allocSlot m kind a b c d).status = m.status ∧ (allocSlot m kind a b c d).syms = m.syms ∧
+      EvalRegs m (allocSlot m kind a b c d) ∧ (allocSlot m kind a b c d).k = m.k := by
+  rw [allocSlot_ok hm h]; exact ⟨rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+
+/-- An allocation of a slot that links to no slot keeps the links of chunks. -/
+theorem allocSlot_links {m : Machine} (hm : Inv m) (h : 0 < room m) {kind : UInt64}
+    (hks : Plain (kindByte kind)) (a b c d : UInt64) (hl : ChunkLinks m.heap m.top.toNat) :
+    ChunkLinks (allocSlot m kind a b c d).heap (allocSlot m kind a b c d).top.toNat := by
+  refine hl.back (fun c0 hc => (allocSlot_used hm h hks.2.2.2.2 a b c d c0).mpr (Or.inl hc))
+    fun i c0 hi hli => ?_
+  have hget := allocSlot_get hm h kind a b c d i
+  by_cases e : i = Fresh m 0
+  · refine absurd hli (LinksTo.of_plain ?_)
+    rw [hget, if_pos e]; exact hks
+  · rw [if_neg e] at hget
+    refine ⟨?_, (LinksTo.congr hget).mp hli⟩
+    by_contra hn
+    exact e (allocSlot_above hm h kind a b c d (by omega) hi)
+
+/-! ## The invariants after allocations -/
+
+/-- A symbol after a step whose symbols are slots in use before it, with the arena kept, is the
+symbol of the same spelling before it. -/
+theorem SymAt.of_used {φ : LocMap} {h h' : Array Slot} {t t' : Nat} (hk : Keep φ h t h')
+    (ht : t ≤ t')
+    (hwf : ∀ i < t, kindByte (h[i]!).kind = K_SYMBOL →
+      ∃ x, SymAt h t (ref i) i x ∧ ∀ b ∈ x, b < 128)
+    (hold : ∀ i, Used h' t' i → kindByte (h'[i]!).kind = K_SYMBOL → Used h t i)
+    {i : Nat} {x : Sym} (hx : SymAt h' t' (ref i) i x) : SymAt h t (ref i) i x := by
+  have hkb : kindByte (h'[i]!).kind = K_SYMBOL := hx.2.1.kindByte
+  have hu := hold i (hx.1.used (by rw [hkb]; decide)) hkb
+  obtain ⟨x', hx', -⟩ := hwf i hu.2.1 (by rw [← hk.kindByte hu]; exact hkb)
+  have : x' = x := SymObj.unique ⟨i, hx'.keep hk ht⟩ ⟨i, hx⟩
+  rw [← this]; exact hx'
+
+/-- A map that extends `φ` by places that are no bytes, on slots that were not in use and are in
+use after the step, injectively, keeps `MapOk`. -/
+theorem MapOk.grow {φ φ' ψ : LocMap} {h h' : Array Slot} {t t' : Nat} (hφ : MapOk φ h t)
+    (hk : Keep ψ h t h') (ht : t ≤ t') (hsub : φ.Sub φ')
+    (hnew : ∀ l p, φ' l = some p → φ l = none → ∃ i, p.slot = some i ∧ ¬ Used h t i ∧
+      Used h' t' i ∧ ∀ k, p ≠ .byte i k)
+    (hinj : ∀ l l' p, φ' l = some p → φ' l' = some p → φ l = none → φ l' = none → l = l') :
+    MapOk φ' h' t' := by
+  have hold : ∀ l p, φ' l = some p → φ l = some p ∨ φ l = none := fun l p e => by
+    cases e' : φ l with
+    | none => exact Or.inr rfl
+    | some q => rw [hsub l q e'] at e; exact Or.inl (by rw [e])
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro a b p ha hb
+    rcases hold a p ha with ha' | ha' <;> rcases hold b p hb with hb' | hb'
+    · exact hφ.inj a b p ha' hb'
+    · obtain ⟨i, hi, hu, -, -⟩ := hnew b _ hb hb'
+      exact absurd (hφ.below a p i ha' hi) hu
+    · obtain ⟨i, hi, hu, -, -⟩ := hnew a _ ha ha'
+      exact absurd (hφ.below b p i hb' hi) hu
+    · exact hinj a b p ha hb ha' hb'
+  · intro a p i e hp
+    rcases hold a p e with e' | e'
+    · exact hk.used (hφ.below a p i e' hp) ht
+    · obtain ⟨j, hj, -, hu', -⟩ := hnew a _ e e'
+      rw [hp] at hj; cases hj; exact hu'
+  · intro a b i f k ha hb
+    rcases hold b _ hb with hb' | hb'
+    · rcases hold a _ ha with ha' | ha'
+      · exact hφ.sep a b i f k ha' hb'
+      · obtain ⟨j, hj, hu, -, -⟩ := hnew a _ ha ha'
+        have hij : j = i := by simp only [Place.slot, Option.some.injEq] at hj; exact hj.symm
+        rw [hij] at hu
+        exact hu (hφ.below b _ i hb' rfl)
+    · obtain ⟨j, hj, -, -, hnb⟩ := hnew b _ hb hb'
+      have hij : j = i := by simp only [Place.slot, Option.some.injEq] at hj; exact hj.symm
+      rw [hij] at hnb
+      exact hnb k rfl
+  · intro p c hp
+    exact hsub _ _ (hφ.prims p c hp)
+
+/-- The map stays valid on an arena that keeps every slot in use. -/
+theorem MapOk.mono {φ ψ : LocMap} {h h' : Array Slot} {t t' : Nat} (hφ : MapOk φ h t)
+    (hk : Keep ψ h t h') (ht : t ≤ t') : MapOk φ h' t' :=
+  hφ.grow hk ht (fun _ _ e => e) (fun _ _ e e' => by rw [e] at e'; cases e')
+    fun _ _ _ e _ e' => by rw [e] at e'; cases e'
+
+/-- The invariants of evaluation after steps that keep every slot in use and slot 0, allocate
+slots that are no symbols, and extend the map by places on slots that were not in use, each holding
+its location's content. -/
+theorem EvalOk.ext_core {φ φ' : LocMap} {T : TopRel} {m m' : Machine} {s s' : State}
+    (hT : T.Stable) (he : EvalOk φ T m s) (hinv : Inv m') (hlive : m'.status = 0)
+    (ht : m.top.toNat ≤ m'.top.toNat)
+    (hag : ∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!)
+    (h0 : m'.heap[0]! = m.heap[0]!)
+    (hns : ∀ i, NewIn m m' i → kindByte (m'.heap[i]!).kind ≠ K_SYMBOL)
+    (hsy : m'.syms = m.syms) (hlk : ChunkLinks m'.heap m'.top.toNat)
+    (hg : Grows φ φ' m.heap m.top.toNat) (hmap : MapOk φ' m'.heap m'.top.toNat)
+    (hpre : s.store <+: s'.store) (hglob : s'.globals = s.globals)
+    (hnew : ∀ l p, φ' l = some p → φ l = none →
+      l < s'.store.length ∧ PlaceVal φ' m'.heap m'.top.toNat T p (s'.read l) ∧
+      ∀ i, p.slot = some i → ¬ Used m.heap m.top.toNat i)
+    (hold : ∀ l : Nat, l < s.store.length → φ l = none → φ' l = none) :
+    EvalOk φ' T m' s' := by
+  have hk : Keep φ m.heap m.top.toNat m'.heap := keep_of_agree φ hag
+  have hback : ∀ i, Used m'.heap m'.top.toNat i → kindByte (m'.heap[i]!).kind = K_SYMBOL →
+      Used m.heap m.top.toNat i := fun i hu hkb => by
+    by_contra hn; exact hns i ⟨hn, hu⟩ hkb
+  have hsym : ∀ i x, SymAt m'.heap m'.top.toNat (ref i) i x →
+      SymAt m.heap m.top.toNat (ref i) i x :=
+    fun i x hx => SymAt.of_used hk ht he.symsWf hback hx
+  refine ⟨hinv, hlive, hmap, ?_, ?_, ?_, ?_, ?_, ?_, hlk, ?_⟩
+  · exact StoreRep.grow hT he.store hag hg ht he.map hpre
+      fun l p e e' => ⟨(hnew l p e e').1, (hnew l p e e').2.1⟩
+  · exact GlobalsRep.grow he.globals hag hg hsym hglob fun l p e e' => (hnew l p e e').2.2
+  · intro i j x hi hj; exact he.syms i j x (hsym _ _ hi) (hsym _ _ hj)
+  · intro i hi hkb
+    by_cases i0 : i = 0
+    · subst i0
+      rw [h0] at hkb
+      obtain ⟨x, hx, -⟩ := he.symsWf 0 (by have := he.inv.top_pos; omega) hkb
+      exact absurd hx.1.2.1 (by omega)
+    · have hu := hback i ⟨by omega, hi, by rw [hkb]; decide⟩ hkb
+      rw [hag i hu] at hkb
+      obtain ⟨x, hx, hb⟩ := he.symsWf i hu.2.1 hkb
+      exact ⟨x, hx.keep hk ht, hb⟩
+  · rw [hsy]; exact he.chain.keep hk ht hback
+  · exact he.fresh.grow hk ht hpre hglob hold
+  · exact Unassigned.grow he.unassigned hk hsym hpre hglob
 
 theorem State.alloc_prefix (s : State) (v : Val) : s.store <+: (s.alloc v).2.store :=
   ⟨[v], rfl⟩
@@ -291,92 +517,72 @@ theorem State.alloc_read (s : State) (v : Val) : (s.alloc v).2.read s.store.leng
   show (s.store ++ [v]).getD s.store.length .undefined = v
   simp
 
-/-- The symbols of the arena after an allocation of a slot that is no symbol are those before. -/
-theorem symAt_alloc {m : Machine} (hm : Inv m) (h : m.top < m.cap) {kind a b c d : UInt64}
-    (hks : kindByte kind ≠ K_SYMBOL)
-    (hwf : ∀ i < m.top.toNat, kindByte (m.heap[i]!).kind = K_SYMBOL →
-      ∃ x, SymAt m.heap m.top.toNat (ref i) i x ∧ ∀ b ∈ x, b < 128)
-    {i : Nat} {x : Sym}
-    (hx : SymAt (allocSlot m kind a b c d).heap (m.top.toNat + 1) (ref i) i x) :
-    SymAt m.heap m.top.toNat (ref i) i x := by
-  have hit : i < m.top.toNat + 1 := hx.1.2.2.1
-  have hkind := hx.2.1
-  have hne : i ≠ m.top.toNat := by
-    rintro rfl
-    rw [allocSlot_get hm h, if_pos rfl] at hkind
-    have hk' : kind = mkKind K_SYMBOL (kwCode x) 0 := hkind
-    exact hks (by rw [hk']; exact kindByte_symbol _ (kwCode_lt x))
-  have hlt : i < m.top.toNat := by omega
-  have hold : (allocSlot m kind a b c d).heap[i]! = m.heap[i]! := allocSlot_get_lt hm _ _ _ _ _ hlt
-  obtain ⟨x', hx', -⟩ := hwf i hlt (by rw [← hold, hkind]; exact kindByte_symbol _ (kwCode_lt x))
-  have hk := keep_alloc (fun _ => none) hm kind a b c d
-  have hx'' : SymAt (allocSlot m kind a b c d).heap (m.top.toNat + 1) (ref i) i x' :=
-    hx'.keep hk (by omega)
-  have : x' = x := SymObj.unique ⟨i, hx''⟩ ⟨i, hx⟩
-  rw [← this]; exact hx'
+/-- A location of the store's length has no place. -/
+theorem StoreRep.none_of_ge {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {s : State}
+    (hs : StoreRep φ h t T s) {l : Loc} (hl : s.store.length ≤ l) : φ l = none := by
+  cases e : φ l with
+  | none => rfl
+  | some q => exact absurd (Nat.lt_of_lt_of_le (hs _ q e).1 hl) (Nat.lt_irrefl _)
+
+/-- The arena of one allocation keeps the invariants of the arena with any map: the shape, the
+slots in use, slot 0, the allocated slot that is no symbol, and the links of chunks. -/
+theorem allocSlot_core {m : Machine} (hm : Inv m) (h : 0 < room m) {kind : UInt64}
+    (hks : Plain (kindByte kind)) (hmk : kind &&& MARKED = 0) (a b c d : UInt64) :
+    Inv (allocSlot m kind a b c d) ∧
+    m.top.toNat ≤ (allocSlot m kind a b c d).top.toNat ∧
+    (∀ i, Used m.heap m.top.toNat i → (allocSlot m kind a b c d).heap[i]! = m.heap[i]!) ∧
+    (allocSlot m kind a b c d).heap[0]! = m.heap[0]! ∧
+    (∀ i, NewIn m (allocSlot m kind a b c d) i →
+      i = Fresh m 0 ∧ kindByte ((allocSlot m kind a b c d).heap[i]!).kind = kindByte kind) ∧
+    Used (allocSlot m kind a b c d).heap (allocSlot m kind a b c d).top.toNat (Fresh m 0) := by
+  refine ⟨allocSlot_inv hm hmk a b c d, allocSlot_top_le hm _ _ _ _ _,
+    fun i hi => allocSlot_get_used hm _ _ _ _ _ hi, allocSlot_zero hm _ _ _ _ _,
+    fun i hi => ?_, (allocSlot_used hm h hks.2.2.2.2 a b c d _).mpr (Or.inr rfl)⟩
+  rcases (allocSlot_used hm h hks.2.2.2.2 a b c d i).mp hi.2 with hu | e
+  · exact absurd hu hi.1
+  · refine ⟨e, ?_⟩
+    rw [allocSlot_get hm h, if_pos e]
 
 /-- An allocation of a slot that is no symbol, with one fresh location whose place lies on the new
 slot, keeps the invariants of evaluation. -/
 theorem EvalOk.alloc {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT : T.Stable)
-    (he : EvalOk φ T m s) (h : m.top < m.cap) (kind a b c d : UInt64)
-    (hks : Plain (kindByte kind)) {p : Place} (hp : p.slot = some m.top.toNat) {v : Val}
-    (hv : PlaceVal (φ.set s.store.length p) (allocSlot m kind a b c d).heap (m.top.toNat + 1) T
-      p v) :
+    (he : EvalOk φ T m s) (h : 0 < room m) (kind a b c d : UInt64)
+    (hks : Plain (kindByte kind)) {p : Place} (hp : p.slot = some (Fresh m 0)) {v : Val}
+    (hv : PlaceVal (φ.set s.store.length p) (allocSlot m kind a b c d).heap
+      (allocSlot m kind a b c d).top.toNat T p v)
+    (hmk : kind &&& MARKED = 0 := by decide) :
     EvalOk (φ.set s.store.length p) T (allocSlot m kind a b c d) (s.alloc v).2 := by
   have hm := he.inv
-  have htop := allocSlot_top hm h kind a b c d
-  have hag : ∀ i < m.top.toNat, (allocSlot m kind a b c d).heap[i]! = m.heap[i]! :=
-    fun i hi => allocSlot_get_lt hm _ _ _ _ _ hi
-  have hlen : φ s.store.length = none := by
-    cases e : φ s.store.length with
-    | none => rfl
-    | some q => exact absurd (he.store _ q e).1 (Nat.lt_irrefl _)
-  have hg : Grows φ (φ.set s.store.length p) m.heap m.top.toNat :=
-    Grows.set_fresh hlen hp le_rfl
-  have hnew : ∀ l q, φ.set s.store.length p l = some q → φ l = none → l = s.store.length ∧ q = p :=
-    fun l q e e' => by
-      unfold LocMap.set at e
-      by_cases hl : l = s.store.length
-      · rw [if_pos hl] at e; exact ⟨hl, (Option.some.inj e).symm⟩
-      · rw [if_neg hl] at e; rw [e] at e'; cases e'
-  have hsym := fun {i x}
-      (hx : SymAt (allocSlot m kind a b c d).heap (m.top.toNat + 1) (ref i) i x) =>
-    symAt_alloc hm h hks.1 he.symsWf hx
-  have hka := keep_alloc (fun _ => none) hm kind a b c d
-  refine ⟨allocSlot_inv hm _ _ _ _ _, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [allocSlot_ok hm.free h]; exact he.live
-  · rw [htop]; exact he.map.set_fresh (by omega) hlen hp le_rfl (by omega)
-  · rw [htop]
-    refine StoreRep.grow hT he.store hag hg (by omega) he.map (State.alloc_prefix s v) ?_
-    intro l q e e'
+  obtain ⟨hinv, ht, hag, h0, hns, hFu⟩ := allocSlot_core hm h hks hmk a b c d
+  obtain ⟨hst, hsy, -, -⟩ := allocSlot_regs hm h kind a b c d
+  have hlen : φ s.store.length = none := he.store.none_of_ge le_rfl
+  have hnew : ∀ l q, φ.set s.store.length p l = some q → φ l = none →
+      l = s.store.length ∧ q = p := fun l q e e' => by
+    unfold LocMap.set at e
+    by_cases hl : l = s.store.length
+    · rw [if_pos hl] at e; exact ⟨hl, (Option.some.inj e).symm⟩
+    · rw [if_neg hl] at e; rw [e] at e'; cases e'
+  have hnb : ∀ k, p ≠ .byte (Fresh m 0) k := by
+    rintro k rfl
+    obtain ⟨_, _, _, _, hkc, _⟩ := hv
+    rw [allocSlot_get hm h, if_pos rfl] at hkc
+    exact hks.2.2.2.1 hkc
+  refine EvalOk.ext_core hT he hinv (by rw [hst]; exact he.live) ht hag h0
+    (fun i hi => by rw [(hns i hi).2]; exact hks.1) hsy (allocSlot_links hm h hks a b c d he.links)
+    (Grows.set_fresh hlen hp (fresh_not_used hm 0))
+    (he.map.grow (keep_of_agree φ hag) ht (LocMap.set_sub hlen p)
+      (fun l q e e' => by
+        obtain ⟨rfl, rfl⟩ := hnew l q e e'
+        exact ⟨Fresh m 0, hp, fresh_not_used hm 0, hFu, hnb⟩)
+      fun l l' q e e' h1 h2 => by rw [(hnew l q e h1).1, (hnew l' q e' h2).1])
+    (State.alloc_prefix s v) rfl ?_ ?_
+  · intro l q e e'
     obtain ⟨rfl, rfl⟩ := hnew l q e e'
-    exact ⟨by show _ < (s.store ++ [v]).length; simp, by rw [State.alloc_read]; exact hv⟩
-  · rw [htop]
-    refine GlobalsRep.grow he.globals hag hg (fun i x hx => hsym hx) rfl ?_
-    intro l q e e' i hi
-    obtain ⟨rfl, rfl⟩ := hnew l q e e'
-    rw [hp] at hi; cases hi; exact le_rfl
-  · rw [htop]
-    intro i j x hi hj
-    exact he.syms i j x (hsym hi) (hsym hj)
-  · rw [htop]
-    intro i hi hk
-    have hne : i ≠ m.top.toNat := by
-      rintro rfl
-      rw [allocSlot_get hm h, if_pos rfl] at hk; exact hks.1 hk
-    have hlt : i < m.top.toNat := by omega
-    rw [hag i hlt] at hk
-    obtain ⟨x, hx, hb⟩ := he.symsWf i hlt hk
-    exact ⟨x, hx.keep hka (by omega), hb⟩
-  · rw [htop, show (allocSlot m kind a b c d).syms = m.syms by rw [allocSlot_ok hm.free h]]
-    exact he.chain.keep hka (by omega) fun i h1 h2 => by
-      rw [show i = m.top.toNat by omega, allocSlot_get hm h, ite_eq_left rfl]; exact hks.1
-  · rw [htop]
-    exact he.fresh.grow hka (by omega) (State.alloc_prefix s v) rfl fun l hl hn => by
-      unfold LocMap.set; rw [ite_eq_right (show l ≠ s.store.length by omega)]; exact hn
-  · rw [htop]
-    exact he.links.keep hka (by omega) fun i c h1 h2 => LinksTo.of_plain (by
-      rw [show i = m.top.toNat by omega, allocSlot_get hm h, ite_eq_left rfl]; exact hks)
+    refine ⟨by show _ < (s.store ++ [v]).length; simp, by rw [State.alloc_read]; exact hv,
+      fun i hi => ?_⟩
+    rw [hp] at hi; cases hi; exact fresh_not_used hm 0
+  · intro l hl hn
+    unfold LocMap.set; rw [if_neg (show l ≠ s.store.length by omega)]; exact hn
 
 /-- A `lambda` expression evaluates to a fresh closure of the current environment (§4.1.4), whose
 identity is the new closure slot. -/
@@ -391,13 +597,12 @@ theorem eval_lam (names : Array UInt64) (src : LeanExe.Bytes)
           (.eval (.lam fs r body last) ρ k s)) := by
   obtain ⟨hmode, hcode, henv, hk, he⟩ := hc
   have hcode0 := hcode
-  obtain ⟨lo, hi, _, hhi, hcr⟩ := hcode0
+  obtain ⟨N, _, hcr⟩ := hcode0
   cases hcr with
   | @lam _ _ i _ _ _ _ hat _ _ _ _ =>
-    have hi24 : i < 2 ^ 61 := by have := hat.2.2.2.2.1; omega
+    have hi24 : i < 2 ^ 61 := by have := hat.2.2.2.1; omega
     have hslot : slotAt m.heap m.x = m.heap[i]! := by rw [hat.1]; exact slotAt_ref _ hi24
-    have hsub : subOf (m.heap[i]!).kind = C_LAMBDA := by
-      exact hat.sub_eq
+    have hsub : subOf (m.heap[i]!).kind = C_LAMBDA := hat.sub_eq
     have hstep : evalStep m = returnVal (allocSlot m (mkKind K_CLOSURE 0 0) m.x m.env 0 0)
         (allocSlot m (mkKind K_CLOSURE 0 0) m.x m.env 0 0).val := by
       unfold evalStep; simp only [hslot, hsub]; simp [C_CONST, C_LREF, C_GREF, C_APP, C_LAMBDA]
@@ -405,57 +610,51 @@ theorem eval_lam (names : Array UInt64) (src : LeanExe.Bytes)
     rw [step_EVAL names src hmode, hstep]
     have hm := he.inv
     have hsc : stepCost pc (.eval (.lam fs r body last) ρ k s) = 8 := rfl
-    by_cases h : m.top < m.cap
-    · have hlenφ : φ s.store.length = none := by
-        cases e : φ s.store.length with
-        | none => rfl
-        | some q => exact absurd (he.store _ q e).1 (Nat.lt_irrefl _)
+    by_cases h : 0 < room m
+    · have hlenφ : φ s.store.length = none := he.store.none_of_ge le_rfl
       have hg := Grows.set_fresh (h := m.heap) (t := m.top.toNat) hlenφ
-        (p := .obj m.top.toNat) rfl le_rfl
-      have hka := keep_alloc (φ.set s.store.length (.obj m.top.toNat)) hm (mkKind K_CLOSURE 0 0)
+        (p := .obj (Fresh m 0)) rfl (fresh_not_used hm 0)
+      have hka := keep_alloc (φ.set s.store.length (.obj (Fresh m 0))) hm (mkKind K_CLOSURE 0 0)
         m.x m.env 0 0
-      have htop := allocSlot_top hm h (mkKind K_CLOSURE 0 0) m.x m.env 0 0
+      have htop := allocSlot_top_le hm (mkKind K_CLOSURE 0 0) m.x m.env 0 0
       have hev := EvalOk.alloc hT he h (mkKind K_CLOSURE 0 0) m.x m.env 0 0 (by decide)
-        (p := .obj m.top.toNat) rfl (v := .unspecified) trivial
+        (p := .obj (Fresh m 0)) rfl (v := .unspecified) trivial
       have hT' : ∀ w pending rest, T φ m.heap m.top.toNat w pending rest →
-          T (φ.set s.store.length (.obj m.top.toNat))
-            (allocSlot m (mkKind K_CLOSURE 0 0) m.x m.env 0 0).heap (m.top.toNat + 1) w pending
-            rest := fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hka hg (by omega) hr
-      have hslot' := allocSlot_get hm h (mkKind K_CLOSURE 0 0) m.x m.env 0 0 m.top.toNat
+          T (φ.set s.store.length (.obj (Fresh m 0)))
+            (allocSlot m (mkKind K_CLOSURE 0 0) m.x m.env 0 0).heap
+            (allocSlot m (mkKind K_CLOSURE 0 0) m.x m.env 0 0).top.toNat w pending rest :=
+        fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hka hg htop hr
+      have hslot' := allocSlot_get hm h (mkKind K_CLOSURE 0 0) m.x m.env 0 0 (Fresh m 0)
       rw [if_pos rfl] at hslot'
-      refine ⟨φ.set s.store.length (.obj m.top.toNat), hg, hka, ?_, Or.inr ⟨?_, ?_⟩⟩
+      have hFt := fresh_lt_allocSlot_top hm h (mkKind K_CLOSURE 0 0) m.x m.env 0 0
+      have hF24 : Fresh m 0 < 2 ^ 24 := fresh_lt24 hm h
+      refine ⟨φ.set s.store.length (.obj (Fresh m 0)), hg, hka, ?_, Or.inr ⟨?_, ?_⟩⟩
       · show EvalRegs m { allocSlot m _ _ _ _ _ with val := _, mode := RETURN }
-        rw [allocSlot_ok hm.free h]; exact ⟨rfl, rfl, rfl, rfl⟩
+        rw [allocSlot_ok hm h]; exact ⟨rfl, rfl, rfl, rfl⟩
       · refine ⟨rfl, ?_, ?_, ?_⟩
         · show ValRep _ (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat T
             (allocSlot m _ _ _ _ _).val _
-          rw [htop, allocSlot_val hm h]
-          have hlt : m.top.toNat < 2 ^ 24 := by
-            have := hm.top_le; have := hm.cap_le
-            have : m.top.toNat < m.cap.toNat := h
-            omega
-          refine .closure ⟨rfl, hm.top_pos, by omega, hlt⟩ (by rw [hslot']) ?_ ?_ ?_
+          rw [allocSlot_val hm h]
+          refine .closure ⟨rfl, fresh_pos hm 0, hFt, hF24⟩ (by rw [hslot']) ?_ ?_ ?_
           · show φ.set s.store.length _ s.store.length = _
             unfold LocMap.set; rw [if_pos rfl]
           · rw [hslot']
-            exact hcode.keep hka hg.1 (by omega)
+            exact hcode.keep hka hg.1 htop
           · rw [hslot']
-            exact henv.keep hka hg.1 (by omega)
+            exact henv.keep hka hg.1 htop
         · show KontRep _ (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat T
             (allocSlot m _ _ _ _ _).k k
-          rw [htop, show (allocSlot m (mkKind K_CLOSURE 0 0) m.x m.env 0 0).k = m.k by
-            rw [allocSlot_ok hm.free h]]
-          exact hk.keep hT' hka hg (by omega)
+          rw [(allocSlot_regs hm h (mkKind K_CLOSURE 0 0) m.x m.env 0 0).2.2.2]
+          exact hk.keep hT' hka hg htop
         · exact hev.of_regs _ _
-      · show (allocSlot m (mkKind K_CLOSURE 0 0) m.x m.env 0 0).top.toNat ≤ _
-        rw [htop, hsc]; omega
+      · show room m ≤ room (allocSlot m (mkKind K_CLOSURE 0 0) m.x m.env 0 0) + _
+        rw [allocSlot_room hm h, hsc]; omega
     · have hf : allocSlot m (mkKind K_CLOSURE 0 0) m.x m.env 0 0 =
           { m with status := S_SPACE, detail := 0, mode := DONE } := by
-        rw [allocSlot_full hm.free h, fail_eq he.live]
+        rw [allocSlot_full hm (by omega), fail_eq he.live]
       rw [hf]
       refine ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
         Or.inl ⟨rfl, ?_⟩⟩
-      have : ¬ m.top.toNat < m.cap.toNat := h
       rw [hsc]; omega
 
 /-! ## Variables -/
@@ -506,7 +705,7 @@ theorem stepEnd_error {pc : Prim → List Val → State → Nat} {T : TopRel} {�
     fail_eq he.live _ _
   rw [hf]
   exact ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
-    Or.inr ⟨⟨rfl, hd⟩, by show m.top.toNat ≤ _; omega⟩⟩
+    Or.inr ⟨⟨rfl, hd⟩, by show room m ≤ room m + _; omega⟩⟩
 
 theorem step_var (x : Var) (ρ : Env) (k : List Frame) (s : State) :
     Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum (.eval (.var x) ρ k s) =
@@ -545,15 +744,14 @@ theorem eval_var (names : Array UInt64) (src : LeanExe.Bytes)
       StepEnd pc T φ m m' (.eval (.var x) ρ k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.eval (.var x) ρ k s)) := by
-  obtain ⟨hmode, ⟨lo, hi, hlohi, hhi, hcode⟩, henv, hk, he⟩ := hc
+  obtain ⟨hmode, ⟨N, _, hcode⟩, henv, hk, he⟩ := hc
   refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_EVAL names src hmode, step_var]
   cases hcode with
   | @lref _ _ i _ n hat ha hn24 hsi =>
-    have hi24 : i < 2 ^ 61 := by have := hat.2.2.2.2.1; omega
+    have hi24 : i < 2 ^ 61 := by have := hat.2.2.2.1; omega
     have hslot : slotAt m.heap m.x = m.heap[i]! := by rw [hat.1]; exact slotAt_ref _ hi24
-    have hsub : subOf (m.heap[i]!).kind = C_LREF := by
-      exact hat.sub_eq
+    have hsub : subOf (m.heap[i]!).kind = C_LREF := hat.sub_eq
     obtain ⟨j, l, hcell, hlk, hpl, _, hjt, hj24⟩ := henv.cellAt hn24 hsi
     have hfa : fa m.heap (cellAt m.heap m.env (m.heap[i]!).a) = (m.heap[j]!).a := by
       rw [ha, hcell]; unfold fa; rw [slotAt_ref _ (by omega)]
@@ -567,15 +765,11 @@ theorem eval_var (names : Array UInt64) (src : LeanExe.Bytes)
     exact stepEnd_read hk he (he.store l _ hpl).2 (fun hu => by simp only [hu])
       (fun hu => by split <;> simp_all)
   | @gref _ _ i y hat hsym hsi =>
-    have hi24 : i < 2 ^ 61 := by have := hat.2.2.2.2.1; omega
+    have hi24 : i < 2 ^ 61 := by have := hat.2.2.2.1; omega
     have hslot : slotAt m.heap m.x = m.heap[i]! := by rw [hat.1]; exact slotAt_ref _ hi24
-    have hsub : subOf (m.heap[i]!).kind = C_GREF := by
-      exact hat.sub_eq
+    have hsub : subOf (m.heap[i]!).kind = C_GREF := hat.sub_eq
     obtain ⟨j, hj⟩ := hsym
-    have hjt' : SymAt m.heap m.top.toNat (m.heap[i]!).a j y :=
-      hj.keep (Keep.refl (fun _ => none) m.heap lo) (t' := m.top.toNat)
-        (by have := hat.2.2.1; have := hat.2.2.2.1; omega)
-    have hjt : SymAt m.heap m.top.toNat (ref j) j y := by rw [← hj.1.1]; exact hjt'
+    have hjt : SymAt m.heap m.top.toNat (ref j) j y := by rw [← hj.1.1]; exact hj
     have hfb : fb m.heap (m.heap[i]!).a = (m.heap[j]!).b := by
       rw [hj.1.1]; unfold fb; rw [slotAt_ref _ hj.1.lt]
     have hlk : ρ.lookup (.id y) = none := by

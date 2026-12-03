@@ -9,14 +9,15 @@ public import Demos.Scheme.Refinement.StrBase
 
 `make-vector` and `vector` allocate the chunks of a fresh mutable vector from the last to the
 first, each flagged and linked to the chunk allocated before it, and then the header, as
-`listToVector` does.  `StrVec.EvalOk.freshVec` places the reference's identity of the vector on the
-header and the element locations on the chunks' payload fields.  `vector->list` allocates a fresh
-mutable pair for each element from the first and links each to the next, and `StrVec.EvalOk.ofFwd`
-places the locations of the reference's list, whose pairs `listTail` allocates from the last
-element.  `vector-ref` and `vector-set!` walk the chunk list to the chunk of the index, and
-`vector-set!` writes a payload field of a mutable vector's chunk, the place of the element's
-location.  `vector->list` and `vector` allocate without a check of the free slots first, and a
-failed allocation ends the call out of space, as `StrVec.space` states. -/
+`listToVector` does, at the slots of the next allocations (`Fresh`), the free list's first.
+`StrVec.EvalOk.freshVec` places the reference's identity of the vector on the header and the
+element locations on the chunks' payload fields.  `vector->list` allocates a fresh mutable pair
+for each element from the first and links each to the next, and `StrVec.EvalOk.ofFwd` places the
+locations of the reference's list, whose pairs `listTail` allocates from the last element.
+`vector-ref` and `vector-set!` walk the chunk list to the chunk of the index, and `vector-set!`
+writes a payload field of a mutable vector's chunk, the place of the element's location.
+`vector->list` and `vector` allocate without a check of the free slots first, and a failed
+allocation ends the call out of space, as `StrVec.space` states. -/
 
 namespace Demos.Scheme.Refinement
 
@@ -28,12 +29,12 @@ namespace StrVec
 
 /-! ## Out of space -/
 
-/-- A call that ends out of space when the arena lacks the rule's cost in free slots, with the
+/-- A call that ends out of space when fewer slots than the rule's cost are free, with the
 registers of `EvalRegs` unchanged. -/
 theorem space {pc : Prim → List Val → State → Nat} {T : TopRel} {src : LeanExe.Bytes}
     {φ : LocMap} {m m' : Machine} {c : Config} {w : Demos.Scheme.Semantics.Ports.World}
     {r : Config × Demos.Scheme.Semantics.Ports.World} (hst : m'.status = S_SPACE)
-    (hr : EvalRegs m m') (hcap : m.cap.toNat < m.top.toNat + stepCost pc c) :
+    (hr : EvalRegs m m') (hcap : room m < stepCost pc c) :
     StepEndIO pc T src φ m m' c w r := by
   obtain ⟨h1, h2, h3, h4⟩ := hr
   have h5 := h4
@@ -197,132 +198,157 @@ theorem elem_val {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {s : Stat
 /-- The kind word of a mutable vector's chunk. -/
 abbrev VCHM : UInt64 := mkKind K_CHUNK CH_VALUES 0 ||| MUTABLE
 
-/-- The chunk at slot `t + q` of a fresh vector of `C` chunks, the `q`-th that the machine
-allocates, from the last chunk: it links to the chunk allocated before it and holds the words of
-the elements of chunk `C - 1 - q`, the word `e j` for element `j`. -/
-def vecChunk (t C : Nat) (e : Nat → UInt64) (q : Nat) : Slot :=
-  ⟨VCHM, if q = 0 then NONE else ref (t + q - 1), e (3 * (C - 1 - q)), e (3 * (C - 1 - q) + 1),
-    e (3 * (C - 1 - q) + 2)⟩
+/-- The machine has at most `2 ^ 24` free slots. -/
+theorem room_le24 {m : Machine} (hm : Inv m) : room m ≤ 2 ^ 24 := by
+  have := hm.nfree_le; have := hm.top_le; have := hm.cap_le; unfold room; omega
 
-/-- The header of a fresh vector of `n` elements after its `C` chunks: the machine extends `m`
-with the chunks from the allocation index `t` and the header at `t + C`, whose reference becomes
-the value. -/
-theorem header_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {n : Nat} {e : Nat → UInt64}
-    {H : Array Slot} {T V : UInt64} (hT : T.toNat = m.top.toNat + (n + 2) / 3)
-    (hTc : T.toNat < m.cap.toNat) (hHs : H.size = m.heap.size)
-    (hag : ∀ x < m.top.toNat, H[x]! = m.heap[x]!)
-    (hq : ∀ q < (n + 2) / 3, H[m.top.toNat + q]! = vecChunk m.top.toNat ((n + 2) / 3) e q) :
-    let M := allocSlot { m with heap := H, top := T, val := V } VECM (UInt64.ofNat n)
-      (if (n + 2) / 3 = 0 then NONE else ref (m.top.toNat + (n + 2) / 3 - 1)) 0 0
-    Ext m M ∧ M.k = m.k ∧ M.top.toNat = m.top.toNat + (n + 2) / 3 + 1 ∧
-      M.val = ref (m.top.toNat + (n + 2) / 3) ∧
-      M.heap[m.top.toNat + (n + 2) / 3]! = ⟨VECM, UInt64.ofNat n,
-        if (n + 2) / 3 = 0 then NONE else ref (m.top.toNat + (n + 2) / 3 - 1), 0, 0⟩ ∧
-      ∀ q < (n + 2) / 3, M.heap[m.top.toNat + q]! = vecChunk m.top.toNat ((n + 2) / 3) e q := by
+/-- The chunk at the slot of allocation `q` from `m` of a fresh vector of `C` chunks, from the last
+chunk: it links to the chunk allocated before it and holds the words of the elements of chunk
+`C - 1 - q`, the word `e j` for element `j`. -/
+def vecChunk (m : Machine) (C : Nat) (e : Nat → UInt64) (q : Nat) : Slot :=
+  ⟨VCHM, if q = 0 then NONE else ref (Fresh m (q - 1)), e (3 * (C - 1 - q)),
+    e (3 * (C - 1 - q) + 1), e (3 * (C - 1 - q) + 2)⟩
+
+/-- The header of a fresh vector of `n` elements after its `C` chunks, which the first `C`
+allocations from `m` took: the machine extends `m` with the chunks and the header at the slot of
+allocation `C`, whose reference becomes the value. -/
+theorem header_spec {m M0 : Machine} (hm : Inv m) (hl : m.status = 0) {n C : Nat}
+    {e : Nat → UInt64} (hM0 : Inv M0) (hreg : SameRegs m M0) (hal : Allocs m M0 C)
+    (hroom : C < room m) (hq : ∀ q < C, M0.heap[Fresh m q]! = vecChunk m C e q) :
+    let M := allocSlot M0 VECM (UInt64.ofNat n) (if C = 0 then NONE else ref (Fresh m (C - 1))) 0 0
+    Ext m M ∧ M.k = m.k ∧ Allocs m M (C + 1) ∧ M.val = ref (Fresh m C) ∧
+      M.heap[Fresh m C]! = ⟨VECM, UInt64.ofNat n, if C = 0 then NONE else ref (Fresh m (C - 1)),
+        0, 0⟩ ∧
+      ∀ q < C, M.heap[Fresh m q]! = vecChunk m C e q := by
   intro M
-  have hcap := hm.cap_le
-  have hsize := hm.size
-  have hlt' : ({ m with heap := H, top := T, val := V } : Machine).top <
-      ({ m with heap := H, top := T, val := V } : Machine).cap := hTc
-  have hM : M = allocSlot { m with heap := H, top := T, val := V } VECM (UInt64.ofNat n)
-      (if (n + 2) / 3 = 0 then NONE else ref (m.top.toNat + (n + 2) / 3 - 1)) 0 0 := rfl
-  rw [allocSlot_ok (m := { m with heap := H, top := T, val := V }) hm.free hlt'] at hM
-  have hT1 : (T + 1).toNat = T.toNat + 1 := by
-    rw [UInt64.toNat_add, show (1 : UInt64).toNat = 1 from rfl, Nat.mod_eq_of_lt (by omega)]
-  have hsz : T.toNat < H.size := by rw [hHs, hsize]; omega
-  rw [hM]
-  refine ⟨⟨⟨by simp [hHs, hsize], hcap, by show 1 ≤ (T + 1).toNat; omega,
-      by show (T + 1).toNat ≤ max m.cap.toNat 1; omega, hm.out_size, hm.len_le,
-      hm.outCap_le, hm.free, hm.nfree⟩, hl, by show _ ≤ (T + 1).toNat; omega, ?_, ?_,
-      ⟨rfl, rfl, rfl, rfl⟩,
-      rfl, ?_⟩, rfl, by show (T + 1).toNat = _; omega, ?_, ?_, ?_⟩
-  · intro x hx; show (H.set! _ _)[x]! = _
-    rw [set_get hsz, ite_eq_right (by omega), hag x hx]
-  · intro x hx hx'
-    change x < (T + 1).toNat at hx'
-    show kindByte ((H.set! _ _)[x]!).kind ≠ K_SYMBOL
-    rw [set_get hsz]
-    by_cases e' : x = T.toNat
-    · rw [ite_eq_left e']; show kindByte VECM ≠ K_SYMBOL; decide
-    · rw [ite_eq_right e', show x = m.top.toNat + (x - m.top.toNat) by omega, hq _ (by omega)]
-      show kindByte VCHM ≠ K_SYMBOL; decide
-  · intro hlk
-    show ChunkLinks (H.set! _ _) (T + 1).toNat
-    rw [hT1, show T.toNat + 1 = m.top.toNat + (n + 2) / 3 + 1 by omega]
-    refine ChunkLinks.vector hlk (fun x hx => ?_) (by omega) (fun q hq' => ?_) ?_
-    · rw [set_get hsz, ite_eq_right (by omega), hag x hx]
-    · rw [set_get hsz, ite_eq_right (by omega), hq q hq']
-      exact ⟨by show kindByte VCHM = K_CHUNK; decide, rfl⟩
-    · rw [set_get hsz, ite_eq_left (by omega)]
-      exact ⟨by show kindByte VECM = K_VECTOR; decide, rfl⟩
-  · show mkRef T = _; rw [mkRef_eq_ref (by omega), hT]
-  · show (H.set! _ _)[_]! = _
-    rw [set_get hsz, ite_eq_left hT.symm]
-  · intro q hq'
-    show (H.set! _ _)[_]! = _
-    rw [set_get hsz, ite_eq_right (by omega), hq q hq']
+  have hr : 0 < room M0 := by have := hal.spent; omega
+  have hF : Fresh M0 0 = Fresh m C := by rw [hal.fresh 0, Nat.zero_add]
+  have hget : ∀ x, M.heap[x]! = if x = Fresh m C then
+      (⟨VECM, UInt64.ofNat n, if C = 0 then NONE else ref (Fresh m (C - 1)), 0, 0⟩ : Slot)
+      else M0.heap[x]! := by
+    intro x; show (allocSlot M0 _ _ _ _ _).heap[x]! = _; rw [allocSlot_get hM0 hr, hF]
+  have hA : Allocs m M (C + 1) := hal.step hM0 hr _ _ _ _ _
+  have hreg' : SameRegs m M := hreg.alloc hM0 hr _ _ _ _ _
+  have hinv : Inv M := allocSlot_inv hM0 (by decide) _ _ _ _
+  have hhd : M.heap[Fresh m C]! =
+      ⟨VECM, UInt64.ofNat n, if C = 0 then NONE else ref (Fresh m (C - 1)), 0, 0⟩ := by
+    rw [hget, ite_eq_left rfl]
+  have hch : ∀ q < C, M.heap[Fresh m q]! = vecChunk m C e q := fun q hq' => by
+    rw [hget, ite_eq_right (fun h => by have := fresh_inj hm h; omega), hq q hq']
+  have hkind : ∀ q < C + 1, kindByte (M.heap[Fresh m q]!).kind = K_VECTOR ∨
+      kindByte (M.heap[Fresh m q]!).kind = K_CHUNK := by
+    intro q hq'
+    by_cases e1 : q = C
+    · rw [e1, hhd]; exact Or.inl (by show kindByte VECM = K_VECTOR; decide)
+    · rw [hch q (by omega)]; exact Or.inr (by show kindByte VCHM = K_CHUNK; decide)
+  have hlt61 : ∀ q < C, Fresh m q < 2 ^ 61 := fun q hq' => by
+    have := fresh_lt24 hm (show q < room m by omega); omega
+  have hnew : ∀ q < C + 1, ∀ c, c < 2 ^ 61 → LinksTo M.heap (Fresh m q) c →
+      c = 0 ∨ (1 ≤ q ∧ c = Fresh m (q - 1)) := by
+    intro q hq' c hc hli
+    have hw : ∀ w : UInt64, w = (if q = 0 then NONE else ref (Fresh m (q - 1))) → w = ref c →
+        c = 0 ∨ (1 ≤ q ∧ c = Fresh m (q - 1)) := by
+      intro w hw e1
+      by_cases hq0 : q = 0
+      · rw [ite_eq_left hq0] at hw; rw [hw] at e1
+        exact Or.inl ((ref_inj (by decide : (0 : Nat) < 2 ^ 61) hc).mp e1).symm
+      · rw [ite_eq_right hq0] at hw; rw [hw] at e1
+        exact Or.inr ⟨by omega, ((ref_inj (hlt61 (q - 1) (by omega)) hc).mp e1).symm⟩
+    by_cases e1 : q = C
+    · rw [e1] at hli
+      rcases hli with ⟨_, hb⟩ | ⟨hkb, _⟩
+      · rw [hhd] at hb; exact hw _ (by rw [e1]) hb
+      · rw [hhd] at hkb; exact absurd hkb (by show kindByte VECM ≠ K_CHUNK; decide)
+    · rcases hli with ⟨hkb | hkb, _⟩ | ⟨_, ha⟩
+      · rw [hch q (by omega)] at hkb
+        exact absurd hkb (by show kindByte VCHM ≠ K_STRING; decide)
+      · rw [hch q (by omega)] at hkb
+        exact absurd hkb (by show kindByte VCHM ≠ K_VECTOR; decide)
+      · rw [hch q (by omega)] at ha; exact hw _ rfl ha
+  refine ⟨⟨hinv, by rw [hreg'.status]; exact hl, hA.top, fun i hi => hA.used hm hi, hA.zero hm,
+      fun i hi => ?_, hreg'.evalRegs, hreg'.syms, fun hlk => Allocs.chunkLinks hm hA hlk hnew
+        fun q hq' => by rcases hkind q hq' with e1 | e1 <;> rw [e1] <;> decide⟩,
+    hreg'.k, hA, by show (allocSlot M0 _ _ _ _ _).val = _; rw [allocSlot_val hM0 hr, hF], hhd, hch⟩
+  obtain ⟨q, hq', rfl⟩ := hA.newIn hi
+  rcases hkind q hq' with e1 | e1 <;> rw [e1] <;> decide
 
 /-- A fresh mutable vector of the values `vs`: with a map that places the reference's identity on
 the header and the element locations on the chunks' payload fields, the invariants of evaluation
 hold after the reference allocates the identity and the elements' locations. -/
 theorem EvalOk.freshVec {φ : LocMap} {T : TopRel} {m M : Machine} {s : State} (hT : T.Stable)
     (he : EvalOk φ T m s) (hx : Ext m M) {n : Nat} {e : Nat → UInt64} {vs : List Val}
-    (hn : vs.length = n) (htop : M.top.toNat = m.top.toNat + (n + 2) / 3 + 1)
-    (hhd : M.heap[m.top.toNat + (n + 2) / 3]! = ⟨VECM, UInt64.ofNat n,
-      if (n + 2) / 3 = 0 then NONE else ref (m.top.toNat + (n + 2) / 3 - 1), 0, 0⟩)
-    (hq : ∀ q < (n + 2) / 3, M.heap[m.top.toNat + q]! = vecChunk m.top.toNat ((n + 2) / 3) e q)
+    (hn : vs.length = n) (hroom : (n + 2) / 3 < room m)
+    (hlt : ∀ q ≤ (n + 2) / 3, Fresh m q < M.top.toNat)
+    (hhd : M.heap[Fresh m ((n + 2) / 3)]! = ⟨VECM, UInt64.ofNat n,
+      if (n + 2) / 3 = 0 then NONE else ref (Fresh m ((n + 2) / 3 - 1)), 0, 0⟩)
+    (hq : ∀ q < (n + 2) / 3, M.heap[Fresh m q]! = vecChunk m ((n + 2) / 3) e q)
     (hv : ∀ j < n, ValRep φ m.heap m.top.toNat T (e j) vs[j]!) :
     ∃ φ', Grows φ φ' m.heap m.top.toNat ∧
       EvalOk φ' T M ⟨s.store ++ [.unspecified] ++ vs, s.globals⟩ ∧
-      ValRep φ' M.heap M.top.toNat T (ref (m.top.toNat + (n + 2) / 3))
+      ValRep φ' M.heap M.top.toNat T (ref (Fresh m ((n + 2) / 3)))
         (.vec s.store.length (List.range' (s.store.length + 1) n) true) := by
   have hm := he.inv
-  have hC24 : m.top.toNat + (n + 2) / 3 < 2 ^ 24 := by
-    have := hx.inv.top_le; have := hx.inv.cap_le; omega
+  obtain ⟨C, hC⟩ : ∃ C, C = (n + 2) / 3 := ⟨_, rfl⟩
+  rw [← hC] at hroom hlt hhd hq ⊢
+  have hn32 : n < 2 ^ 32 := by have := room_le24 hm; omega
   let s' : State := ⟨s.store ++ [.unspecified] ++ vs, s.globals⟩
-  have hL : φ s.store.length = none := he.store.none_of_ge (by omega)
-  let φ2 := vecFields φ s.store.length m.top.toNat ((n + 2) / 3) n
-  have hφ2L : φ2 s.store.length = none := by
-    show (if s.store.length + 1 ≤ s.store.length ∧
-      s.store.length < s.store.length + 1 + n then _ else φ s.store.length) = none
-    rw [ite_eq_right (by omega)]; exact hL
-  have hsub : φ.Sub φ2 := by
-    intro l p e'
-    show (if s.store.length + 1 ≤ l ∧ l < s.store.length + 1 + n then _ else φ l) = _
-    rw [ite_eq_right (fun h => by rw [he.store.none_of_ge (by omega)] at e'; cases e')]; exact e'
-  have hfield : ∀ (l : Nat) p, φ2 l = some p → φ l = none → s.store.length + 1 ≤ l ∧
-      l < s.store.length + 1 + n ∧
-      p = .field (m.top.toNat + ((n + 2) / 3 - 1 - (l - s.store.length - 1) / 3))
-        ⟨(l - s.store.length - 1) % 3 + 1, by omega⟩ := by
+  obtain ⟨L, hLs⟩ : ∃ L, L = s.store.length := ⟨_, rfl⟩
+  rw [← hLs]
+  have hL : ∀ l : Nat, L ≤ l → φ l = none := fun l hl => he.store.none_of_ge (by omega)
+  let φ2 := vecFields φ L m C n
+  let φ' := φ2.set L (.obj (Fresh m C))
+  have hφ'L : φ' L = some (.obj (Fresh m C)) := ite_eq_left rfl
+  have hφ'f : ∀ l : Nat, L + 1 ≤ l → l < L + 1 + n →
+      φ' l = some (.field (Fresh m (C - 1 - (l - L - 1) / 3)) ⟨(l - L - 1) % 3 + 1, by omega⟩) :=
+    fun l h1 h2 => by
+      show (if l = L then _ else (if L + 1 ≤ l ∧ l < L + 1 + n then _ else φ l)) = _
+      rw [ite_eq_right (by omega), ite_eq_left ⟨h1, h2⟩]
+  have hφ'o : ∀ l : Nat, l < L → φ' l = φ l := fun l hl => by
+    show (if l = L then _ else (if L + 1 ≤ l ∧ l < L + 1 + n then _ else φ l)) = _
+    rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+  have hfield : ∀ (l : Nat) p, φ' l = some p → φ l = none →
+      (l = L ∧ p = .obj (Fresh m C)) ∨
+      (L + 1 ≤ l ∧ l < L + 1 + n ∧
+        p = .field (Fresh m (C - 1 - (l - L - 1) / 3)) ⟨(l - L - 1) % 3 + 1, by omega⟩) := by
     intro l p e1 e2
-    by_cases hr : s.store.length + 1 ≤ l ∧ l < s.store.length + 1 + n
-    · have : φ2 l = _ := ite_eq_left hr
-      rw [this] at e1; cases e1; exact ⟨hr.1, hr.2, rfl⟩
-    · have : φ2 l = φ l := ite_eq_right hr
-      rw [this, e2] at e1; cases e1
-  have hmap2 : MapOk φ2 (m.top.toNat + (n + 2) / 3) := by
-    refine he.map.extend hsub (fun (l : Nat) p e1 e2 => ?_)
-      (fun (l l' : Nat) p e1 e2 n1 n2 => ?_) (by omega)
-    · obtain ⟨h1, h2, rfl⟩ := hfield l p e1 e2
-      exact ⟨_, _, rfl, by omega, by omega⟩
-    · obtain ⟨h1, h2, rfl⟩ := hfield l _ e1 n1
-      obtain ⟨h1', h2', e3⟩ := hfield l' _ e2 n2
-      simp only [Place.field.injEq, Fin.mk.injEq] at e3
-      exact vec_index_inj rfl h1 h2 h1' h2' (Nat.add_left_cancel e3.1) (Nat.add_right_cancel e3.2)
-  let φ' := φ2.set s.store.length (.obj (m.top.toNat + (n + 2) / 3))
-  have hmap : MapOk φ' M.top.toNat :=
-    MapOk.set_fresh hmap2 (by omega) hφ2L rfl le_rfl (by omega)
-  have hg2 : Grows φ φ2 m.heap m.top.toNat := ⟨hsub, fun l p e1 e2 i hi => by
-    obtain ⟨_, _, rfl⟩ := hfield l p e1 e2
-    cases hi; exact Or.inl (by omega)⟩
-  have hg : Grows φ φ' m.heap m.top.toNat :=
-    hg2.trans (Grows.set_fresh hφ2L rfl
-      (show m.top.toNat ≤ m.top.toNat + (n + 2) / 3 by omega)) le_rfl (fun _ _ => rfl)
-  have hchunk : ∀ j < n, (M.heap[m.top.toNat + ((n + 2) / 3 - 1 - j / 3)]!).field
-      ⟨j % 3 + 1, by omega⟩ = e j := by
+    by_cases hl : l = L
+    · rw [hl, hφ'L] at e1; cases e1; exact Or.inl ⟨hl, rfl⟩
+    · by_cases hr : L + 1 ≤ l ∧ l < L + 1 + n
+      · rw [hφ'f l hr.1 hr.2] at e1; cases e1; exact Or.inr ⟨hr.1, hr.2, rfl⟩
+      · have : φ' l = φ l := by
+          show (if l = L then _ else (if L + 1 ≤ l ∧ l < L + 1 + n then _ else φ l)) = _
+          rw [ite_eq_right hl, ite_eq_right hr]
+        rw [this, e2] at e1; cases e1
+  have hsub : φ.Sub φ' := fun (l : Nat) p e1 => by
+    have hl : l < L := by
+      by_contra hc; rw [hL l (by omega)] at e1; cases e1
+    rw [hφ'o l hl]; exact e1
+  have hu : ∀ q < C + 1, Used M.heap M.top.toNat (Fresh m q) := fun q hq' =>
+    ⟨fresh_pos hm q, hlt q (by omega), by
+      by_cases e1 : q = C
+      · rw [e1, hhd]; show kindByte VECM ≠ 0; decide
+      · rw [hq q (by omega)]; show kindByte VCHM ≠ 0; decide⟩
+  have hmap : MapOk φ' M.heap M.top.toNat := by
+    refine he.map.grow (hx.keep φ) hx.top hsub (fun l p e1 e2 => ?_)
+      (fun (l l' : Nat) p e1 e2 n1 n2 => ?_)
+    · rcases hfield l p e1 e2 with ⟨_, rfl⟩ | ⟨_, _, rfl⟩
+      · exact ⟨_, rfl, fresh_not_used hm C, hu C (by omega), fun k h => by cases h⟩
+      · exact ⟨_, rfl, fresh_not_used hm _, hu _ (by omega), fun k h => by cases h⟩
+    · rcases hfield l _ e1 n1 with ⟨h1, rfl⟩ | ⟨h1, h2, rfl⟩ <;>
+        rcases hfield l' _ e2 n2 with ⟨h1', e3⟩ | ⟨h1', h2', e3⟩
+      · rw [h1, h1']
+      · cases e3
+      · cases e3
+      · simp only [Place.field.injEq, Fin.mk.injEq] at e3
+        exact vec_index_inj hC h1 h2 h1' h2' (fresh_inj hm e3.1) (Nat.add_right_cancel e3.2)
+  have hg : Grows φ φ' m.heap m.top.toNat := ⟨hsub, fun l p e1 e2 i hi => by
+    left
+    rcases hfield l p e1 e2 with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
+      (cases hi; exact fresh_not_used hm _)⟩
+  have hchunk : ∀ j < n, (M.heap[Fresh m (C - 1 - j / 3)]!).field ⟨j % 3 + 1, by omega⟩ = e j := by
     intro j hj
     rw [hq _ (by omega)]
-    have e1 : (n + 2) / 3 - 1 - ((n + 2) / 3 - 1 - j / 3) = j / 3 := by omega
+    have e1 : C - 1 - (C - 1 - j / 3) = j / 3 := by omega
     unfold vecChunk; rw [e1]
     have e2 : j % 3 = 0 ∨ j % 3 = 1 ∨ j % 3 = 2 := by omega
     rcases e2 with h3 | h3 | h3
@@ -333,93 +359,62 @@ theorem EvalOk.freshVec {φ : LocMap} {T : TopRel} {m M : Machine} {s : State} (
     · rw [show (⟨j % 3 + 1, by omega⟩ : Fin 4) = 3 from Fin.ext (by simp [h3])]
       show e (3 * (j / 3) + 2) = _; rw [show 3 * (j / 3) + 2 = j by omega]
   have hev : EvalOk φ' T M s' := by
-    refine he.grow hT hx hg hmap ⟨[.unspecified] ++ vs, by simp [s']⟩ rfl ?_ ?_
-    swap
-    · intro (l : Nat) hl hn'
-      have h1 : φ' l = φ2 l := ite_eq_right (show l ≠ s.store.length by omega)
-      have h2 : φ2 l = φ l := ite_eq_right (show ¬ (s.store.length + 1 ≤ l ∧
-        l < s.store.length + 1 + n) by omega)
-      rw [h1, h2]; exact hn'
+    refine he.grow hT hx hg hmap ⟨[.unspecified] ++ vs, by simp [s']⟩ rfl ?_
+      fun (l : Nat) hl hn' => by rw [hφ'o l (by omega)]; exact hn'
     intro (l : Nat) p e1 e2
-    by_cases hl : l = s.store.length
-    · subst hl
-      have : φ' s.store.length = some (.obj (m.top.toNat + (n + 2) / 3)) := ite_eq_left rfl
-      rw [this] at e1; cases e1
-      exact ⟨by show s.store.length < s'.store.length; simp [s'], trivial,
-        fun i hi => by cases hi; omega⟩
-    · have e3 : φ2 l = some p := by
-        have : φ' l = φ2 l := ite_eq_right hl
-        rw [← this]; exact e1
-      obtain ⟨h1, h2, rfl⟩ := hfield l p e3 e2
-      refine ⟨by show l < s'.store.length; simp [s']; omega, ?_,
-        fun i hi => by cases hi; omega⟩
+    rcases hfield l p e1 e2 with ⟨hl, rfl⟩ | ⟨h1, h2, rfl⟩
+    · exact ⟨by show l < s'.store.length; simp [s']; omega, trivial,
+        fun i hi => by cases hi; exact fresh_not_used hm C⟩
+    · refine ⟨by show l < s'.store.length; simp [s']; omega, ?_,
+        fun i hi => by cases hi; exact fresh_not_used hm _⟩
       show ValRep φ' M.heap M.top.toNat T (Slot.field (M.heap[(_ : Nat)]!) _) (s'.read l)
-      have hj : l - s.store.length - 1 < n := by omega
+      have hj : l - L - 1 < n := by omega
       rw [hchunk _ hj]
-      have hrd : s'.read l = vs[l - s.store.length - 1]! := by
+      have hrd : s'.read l = vs[l - L - 1]! := by
         show (s.store ++ [Val.unspecified] ++ vs).getD l Val.undefined = _
         have := getD_append_right (l := s.store ++ [Val.unspecified]) (l' := vs)
-          (k := l - s.store.length - 1) (by omega)
-        rw [show (s.store ++ [Val.unspecified]).length + (l - s.store.length - 1) = l by
-          simp; omega] at this
+          (k := l - L - 1) (by omega)
+        rw [show (s.store ++ [Val.unspecified]).length + (l - L - 1) = l by simp; omega] at this
         exact this
       rw [hrd]
       exact Ext.valG hT hx hg (hv _ hj)
   refine ⟨φ', hg, hev, ?_⟩
-  refine .vec (cs := freshSlots m.top.toNat ((n + 2) / 3)) ⟨⟨rfl, by have := hm.top_pos; omega,
-      by omega, by omega⟩, by rw [hhd]; rfl, by rw [hhd, List.length_range'], by
-      rw [List.length_range']; omega, by rw [freshSlots_length, List.length_range'], ?_⟩
-    (ite_eq_left rfl) ?_
+  refine .vec (cs := freshSlots m C)
+    ⟨⟨rfl, fresh_pos hm C, hlt C le_rfl, fresh_lt24 hm hroom⟩, by rw [hhd]; rfl,
+      by rw [hhd, List.length_range'], by rw [List.length_range']; exact hn32,
+      by rw [freshSlots_length, List.length_range', hC], ?_⟩ hφ'L ?_
   · rw [hhd]
-    exact chunkList_fresh hm.top_pos (fun q hq' => by rw [hq q hq']; exact ⟨rfl, rfl⟩)
-      (by omega) (by omega) ((n + 2) / 3) le_rfl
+    refine chunkList_fresh hm (fun q hq' => ?_) (by omega) (fun q hq' => hlt q (by omega)) C le_rfl
+    rw [hq q hq']; exact ⟨rfl, rfl⟩
   · intro j hj
     rw [List.length_range'] at hj
     rw [getElem!_pos _ j (by rw [List.length_range']; exact hj), List.getElem_range',
-      Nat.one_mul, freshSlots_get (by omega)]
-    show (if s.store.length + 1 + j = s.store.length then _ else
-      φ2 (s.store.length + 1 + j)) = _
-    rw [ite_eq_right (by omega)]
-    show (if s.store.length + 1 ≤ s.store.length + 1 + j ∧
-      s.store.length + 1 + j < s.store.length + 1 + n then _ else _) = _
-    rw [ite_eq_left (by omega)]
+      Nat.one_mul, freshSlots_get (by omega), hφ'f (L + 1 + j) (by omega) (by omega)]
     simp only [Option.some.injEq, Place.field.injEq, Fin.mk.injEq]
-    omega
+    exact ⟨congrArg (Fresh m) (by omega), by omega⟩
 
 /-- The end of a call that returns a fresh mutable vector of the values `vs`, whose chunks and
-header the machine `M` holds. -/
+header the first allocations from `m` took. -/
 theorem freshVec_end {T : TopRel} {src : LeanExe.Bytes} {φ : LocMap} {m M : Machine}
     {c : Config} {w : Demos.Scheme.Semantics.Ports.World} {s : State} {k : List Frame}
     (hT : T.Stable) (he : EvalOk φ T m s) (hk : KontRep φ m.heap m.top.toNat T m.k k)
     (hw : WorldRep src m w) {n : Nat} {e : Nat → UInt64} {vs : List Val} (hn : vs.length = n)
-    (hx : Ext m M) (hkM : M.k = m.k) (htop : M.top.toNat = m.top.toNat + (n + 2) / 3 + 1)
-    (hval : M.val = ref (m.top.toNat + (n + 2) / 3))
-    (hhd : M.heap[m.top.toNat + (n + 2) / 3]! = ⟨VECM, UInt64.ofNat n,
-      if (n + 2) / 3 = 0 then NONE else ref (m.top.toNat + (n + 2) / 3 - 1), 0, 0⟩)
-    (hq : ∀ q < (n + 2) / 3, M.heap[m.top.toNat + q]! = vecChunk m.top.toNat ((n + 2) / 3) e q)
+    (hx : Ext m M) (hkM : M.k = m.k) (hal : Allocs m M ((n + 2) / 3 + 1))
+    (hval : M.val = ref (Fresh m ((n + 2) / 3)))
+    (hhd : M.heap[Fresh m ((n + 2) / 3)]! = ⟨VECM, UInt64.ofNat n,
+      if (n + 2) / 3 = 0 then NONE else ref (Fresh m ((n + 2) / 3 - 1)), 0, 0⟩)
+    (hq : ∀ q < (n + 2) / 3, M.heap[Fresh m q]! = vecChunk m ((n + 2) / 3) e q)
     (hv : ∀ j < n, ValRep φ m.heap m.top.toNat T (e j) vs[j]!)
     (hcost : (n + 2) / 3 + 1 ≤ stepCost strCost c) :
     StepEndIO strCost T src φ m { M with mode := RETURN } c w
       (.ret (.vec s.store.length (List.range' (s.store.length + 1) n) true) k
         ⟨s.store ++ [.unspecified] ++ vs, s.globals⟩, w) := by
-  obtain ⟨φ', hg, hev, hvr⟩ := EvalOk.freshVec hT he hx hn htop hhd hq hv
+  obtain ⟨φ', hg, hev, hvr⟩ := EvalOk.freshVec hT he hx hn (by have := hal.spent; omega)
+    (fun q hq' => hal.lt q (by omega)) hhd hq hv
   refine StepEnd.io hw (stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
-    ⟨rfl, ?_, ?_, hev.of_regs M.val RETURN⟩ (by show M.top.toNat ≤ _; omega))
+    ⟨rfl, ?_, ?_, hev.of_regs M.val RETURN⟩ (by show room m ≤ room M + _; have := hal.spent; omega))
   · show ValRep φ' M.heap M.top.toNat T M.val _; rw [hval]; exact hvr
   · show KontRep φ' M.heap M.top.toNat T M.k k; rw [hkM]; exact Ext.kontG hT hx hg hk
-
-/-- A call with a nonempty argument list has its allocation index within the arena. -/
-theorem top_le_cap {φ : LocMap} {T : TopRel} {m : Machine} {v : Val} {vs : List Val}
-    (hm : Inv m) (ha : ArgList φ m.heap m.top.toNat T m.args (v :: vs)) :
-    m.top.toNat ≤ m.cap.toNat := by
-  generalize m.args = w at ha
-  cases ha with
-  | cons ho hkb _ _ _ =>
-    have h1 := lt_size_of_kind (h := m.heap) (by rw [hkb]; decide)
-    rw [hm.size] at h1
-    have := hm.top_le
-    have := ho.2.1
-    omega
 
 /-! ## Indices of chunks -/
 
@@ -480,9 +475,10 @@ theorem newVector_eq (m : Machine) (n x : UInt64) :
 /-- The word of element `j` of a fresh vector of `n` elements `x`, and 0 past them. -/
 def fillElem (n : Nat) (x : UInt64) (j : Nat) : UInt64 := if j < n then x else 0
 
-theorem vecChunk_fill {t N j : Nat} (hN : N < 2 ^ 32) (hj : j < (N + 2) / 3) (x : UInt64) :
-    vecChunk t ((N + 2) / 3) (fillElem N x) j =
-      ⟨VCHM, if j = 0 then NONE else ref (t + j - 1), x,
+theorem vecChunk_fill {m : Machine} {N j : Nat} (hN : N < 2 ^ 32) (hj : j < (N + 2) / 3)
+    (x : UInt64) :
+    vecChunk m ((N + 2) / 3) (fillElem N x) j =
+      ⟨VCHM, if j = 0 then NONE else ref (Fresh m (j - 1)), x,
         if 3 * ((UInt64.ofNat N + 2) / 3 - 1 - UInt64.ofNat j) + 1 < UInt64.ofNat N then x else 0,
         if 3 * ((UInt64.ofNat N + 2) / 3 - 1 - UInt64.ofNat j) + 2 < UInt64.ofNat N then x
         else 0⟩ := by
@@ -492,69 +488,107 @@ theorem vecChunk_fill {t N j : Nat} (hN : N < 2 ^ 32) (hj : j < (N + 2) / 3) (x 
     ite_iff (lt3_iff hc (show (1 : UInt64).toNat = 1 from rfl) (ofNat32 hN) (by omega)).symm,
     ite_iff (lt3_iff hc (show (2 : UInt64).toNat = 2 from rfl) (ofNat32 hN) (by omega)).symm]
 
-/-- The loop of `newVector` allocates the chunks of a fresh vector of `N` elements `x` when the
-arena has room for them. -/
+/-- The loop of `newVector` allocates the chunks of a fresh vector of `N` elements `x` at the slots
+of the first allocations from `m` when more slots are free than it has chunks. -/
 theorem fill_spec {m : Machine} (hm : Inv m) {N : Nat} (x : UInt64)
-    (hroom : m.top.toNat + (N + 2) / 3 < m.cap.toNat) :
+    (hroom : (N + 2) / 3 < room m) :
     let st := LeanExe.loop ((UInt64.ofNat N + 2) / 3) (m, NONE)
       (fillStep (UInt64.ofNat N) x ((UInt64.ofNat N + 2) / 3))
-    st.2 = (if (N + 2) / 3 = 0 then NONE else ref (m.top.toNat + (N + 2) / 3 - 1)) ∧
-    ∃ H T V, st.1 = { m with heap := H, top := T, val := V } ∧
-      T.toNat = m.top.toNat + (N + 2) / 3 ∧ H.size = m.heap.size ∧
-      (∀ y < m.top.toNat, H[y]! = m.heap[y]!) ∧
-      ∀ q < (N + 2) / 3, H[m.top.toNat + q]! =
-        vecChunk m.top.toNat ((N + 2) / 3) (fillElem N x) q := by
+    st.2 = (if (N + 2) / 3 = 0 then NONE else ref (Fresh m ((N + 2) / 3 - 1))) ∧ Inv st.1 ∧
+      SameRegs m st.1 ∧ Allocs m st.1 ((N + 2) / 3) ∧
+      ∀ q < (N + 2) / 3, st.1.heap[Fresh m q]! = vecChunk m ((N + 2) / 3) (fillElem N x) q := by
   intro st
-  have hcap := hm.cap_le
-  have hsize := hm.size
-  have hN : N < 2 ^ 32 := by omega
+  have hN : N < 2 ^ 32 := by have := room_le24 hm; omega
   have hK := chunks_toNat32 hN
-  obtain ⟨t, ht⟩ : ∃ t, t = m.top.toNat := ⟨_, rfl⟩
   obtain ⟨C, hC⟩ : ∃ C, C = (N + 2) / 3 := ⟨_, rfl⟩
-  rw [← hC] at hK
+  rw [← hC] at hK hroom
   let P : Nat → Machine × UInt64 → Prop := fun j st =>
-    st.2 = (if j = 0 then NONE else ref (t + j - 1)) ∧ ∃ H T V,
-      st.1 = { m with heap := H, top := T, val := V } ∧ T.toNat = t + j ∧
-      H.size = m.heap.size ∧ (∀ y < t, H[y]! = m.heap[y]!) ∧
-      ∀ q < j, H[t + q]! = vecChunk t C (fillElem N x) q
-  have h0 : P 0 (m, NONE) := ⟨rfl, m.heap, m.top, m.val, rfl, by omega, rfl, fun _ _ => rfl,
-    fun q hq => absurd hq (by omega)⟩
+    st.2 = (if j = 0 then NONE else ref (Fresh m (j - 1))) ∧ Inv st.1 ∧ SameRegs m st.1 ∧
+      Allocs m st.1 j ∧ ∀ q < j, st.1.heap[Fresh m q]! = vecChunk m C (fillElem N x) q
+  have h0 : P 0 (m, NONE) := ⟨rfl, hm, rfl, Allocs.refl m, fun q hq => absurd hq (by omega)⟩
   have hs : ∀ j s, j < ((UInt64.ofNat N + 2) / 3).toNat → P j s →
       P (j + 1) (fillStep (UInt64.ofNat N) x ((UInt64.ofNat N + 2) / 3) (UInt64.ofNat j) s) := by
-    rintro j ⟨M, a⟩ hj ⟨ha, H, T, V, hM, hT, hHs, hag, hq⟩
-    simp only at ha hM
-    subst ha hM
+    rintro j ⟨M, a⟩ hj ⟨ha, hM, hreg, hal, hq⟩
+    simp only at ha hM hreg hal hq
+    subst ha
     rw [hK] at hj
-    have hlt : ({ m with heap := H, top := T, val := V } : Machine).top <
-        ({ m with heap := H, top := T, val := V } : Machine).cap := by
-      show T.toNat < m.cap.toNat; omega
-    have hT1 : (T + 1).toNat = T.toNat + 1 := by
-      rw [UInt64.toNat_add, show (1 : UInt64).toNat = 1 from rfl, Nat.mod_eq_of_lt (by omega)]
-    have hsz : t + j < H.size := by rw [hHs, hsize]; omega
-    have hslot := vecChunk_fill (t := t) hN (show j < (N + 2) / 3 by omega) x
+    have hr : 0 < room M := by have := hal.spent; omega
+    have hF : Fresh M 0 = Fresh m j := by rw [hal.fresh 0, Nat.zero_add]
+    have hslot := vecChunk_fill (m := m) hN (show j < (N + 2) / 3 by omega) x
     rw [← hC] at hslot
-    refine ⟨?_, H.set! (t + j) (vecChunk t C (fillElem N x) j), T + 1, mkRef T, ?_, by omega,
-      by simp [hHs], ?_, ?_⟩
+    refine ⟨?_, allocSlot_inv hM (by decide) _ _ _ _, hreg.alloc hM hr _ _ _ _ _,
+      hal.step hM hr _ _ _ _ _, fun q hq' => ?_⟩
     · show (allocSlot _ _ _ _ _ _).val = _
-      rw [allocSlot_ok (m := { m with heap := H, top := T, val := V }) hm.free hlt]
-      show mkRef T = _
-      rw [mkRef_eq_ref (by omega : T.toNat < 2 ^ 61), hT,
-        ite_eq_right (show ¬ (j + 1 = 0) by omega)]
-      congr 1
-    · show allocSlot _ _ _ _ _ _ = _
-      rw [allocSlot_ok (m := { m with heap := H, top := T, val := V }) hm.free hlt, hslot, ← hT]
-    · intro y hy; rw [set_get hsz, ite_eq_right (show y ≠ t + j by omega), hag y hy]
-    · intro q hq'
-      rw [set_get hsz]
+      rw [allocSlot_val hM hr, hF, ite_eq_right (show ¬ (j + 1 = 0) by omega)]
+      rfl
+    · show (allocSlot _ _ _ _ _ _).heap[Fresh m q]! = _
+      rw [allocSlot_get hM hr, hF]
       by_cases e : q = j
-      · subst e; rw [ite_eq_left rfl]
-      · rw [ite_eq_right (show t + q ≠ t + j by omega), hq q (by omega)]
+      · subst e; rw [ite_eq_left rfl, hslot]
+      · rw [ite_eq_right (fun h => e (fresh_inj hm h)), hq q (by omega)]
   have hfin := LeanExe.Dialect.loop_induction (n := (UInt64.ofNat N + 2) / 3)
     (f := fillStep (UInt64.ofNat N) x ((UInt64.ofNat N + 2) / 3)) P h0
     (fun j s hj hP => hs j s hj hP)
   rw [hK] at hfin
-  subst ht hC
+  subst hC
   exact hfin
+
+/-- `newVector m N x` allocates the chunks of a fresh vector of `N` elements `x` and then its header
+at the slots of the first allocations from `m`, or fails with out of space, before any allocation,
+when fewer slots are free than its chunks and its header. -/
+theorem newVector_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {N : Nat} (hN : N < 2 ^ 62)
+    (x : UInt64) :
+    (room m < (N + 2) / 3 + 1 ∧ Strings.newVector m (UInt64.ofNat N) x = fail m S_SPACE 0) ∨
+    ((N + 2) / 3 + 1 ≤ room m ∧ Ext m (Strings.newVector m (UInt64.ofNat N) x) ∧
+      (Strings.newVector m (UInt64.ofNat N) x).k = m.k ∧
+      Allocs m (Strings.newVector m (UInt64.ofNat N) x) ((N + 2) / 3 + 1) ∧
+      (Strings.newVector m (UInt64.ofNat N) x).val = ref (Fresh m ((N + 2) / 3)) ∧
+      (Strings.newVector m (UInt64.ofNat N) x).heap[Fresh m ((N + 2) / 3)]! =
+        ⟨VECM, UInt64.ofNat N,
+          if (N + 2) / 3 = 0 then NONE else ref (Fresh m ((N + 2) / 3 - 1)), 0, 0⟩ ∧
+      ∀ q < (N + 2) / 3, (Strings.newVector m (UInt64.ofNat N) x).heap[Fresh m q]! =
+        vecChunk m ((N + 2) / 3) (fillElem N x) q) := by
+  have hK : ((UInt64.ofNat N + 2) / 3).toNat = (N + 2) / 3 := by
+    rw [UInt64.toNat_div, UInt64.toNat_add,
+      UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega),
+      show (2 : UInt64).toNat = 2 from rfl, show (3 : UInt64).toNat = 3 from rfl,
+      Nat.mod_eq_of_lt (by omega)]
+  rw [newVector_eq]
+  by_cases hc : 1 ≤ m.cap.toNat
+  · have hfc := freeCount_toNat hm hc
+    by_cases hge : (UInt64.ofNat N + 2) / 3 ≥ freeCount m
+    · left
+      rw [ite_eq_left hge]
+      refine ⟨?_, rfl⟩
+      have := UInt64.le_iff_toNat_le.mp hge; rw [hK, hfc] at this; omega
+    · right
+      rw [ite_eq_right hge]
+      have hroom : (N + 2) / 3 < room m := by
+        have : ¬ (freeCount m).toNat ≤ ((UInt64.ofNat N + 2) / 3).toNat :=
+          fun h => hge (UInt64.le_iff_toNat_le.mpr h)
+        rw [hK, hfc] at this; omega
+      obtain ⟨hprev, hM0, hreg, hal, hq⟩ := fill_spec hm x hroom
+      dsimp only
+      rw [hprev]
+      obtain ⟨hx, hk, hA, hval, hhd, hch⟩ := header_spec (n := N) hm hl hM0 hreg hal hroom hq
+      exact ⟨by omega, hx, hk, hA, hval, hhd, hch⟩
+  · left
+    obtain ⟨hr0, ht, hn⟩ := hm.room_of_cap (by omega)
+    have hc0 : m.cap = 0 := UInt64.toNat_inj.mp (by show m.cap.toNat = 0; omega)
+    have ht1 : m.top = 1 := UInt64.toNat_inj.mp (by show m.top.toNat = 1; omega)
+    have hn0 : m.nfree = 0 := UInt64.toNat_inj.mp (by show m.nfree.toNat = 0; omega)
+    have hf : (freeCount m).toNat = 18446744073709551615 := by
+      unfold freeCount; rw [hc0, ht1, hn0]; rfl
+    have hnge : ¬ ((UInt64.ofNat N + 2) / 3 ≥ freeCount m) := fun h => by
+      have := UInt64.le_iff_toNat_le.mp h; rw [hK, hf] at this; omega
+    rw [ite_eq_right hnge]
+    refine ⟨by omega, ?_⟩
+    have hstep := allocSlot_none hm hl hr0
+    have hfin := LeanExe.Dialect.loop_induction (n := (UInt64.ofNat N + 2) / 3)
+      (init := (m, NONE)) (f := fillStep (UInt64.ofNat N) x ((UInt64.ofNat N + 2) / 3))
+      (fun _ st => st.1 = m ∨ st.1 = fail m S_SPACE 0) (Or.inl rfl)
+      (fun j st _ hP => Or.inr (hstep st.1 hP _ _ _ _ _))
+    exact hstep _ hfin _ _ _ _ _
 
 /-! ## The loop of `vectorOfArgs` -/
 
@@ -669,142 +703,126 @@ theorem args_step {H : Array Slot} {t N j : Nat} {is : List Nat} {lst : UInt64}
         ite_eq_right (show ¬ 3 * c + 2 < N by omega)]
 
 theorem argElem_agree {h H : Array Slot} {t : Nat} {lst : UInt64} {is : List Nat}
-    (hc : Chain h t lst is) (hag : ∀ y < t, H[y]! = h[y]!) (j : Nat) :
+    (hc : Chain h t lst is) (hag : ∀ y, Used h t y → H[y]! = h[y]!) (j : Nat) :
     argElem H is is.length j = argElem h is is.length j := by
   unfold argElem
   by_cases hj : j < is.length
-  · rw [ite_eq_left hj, ite_eq_left hj, hag _ (hc.get.2 _ (by omega)).1.2.2.1]
+  · rw [ite_eq_left hj, ite_eq_left hj,
+      hag _ (hc.used _ (by rw [getElem!_pos is _ (by omega)]; exact List.getElem_mem _))]
   · rw [ite_eq_right hj, ite_eq_right hj]
 
 /-- The loop of `vectorOfArgs` on a list of `N` arguments allocates the chunks of a fresh vector
-of the arguments, or ends out of space when the arena lacks a chunk's slot. -/
+of the arguments at the slots of the first allocations from `m`, or ends out of space when fewer
+slots are free than the vector has chunks. -/
 theorem args_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {lst : UInt64}
     {is : List Nat} (hc : Chain m.heap m.top.toNat lst is) :
     let st := LeanExe.loop ((UInt64.ofNat is.length + 2) / 3) (m, lst, NONE)
       (argsStep (UInt64.ofNat is.length) ((UInt64.ofNat is.length + 2) / 3))
     (st.2.2 = (if (is.length + 2) / 3 = 0 then NONE else
-        ref (m.top.toNat + (is.length + 2) / 3 - 1)) ∧
-      ∃ H T V, st.1 = { m with heap := H, top := T, val := V } ∧
-        T.toNat = m.top.toNat + (is.length + 2) / 3 ∧ H.size = m.heap.size ∧
-        (∀ y < m.top.toNat, H[y]! = m.heap[y]!) ∧
-        ∀ q < (is.length + 2) / 3, H[m.top.toNat + q]! =
-          vecChunk m.top.toNat ((is.length + 2) / 3) (argElem m.heap is is.length) q) ∨
+        ref (Fresh m ((is.length + 2) / 3 - 1))) ∧
+      Inv st.1 ∧ SameRegs m st.1 ∧ Allocs m st.1 ((is.length + 2) / 3) ∧
+      ∀ q < (is.length + 2) / 3, st.1.heap[Fresh m q]! =
+        vecChunk m ((is.length + 2) / 3) (argElem m.heap is is.length) q) ∨
     (st.1.status = S_SPACE ∧ EvalRegs m st.1 ∧ ¬ st.1.top < st.1.cap ∧ st.1.free = NONE ∧
-      m.cap.toNat ≤ m.top.toNat + (is.length + 2) / 3) := by
+      room m < (is.length + 2) / 3) := by
   intro st
   have hn := hc.length_lt
-  have hcap := hm.cap_le
-  have hsize := hm.size
-  obtain ⟨t, ht⟩ : ∃ t, t = m.top.toNat := ⟨_, rfl⟩
   obtain ⟨C, hC⟩ : ∃ C, C = (is.length + 2) / 3 := ⟨_, rfl⟩
   have hK : ((UInt64.ofNat is.length + 2) / 3).toNat = C := by
     rw [chunks_toNat32 (by omega), hC]
   let P : Nat → Machine × UInt64 × UInt64 → Prop := fun j st =>
     (st.2.1 = chainWord is (is.length - 3 * ((is.length + 2) / 3 - j)) ∧
-      st.2.2 = (if j = 0 then NONE else ref (t + j - 1)) ∧
-      ∃ H T V, st.1 = { m with heap := H, top := T, val := V } ∧ T.toNat = t + j ∧
-        H.size = m.heap.size ∧ (∀ y < t, H[y]! = m.heap[y]!) ∧
-        ∀ q < j, H[t + q]! = vecChunk t C (argElem m.heap is is.length) q) ∨
+      st.2.2 = (if j = 0 then NONE else ref (Fresh m (j - 1))) ∧
+      Inv st.1 ∧ SameRegs m st.1 ∧ Allocs m st.1 j ∧
+      ∀ q < j, st.1.heap[Fresh m q]! = vecChunk m C (argElem m.heap is is.length) q) ∨
     (st.1.status = S_SPACE ∧ EvalRegs m st.1 ∧ ¬ st.1.top < st.1.cap ∧ st.1.free = NONE ∧
-      m.cap.toNat ≤ t + C)
+      room m < C)
   have h0 : P 0 (m, lst, NONE) := by
-    refine Or.inl ⟨?_, rfl, m.heap, m.top, m.val, rfl, by omega, rfl, fun _ _ => rfl,
-      fun q hq => absurd hq (by omega)⟩
+    refine Or.inl ⟨?_, rfl, hm, rfl, Allocs.refl m, fun q hq => absurd hq (by omega)⟩
     show lst = _
     rw [hc.get.1, show is.length - 3 * ((is.length + 2) / 3 - 0) = 0 by omega]
   have hs : ∀ j s, j < ((UInt64.ofNat is.length + 2) / 3).toNat → P j s →
       P (j + 1) (argsStep (UInt64.ofNat is.length) ((UInt64.ofNat is.length + 2) / 3)
         (UInt64.ofNat j) s) := by
     rintro j ⟨M, l, a⟩ hj
-      (⟨hl0, ha, H, T, V, hM, hT, hHs, hag, hq⟩ | ⟨hst, hr, hcp, hfr, hle⟩)
-    · simp only at hl0 ha hM
-      subst hl0 ha hM
+      (⟨hl0, ha, hM, hreg, hal, hq⟩ | ⟨hst, hr, hcp, hfr, hle⟩)
+    · simp only at hl0 ha hM hreg hal hq
+      subst hl0 ha
       rw [hK] at hj
-      have hcH : Chain H t lst is := (ht ▸ hc).agree (fun y hy => hag y hy) le_rfl
+      have hag : ∀ y, Used m.heap m.top.toNat y → M.heap[y]! = m.heap[y]! :=
+        fun y hy => hal.used hm hy
+      have hcH : Chain M.heap M.top.toNat lst is := hc.agree hag hal.top
       rw [args_step hcH rfl (by omega) _ rfl]
-      have hae : ∀ y, argElem H is is.length y = argElem m.heap is is.length y :=
-        argElem_agree (ht ▸ hc) hag
+      have hae : ∀ y, argElem M.heap is is.length y = argElem m.heap is is.length y :=
+        argElem_agree hc hag
       simp only [hae]
-      by_cases hTc : T.toNat < m.cap.toNat
+      by_cases hr : 0 < room M
       · left
-        have hlt : ({ m with heap := H, top := T, val := V } : Machine).top <
-            ({ m with heap := H, top := T, val := V } : Machine).cap := hTc
-        have hT1 : (T + 1).toNat = T.toNat + 1 := by
-          rw [UInt64.toNat_add, show (1 : UInt64).toNat = 1 from rfl, Nat.mod_eq_of_lt (by omega)]
-        have hsz : t + j < H.size := by rw [hHs, hsize]; omega
-        refine ⟨?_, ?_, H.set! (t + j) (vecChunk t C (argElem m.heap is is.length) j), T + 1,
-          mkRef T, ?_, by omega, by simp [hHs], ?_, ?_⟩
+        have hF : Fresh M 0 = Fresh m j := by rw [hal.fresh 0, Nat.zero_add]
+        refine ⟨?_, ?_, allocSlot_inv hM (by decide) _ _ _ _, hreg.alloc hM hr _ _ _ _ _,
+          hal.step hM hr _ _ _ _ _, fun q hq' => ?_⟩
         · show chainWord is _ = _
           congr 1; omega
         · show (allocSlot _ _ _ _ _ _).val = _
-          rw [allocSlot_ok (m := { m with heap := H, top := T, val := V }) hm.free hlt]
-          show mkRef T = _
-          rw [mkRef_eq_ref (by omega : T.toNat < 2 ^ 61), hT,
-            ite_eq_right (show ¬ (j + 1 = 0) by omega)]
-          congr 1
-        · show allocSlot _ _ _ _ _ _ = _
-          rw [allocSlot_ok (m := { m with heap := H, top := T, val := V }) hm.free hlt]
-          unfold vecChunk
-          rw [← hT, hC]
-        · intro y hy; rw [set_get hsz, ite_eq_right (show y ≠ t + j by omega), hag y hy]
-        · intro q hq'
-          rw [set_get hsz]
+          rw [allocSlot_val hM hr, hF, ite_eq_right (show ¬ (j + 1 = 0) by omega)]
+          rfl
+        · show (allocSlot _ _ _ _ _ _).heap[Fresh m q]! = _
+          rw [allocSlot_get hM hr, hF]
           by_cases e : q = j
           · subst e; rw [ite_eq_left rfl]
-          · rw [ite_eq_right (show t + q ≠ t + j by omega), hq q (by omega)]
+            unfold vecChunk
+            rw [hC]
+          · rw [ite_eq_right (fun h => e (fresh_inj hm h)), hq q (by omega)]
       · right
-        have hge : ¬ ({ m with heap := H, top := T, val := V } : Machine).top <
-            ({ m with heap := H, top := T, val := V } : Machine).cap := hTc
-        rw [allocSlot_full (m := { m with heap := H, top := T, val := V }) hm.free hge,
-          fail_of_zero (m := { m with heap := H, top := T, val := V }) hl]
-        exact ⟨rfl, ⟨rfl, rfl, rfl, rfl⟩, hge, hm.free, by omega⟩
+        have hst' : M.status = 0 := by rw [hreg.status]; exact hl
+        obtain ⟨hfr, hcp⟩ := hM.stuck (by omega)
+        rw [allocSlot_full hM (by omega), fail_of_zero hst']
+        have hrg := hreg.evalRegs
+        exact ⟨rfl, ⟨hrg.1, hrg.2.1, hrg.2.2.1, hrg.2.2.2⟩, hcp, hfr,
+          by have := hal.spent; omega⟩
     · right
       show (allocSlot M _ _ _ _ _).status = _ ∧ EvalRegs m (allocSlot M _ _ _ _ _) ∧
         ¬ (allocSlot M _ _ _ _ _).top < (allocSlot M _ _ _ _ _).cap ∧
         (allocSlot M _ _ _ _ _).free = NONE ∧ _
-      rw [allocSlot_full hfr hcp, fail_of_status (by rw [hst]; decide)]
+      rw [allocSlot_stuck hfr hcp, fail_of_status (by rw [hst]; decide)]
       exact ⟨hst, hr, hcp, hfr, hle⟩
   have hfin := LeanExe.Dialect.loop_induction (n := (UInt64.ofNat is.length + 2) / 3)
     (f := argsStep (UInt64.ofNat is.length) ((UInt64.ofNat is.length + 2) / 3)) P h0
     (fun j s hj hP => hs j s hj hP)
   rw [hK] at hfin
-  subst ht hC
-  rcases hfin with ⟨_, hw, H, T, V, hst, hT, hHs, hag, hq⟩ | hF
-  · exact Or.inl ⟨hw, H, T, V, hst, hT, hHs, hag, hq⟩
+  subst hC
+  rcases hfin with ⟨_, hw, hM, hreg, hal, hq⟩ | hF
+  · exact Or.inl ⟨hw, hM, hreg, hal, hq⟩
   · exact Or.inr hF
 
 /-! ## Fresh lists from the first element -/
 
-/-- `n` fresh mutable pairs from slot `t`, the pair `t + j` with the car `w j` and the cdr the next
-pair, the last with the cdr `()`. -/
-def FwdPairs (h : Array Slot) (t n : Nat) (w : Nat → UInt64) : Prop :=
-  ∀ j < n, h[t + j]! = ⟨PAIRM, w j, if j + 1 < n then ref (t + j + 1) else NILV, 0, 0⟩
+/-- `n` fresh mutable pairs at the slots of the first `n` allocations from `m`, the pair of
+allocation `j` with the car `w j` and the cdr the next pair, the last with the cdr `()`. -/
+def FwdPairs (h : Array Slot) (m : Machine) (n : Nat) (w : Nat → UInt64) : Prop :=
+  ∀ j < n, h[Fresh m j]! = ⟨PAIRM, w j, if j + 1 < n then ref (Fresh m (j + 1)) else NILV, 0, 0⟩
 
-/-- The map after a fresh list of `n` pairs from slot `t`: the reference's pair allocated `q`-th
-from location `B`, the pair of element `n - 1 - q`, has its car and its cdr at the fields `a` and
-`b` of slot `t + (n - 1 - q)`. -/
-def fwdMap (φ : LocMap) (B t n : Nat) : LocMap := fun (l : Nat) =>
+/-- The map after a fresh list of `n` pairs at the slots of the first `n` allocations from `m`: the
+reference's pair allocated `q`-th from location `B`, the pair of element `n - 1 - q`, has its car
+and its cdr at the fields `a` and `b` of the slot of allocation `n - 1 - q`. -/
+def fwdMap (φ : LocMap) (B : Nat) (m : Machine) (n : Nat) : LocMap := fun (l : Nat) =>
   if B ≤ l ∧ l < B + 2 * n then
-    some (.field (t + (n - 1 - (l - B) / 2)) ⟨(l - B) % 2, by omega⟩)
+    some (.field (Fresh m (n - 1 - (l - B) / 2)) ⟨(l - B) % 2, by omega⟩)
   else φ l
 
-/-- Fresh pairs from the allocation index, each linked to the next, whose cars represent `xs`, are
-the reference's fresh list `State.list xs`, whose pairs `listTail` allocates from the last
-element. -/
+/-- Fresh pairs at the slots of the first allocations from `m`, each linked to the next, whose cars
+represent `xs`, are the reference's fresh list `State.list xs`, whose pairs `listTail` allocates
+from the last element. -/
 theorem EvalOk.ofFwd {φ : LocMap} {T : TopRel} {m M : Machine} {s : State} (hT : T.Stable)
-    (he : EvalOk φ T m s) (hx : Ext m M) {n : Nat} (htop : M.top.toNat = m.top.toNat + n)
-    {w : Nat → UInt64} (hf : FwdPairs M.heap m.top.toNat n w) {xs : List Val}
-    (hn : xs.length = n) (hv : ∀ j < n, ValRep φ m.heap m.top.toNat T (w j) xs[j]!) :
+    (he : EvalOk φ T m s) (hx : Ext m M) {n : Nat} (hroom : n ≤ room m)
+    (hlt : ∀ j < n, Fresh m j < M.top.toNat) {w : Nat → UInt64} (hf : FwdPairs M.heap m n w)
+    {xs : List Val} (hn : xs.length = n)
+    (hv : ∀ j < n, ValRep φ m.heap m.top.toNat T (w j) xs[j]!) :
     ∃ φ', Grows φ φ' m.heap m.top.toNat ∧ EvalOk φ' T M (s.list xs).2 ∧
-      ValRep φ' M.heap M.top.toNat T (if n = 0 then NILV else ref m.top.toNat)
+      ValRep φ' M.heap M.top.toNat T (if n = 0 then NILV else ref (Fresh m 0))
         (s.list xs).1 := by
   have hm := he.inv
-  have h24 : m.top.toNat + n ≤ 2 ^ 24 := by
-    have := hx.inv.top_le; have := hx.inv.cap_le; omega
   obtain ⟨B, hB⟩ : ∃ B, B = s.store.length := ⟨_, rfl⟩
-  obtain ⟨t, ht⟩ : ∃ t, t = m.top.toNat := ⟨_, rfl⟩
-  have hpos := hm.top_pos
-  rw [← ht] at htop hf h24 ⊢
   have hl : s.list xs = (pairVal B .nil xs.length,
       { s with store := s.store ++ cellsOf B xs .nil }) := by
     rw [hB]; exact listTail_closed s .nil xs
@@ -813,9 +831,9 @@ theorem EvalOk.ofFwd {φ : LocMap} {T : TopRel} {m M : Machine} {s : State} (hT 
   have hlen' : s'.store.length = B + 2 * n := by
     show (s.store ++ cellsOf B xs .nil).length = _
     rw [List.length_append, cellsOf_length, hB, hn]
-  let φ' := fwdMap φ B t n
+  let φ' := fwdMap φ B m n
   have hfield : ∀ (l : Nat) p, φ' l = some p → φ l = none → B ≤ l ∧ l < B + 2 * n ∧
-      p = .field (t + (n - 1 - (l - B) / 2)) ⟨(l - B) % 2, by omega⟩ := by
+      p = .field (Fresh m (n - 1 - (l - B) / 2)) ⟨(l - B) % 2, by omega⟩ := by
     intro l p e1 e2
     by_cases hr : B ≤ l ∧ l < B + 2 * n
     · have : φ' l = _ := ite_eq_left hr
@@ -826,31 +844,35 @@ theorem EvalOk.ofFwd {φ : LocMap} {T : TopRel} {m M : Machine} {s : State} (hT 
     intro l p e
     show (if B ≤ l ∧ l < B + 2 * n then _ else φ l) = _
     rw [ite_eq_right (fun h => by rw [he.store.none_of_ge (by omega)] at e; cases e)]; exact e
-  have hmap : MapOk φ' M.top.toNat := by
-    refine he.map.extend hsub (fun (l : Nat) p e1 e2 => ?_)
-      (fun (l l' : Nat) p e1 e2 n1 n2 => ?_) (by omega)
+  have hu : ∀ j < n, Used M.heap M.top.toNat (Fresh m j) := fun j hj =>
+    ⟨fresh_pos hm j, hlt j hj, by rw [hf j hj]; show kindByte PAIRM ≠ 0; decide⟩
+  have hmap : MapOk φ' M.heap M.top.toNat := by
+    refine he.map.grow (hx.keep φ) hx.top hsub (fun (l : Nat) p e1 e2 => ?_)
+      (fun (l l' : Nat) p e1 e2 n1 n2 => ?_)
     · obtain ⟨h1, h2, rfl⟩ := hfield l p e1 e2
-      exact ⟨_, _, rfl, by omega, by omega⟩
+      exact ⟨_, rfl, fresh_not_used hm _, hu _ (by omega), fun k h => by cases h⟩
     · obtain ⟨h1, h2, rfl⟩ := hfield l _ e1 n1
       obtain ⟨h1', h2', e3⟩ := hfield l' _ e2 n2
       simp only [Place.field.injEq, Fin.mk.injEq] at e3
-      show l = l'
+      have := fresh_inj hm e3.1
+      show @Eq Nat l l'
       omega
   have hg : Grows φ φ' m.heap m.top.toNat := ⟨hsub, fun l p e1 e2 i hi => by
     obtain ⟨_, _, rfl⟩ := hfield l p e1 e2
-    cases hi; exact Or.inl (by omega)⟩
+    cases hi; exact Or.inl (fresh_not_used hm _)⟩
   have hpair : ∀ j < n, ∀ L, L = B + 2 * (n - 1 - j) →
-      ValRep φ' M.heap M.top.toNat T (ref (t + j)) (.pair L (L + 1) true) := by
+      ValRep φ' M.heap M.top.toNat T (ref (Fresh m j)) (.pair L (L + 1) true) := by
     intro j hj L hL
-    refine .pair (i := t + j) ⟨rfl, by omega, by omega, by omega⟩ (by rw [hf j hj]; rfl) ?_ ?_
+    refine .pair (i := Fresh m j) ⟨rfl, fresh_pos hm j, hlt j hj, fresh_lt24 hm (by omega)⟩
+      (by rw [hf j hj]; rfl) ?_ ?_
     · show (if B ≤ L ∧ L < B + 2 * n then _ else _) = _
       rw [ite_eq_left (by omega)]
       simp only [Option.some.injEq, Place.field.injEq]
-      exact ⟨by omega, Fin.ext (by show (L - B) % 2 = 0; omega)⟩
+      exact ⟨congrArg (Fresh m) (by omega), Fin.ext (by show (L - B) % 2 = 0; omega)⟩
     · show (if B ≤ L + 1 ∧ L + 1 < B + 2 * n then _ else _) = _
       rw [ite_eq_left (by omega)]
       simp only [Option.some.injEq, Place.field.injEq]
-      exact ⟨by omega, Fin.ext (by show (L + 1 - B) % 2 = 1; omega)⟩
+      exact ⟨congrArg (Fresh m) (by omega), Fin.ext (by show (L + 1 - B) % 2 = 1; omega)⟩
   have hev : EvalOk φ' T M s' := by
     refine he.grow hT hx hg hmap ⟨cellsOf B xs .nil, rfl⟩ rfl ?_ ?_
     swap
@@ -859,7 +881,8 @@ theorem EvalOk.ofFwd {φ : LocMap} {T : TopRel} {m M : Machine} {s : State} (hT 
       rw [ite_eq_right (by omega)]; exact hn'
     intro (l : Nat) p e1 e2
     obtain ⟨h1, h2, rfl⟩ := hfield l p e1 e2
-    refine ⟨by show l < s'.store.length; omega, ?_, fun i hi => by cases hi; omega⟩
+    refine ⟨by show l < s'.store.length; omega, ?_,
+      fun i hi => by cases hi; exact fresh_not_used hm _⟩
     obtain ⟨q, hq⟩ : ∃ q, q = (l - B) / 2 := ⟨_, rfl⟩
     have hrd : s'.read l = (cellsOf B xs .nil)[l - B]! := by
       show (s.store ++ cellsOf B xs .nil).getD l .undefined = _
@@ -872,19 +895,17 @@ theorem EvalOk.ofFwd {φ : LocMap} {T : TopRel} {m M : Machine} {s : State} (hT 
     have hslot := hf (n - 1 - q) (by omega)
     rcases (show (l - B) % 2 = 0 ∨ (l - B) % 2 = 1 by omega) with h0 | h1'
     · rw [show (⟨(l - B) % 2, by omega⟩ : Fin 4) = 0 from Fin.ext (by simp [h0])]
-      show ValRep φ' M.heap M.top.toNat T (M.heap[t + (n - 1 - (l - B) / 2)]!).a (s'.read l)
+      show ValRep φ' M.heap M.top.toNat T (M.heap[Fresh m (n - 1 - (l - B) / 2)]!).a (s'.read l)
       rw [← hq, hslot, hrd, show l - B = 2 * q by omega, hc0]
       exact Ext.valG hT hx hg (hv _ (by omega))
     · rw [show (⟨(l - B) % 2, by omega⟩ : Fin 4) = 1 from Fin.ext (by simp [h1'])]
-      show ValRep φ' M.heap M.top.toNat T (M.heap[t + (n - 1 - (l - B) / 2)]!).b (s'.read l)
+      show ValRep φ' M.heap M.top.toNat T (M.heap[Fresh m (n - 1 - (l - B) / 2)]!).b (s'.read l)
       rw [← hq, hslot, hrd, show l - B = 2 * q + 1 by omega, hc1]
       unfold pairVal
       by_cases hq0 : q = 0
       · rw [ite_eq_left hq0, ite_eq_right (show ¬ (n - 1 - q + 1 < n) by omega)]; exact .nil
-      · rw [ite_eq_right hq0, ite_eq_left (show n - 1 - q + 1 < n by omega),
-          show t + (n - 1 - q) + 1 = t + (n - 1 - q + 1) by omega]
+      · rw [ite_eq_right hq0, ite_eq_left (show n - 1 - q + 1 < n by omega)]
         exact hpair _ (by omega) _ (by omega)
-  subst ht
   refine ⟨φ', hg, hev, ?_⟩
   unfold pairVal
   by_cases hn0 : n = 0
@@ -949,8 +970,8 @@ theorem next_chunk {h : Array Slot} {t : Nat} {ok : UInt64 → Prop} {w : UInt64
   · rw [e, ite_eq_right (by decide), show (j + 1) / 3 = j / 3 by omega]
   · rw [e, ite_eq_right (by decide), show (j + 1) / 3 = j / 3 by omega]
 
-/-- A step of `vectorToList` from a machine without room for a pair keeps the outcome out of
-space and the registers. -/
+/-- A step of `vectorToList` from a machine with an empty free list and the index at the capacity
+keeps the outcome out of space and the registers. -/
 theorem listStep_full (i : UInt64) (st : Machine × UInt64 × UInt64 × UInt64 × UInt64)
     (hfr : st.1.free = NONE) (h : ¬ st.1.top < st.1.cap)
     (hs : st.1.status = 0 ∨ st.1.status = S_SPACE) :
@@ -963,141 +984,135 @@ theorem listStep_full (i : UInt64) (st : Machine × UInt64 × UInt64 × UInt64 �
     · rw [fail_of_zero hs]; exact ⟨rfl, ⟨rfl, rfl, rfl, rfl⟩, h, hfr⟩
     · rw [fail_of_status (by rw [hs]; decide)]; exact ⟨hs, ⟨rfl, rfl, rfl, rfl⟩, h, hfr⟩
   simp only [listStep]
-  rw [allocSlot_full hfr h]
+  rw [allocSlot_stuck hfr h]
   generalize fail st.1 S_SPACE 0 = F at hf
   split
   · exact hf
   · exact hf
 
-/-- The loop of `vectorToList` on a vector of `N` elements allocates `N` fresh pairs, each linked
-to the next, whose cars are the elements' words, or ends out of space. -/
+/-- After a failed allocation, the write of `vectorToList` to the previous pair keeps the outcome
+out of space, the registers, and the full arena. -/
+theorem ite_setB_space {m F : Machine} {R : Prop} (b : Bool) (x y : UInt64)
+    (hs : F.status = S_SPACE) (hr : EvalRegs m F) (hc : ¬ F.top < F.cap) (hf : F.free = NONE)
+    (hR : R) :
+    (if b then F else setB F x y).status = S_SPACE ∧ EvalRegs m (if b then F else setB F x y) ∧
+      ¬ (if b then F else setB F x y).top < (if b then F else setB F x y).cap ∧
+      (if b then F else setB F x y).free = NONE ∧ R := by
+  cases b
+  · exact ⟨hs, hr, hc, hf, hR⟩
+  · exact ⟨hs, hr, hc, hf, hR⟩
+
+/-- The loop of `vectorToList` on a vector of `N` elements allocates `N` fresh pairs at the slots of
+the first allocations from `m`, each linked to the next, whose cars are the elements' words, or ends
+out of space when fewer slots are free than the vector has elements. -/
 theorem toList_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {mu : Bool} {w : UInt64}
     {i N : Nat} {cs : List Nat} (hs : VecShape m.heap m.top.toNat mu w i N cs) :
     let st := LeanExe.loop (UInt64.ofNat N) (m, (m.heap[i]!).b, (0 : UInt64), NILV, NONE)
       listStep
-    (∃ H T V, st.1 = { m with heap := H, top := T, val := V } ∧
-      T.toNat = m.top.toNat + N ∧ H.size = m.heap.size ∧
-      (N = 0 ∨ m.top.toNat + N ≤ m.cap.toNat) ∧ (∀ y < m.top.toNat, H[y]! = m.heap[y]!) ∧
-      FwdPairs H m.top.toNat N (payload m.heap cs) ∧
-      st.2.2.2.1 = (if N = 0 then NILV else ref m.top.toNat)) ∨
-    (st.1.status = S_SPACE ∧ EvalRegs m st.1 ∧ m.cap.toNat < m.top.toNat + N) := by
+    (N ≤ room m ∧ Inv st.1 ∧ SameRegs m st.1 ∧ Allocs m st.1 N ∧
+      FwdPairs st.1.heap m N (payload m.heap cs) ∧
+      st.2.2.2.1 = (if N = 0 then NILV else ref (Fresh m 0))) ∨
+    (st.1.status = S_SPACE ∧ EvalRegs m st.1 ∧ room m < N) := by
   intro st
   obtain ⟨-, -, -, hN32, hcl, hch⟩ := hs
-  have hcap := hm.cap_le
-  have hsize := hm.size
-  have hpos := hm.top_pos
   have hget := chunkList_get hch
-  obtain ⟨t, ht⟩ : ∃ t, t = m.top.toNat := ⟨_, rfl⟩
-  have hcs : ∀ q < cs.length, cs[q]! < t := fun q hq => by
-    rw [ht]; exact (hget.2 q hq).1.2.2.1
+  have hcsu : ∀ q < cs.length, Used m.heap m.top.toNat cs[q]! := fun q hq =>
+    hch.used _ (by rw [getElem!_pos cs q hq]; exact List.getElem_mem _)
   have hcs61 : ∀ q < cs.length, cs[q]! < 2 ^ 61 := fun q hq => (hget.2 q hq).1.lt
+  have hPk : PAIRM &&& MARKED = 0 := by decide
   let P : Nat → Machine × UInt64 × UInt64 × UInt64 × UInt64 → Prop := fun j st =>
-    (∃ H T V, st.1 = { m with heap := H, top := T, val := V } ∧ T.toNat = t + j ∧
-      H.size = m.heap.size ∧ (j = 0 ∨ t + j ≤ m.cap.toNat) ∧
-      (∀ y < t, H[y]! = m.heap[y]!) ∧ (∀ q < j, H[t + q]! =
-        ⟨PAIRM, payload m.heap cs q, if q + 1 < j then ref (t + q + 1) else NILV, 0, 0⟩) ∧
+    (Inv st.1 ∧ SameRegs m st.1 ∧ Allocs m st.1 j ∧
+      (∀ q < j, st.1.heap[Fresh m q]! =
+        ⟨PAIRM, payload m.heap cs q, if q + 1 < j then ref (Fresh m (q + 1)) else NILV, 0, 0⟩) ∧
       (j < N → st.2.1 = ref cs[j / 3]!) ∧ st.2.2.1 = UInt64.ofNat (j % 3) ∧
-      st.2.2.2.1 = (if j = 0 then NILV else ref t) ∧
-      st.2.2.2.2 = (if j = 0 then NONE else ref (t + j - 1))) ∨
+      st.2.2.2.1 = (if j = 0 then NILV else ref (Fresh m 0)) ∧
+      st.2.2.2.2 = (if j = 0 then NONE else ref (Fresh m (j - 1)))) ∨
     (st.1.status = S_SPACE ∧ EvalRegs m st.1 ∧ ¬ st.1.top < st.1.cap ∧ st.1.free = NONE ∧
-      m.cap.toNat < t + N)
+      room m < N)
   have h0 : P 0 (m, (m.heap[i]!).b, 0, NILV, NONE) := by
-    refine Or.inl ⟨m.heap, m.top, m.val, rfl, by omega, rfl, Or.inl rfl, fun _ _ => rfl,
-      fun q hq => absurd hq (by omega), fun hN => ?_, rfl, rfl, rfl⟩
+    refine Or.inl ⟨hm, rfl, Allocs.refl m, fun q hq => absurd hq (by omega), fun hN => ?_, rfl,
+      rfl, rfl⟩
     show (m.heap[i]!).b = ref cs[0]!
     exact hget.1 (fun e => by rw [e] at hcl; simp at hcl; omega)
   have hstep : ∀ j st, j < (UInt64.ofNat N).toNat → P j st →
       P (j + 1) (listStep (UInt64.ofNat j) st) := by
     rintro j ⟨M, ch, r, first, last⟩ hj
-      (⟨H, T, V, hM, hT, hHs, hTc, hag, hq, hch', hr, hfirst, hlast⟩ |
-        ⟨hst, hreg, hcp, hfr, hle⟩)
-    · simp only at hM hch' hr hfirst hlast
+      (⟨hM, hreg, hal, hq, hch', hr, hfirst, hlast⟩ | ⟨hst, hrg, hcp, hfr, hle⟩)
+    · simp only at hM hreg hal hq hch' hr hfirst hlast
       rw [ofNat32 hN32] at hj
       have hchj := hch' hj
-      subst hM hr hfirst hlast hchj
+      subst hr hfirst hlast hchj
       have hq3 : j / 3 < cs.length := by rw [hcl]; omega
-      have hslot : slotAt H (ref cs[j / 3]!) = m.heap[cs[j / 3]!]! := by
-        rw [slotAt_ref _ (hcs61 _ hq3), hag _ (hcs _ hq3)]
-      by_cases hTlt : T.toNat < m.cap.toNat
-      · have hlt : ({ m with heap := H, top := T, val := V } : Machine).top <
-            ({ m with heap := H, top := T, val := V } : Machine).cap := hTlt
-        have hsz : t + j < H.size := by rw [hHs, hsize]; omega
-        have hA : allocSlot { m with heap := H, top := T, val := V }
-            (mkKind K_PAIR 0 0 ||| MUTABLE) (payload m.heap cs j) NILV 0 0 =
-            { m with
-              heap := H.set! (t + j) ⟨PAIRM, payload m.heap cs j, NILV, 0, 0⟩
-              top := T + 1
-              val := ref (t + j) } := by
-          rw [allocSlot_ok (m := { m with heap := H, top := T, val := V }) hm.free hlt,
-            mkRef_eq_ref (by omega : T.toNat < 2 ^ 61)]
-          show { m with heap := H.set! T.toNat _, top := T + 1, val := ref T.toNat } = _
-          rw [hT]
-        have hnext : j + 1 < N → (if UInt64.ofNat (j % 3) == 2 then (m.heap[cs[j / 3]!]!).a
-            else ref cs[j / 3]!) = ref cs[(j + 1) / 3]! := next_chunk hch hcl
-        simp only [listStep, hslot, payload_read, mod3_succ, hA]
-        have hT1 : (T + 1).toNat = t + (j + 1) := by
-          rw [UInt64.toNat_add, show (1 : UInt64).toNat = 1 from rfl, Nat.mod_eq_of_lt (by omega)]
-          omega
+      have hslot : slotAt M.heap (ref cs[j / 3]!) = m.heap[cs[j / 3]!]! := by
+        rw [slotAt_ref _ (hcs61 _ hq3), hal.used hm (hcsu _ hq3)]
+      have hnext : j + 1 < N → (if UInt64.ofNat (j % 3) == 2 then (m.heap[cs[j / 3]!]!).a
+          else ref cs[j / 3]!) = ref cs[(j + 1) / 3]! := next_chunk hch hcl
+      obtain ⟨A, hA⟩ : ∃ A, allocSlot M (mkKind K_PAIR 0 0 ||| MUTABLE) (payload m.heap cs j)
+          NILV 0 0 = A := ⟨_, rfl⟩
+      simp only [listStep, hslot, payload_read, mod3_succ, hA]
+      by_cases hroom : 0 < room M
+      · have hF : Fresh M 0 = Fresh m j := by rw [hal.fresh 0, Nat.zero_add]
+        have hAinv : Inv A := hA ▸ allocSlot_inv hM hPk _ _ _ _
+        have hAal : Allocs m A (j + 1) := hA ▸ hal.step hM hroom _ _ _ _ _
+        have hAreg : SameRegs m A := hA ▸ hreg.alloc hM hroom _ _ _ _ _
+        have hAval : A.val = ref (Fresh m j) := by rw [← hA, allocSlot_val hM hroom, hF]
+        have hAget : ∀ y, A.heap[y]! = if y = Fresh m j then
+            ⟨PAIRM, payload m.heap cs j, NILV, 0, 0⟩ else M.heap[y]! := by
+          intro y; rw [← hA, allocSlot_get hM hroom, hF]
+        left
         by_cases hj0 : j = 0
-        · simp only [show (j = 0) = True from eq_true hj0, ite_true,
-            show (NONE == NONE) = true from rfl]
-          refine Or.inl ⟨H.set! (t + j) ⟨PAIRM, payload m.heap cs j, NILV, 0, 0⟩, T + 1,
-            ref (t + j), rfl, hT1, by simp [hHs], Or.inr (by omega), ?_, ?_, hnext, rfl, ?_, ?_⟩
-          · intro y hy
-            rw [set_get hsz, ite_eq_right (show y ≠ t + j by omega), hag y hy]
-          · intro q hq'
-            rw [set_get hsz, ite_eq_left (show t + q = t + j by omega),
-              ite_eq_right (show ¬ (q + 1 < j + 1) by omega), show q = j by omega]
-          · show ref (t + j) = if j + 1 = 0 then NILV else ref t
-            rw [ite_eq_right (show ¬ (j + 1 = 0) by omega), show t + j = t by omega]
-          · show ref (t + j) = if j + 1 = 0 then NONE else ref (t + (j + 1) - 1)
-            rw [ite_eq_right (show ¬ (j + 1 = 0) by omega), show t + (j + 1) - 1 = t + j by omega]
-        · have hne : (ref (t + j - 1) == NONE) = false := none_ne_ref (by omega) (by omega)
+        · subst hj0
+          simp only [ite_true, show (NONE == NONE) = true from rfl]
+          refine ⟨hAinv, hAreg, hAal, fun q hq' => ?_, hnext, trivial, by rw [hAval]; rfl,
+            by rw [hAval]; rfl⟩
+          rw [show q = 0 by omega, hAget, ite_eq_left rfl, ite_eq_right (by omega)]
+        · have hk61 : Fresh m (j - 1) < 2 ^ 61 := by
+            have := fresh_lt24 hm (show j - 1 < room m by have := hal.spent; omega); omega
+          have hne : (ref (Fresh m (j - 1)) == NONE) = false :=
+            none_ne_ref (fresh_pos hm _) hk61
           simp only [hj0, ite_false, hne, Bool.false_eq_true]
-          rw [setB_eq _ (by omega : t + j - 1 < 2 ^ 61)]
-          have hsz1 :
-              t + j - 1 < (H.set! (t + j) ⟨PAIRM, payload m.heap cs j, NILV, 0, 0⟩).size := by
-            simp only [Array.size_set!]; omega
-          refine Or.inl ⟨_, T + 1, ref (t + j), rfl, hT1, by simp [hHs], Or.inr (by omega), ?_,
-            ?_, hnext, rfl, ?_, ?_⟩
-          · intro y hy
-            rw [set_get hsz1, ite_eq_right (show y ≠ t + j - 1 by omega),
-              set_get hsz, ite_eq_right (show y ≠ t + j by omega), hag y hy]
-          · intro q hq'
-            rw [set_get hsz1]
-            by_cases e1 : t + q = t + j - 1
-            · rw [ite_eq_left e1, set_get hsz, ite_eq_right (show t + j - 1 ≠ t + j by omega),
-                show t + j - 1 = t + (j - 1) by omega, hq (j - 1) (by omega),
-                ite_eq_right (show ¬ (j - 1 + 1 < j) by omega),
-                ite_eq_left (show q + 1 < j + 1 by omega), show j - 1 = q by omega,
-                show t + j = t + q + 1 by omega]
-            · rw [ite_eq_right e1, set_get hsz]
-              by_cases e2 : t + q = t + j
-              · rw [ite_eq_left e2, ite_eq_right (show ¬ (q + 1 < j + 1) by omega),
-                  show j = q by omega]
-              · rw [ite_eq_right e2, hq q (by omega), ite_eq_left (show q + 1 < j by omega),
-                  ite_eq_left (show q + 1 < j + 1 by omega)]
-          · rw [ite_eq_right (show ¬ (j + 1 = 0) by omega)]
-          · rw [ite_eq_right (show ¬ (j + 1 = 0) by omega), show t + (j + 1) - 1 = t + j by omega]
-      · have hge : ¬ ({ m with heap := H, top := T, val := V } : Machine).top <
-            ({ m with heap := H, top := T, val := V } : Machine).cap := hTlt
-        obtain ⟨h1, h2, h3, h4⟩ := listStep_full (UInt64.ofNat j)
-          ({ m with heap := H, top := T, val := V }, ref cs[j / 3]!, UInt64.ofNat (j % 3),
-            if j = 0 then NILV else ref t, if j = 0 then NONE else ref (t + j - 1)) hm.free hge
-            (Or.inl hl)
-        exact Or.inr ⟨h1, h2, h3, h4, by omega⟩
+          rw [setB_eq _ hk61]
+          have hprev :
+              A.heap[Fresh m (j - 1)]! = ⟨PAIRM, payload m.heap cs (j - 1), NILV, 0, 0⟩ := by
+            rw [hAget, ite_eq_right (fun e => by have := fresh_inj hm e; omega),
+              hq (j - 1) (by omega), ite_eq_right (show ¬ (j - 1 + 1 < j) by omega)]
+          have hku : kindByte (A.heap[Fresh m (j - 1)]!).kind ≠ 0 := by
+            rw [hprev]; show kindByte PAIRM ≠ 0; decide
+          have hsz : Fresh m (j - 1) < A.heap.size := lt_size_of_kind hku
+          refine ⟨inv_set hAinv (not_free_of_kind hAinv hku) (fun _ => by
+              show (A.heap[Fresh m (j - 1)]!).kind &&& MARKED = 0; rw [hprev]; exact hPk),
+            hAreg.heap _, hAal.set hAinv ⟨j - 1, by omega, rfl⟩ hku _, fun q hq' => ?_, hnext,
+            trivial, by rw [ite_eq_right (by omega)],
+            by rw [hAval, ite_eq_right (by omega)]; rfl⟩
+          show (A.heap.set! (Fresh m (j - 1)) _)[Fresh m q]! = _
+          rw [set_get hsz]
+          by_cases e1 : q = j - 1
+          · rw [e1, ite_eq_left rfl, hprev, hAval, ite_eq_left (show j - 1 + 1 < j + 1 by omega),
+              show j - 1 + 1 = j by omega]
+          · rw [ite_eq_right (fun e => e1 (fresh_inj hm e)), hAget]
+            by_cases e2 : q = j
+            · rw [e2, ite_eq_left rfl, ite_eq_right (show ¬ (j + 1 < j + 1) by omega)]
+            · rw [ite_eq_right (fun e => e2 (fresh_inj hm e)), hq q (by omega),
+                ite_eq_left (show q + 1 < j by omega), ite_eq_left (show q + 1 < j + 1 by omega)]
+      · right
+        have hst' : M.status = 0 := by rw [hreg.status]; exact hl
+        obtain ⟨hfr, hcp⟩ := hM.stuck (by omega)
+        have hA' : A = { M with status := S_SPACE, detail := 0, mode := DONE } := by
+          rw [← hA, allocSlot_full hM (by omega), fail_of_zero hst']
+        rw [hA']
+        have hrg := hreg.evalRegs
+        exact ite_setB_space _ _ _ rfl ⟨hrg.1, hrg.2.1, hrg.2.2.1, hrg.2.2.2⟩ hcp hfr
+          (by have := hal.spent; omega)
     · obtain ⟨h1, h2, h3, h4⟩ := listStep_full (UInt64.ofNat j) (M, ch, r, first, last) hfr hcp
         (Or.inr hst)
-      obtain ⟨a1, b1, c1, d1⟩ := hreg
+      obtain ⟨a1, b1, c1, d1⟩ := hrg
       obtain ⟨a2, b2, c2, d2⟩ := h2
       exact Or.inr ⟨h1, ⟨a2.trans a1, b2.trans b1, c2.trans c1, d2.trans d1⟩, h3, h4, hle⟩
   have hfin := LeanExe.Dialect.loop_induction (n := UInt64.ofNat N) (f := listStep) P h0
     (fun j s hj hP => hstep j s hj hP)
   rw [ofNat32 hN32] at hfin
-  subst ht
-  rcases hfin with ⟨H, T, V, hst, hT, hHs, hTc, hag, hq, -, -, hfirst, -⟩ |
-      ⟨hst, hr, -, -, hle⟩
-  · exact Or.inl ⟨H, T, V, hst, hT, hHs, by omega, hag, hq, hfirst⟩
+  rcases hfin with ⟨hM, hreg, hal, hq, -, -, hfirst, -⟩ | ⟨hst, hr, -, -, hle⟩
+  · exact Or.inl ⟨by have := hal.spent; omega, hM, hreg, hal, fun j hj => hq j hj, hfirst⟩
   · exact Or.inr ⟨hst, hr, hle⟩
 
 /-! ## The reference's rules -/
@@ -1386,11 +1401,11 @@ theorem str_vectorSet : StrSim .vectorSet := by
         have hkp : Keep φ m.heap m.top.toNat (m.heap.set! cs[n.toNat / 3]!
             ((m.heap[cs[n.toNat / 3]!]!).set ⟨n.toNat % 3 + 1, by omega⟩ wx)) :=
           keep_set_place hsf ⟨_, Or.inl hl⟩
-        have hev := he.write hT hl hsf hx
+        have hev := he.write hT hl hsf hx (by rw [hcs.2.1]; decide)
         exact StepEnd.io hw ⟨φ, Grows.refl φ m.heap _, hkp, ⟨rfl, rfl, rfl, rfl⟩,
           Or.inr ⟨⟨rfl, .unspecified, hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp
             (Grows.refl φ m.heap _) le_rfl hr) hkp (Grows.refl φ m.heap _) le_rfl,
-            hev.of_regs _ _⟩, by show m.top.toNat ≤ _; omega⟩⟩
+            hev.of_regs _ _⟩, by show room m ≤ room m + _; omega⟩⟩
     · rw [ite_eq_right hin]
       have hc : (decide (Int64.ofInt n < 0) ||
           decide ((Int64.ofInt n).toUInt64 ≥ UInt64.ofNat ls.length)) = true := by
@@ -1413,7 +1428,6 @@ theorem str_makeVector : StrSim .makeVector := by
   obtain ⟨v, rfl⟩ := Str.one rfl hacc
   obtain ⟨_, _, ha, _, _, hk, he⟩ := hc
   have hm := he.inv
-  have htc := top_le_cap hm ha
   have hx := Str.arg1 ha
   have hmach : Strings.stringsApply names m (strCode .makeVector) =
       if !isFix (fa m.heap m.args) || fixVal (fa m.heap m.args) < 0 then
@@ -1450,31 +1464,13 @@ theorem str_makeVector : StrSim .makeVector := by
       obtain ⟨N, hN⟩ : ∃ N, N = n.toNat := ⟨_, rfl⟩
       rw [← hN]
       rw [← hN] at hcost
-      have hK : ((UInt64.ofNat N + 2) / 3).toNat = (N + 2) / 3 := by
-        rw [UInt64.toNat_div, UInt64.toNat_add,
-          UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega),
-          show (2 : UInt64).toNat = 2 from rfl, show (3 : UInt64).toNat = 3 from rfl,
-          Nat.mod_eq_of_lt (by omega)]
-      have hfree : (m.cap - m.top).toNat = m.cap.toNat - m.top.toNat :=
-        UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr htc)
-      rw [newVector_eq, hm.freeCount_eq]
-      by_cases hroom : (UInt64.ofNat N + 2) / 3 ≥ m.cap - m.top
-      · rw [ite_eq_left hroom, fail_of_zero he.live]
+      rcases newVector_spec hm he.live (N := N) (by omega) UNSPEC with
+        ⟨hcap, hfail⟩ | ⟨hcap, hx', hkM, hA, hval, hhd, hq'⟩
+      · rw [hfail, fail_of_zero he.live]
         refine space rfl ⟨rfl, rfl, rfl, rfl⟩ ?_
-        have := UInt64.le_iff_toNat_le.mp hroom
-        rw [hK, hfree] at this
         rw [hcost]; unfold vecSlots
         simp only [List.length_cons, List.length_nil]; omega
-      · rw [ite_eq_right hroom]
-        have hroom' : m.top.toNat + (N + 2) / 3 < m.cap.toNat := by
-          have h3 : ¬ (m.cap - m.top).toNat ≤ ((UInt64.ofNat N + 2) / 3).toNat :=
-            fun h => hroom (UInt64.le_iff_toNat_le.mpr h)
-          rw [hK, hfree] at h3; omega
-        obtain ⟨hprev, H, T', V, hst, hT', hHs, hag, hq⟩ := fill_spec hm UNSPEC hroom'
-        simp only [hst, hprev]
-        obtain ⟨hx', hkM, htop, hval, hhd, hq'⟩ :=
-          header_spec (V := V) hm he.live hT' (by omega) hHs hag hq
-        refine freshVec_end hT he hk hw (List.length_replicate ..) hx' hkM htop hval hhd hq'
+      · refine freshVec_end hT he hk hw (List.length_replicate ..) hx' hkM hA hval hhd hq'
           (fun j hj => ?_) (by rw [hcost]; unfold vecSlots; omega)
         unfold fillElem
         rw [ite_eq_left hj, getElem!_pos _ j (by simp; omega), List.getElem_replicate]
@@ -1496,25 +1492,28 @@ theorem str_vector : StrSim .vector := by
   rw [hmach, hn, vectorOfArgs_eq, vector_ref, ← hlen']
   have hcost : stepCost strCost (.apply (.proc tag (.prim (.strings .vector))) args k s) =
       8 * (args.length + 1) + 4 * copyLen s args + strShare .vector args s := rfl
-  rcases args_spec hm he.live hch with ⟨hprev, H, T', V, hst, hT', hHs, hag, hq⟩ |
+  rcases args_spec hm he.live hch with ⟨hprev, hM0, hreg, hal, hq⟩ |
       ⟨hst, hr, hcp, hfr, hle⟩
-  · simp only [hst, hprev]
-    by_cases hTc : T'.toNat < m.cap.toNat
-    · obtain ⟨hx', hkM, htop, hval, hhd, hq'⟩ :=
-        header_spec (V := V) hm he.live hT' hTc hHs hag hq
-      refine freshVec_end hT he hk hw hlen'.symm hx' hkM htop hval hhd hq' (fun j hj => ?_)
+  · dsimp only
+    rw [hprev]
+    by_cases hr0 : 0 < room (LeanExe.loop ((UInt64.ofNat is.length + 2) / 3) (m, m.args, NONE)
+        (argsStep (UInt64.ofNat is.length) ((UInt64.ofNat is.length + 2) / 3))).1
+    · have hroom : (is.length + 2) / 3 < room m := by have := hal.spent; omega
+      obtain ⟨hx', hkM, hA, hval, hhd, hq'⟩ :=
+        header_spec (n := is.length) hm he.live hM0 hreg hal hroom hq
+      refine freshVec_end hT he hk hw hlen'.symm hx' hkM hA hval hhd hq' (fun j hj => ?_)
         (by rw [hcost]; omega)
       unfold argElem
       rw [ite_eq_left hj]
       have hv := Forall₂.get hcars (is.length - 1 - j) (by omega)
       rwa [getElem!_reverse_lt (by omega), show args.length - 1 - (is.length - 1 - j) = j by
         omega] at hv
-    · have hge : ¬ ({ m with heap := H, top := T', val := V } : Machine).top <
-          ({ m with heap := H, top := T', val := V } : Machine).cap := hTc
-      rw [allocSlot_full (m := { m with heap := H, top := T', val := V }) hm.free hge,
-        fail_of_zero (m := { m with heap := H, top := T', val := V }) he.live]
-      exact space rfl ⟨rfl, rfl, rfl, rfl⟩ (by rw [hcost]; omega)
-  · rw [allocSlot_full hfr hcp, fail_of_status (by rw [hst]; decide)]
+    · rw [allocSlot_full hM0 (by omega), fail_of_zero (by rw [hreg.status]; exact he.live)]
+      have hrg := hreg.evalRegs
+      exact space rfl ⟨hrg.1, hrg.2.1, hrg.2.2.1, hrg.2.2.2⟩
+        (by rw [hcost]; have := hal.spent; omega)
+  · dsimp only
+    rw [allocSlot_stuck hfr hcp, fail_of_status (by rw [hst]; decide)]
     obtain ⟨r1, r2, r3, r4⟩ := hr
     exact space hst ⟨r1, r2, r3, r4⟩ (by rw [hcost]; omega)
 
@@ -1549,33 +1548,24 @@ theorem str_vectorToList : StrSim .vectorToList := by
         .vectorToList [.vec tag' ls mu] k s =
         .ret (s.list (ls.map s.read)).1 k (s.list (ls.map s.read)).2 := rfl
     rw [href]
-    rcases toList_spec hm he.live hs with ⟨H, T', V, hst, hT', hHs, hTc, hag, hf, hfirst⟩ |
-        ⟨hst, hr, hle⟩
-    · simp only [hst, hfirst]
-      have hx' : Ext m { m with heap := H, top := T', val := V } :=
-        ⟨⟨by show H.size = m.cap.toNat; rw [hHs, hm.size], hm.cap_le,
-            by show 1 ≤ T'.toNat; have := hm.top_pos; omega,
-            by show T'.toNat ≤ max m.cap.toNat 1; have := hm.top_le; omega, hm.out_size,
-            hm.len_le, hm.outCap_le, hm.free, hm.nfree⟩, he.live, by show _ ≤ T'.toNat; omega,
-          hag,
-          fun y h1 h2 => by
-            change y < T'.toNat at h2
-            show kindByte (H[y]!).kind ≠ K_SYMBOL
-            rw [show y = m.top.toNat + (y - m.top.toNat) by omega, hf _ (by omega)]
-            show kindByte PAIRM ≠ K_SYMBOL; decide,
-          ⟨rfl, rfl, rfl, rfl⟩, rfl,
-          fun hl' => hl'.keep (keep_of_agree (fun _ => none) hag) (by show _ ≤ T'.toNat; omega)
-            fun y c h1 h2 => LinksTo.of_plain (by
-              change y < T'.toNat at h2
-              rw [show y = m.top.toNat + (y - m.top.toNat) by omega, hf _ (by omega)]
-              show Plain (kindByte PAIRM); decide)⟩
-      obtain ⟨φ', hg, hev, hvr⟩ := EvalOk.ofFwd hT he hx' hT' hf (List.length_map ..)
+    rcases toList_spec hm he.live hs with ⟨hroom, hM, hreg, hal, hf, hfirst⟩ | ⟨hst, hr, hle⟩
+    · dsimp only
+      rw [hfirst]
+      generalize LeanExe.loop (UInt64.ofNat ls.length) (m, (m.heap[i]!).b, (0 : UInt64), NILV, NONE)
+        listStep = st at hM hreg hal hf ⊢
+      have hx' : Ext m st.1 := hal.ext hm hM (by rw [hreg.status]; exact he.live) hreg.evalRegs
+        hreg.syms (fun q hq => by rw [hf q hq]; show Plain (kindByte PAIRM); decide)
+      obtain ⟨φ', hg, hev, hvr⟩ := EvalOk.ofFwd hT he hx' hroom (fun j hj => hal.lt j hj) hf
+        (List.length_map ..)
         (fun j hj => by
           rw [getElem!_pos _ j (by simp; omega), List.getElem_map, ← getElem!_pos ls j (by omega)]
           exact elem_val he.store hls (by omega))
       exact StepEnd.io hw (stepEnd_grow (hx'.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
-        ⟨rfl, hvr, Ext.kontG hT hx' hg hk, hev.of_regs _ _⟩
-        (by show T'.toNat ≤ _; rw [hcost]; simp only [List.length_cons, List.length_nil]; omega))
+        ⟨rfl, hvr, by show KontRep _ _ _ T st.1.k k; rw [hreg.k]; exact Ext.kontG hT hx' hg hk,
+          hev.of_regs _ _⟩
+        (by
+          show room m ≤ room st.1 + _
+          rw [hcost]; simp only [List.length_cons, List.length_nil]; have := hal.spent; omega))
     · exact space hst hr (by rw [hcost]; simp only [List.length_cons, List.length_nil]; omega)
   | proc _ p =>
     cases p <;> exact Str.wrongType he hw

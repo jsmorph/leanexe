@@ -295,7 +295,7 @@ theorem str_stringSet : StrSim .stringSet := by
         exact StepEnd.io hw ⟨φ, Grows.refl φ m.heap _, hkp, ⟨rfl, rfl, rfl, rfl⟩,
           Or.inr ⟨⟨rfl, .unspecified, hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp
             (Grows.refl φ m.heap _) le_rfl hr) hkp (Grows.refl φ m.heap _) le_rfl,
-            hev.of_regs _ _⟩, by show m.top.toNat ≤ _; omega⟩⟩
+            hev.of_regs _ _⟩, by show room m ≤ room m + _; omega⟩⟩
     · rw [ite_eq_right hin]
       simp only [decide_eq_false hin, Bool.not_false, ite_true]
       exact Str.index he hw
