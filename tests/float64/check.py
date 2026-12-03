@@ -40,8 +40,9 @@ def flt(b):
 
 
 def nearest(q):
-    """The bits of the double nearest to the rational q, ties to even, with infinities beyond the
-    largest finite double."""
+    """The bits of the double nearest to the rational q, ties to even, and an infinity from the
+    overflow threshold 2 ^ 1024 - 2 ^ 970 on, the midpoint between the largest finite double and
+    2 ^ 1024."""
     if q == 0:
         return 0
     negative = q < 0

@@ -20,5 +20,5 @@ check under uv run that compares the compiled module's results with exact refere
 Python, with mpmath at 50 digits or more for composite functions.
 
 References: IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, DOI
-10.1109/IEEESTD.2019.8766229, clause 5.3; ISO/IEC 9899:2018, Programming languages - C, 7.12 and
+10.1109/IEEESTD.2019.8766229, clause 9.2; ISO/IEC 9899:2018, Programming languages - C, 7.12 and
 Annex F, draft WG14 N2310.

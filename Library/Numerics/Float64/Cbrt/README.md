@@ -6,7 +6,7 @@
 
 ## Specification
 
-[The specification](Spec.lean) defines `Spec.cbrtR v = (if v < 0 then -1 else 1) · |v| ^ (1/3)` and `Spec.Cbrt x r`: within one step of the rounding of `cbrtR (value x)` for finite `x`, the bits of `x` for a zero or an infinity, and the canonical NaN for a NaN.  The one-step bound is weaker than the correct rounding of CORE-MATH's `cbrt` [3], and the measured results below are correctly rounded on every argument checked.  The dialect has no floating-point flags, so the program raises no exceptions.
+[The specification](Spec.lean) defines `Spec.cbrtR v = (if v < 0 then -1 else 1) · |v| ^ (1/3)` and `Spec.Cbrt x r`: within one step of the rounding of `cbrtR (value x)` for finite `x`, the bits of `x` for a zero or an infinity, and the canonical NaN for a NaN.  The one-step bound is weaker than the correct rounding of CORE-MATH's `cbrt` [3], and the measured results below are correctly rounded on every argument checked.  IEEE 754-2019 has no `cbrt`, and `cbrt x` is its `rootn(x, 3)`, which clause 9.2 recommends and a conforming implementation rounds correctly [1].  Its special values at zeros and infinities are those above.  The dialect has no floating-point flags, so the program raises no exceptions.
 
 ## Algorithm
 
@@ -42,6 +42,6 @@ The program is the repository's own, in the verified compiler's dialect.  The mo
 
 ## References
 
-1. IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, IEEE, 2019, DOI 10.1109/IEEESTD.2019.8766229, clause 9.2.
+1. IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, IEEE, 2019, DOI 10.1109/IEEESTD.2019.8766229, clause 9.2 (`rootn`).
 2. ISO/IEC 9899:2018, Programming languages — C, 7.12.7.1 and Annex F (F.10.4.1); draft WG14 N2310, https://www.open-std.org/jtc1/sc22/wg14/www/docs/n2310.pdf.
 3. A. Sibidanov, P. Zimmermann, S. Glondu, The CORE-MATH project, 2022 IEEE 29th Symposium on Computer Arithmetic (ARITH), pp. 26–34, DOI 10.1109/ARITH54963.2022.00014; https://core-math.gitlabpages.inria.fr/.

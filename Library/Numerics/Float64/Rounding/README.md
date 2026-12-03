@@ -17,7 +17,7 @@
 | `copysign x y` | fields of `x`, sign of `y` | same | same | canonical NaN | C17 7.12.11.1, F.10.8.1 |
 | `ldexp x n`, `scalbn x n` | nearest-even rounding of `x · 2 ^ n` | `x` | `x` | canonical NaN | C17 7.12.6.6, 7.12.6.13, IEEE 754-2019 5.3.3 |
 
-C17 lets `FP_ILOGB0` be `INT_MIN` or `-INT_MAX` and `FP_ILOGBNAN` be `INT_MIN` or `INT_MAX`; `ilogb` returns the values of the GNU C library on AArch64, `-INT_MAX` and `INT_MAX` for a 32-bit `int`, as an `Int64`.  C17 leaves the exponent of `frexp` at an infinity or a NaN unspecified, and the program returns 0.  A Lean `Float` has a single NaN, so `copysign` of a NaN returns the canonical NaN, where C would return a NaN with the sign of `y`.  The dialect has no floating-point flags, so the functions raise no exceptions, and the theorems say nothing about them.
+C17 lets `FP_ILOGB0` be `INT_MIN` or `-INT_MAX` and `FP_ILOGBNAN` be `INT_MIN` or `INT_MAX`; `ilogb` returns the values of the GNU C library on AArch64, `-INT_MAX` and `INT_MAX` for a 32-bit `int`, as an `Int64`.  C17 leaves the exponent of `frexp` at an infinity or a NaN unspecified, and the program returns 0.  A Lean `Float` has a single NaN, so `copysign` of a NaN returns the canonical NaN, where C would return a NaN with the sign of `y`.  IEEE 754-2019 5.5.1 gives the same result as C for its `copySign`.  The dialect has no floating-point flags, so the functions raise no exceptions, and the theorems say nothing about them.
 
 ## Algorithm
 
@@ -57,5 +57,5 @@ The program is the repository's own, in the verified compiler's dialect.  `verif
 
 ## References
 
-1. IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, IEEE, 2019, DOI 10.1109/IEEESTD.2019.8766229, clause 5.3 (roundToIntegral, scaleB, logB).
+1. IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, IEEE, 2019, DOI 10.1109/IEEESTD.2019.8766229, clauses 5.3 (roundToIntegral, scaleB, logB) and 5.9 (the details of roundToIntegral).
 2. ISO/IEC 9899:2018, Programming languages — C, 7.12.6, 7.12.9, 7.12.11, and Annex F; draft WG14 N2310, https://www.open-std.org/jtc1/sc22/wg14/www/docs/n2310.pdf.
