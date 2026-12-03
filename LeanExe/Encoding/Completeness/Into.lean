@@ -151,4 +151,13 @@ def funcOkInto (f : Wasm.Function) (b : List UInt8) : Bool :=
 theorem funcOk_eq_into (f : Wasm.Function) (b : List UInt8) : funcOk f b = funcOkInto f b := by
   rw [funcOk, funcOkInto, functionBodyInto_eq]
 
+/-- `funcOk` of the function at index `k` of `funcs` from `funcOkInto` of the function `f` at that
+index, so that the kernel evaluates the encoding of `f`, which `verified_compile` states as a
+literal, and does not compute the function again. -/
+theorem funcOk_of_getElem? {funcs : List Wasm.Function} {k : Nat} {f : Wasm.Function}
+    {b : List UInt8} (h : funcs[k]? = some f) (hf : funcOkInto f b = true) :
+    funcOk funcs[k]! b = true := by
+  rw [List.getElem!_eq_getElem?_getD, h, Option.getD_some, funcOk_eq_into]
+  exact hf
+
 end Wasm.Encoding
