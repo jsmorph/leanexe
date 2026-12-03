@@ -12,19 +12,20 @@ console input (`Console.outcome`).
 `RunSound` (part R7): an outcome of the machine other than the resource outcomes, out of space
 (status byte 5), steps exhausted (6), and output limit (7), is the reference's outcome.
 
-`StatementA` (part G8) is Clinger's Definition 5, proper tail recursion in space, stated for the
-reference semantics with linked environments (his Figure 8): there are constants `c1` and `c0`,
-independent of the program, such that every program whose reference run ends with the bytes `bs`,
-and whose configurations all have `space` at most `N`, gives `bs` in every arena of at least
-`c1 (N + |src| + |bs|) + c0 slots`, up to the largest arena, with enough steps and an output buffer
-that holds `bs`: the run of `runStep` from the initial machine stops after some number `n` of
-steps with the bytes `bs`, which the export gives for every fuel of at least `n`.  The term `|bs|`
-counts the printer's frames: the machine's printer allocates a
-frame for each list or vector it writes, which only the next collection reclaims, so a program
-that writes a shared structure many times needs slots in proportion to its output even when its
-space is small.
+`StatementA c1 c0` (part G8) is Clinger's Definition 5, proper tail recursion in space, stated for
+the reference semantics with linked environments (his Figure 8), at the constants `c1` and `c0`,
+which do not depend on the program: every program whose reference run ends with the bytes `bs`,
+whose configurations all have `space` at most `N`, and whose rules each write at most `W` bytes of
+output, with at most `W` bytes of the final value's text, gives `bs` in every arena of at least
+`c1 (N + |src| + W) + c0` slots, up to the largest arena, with enough steps and an output buffer
+that holds `bs`: the run of `runStep` from the initial machine stops after some number `n` of steps
+with the bytes `bs`, which the export gives for every fuel of at least `n`.  The constants are
+parameters, since an existential pair of constants would admit `c0` above the largest arena.  The
+term `W` counts the printer's frames: the printer allocates a frame for each list or vector it
+writes, and no collection runs while one rule writes, so a rule that writes a shared structure needs
+slots in proportion to its output even when the space is small.
 
-`LemmaB` (part G8): after every collection of such a run, the slots in use are at most
+`LemmaB c1 c0` (part G8): after every collection of such a run, the slots in use are at most
 `c1 (space c + |src|) + c0` for a configuration `c` of the reference's run.
 
 All three take the numeric layer's hypothesis `NumSim` of part R5. -/
@@ -54,14 +55,22 @@ def RunSound : Prop :=
     ∃ n, Demos.Scheme.Semantics.Console.outcome Demos.Scheme.Semantics.Numeric.fixnum n []
       (srcBytes src) = some (b :: bs)
 
-/-- Part G8, statement A: proper tail recursion in space. -/
-def StatementA : Prop :=
-  NumSim → ∃ c1 c0 : Nat, ∀ (src : LeanExe.Bytes) (n N : Nat) (bs : List UInt8),
+/-- The console's output after `k` rules of the reference's run of `src` with an empty input. -/
+def refOut (src : List UInt8) (k : Nat) : List UInt8 :=
+  (Demos.Scheme.Semantics.Console.runIO Demos.Scheme.Semantics.Numeric.fixnum k
+    (Demos.Scheme.Semantics.start Demos.Scheme.Semantics.Numeric.fixnum src,
+     Demos.Scheme.Semantics.Ports.World.start [])).2.out
+
+/-- Part G8, statement A at the constants `c1` and `c0`: proper tail recursion in space. -/
+def StatementA (c1 c0 : Nat) : Prop :=
+  NumSim → ∀ (src : LeanExe.Bytes) (n N W : Nat) (bs : List UInt8),
     src.data.size < 2 ^ 22 →
     Demos.Scheme.Semantics.Console.outcome Demos.Scheme.Semantics.Numeric.fixnum n []
       (srcBytes src) = some bs →
     (∀ k ≤ n, space (refConfig (srcBytes src) k) ≤ N) →
-    ∀ (cap outCap : UInt64), c1 * (N + src.data.size + bs.length) + c0 ≤ cap.toNat →
+    (∀ k < n, (refOut (srcBytes src) (k + 1)).length ≤ (refOut (srcBytes src) k).length + W) →
+    bs.length ≤ (refOut (srcBytes src) n).length + 1 + W →
+    ∀ (cap outCap : UInt64), c1 * (N + src.data.size + W) + c0 ≤ cap.toNat →
       cap.toNat ≤ 2 ^ 24 → bs.length ≤ outCap.toNat → outCap.toNat ≤ 2 ^ 24 →
       ∃ n m, RunReach names src n (initMachine H_RUN cap outCap 2) m ∧
         ¬ (m.status = 0 ∧ m.mode ≠ DONE) ∧
@@ -70,10 +79,11 @@ def StatementA : Prop :=
 
 /-- Part G8, lemma B: after each collection of a run in mode 2, at a machine `m` of the run where
 `runStep` collects, the slots in use are at most `c1 (space c + |src|) + c0` for the configuration
-`c` of the reference's run that `m` represents, or, at the machine between the two steps of a
-top-level definition, which represents none, that the next step's machine represents. -/
-def LemmaB : Prop :=
-  NumSim → ∃ c1 c0 : Nat, ∀ (src : LeanExe.Bytes) (cap outCap : UInt64) (n : Nat) (m : Machine),
+`c` of the reference's run that `m` represents, or, at a machine that represents none (between
+the two steps of a top-level definition, or returning to no frame after the last form), that the
+next step's machine represents. -/
+def LemmaB (c1 c0 : Nat) : Prop :=
+  NumSim → ∀ (src : LeanExe.Bytes) (cap outCap : UInt64) (n : Nat) (m : Machine),
     src.data.size < 2 ^ 22 →
     RunReach names src n (initMachine H_RUN cap outCap 2) m → m.status = 0 →
     (m.mode = EVAL ∨ m.mode = RETURN ∨ m.mode = APPLY) → collectDue m = true →
