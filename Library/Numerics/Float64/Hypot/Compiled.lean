@@ -14,6 +14,6 @@ verified_compile (exports := [hypot]) compiled := [Library.Numerics.Arithmetic.F
   Library.Numerics.Arithmetic.Fma.bit128, Library.Numerics.Arithmetic.Fma.lt128,
   Library.Numerics.Arithmetic.Fma.add128, Library.Numerics.Arithmetic.Fma.sub128,
   Library.Numerics.Arithmetic.Fma.roundPack, Library.Numerics.Arithmetic.Fma.fmaBits,
-  Library.Numerics.Arithmetic.Fma.fma, hypotCore, hypot]
+  Library.Numerics.Arithmetic.Fma.fma, hypotCore, belowTop, hypot]
 
 end Library.Numerics.Float64.Hypot

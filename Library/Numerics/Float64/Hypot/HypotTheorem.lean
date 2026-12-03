@@ -6,6 +6,7 @@ public import LeanExe.ProofKit.F64PowerScale
 public import LeanExe.ProofKit.F64NearestScale
 public import LeanExe.ProofKit.F64MulBounds
 public import Library.Numerics.Float64.Rounding.ExponentTheorem
+public import Library.Numerics.Float64.Hypot.HypotTop
 
 @[expose] public section
 
@@ -20,6 +21,11 @@ positive infinity, one step above the largest finite double, which the result re
 lies within `1.2 · 2 ^ -1074` of the exact value, by the subnormal rounding of
 `F64MulBounds.mul_real_adaptive`, and `within_steps_low` gives one step.  The shortcut `a` for
 `2 ^ 27 b ≤ a` is within `2 ^ -55 a` of `√(a² + b²)` (`F64WithinSelf.within_one_of_self`).
+An overflowing `hypotCore a b` needs `√(a² + b²) > 2 ^ 1024 - 11 · 2 ^ 968`, so that `a` has biased
+exponent 2046 and `b` is normal, and `HypotTop.belowTop_iff` applies (`core_top`): where
+`a² + b² < (2 ^ 1024 - 2 ^ 970)²` the program returns the largest finite double, which lies
+within one step wherever `+∞` does (`within_max`), and elsewhere `√(a² + b²)` reaches the
+overflow threshold, its nearest-even rounding is `+∞`, and the result `+∞` stays.
 -/
 
 namespace Library.Numerics.Float64.Hypot.HypotTheorem
@@ -177,12 +183,12 @@ theorem inf_step (t : ℝ) (ht : 2 ^ 1024 * (1 - 14 / 10 / 2 ^ 53) ≤ t) :
       le_rfl hya (fun h => absurd h (by norm_num)) (by decide) hca hcb he
     exact F64SignedRounding.within_of_nonneg 1 t ht0 _ (by decide) h1 h2
 
-/-- The result `r` of `hypot` against `t = √(x² + y²)`: one step, positive for positive `t`, and
-finite for `t ≤ 2 ^ 1024 - 11 · 2 ^ 968`, which lies above the start `2 ^ 1024 - 3 · 2 ^ 970` of
-the values that round to the largest finite double. -/
+/-- The result `r` of the shortcut or of `hypotCore` against `t = √(a² + b²)`: one step, positive
+for positive `t`, and finite or else `+∞` with `t > 2 ^ 1024 - 11 · 2 ^ 968`, which lies above the
+start `2 ^ 1024 - 3 · 2 ^ 970` of the values that round to the largest finite double. -/
 def Good (t : ℝ) (r : Float) : Prop :=
   F64SignedRounding.WithinSteps 1 t r.toBits ∧ (0 < t → 0 < value r.toBits) ∧
-    (t ≤ 2 ^ 1024 - 11 * 2 ^ 968 → Finite r.toBits)
+    (Finite r.toBits ∨ (r.toBits = 0x7FF0000000000000 ∧ 2 ^ 1024 - 11 * 2 ^ 968 < t))
 
 /-- The shortcut: `a` when `2 ^ 27 b ≤ a`. -/
 theorem shortcut_spec (a b : Float) (ha : Finite a.toBits) (hb : Finite b.toBits)
@@ -377,11 +383,12 @@ theorem case_big (a b : Float) (ha : Finite a.toBits) (hb : Finite b.toBits)
       rw [abs_of_pos (show (0 : ℝ) < C by linarith)] at hCge
       have : (2 : ℝ) ^ (424 : ℤ) = 2 ^ 424 := by norm_num
       linarith
-    refine ⟨?_, fun _ => by rw [F64FullStep.infinity_value]; positivity, fun hle => ?_⟩
+    refine ⟨?_, fun _ => by rw [F64FullStep.infinity_value]; positivity, Or.inr ⟨rfl, ?_⟩⟩
     · apply inf_step
       linarith [hcv'.2]
     · -- the overflow needs `t (1 + 1.28 u) ≥ 2 ^ 1024`
-      exfalso
+      by_contra hle
+      push Not at hle
       have h1 := hcv'.2
       have h2 : t * (1 / 2 ^ 600) * (1 + 128 / 100 / 2 ^ 53) ≤
           (2 ^ 1024 - 11 * 2 ^ 968) * (1 / 2 ^ 600) * (1 + 128 / 100 / 2 ^ 53) := by gcongr
@@ -393,7 +400,7 @@ theorem case_big (a b : Float) (ha : Finite a.toBits) (hb : Finite b.toBits)
       hcf hce (by omega) (by omega)
     rw [show (2 : ℝ) ^ (((1623 : ℕ) : ℤ) - 1023) = 2 ^ 600 by norm_num] at hpv
     have hCp : (0 : ℝ) < C := lt_of_lt_of_le (by positivity) hCpos
-    refine ⟨?_, fun _ => ?_, fun _ => hpf⟩
+    refine ⟨?_, fun _ => ?_, Or.inl hpf⟩
     swap
     · rw [hpv]; exact mul_pos (by positivity) hCp
     apply rel_step _ hpf t (le_trans (by norm_num) ht)
@@ -464,7 +471,7 @@ theorem case_small (a b : Float) (ha : Finite a.toBits) (hb : Finite b.toBits)
       (by have := mexp_le c.toBits hcf; omega)
     rw [show (2 : ℝ) ^ (423 + 51) / 2 ^ 1074 = 1 / 2 ^ 600 by norm_num] at hpv
     have hCp : (0 : ℝ) < C := lt_of_lt_of_le (by positivity) hC
-    refine ⟨?_, fun _ => by rw [hpv]; exact mul_pos hCp (by positivity), fun _ => hpf⟩
+    refine ⟨?_, fun _ => by rw [hpv]; exact mul_pos hCp (by positivity), Or.inl hpf⟩
     apply rel_step _ hpf t ht
     rw [hpv, abs_le]
     constructor <;> linarith [hcv'.1, hcv'.2]
@@ -519,7 +526,7 @@ theorem case_small (a b : Float) (ha : Finite a.toBits) (hb : Finite b.toBits)
       set Z : ℝ := 1 / 2 ^ 1074 * (1 - 128 / 100 / 2 ^ 53)
       set W : ℝ := 107 / 100 / 2 ^ 1075
       linarith only [h1, h2, h3, k]
-    refine ⟨?_, fun _ => hpos, fun _ => hpf⟩
+    refine ⟨?_, fun _ => hpos, Or.inl hpf⟩
     apply F64RelativeSteps.within_steps_low 1 le_rfl (by norm_num) t (le_trans hB0.le htB) _ hpf
       (F64Exact.sign_of_pos _ hpos)
     rw [abs_lt]
@@ -592,7 +599,7 @@ theorem case_mid (a b : Float) (ha : Finite a.toBits) (hb : Finite b.toBits)
       have : (0 : ℝ) < 1 - 128 / 100 / 2 ^ 53 := by norm_num
       positivity
     linarith [hcv'.1]
-  refine ⟨?_, fun _ => by rw [hpv]; exact hCpos, fun _ => hpf⟩
+  refine ⟨?_, fun _ => by rw [hpv]; exact hCpos, Or.inl hpf⟩
   apply rel_step _ hpf t (le_trans (by norm_num) (le_trans hBs htB))
   rw [hpv]; exact hcv
 
@@ -670,22 +677,10 @@ theorem abs_word (x : Float) (hx : Finite x.toBits) :
   unfold Wasm.IEEE64.exponent at h2
   omega
 
-/-- The ordered pair `a ≥ b ≥ 0`: the shortcut or `hypotCore`. -/
-theorem pair_spec (a b : Float) (ha : Finite a.toBits) (hb : Finite b.toBits)
-    (hB0 : 0 ≤ value b.toBits) (hBA : value b.toBits ≤ value a.toBits)
-    (hsa : Wasm.IEEE64.sign a.toBits = false) :
-    Good (Real.sqrt (value a.toBits ^ 2 + value b.toBits ^ 2))
-      (if b * Float.ofBits 0x41A0000000000000 ≤ a then a else hypotCore a b) := by
-  by_cases hsc : b * Float.ofBits 0x41A0000000000000 ≤ a
-  · rw [ite_eq_left hsc]
-    refine ⟨shortcut_spec a b ha hb hB0 hBA hsa hsc, fun ht => ?_, fun _ => ha⟩
-    by_contra hA
-    push Not at hA
-    have hB : value b.toBits = 0 := le_antisymm (hBA.trans hA) hB0
-    have hA0 : value a.toBits = 0 := le_antisymm hA (hB0.trans hBA)
-    rw [hB, hA0] at ht
-    norm_num at ht
-  rw [ite_eq_right hsc]
+/-- Without the shortcut, `a < 2 ^ 27 b`. -/
+theorem not_shortcut (a b : Float) (ha : Finite a.toBits) (hb : Finite b.toBits)
+    (hB0 : 0 ≤ value b.toBits) (hsc : ¬ b * Float.ofBits 0x41A0000000000000 ≤ a) :
+    value a.toBits < 2 ^ 27 * value b.toBits := by
   set A := value a.toBits
   set B := value b.toBits
   have hAlt : A < 2 ^ 1024 := by
@@ -695,13 +690,32 @@ theorem pair_spec (a b : Float) (ha : Finite a.toBits) (hb : Finite b.toBits)
     have : (2 : ℝ) ^ (1024 : ℤ) = 2 ^ 1024 := by norm_num
     have := le_abs_self A
     linarith
-  have h27 : A < 2 ^ 27 * B := by
-    rcases prod27 b hb with ⟨hpf, hpv⟩ | ⟨hbig, -⟩
-    · have := (not_congr (float_le_iff _ _ hpf ha)).mp hsc
-      rw [hpv] at this; linarith
-    · rw [abs_of_nonneg hB0] at hbig
-      have : (2 : ℝ) ^ 1024 = 2 ^ 27 * 2 ^ 997 := by norm_num
-      nlinarith
+  rcases prod27 b hb with ⟨hpf, hpv⟩ | ⟨hbig, -⟩
+  · have := (not_congr (float_le_iff _ _ hpf ha)).mp hsc
+    rw [hpv] at this; linarith
+  · rw [abs_of_nonneg hB0] at hbig
+    have : (2 : ℝ) ^ 1024 = 2 ^ 27 * 2 ^ 997 := by norm_num
+    nlinarith
+
+/-- The ordered pair `a ≥ b ≥ 0`: the shortcut or `hypotCore`. -/
+theorem pair_spec (a b : Float) (ha : Finite a.toBits) (hb : Finite b.toBits)
+    (hB0 : 0 ≤ value b.toBits) (hBA : value b.toBits ≤ value a.toBits)
+    (hsa : Wasm.IEEE64.sign a.toBits = false) :
+    Good (Real.sqrt (value a.toBits ^ 2 + value b.toBits ^ 2))
+      (if b * Float.ofBits 0x41A0000000000000 ≤ a then a else hypotCore a b) := by
+  by_cases hsc : b * Float.ofBits 0x41A0000000000000 ≤ a
+  · rw [ite_eq_left hsc]
+    refine ⟨shortcut_spec a b ha hb hB0 hBA hsa hsc, fun ht => ?_, Or.inl ha⟩
+    by_contra hA
+    push Not at hA
+    have hB : value b.toBits = 0 := le_antisymm (hBA.trans hA) hB0
+    have hA0 : value a.toBits = 0 := le_antisymm hA (hB0.trans hBA)
+    rw [hB, hA0] at ht
+    norm_num at ht
+  rw [ite_eq_right hsc]
+  set A := value a.toBits
+  set B := value b.toBits
+  have h27 : A < 2 ^ 27 * B := not_shortcut a b ha hb hB0 hsc
   have hBpos : 0 < B := by
     rcases eq_or_lt_of_le hB0 with h | h
     · exfalso; rw [← h] at h27
@@ -736,20 +750,144 @@ theorem pair_spec (a b : Float) (ha : Finite a.toBits) (hb : Finite b.toBits)
         norm_num at hs1 ⊢; exact hs1
       exact case_mid a b ha hb hBA hv hv2
 
-/-- `hypot` on finite operands: within one step of `√(x² + y²)`. -/
-theorem hypot_good (x y : Float) (hx : Finite x.toBits) (hy : Finite y.toBits) :
-    Good (Real.sqrt (value x.toBits ^ 2 + value y.toBits ^ 2)) (hypot x y) := by
-  obtain ⟨hxf, hxv, hxs, hxl⟩ := abs_word x hx
-  obtain ⟨hyf, hyv, hys, hyl⟩ := abs_word y hy
-  have t1 : (x.abs.toBits == 0x7FF0000000000000 || y.abs.toBits == 0x7FF0000000000000) = false := by
-    rw [Bool.or_eq_false_iff]
+theorem inf_not_finite : ¬ Finite (0x7FF0000000000000 : UInt64) := by
+  unfold CodeLib.IEEE64.Finite Wasm.IEEE64.isFinite; decide
+
+theorem max_finite : Finite (0x7FEFFFFFFFFFFFFF : UInt64) := by
+  unfold CodeLib.IEEE64.Finite Wasm.IEEE64.isFinite; decide
+
+/-- The largest finite double lies within one step of a nonnegative number wherever `+∞` does. -/
+theorem within_max (t : ℝ) (ht : 0 ≤ t)
+    (h : F64SignedRounding.WithinSteps 1 t 0x7FF0000000000000) :
+    F64SignedRounding.WithinSteps 1 t 0x7FEFFFFFFFFFFFFF := by
+  have hr := F64SignedRounding.positive_reference_le t
+  have href : F64SignedRounding.roundNearestEven t = F64PositiveRounding.roundNearestEven t :=
+    ite_eq_left ht
+  have hi : (0x7FF0000000000000 : UInt64).toNat = 0x7FF0000000000000 := rfl
+  have hm : (0x7FEFFFFFFFFFFFFF : UInt64).toNat = 0x7FEFFFFFFFFFFFFF := rfl
+  obtain ⟨-, h2⟩ := h
+  rw [href, F64SignedRounding.position_of_lt _ (by rw [hi]; norm_num),
+    F64SignedRounding.position_of_lt _ (by omega), abs_le, hi] at h2
+  refine F64SignedRounding.within_of_nonneg 1 t ht _ (by rw [hm]; norm_num) ?_ ?_ <;> omega
+
+/-- When `hypotCore a b` overflows, `√(a² + b²) > 2 ^ 1024 - 11 · 2 ^ 968`, so that `a` has
+biased exponent 2046 and `b` is normal, and `belowTop a b` decides
+`a² + b² < (2 ^ 1024 - 2 ^ 970)²`. -/
+theorem core_top (a b : Float) (ha : Finite a.toBits) (hb : Finite b.toBits)
+    (hB0 : 0 ≤ value b.toBits) (hBA : value b.toBits ≤ value a.toBits)
+    (hsa : Wasm.IEEE64.sign a.toBits = false)
+    (hsc : ¬ b * Float.ofBits 0x41A0000000000000 ≤ a)
+    (hinf : (hypotCore a b).toBits = 0x7FF0000000000000) :
+    (belowTop a b = true ↔
+      value a.toBits ^ 2 + value b.toBits ^ 2 < ((2 : ℝ) ^ 1024 - 2 ^ 970) ^ 2) := by
+  have hg := pair_spec a b ha hb hB0 hBA hsa
+  rw [ite_eq_right hsc] at hg
+  have ht : 2 ^ 1024 - 11 * 2 ^ 968 < Real.sqrt (value a.toBits ^ 2 + value b.toBits ^ 2) := by
+    rcases hg.2.2 with hf | ⟨-, ht⟩
+    · rw [hinf] at hf; exact absurd hf inf_not_finite
+    · exact ht
+  set A := value a.toBits
+  set B := value b.toBits
+  have h27 : A < 2 ^ 27 * B := not_shortcut a b ha hb hB0 hsc
+  have hsq : ((2 : ℝ) ^ 1024 - 11 * 2 ^ 968) ^ 2 < A ^ 2 + B ^ 2 := by
+    have h0 : (0 : ℝ) ≤ 2 ^ 1024 - 11 * 2 ^ 968 := by norm_num
+    have := pow_lt_pow_left₀ ht h0 (by norm_num : (2 : ℕ) ≠ 0)
+    rwa [Real.sq_sqrt (by positivity)] at this
+  have hA : 2 ^ 1023 < A := by
+    by_contra hA
+    push Not at hA
+    have hB2 : B ^ 2 ≤ A ^ 2 := pow_le_pow_left₀ hB0 hBA 2
+    have hA2 : A ^ 2 ≤ (2 ^ 1023) ^ 2 := pow_le_pow_left₀ (hB0.trans hBA) hA 2
+    have : ((2 : ℝ) ^ 1024 - 11 * 2 ^ 968) ^ 2 ≥ 2 * (2 ^ 1023) ^ 2 := by norm_num
+    linarith
+  have hB : 2 ^ 996 < B := by
+    have : (2 : ℝ) ^ 1023 = 2 ^ 27 * 2 ^ 996 := by norm_num
+    nlinarith
+  have hma : 2046 ≤ mexp a.toBits := by
+    have := mexp_ge a.toBits 1023 (by rw [abs_of_pos (by linarith)]; norm_num; linarith)
+    omega
+  have hmb : 2019 ≤ mexp b.toBits := by
+    have := mexp_ge b.toBits 996 (by rw [abs_of_pos (by linarith)]; norm_num; linarith)
+    omega
+  have hma' := mexp_le a.toBits ha
+  have hea : Wasm.IEEE64.exponent a.toBits = 2046 := by
+    unfold mexp at hma hma'; split_ifs at hma hma' <;> omega
+  have heb : 1 ≤ Wasm.IEEE64.exponent b.toBits := by
+    unfold mexp at hmb; split_ifs at hmb <;> omega
+  have hsb : Wasm.IEEE64.sign b.toBits = false := F64Exact.sign_of_pos _ (by linarith)
+  exact HypotTop.belowTop_iff a b hea heb hsa hsb
+
+/-- The result `r` of `hypot` against `t = √(x² + y²)`: one step, positive for positive `t`, and
+finite where the nearest-even rounding of `t` is finite. -/
+def Final (t : ℝ) (r : Float) : Prop :=
+  F64SignedRounding.WithinSteps 1 t r.toBits ∧ (0 < t → 0 < value r.toBits) ∧
+    (Finite (F64SignedRounding.roundNearestEven t) → Finite r.toBits)
+
+theorem max_bits : (Float.ofBits 0x7FEFFFFFFFFFFFFF).toBits = 0x7FEFFFFFFFFFFFFF := by
+  rw [F64Bits.toBits_ofBits]; decide
+
+/-- The body of `hypot` on ordered finite magnitudes `b ≤ a`: the shortcut, `hypotCore a b`, or
+the largest finite double where `hypotCore a b` overflows and `belowTop a b` holds. -/
+theorem pair_final (a b : Float) (ha : Finite a.toBits) (hb : Finite b.toBits)
+    (hB0 : 0 ≤ value b.toBits) (hBA : value b.toBits ≤ value a.toBits)
+    (hsa : Wasm.IEEE64.sign a.toBits = false) :
+    Final (Real.sqrt (value a.toBits ^ 2 + value b.toBits ^ 2))
+      (if b * Float.ofBits 0x41A0000000000000 ≤ a then a
+      else if ((hypotCore a b).toBits == 0x7FF0000000000000 && belowTop a b) = true then
+        Float.ofBits 0x7FEFFFFFFFFFFFFF
+      else hypotCore a b) := by
+  have hg := pair_spec a b ha hb hB0 hBA hsa
+  have ht0 := Real.sqrt_nonneg (value a.toBits ^ 2 + value b.toBits ^ 2)
+  by_cases hsc : b * Float.ofBits 0x41A0000000000000 ≤ a
+  · rw [ite_eq_left hsc] at hg ⊢
+    exact ⟨hg.1, hg.2.1, fun _ => ha⟩
+  rw [ite_eq_right hsc] at hg ⊢
+  obtain ⟨hw, hp, hf⟩ := hg
+  rcases hf with hf | ⟨hinf, -⟩
+  · have hne : (hypotCore a b).toBits ≠ 0x7FF0000000000000 := fun h => by
+      rw [h] at hf; exact absurd hf inf_not_finite
+    rw [ite_eq_right (by simp [hne])]
+    exact ⟨hw, hp, fun _ => hf⟩
+  have hiff := core_top a b ha hb hB0 hBA hsa hsc hinf
+  cases hbt : belowTop a b
+  · rw [ite_eq_right (by simp)]
+    refine ⟨hw, hp, fun hfin => absurd hfin ?_⟩
+    have hge : ((2 : ℝ) ^ 1024 - 2 ^ 970) ^ 2 ≤ value a.toBits ^ 2 + value b.toBits ^ 2 :=
+      not_lt.mp fun h => by rw [hiff.mpr h] at hbt; exact absurd hbt (by decide)
+    have hT : F64PositiveRounding.overflowThreshold ≤
+        Real.sqrt (value a.toBits ^ 2 + value b.toBits ^ 2) :=
+      Real.le_sqrt_of_sq_le hge
+    rw [F64SignedRounding.roundNearestEven, ite_eq_left ht0,
+      F64PositiveRounding.reference_overflow _ hT]
+    exact inf_not_finite
+  · rw [ite_eq_left (by simp [hinf]), Final, max_bits]
+    rw [hinf] at hw
+    refine ⟨within_max _ ht0 hw, fun _ => ?_, fun _ => max_finite⟩
+    rw [F64PositiveRounding.largest_finite_value]
+    norm_num
+
+/-- On finite operands, both tests for infinities and NaNs of `hypot` fail. -/
+theorem finite_tests (x y : Float) (hx : Finite x.toBits) (hy : Finite y.toBits) :
+    (x.abs.toBits == 0x7FF0000000000000 || y.abs.toBits == 0x7FF0000000000000) = false ∧
+      ¬ (x.abs.toBits > 0x7FF0000000000000 ∨ y.abs.toBits > 0x7FF0000000000000) := by
+  obtain ⟨-, -, -, hxl⟩ := abs_word x hx
+  obtain ⟨-, -, -, hyl⟩ := abs_word y hy
+  constructor
+  · rw [Bool.or_eq_false_iff]
     constructor <;> rw [beq_eq_false_iff_ne] <;> intro h
     · rw [h] at hxl; exact absurd hxl (by decide)
     · rw [h] at hyl; exact absurd hyl (by decide)
-  have t2 : ¬ (x.abs.toBits > 0x7FF0000000000000 ∨ y.abs.toBits > 0x7FF0000000000000) := by
-    rintro (h | h)
+  · rintro (h | h)
     · exact absurd (UInt64.lt_iff_toNat_lt.mp h) (by simp; omega)
     · exact absurd (UInt64.lt_iff_toNat_lt.mp h) (by simp; omega)
+
+/-- `hypot` on finite operands: within one step of `√(x² + y²)`, positive where `√(x² + y²)` is,
+and finite where its nearest-even rounding is. -/
+theorem hypot_good (x y : Float) (hx : Finite x.toBits) (hy : Finite y.toBits) :
+    Final (Real.sqrt (value x.toBits ^ 2 + value y.toBits ^ 2)) (hypot x y) := by
+  obtain ⟨hxf, hxv, hxs, hxl⟩ := abs_word x hx
+  obtain ⟨hyf, hyv, hys, hyl⟩ := abs_word y hy
+  obtain ⟨t1, t2⟩ := finite_tests x y hx hy
   simp only [hypot, t1, Bool.false_eq_true, ite_false]
   rw [ite_eq_right (by simpa [decide_eq_true_eq] using t2)]
   have hord : x.abs.toBits < y.abs.toBits ↔ |value x.toBits| < |value y.toBits| := by
@@ -757,11 +895,11 @@ theorem hypot_good (x y : Float) (hx : Finite x.toBits) (hy : Finite y.toBits) :
       F64PositiveOrder.value_le_iff (by omega) (by omega)]
   by_cases hlt : x.abs.toBits < y.abs.toBits
   · simp only [hlt, ite_true]
-    have := pair_spec y.abs x.abs hyf hxf (by rw [hxv]; exact abs_nonneg _)
+    have := pair_final y.abs x.abs hyf hxf (by rw [hxv]; exact abs_nonneg _)
       (by rw [hxv, hyv]; exact (hord.mp hlt).le) hys
     rwa [hxv, hyv, sq_abs, sq_abs, add_comm] at this
   · simp only [hlt, ite_false]
-    have := pair_spec x.abs y.abs hxf hyf (by rw [hyv]; exact abs_nonneg _)
+    have := pair_final x.abs y.abs hxf hyf (by rw [hyv]; exact abs_nonneg _)
       (by rw [hxv, hyv]; exact not_lt.mp (fun h => hlt (hord.mpr h))) hxs
     rwa [hxv, hyv, sq_abs, sq_abs] at this
 
@@ -780,12 +918,11 @@ theorem hypot_pos (x y : Float) (hx : Finite x.toBits) (hy : Finite y.toBits)
   rw [← h0, F64SignedRounding.roundNearestEven, ite_eq_left le_rfl]
   exact F64SignedRounding.positive_reference_zero
 
-/-- On finite operands, the result is finite when `√(x² + y²) ≤ 2 ^ 1024 - 11 · 2 ^ 968`.  The
-values above `2 ^ 1024 - 3 · 2 ^ 970` and below the overflow threshold `2 ^ 1024 - 2 ^ 970` round to
-the largest finite double, where one step admits `+∞`; the bound excludes `+∞` on the first eighth
-of them. -/
+/-- No spurious overflow: on finite operands, the result is finite when the nearest-even rounding
+of `√(x² + y²)` is finite. -/
 theorem hypot_finite_result (x y : Float) (hx : Finite x.toBits) (hy : Finite y.toBits)
-    (h : Real.sqrt (value x.toBits ^ 2 + value y.toBits ^ 2) ≤ 2 ^ 1024 - 11 * 2 ^ 968) :
+    (h : Finite (F64SignedRounding.roundNearestEven
+      (Real.sqrt (value x.toBits ^ 2 + value y.toBits ^ 2)))) :
     Finite (hypot x y).toBits :=
   (hypot_good x y hx hy).2.2 h
 

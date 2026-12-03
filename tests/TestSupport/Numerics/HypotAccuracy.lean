@@ -12,8 +12,13 @@ Lean's integers: the integer square root of `x² + y²` scaled to at least 124 b
 nearest double with a sticky bit.  The proved bound is one representable step, and the check
 exits with an error at the first result further than one unit from the reference.  The arguments
 are hashed pairs over all exponents, pairs of one binade, pairs whose ratio passes the
-algorithm's threshold `2 ^ 27`, pairs whose squares overflow or underflow, subnormal pairs, and
-the special values.  Run with `lake env lean --run`. -/
+algorithm's threshold `2 ^ 27`, pairs whose squares overflow or underflow, pairs next to the
+overflow threshold, where `hypotCore` overflows and the correctly rounded result may be the
+largest finite double, subnormal pairs, and the special values.  The pair
+`(0x7FEFFFFFFFFFFF72, 0x7E87CA6EE3299D81)` and its reverse, on which `hypot` returned `+∞` before
+the exact comparison `belowTop`, round to the largest finite double.  The check counts the
+results that are `+∞` where the reference is finite, and the pairs within a few binades on which
+the naive `√(x · x + y · y)` differs from the reference.  Run with `lake env lean --run`. -/
 
 namespace TestSupport.Numerics.HypotAccuracy
 
@@ -50,14 +55,17 @@ def nearTop : Array (Float × Float) :=
     let yb := (toFloat (isqrt d.toNat) 0).toBits
     #[yb - 1, yb, yb + 1].map fun w => (x, Float.ofBits w)
 
+/-- Pairs whose exponents lie within a few binades of each other. -/
+def close : Array (Float × Float) :=
+  (Array.range 40000).map fun i =>
+    let a := hashed 1 (UInt64.ofNat (2 * i + 101)) 1000 40
+    let b := hashed 1 (UInt64.ofNat (2 * i + 102)) 1000 40
+    (a[0]!, b[0]!)
+
 def pairs : Array (Float × Float) :=
   let hashedPairs := (Array.range 60000).map fun i =>
     let a := hashed 1 (UInt64.ofNat (2 * i + 11)) 0 2047
     let b := hashed 1 (UInt64.ofNat (2 * i + 12)) 0 2047
-    (a[0]!, b[0]!)
-  let close := (Array.range 40000).map fun i =>
-    let a := hashed 1 (UInt64.ofNat (2 * i + 101)) 1000 40
-    let b := hashed 1 (UInt64.ofNat (2 * i + 102)) 1000 40
     (a[0]!, b[0]!)
   let ratios := (Array.range 2000).flatMap fun i =>
     let x := 1.0 + (UInt64.ofNat i).toFloat / 2000.0
@@ -69,7 +77,9 @@ def pairs : Array (Float × Float) :=
       (Float.ofBits 1, Float.ofBits 1), (Float.ofBits 0x000FFFFFFFFFFFFF, Float.ofBits 1),
       (Float.ofBits 0x0010000000000000, Float.ofBits 0x0010000000000000), (0.0, -0.0),
       (-0.0, 5.0), (inf, Float.ofBits 0x7FF8000000000000), (Float.ofBits 0x7FF8000000000000, -inf),
-      (Float.ofBits 0x7FF8000000000000, 1.0), (1e308, 1e308), (1.5e-154, 1.5e-154)]
+      (Float.ofBits 0x7FF8000000000000, 1.0), (1e308, 1e308), (1.5e-154, 1.5e-154),
+      (Float.ofBits 0x7FEFFFFFFFFFFF72, Float.ofBits 0x7E87CA6EE3299D81),
+      (Float.ofBits 0x7E87CA6EE3299D81, Float.ofBits 0x7FEFFFFFFFFFFF72)]
   hashedPairs ++ close ++ ratios ++ edges ++ nearTop
 
 
@@ -87,6 +97,10 @@ def main : IO UInt32 := do
       return 1
     if r.isInf && !ref.isInf then spurious := spurious + 1
     ours := ours.add r ref
+  let naive := close.foldl (init := 0) fun n (x, y) =>
+    if ((x * x + y * y).sqrt).toBits != (reference x y).toBits then n + 1 else n
   IO.println s!"hypot accuracy: {pairs.size} results lie within {units ours.worst} of the \
     reference, {ours.unequal} of them unequal; {spurious} are +∞ where the reference is finite"
+  IO.println s!"the naive √(x · x + y · y) differs from the reference on {naive} of the \
+    {close.size} pairs within a few binades"
   return 0

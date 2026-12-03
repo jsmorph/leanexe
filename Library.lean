@@ -331,6 +331,7 @@ public import Library.Numerics.Float64.Rounding.ExponentTheorem
 public import Library.Numerics.Float64.Rounding.ScaleTheorem
 public import Library.Numerics.Float64.Remainder.RemainderTheorem
 public import Library.Numerics.Float64.Hypot.HypotTheorem
+public import Library.Numerics.Float64.Hypot.HypotChange
 public import Library.Numerics.Float64.Cbrt.CbrtTheorem
 public import Library.Numerics.Float64.SinCos.SinCosTheorem
 public import Library.Numerics.Float64.LogSumExp.SpecTheorem
