@@ -254,7 +254,7 @@ public import Library.Sorting.Quicksort.Compiled
 public import Library.Sorting.Shellsort.Compiled
 public import Library.Sorting.RadixSort.Compiled
 public import Library.Sorting.Find.Compiled
-public import Library.Sorting.FloatKeys.SortProof
+public import Library.Sorting.FloatKeys.ArgsortProof
 public import Library.Random.Sampling.Compiled
 public import Library.Sorting.Insertion.Compiled
 public import Library.Graphs.TopologicalSort.Compiled

@@ -74,4 +74,63 @@ is not before `v`, or the array's length when there is none. -/
 def lowerBoundF64 (xs : Array UInt64) (v : UInt64) : UInt64 :=
   searchF64 xs (key v) 0 xs.size.toUInt64
 
+/-! ### The stable argsort and the gather -/
+
+/-- The byte at bit `s` of the key of the element at index `i`. -/
+def keyDigit (xs : Array UInt64) (s i : UInt64) : UInt64 :=
+  Library.Sorting.RadixSort.digit s (key xs[i.toNat]!)
+
+/-- Steps D1 to D4 of Algorithm D, TAOCP §5.2, on an array of indices: for an array of 256 counts,
+`count[v]` becomes the number of indices of `src` whose element's key has the byte `v` or less at
+bit `s`. -/
+def countIdx (xs : Array UInt64) (s : UInt64) (src count : Array UInt64) : Array UInt64 :=
+  let n := src.size.toUInt64
+  let zeroed := LeanExe.loop 256 count fun v c => c.set! v.toNat 0
+  let counted := LeanExe.loop n zeroed fun j c =>
+    let d := keyDigit xs s src[j.toNat]!
+    c.set! d.toNat (c[d.toNat]! + 1)
+  LeanExe.loop 255 counted fun v c => c.set! (v + 1).toNat (c[(v + 1).toNat]! + c[v.toNat]!)
+
+/-- Steps D5 and D6 on an array of indices: for `j` from `n - 1` down to 0, the index `src[j]` is
+written to position `count[d] - 1` of `dst`, where `d` is the byte of its element's key, and
+`count[d]` decreases. -/
+def distributeIdx (xs : Array UInt64) (s : UInt64) (src dst count : Array UInt64) :
+    Array UInt64 × Array UInt64 :=
+  let n := src.size.toUInt64
+  LeanExe.loop n (dst, count) fun k st =>
+    let x := src[(n - 1 - k).toNat]!
+    let d := keyDigit xs s x
+    let i := st.2[d.toNat]! - 1
+    (st.1.set! i.toNat x, st.2.set! d.toNat i)
+
+/-- The passes on the bytes of the keys from bit `s`: each distributes the indices of `src` into
+`dst`, and the next pass distributes the result back into `src`. -/
+def idxPasses (xs : Array UInt64) (s : UInt64) (src dst count : Array UInt64) : Array UInt64 :=
+  if s < 64 then
+    let (out, count') := distributeIdx xs s src dst (countIdx xs s src count)
+    idxPasses xs (s + 8) out src count'
+  else src
+termination_by 64 - s.toNat
+decreasing_by
+  have h : s < 64 := by assumption
+  have h1 := UInt64.lt_iff_toNat_lt.mp h
+  simp only [UInt64.reduceToNat] at h1
+  have e : (s + 8).toNat = s.toNat + 8 := by
+    simp only [UInt64.toNat_add, UInt64.reduceToNat]
+    omega
+  rw [e]
+  omega
+
+/-- The stable argsort: the indices `0, …, n - 1`, sorted by the keys of their elements with eight
+stable passes of distribution counting, one for each byte of the key from the least significant,
+from an array of indices into a second one and back. -/
+def argsortF64 (xs : Array UInt64) : Array UInt64 :=
+  let n := xs.size.toUInt64
+  idxPasses xs 0 (LeanExe.build n fun i => i) (LeanExe.build n fun _ => 0)
+    (LeanExe.build 256 fun _ => 0)
+
+/-- The gather of `ys` by `p`: the element of `ys` at each index of `p`, in the order of `p`. -/
+def gather (p ys : Array UInt64) : Array UInt64 :=
+  LeanExe.build p.size.toUInt64 fun i => ys[p[i.toNat]!.toNat]!
+
 end Library.Sorting.FloatKeys
