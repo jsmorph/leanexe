@@ -39,6 +39,7 @@ public import Library.Numerics.Bignum.Second.Program
 public import Library.Numerics.Bignum.Third.Program
 public import Library.Numerics.Bounds.Program
 public import Library.Numerics.Interval.Program
+public import Library.Numerics.Polynomial.Program
 public import Library.Numerics.Decimal.ParseFloat.Program
 public import Library.Numerics.Decimal.PrintFloat.Program
 public import Library.Numerics.Decimal.Int64Text.Program

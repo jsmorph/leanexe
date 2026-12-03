@@ -48,6 +48,23 @@ noncomputable def absDerivSum (a : Array Float) (x : ℝ) : ℝ :=
 noncomputable def coeffSum (c : Array Float) : ℝ :=
   ∑ k ∈ Finset.range c.size, |value c[k]!.toBits|
 
+/-- `Σᵢ |aᵢ| max(1, |x|)^i`, which bounds every partial sum of Horner's rule over `|aᵢ|`. -/
+noncomputable def wSum (a : Array Float) (x : ℝ) : ℝ :=
+  ∑ i ∈ Finset.range a.size, |value a[i]!.toBits| * max 1 |x| ^ i
+
+/-- `Σᵢ (i + 1) |aᵢ| max(1, |x|)^i`, which also bounds the partial sums of the derivative. -/
+noncomputable def wDerivSum (a : Array Float) (x : ℝ) : ℝ :=
+  ∑ i ∈ Finset.range a.size, ((i : ℝ) + 1) * |value a[i]!.toBits| * max 1 |x| ^ i
+
+/-- `Σᵢ (|aᵢ| + 2^-1072) w^i`, which bounds the ends of the states of the interval Horner
+rule on an interval within `[-w, w]`, up to a factor that the outward rounding adds. -/
+noncomputable def raisedSum (a : Array Float) (w : ℝ) : ℝ :=
+  ∑ i ∈ Finset.range a.size, (|value a[i]!.toBits| + 1 / 2 ^ 1072) * w ^ i
+
+/-- `Σᵢ (i + 1) (|aᵢ| + 2^-1072) w^i`, which also bounds the ends of the derivative's states. -/
+noncomputable def raisedDerivSum (a : Array Float) (w : ℝ) : ℝ :=
+  ∑ i ∈ Finset.range a.size, ((i : ℝ) + 1) * (|value a[i]!.toBits| + 1 / 2 ^ 1072) * w ^ i
+
 /-- The degree bound `n` of an array of `n + 1` coefficients, 0 for the empty array. -/
 def degree (a : Array Float) : ℕ := a.size - 1
 

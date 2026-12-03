@@ -172,6 +172,38 @@ theorem hornerI_accepted (a : Array Float) (X : Interval) (hs : a.size < 2 ^ 64)
     simp only [hornerI, hX', Bool.false_eq_true, ite_false] at h
     exact absurd h (by decide)
 
+theorem pIstate_fst (a : Array Float) (X : Interval) (n k : ℕ) :
+    (pIstate a X n k).1 = hIstate a X n k := by
+  induction k with
+  | zero => rfl
+  | succ k ih => simp only [pIstate, hIstate, ih]
+
+/-- An accepted value interval of `hornerDerivI a X` has an accepted `X` and finite coefficients,
+and an accepted derivative interval has an accepted `X` and finite coefficients `a[1], …, a[n]`,
+the coefficients on which the derivative depends. -/
+theorem hornerDerivI_accepted (a : Array Float) (X : Interval) (hs : a.size < 2 ^ 64) :
+    ((hornerDerivI a X).1.status = 0 → X.status = 0 ∧ ∀ i < a.size, Finite a[i]!.toBits) ∧
+      ((hornerDerivI a X).2.status = 0 →
+        X.status = 0 ∧ ∀ i, 1 ≤ i → i < a.size → Finite a[i]!.toBits) := by
+  by_cases hX : X.status = 0
+  · rcases Nat.eq_zero_or_pos a.size with h0 | h0
+    · exact ⟨fun _ => ⟨hX, fun i hi => by omega⟩, fun _ => ⟨hX, fun i _ hi => by omega⟩⟩
+    rw [hornerDerivI_eq a X hX h0 hs]
+    refine ⟨fun h => ⟨hX, fun i hi => ?_⟩, fun h => ⟨hX, fun i h1 hi => ?_⟩⟩
+    · rw [pIstate_fst] at h
+      exact hIstate_accepted a X _ le_rfl h i (by omega) (by omega)
+    · rcases Nat.eq_zero_or_pos (a.size - 1) with hn | hn
+      · omega
+      obtain ⟨k, hk⟩ : ∃ k, a.size - 1 = k + 1 := ⟨a.size - 2, by omega⟩
+      rw [hk] at h
+      simp only [pIstate] at h
+      obtain ⟨-, hp, -⟩ := add_sound h
+      rw [pIstate_fst] at hp
+      exact hIstate_accepted a X k (by omega) hp i (by omega) (by omega)
+  · have hX' : (X.status == 0) = false := by simpa using hX
+    simp only [hornerDerivI, hX', Bool.false_eq_true, ite_false]
+    exact ⟨fun h => absurd h (by decide), fun h => absurd h (by decide)⟩
+
 /-! ### The centered form -/
 
 /-- An accepted point at the center of an interval with finite ordered endpoints lies between

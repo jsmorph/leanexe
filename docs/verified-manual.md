@@ -959,7 +959,7 @@ The full library includes the numerical proofs and can take several hours.  The 
 |---|---|
 | Verified compiler | `axioms`, which runs [the axiom walk](#axiom-checks), `emit`, `file-theorems`, `cases`, `accuracy`, and `verified-checks` |
 | Applications | `drone`, `gpt`, `module-cases`, `chunks`, `linerating`, `slew-edges`, `orderbook`, `bignum`, and `bignum-native` |
-| Independent references | `sgp4`, `regex`, `conjunction`, `talos`, and `references` |
+| Independent references | `sgp4`, `regex`, `polynomial`, `conjunction`, `talos`, and `references` |
 | Isla theorems | `isla` and `m7-isla` |
 | WASI and Linux | The commands of [the table of WASI and Linux tests](#wasi-and-linux-tests), `wasi-process`, `random-histogram`, `random-choice`, and `manifest-check` |
 | C path | `native-verified`, `native-aligned-verified`, `native-aligned`, `native-run`, `native-bytes`, `native-clight`, `clight-rocq`, `rocq`, and `clightn` |

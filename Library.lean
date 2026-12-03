@@ -286,6 +286,7 @@ public import Library.Numerics.LinearAlgebra.Binary32.Compiled
 public import Library.Numerics.Arithmetic.CeilSqrt.Compiled
 public import Library.Numerics.Bounds.Compiled
 public import Library.Numerics.Interval.Compiled
+public import Library.Numerics.Polynomial.Compiled
 public import Library.Numerics.Limiters.Minmod.Compiled
 public import Library.Trees.WordTree.Compiled
 public import Library.Trees.Search.Compiled

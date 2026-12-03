@@ -372,10 +372,6 @@ theorem value_step_finite {x p b : Float} {c : ℕ → ℝ} {n k : ℕ} (hk : k 
     mul_le_mul_of_nonneg_right (by rw [hp2]; exact hp1) hc
   nlinarith
 
-/-- `Σᵢ |aᵢ| max(1, |x|)^i`. -/
-noncomputable def wSum (a : Array Float) (y : ℝ) : ℝ :=
-  ∑ i ∈ Finset.range a.size, |value a[i]!.toBits| * max 1 |y| ^ i
-
 theorem hstate_finite (a : Array Float) (x : Float) {n : ℕ} (hn : n < a.size)
     (ha : ∀ w ∈ a, Finite w.toBits) (hx : Finite x.toBits)
     (hT : ∀ k, k ≤ n → (1 + u) ^ (2 * k) * hseq (fun i => |coeffs a i|) n |v x| k +
@@ -565,10 +561,6 @@ theorem hornerDeriv_error (a : Array Float) (x : Float) (hs : a.size < 2 ^ 64)
             ∑ j ∈ Finset.range (a.size - 1), ((j : ℝ) + 2) * |v x| ^ j := by
         gcongr
       linarith
-
-/-- `Σᵢ (i + 1) |aᵢ| max(1, |x|)^i`. -/
-noncomputable def wDerivSum (a : Array Float) (y : ℝ) : ℝ :=
-  ∑ i ∈ Finset.range a.size, ((i : ℝ) + 1) * |value a[i]!.toBits| * max 1 |y| ^ i
 
 theorem deriv_step_finite {x d p : Float} {c : ℕ → ℝ} {n k : ℕ}
     (hx : Finite x.toBits) (hd : Finite d.toBits) (hp : Finite p.toBits)
