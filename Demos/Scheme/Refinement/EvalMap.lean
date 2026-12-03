@@ -674,7 +674,7 @@ theorem stepEnd_grow {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
     {m m' : Machine} {c c' : Config} (hx : Ext m m') (hg : Grows φ φ' m.heap m.top.toNat)
     (hc : ConfigRep φ' T m' c') (hcost : room m ≤ room m' + stepCost pc c) :
     StepEnd pc T φ m m' c c' :=
-  ⟨φ', hg, hx.keep φ', hx.regs, Or.inr ⟨hc, hcost⟩⟩
+  ⟨φ', hg, hx.keep φ', hx.regs, Or.inr ⟨hc, hcost, fun i hi => (hx.newOk i hi).1⟩⟩
 
 theorem pushFrame_full_eq {m : Machine} (hm : Inv m) (h : room m = 0) (hs : m.status ≠ 0)
     (sub b c d : UInt64) : pushFrame m sub b c d = { m with k := m.val } := by
@@ -867,7 +867,8 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
           { m1 with status := S_ERROR + M_TYPE, detail := 0, mode := DONE } := fail_eq he.live _ _
       rw [hf']
       exact ⟨φ, Grows.refl φ m.heap _, keep_of_agree φ hx.agree, hx.regs,
-        Or.inr ⟨⟨rfl, fun _ h => nomatch h⟩, by show room m ≤ room m1 + _; omega⟩⟩
+        Or.inr ⟨⟨rfl, fun _ h => nomatch h⟩, by show room m ≤ room m1 + _; omega,
+          fun i hi => (hx.newOk i hi).1⟩⟩
 
 /-- The next call on a machine that ran out of space changes neither the arena nor the status. -/
 theorem mapNext_failed {m1 : Machine} (hm : Inv m1) (hs : m1.status ≠ 0) (hc : room m1 = 0)

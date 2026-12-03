@@ -171,16 +171,27 @@ keep: those of `RunRegs` and the registers of the console's world. -/
 def EvalRegs (m m' : Machine) : Prop :=
   m'.forms = m.forms ∧ m'.runMode = m.runMode ∧ m'.cap = m.cap ∧ consoleRegs m' = consoleRegs m
 
+/-- The padding of the vector at slot `i`: the payload words of its chunks past its length are 0. -/
+def VecPadAt (h : Array Slot) (t : Nat) (i : Nat) : Prop :=
+  ∀ cs, cs.length = ((h[i]!).a.toNat + 2) / 3 → ChunkList h t (fun _ => True) (h[i]!).b cs →
+    ∀ j, (h[i]!).a.toNat ≤ j → j < 3 * cs.length → payload h cs j = 0
+
+/-- A slot that the steps of a rule put in use: no code node, which only the expander builds, and
+for a vector, the padding of its chunks, so that a collection reaches no slot through it. -/
+def NewSlotOk (h : Array Slot) (t : Nat) (i : Nat) : Prop :=
+  kindByte (h[i]!).kind ≠ K_CODE ∧ (kindByte (h[i]!).kind = K_VECTOR → VecPadAt h t i)
+
 /-- The end of the simulation of a rule of `step` from `m`, the configuration `c` before it and
 `c'` after it, that leaves the registers of the console's world: out of space, only when fewer
 slots than the rule's cost are free (`room`), or the machine represents the configuration after the
-rule, having allocated at most the rule's cost.  The rules of the evaluator end so, and `StepEndIO`
-follows. -/
+rule, having allocated at most the rule's cost, every slot it put in use meeting `NewSlotOk`.  The
+rules of the evaluator end so, and `StepEndIO` follows. -/
 def StepEnd (pc : Prim → List Val → State → Nat) (T : TopRel) (φ : LocMap) (m m' : Machine)
     (c c' : Config) : Prop :=
   ∃ φ', Grows φ φ' m.heap m.top.toNat ∧ Keep φ' m.heap m.top.toNat m'.heap ∧ EvalRegs m m' ∧
     ((m'.status = S_SPACE ∧ room m < stepCost pc c) ∨
-     (ConfigRep φ' T m' c' ∧ room m ≤ room m' + stepCost pc c))
+     (ConfigRep φ' T m' c' ∧ room m ≤ room m' + stepCost pc c ∧
+       ∀ i, NewIn m m' i → NewSlotOk m'.heap m'.top.toNat i))
 
 /-- The console's world in the machine of the export `run`: the session `H_RUN` with its flags,
 the console input empty and the program's text read, and the output so far in the output buffer
@@ -195,8 +206,9 @@ world after the rule are `r`: out of space, only when fewer slots than the rule'
 the output limit, only when the output after the rule and the status byte exceed the output
 buffer; either of them when the rule leaves its configuration and world unchanged, so that the
 reference run repeats the rule without end; or the machine represents the configuration and the
-world after the rule, having allocated at most the rule's cost.  The registers of `RunRegs` stay in every case, and out of space keeps the
-mark and the bytes of the output before the rule, which the outcome's bytes hold. -/
+world after the rule, having allocated at most the rule's cost, every slot it put in use meeting
+`NewSlotOk`.  The registers of `RunRegs` stay in every case, and out of space keeps the mark and
+the bytes of the output before the rule, which the outcome's bytes hold. -/
 def StepEndIO (pc : Prim → List Val → State → Nat) (T : TopRel) (src : LeanExe.Bytes)
     (φ : LocMap) (m m' : Machine) (c : Config) (w : Demos.Scheme.Semantics.Ports.World)
     (r : Config × Demos.Scheme.Semantics.Ports.World) : Prop :=
@@ -205,7 +217,8 @@ def StepEndIO (pc : Prim → List Val → State → Nat) (T : TopRel) (src : Lea
        (room m < stepCost pc c ∨ r = (c, w))) ∨
      (m'.status = S_OUTPUT ∧ (m.outCap.toNat < r.2.out.length + 1 ∨ r = (c, w))) ∨
      (∃ φ', Grows φ φ' m.heap m.top.toNat ∧ Keep φ' m.heap m.top.toNat m'.heap ∧
-       ConfigRep φ' T m' r.1 ∧ WorldRep src m' r.2 ∧ room m ≤ room m' + stepCost pc c))
+       ConfigRep φ' T m' r.1 ∧ WorldRep src m' r.2 ∧ room m ≤ room m' + stepCost pc c ∧
+       ∀ i, NewIn m m' i → NewSlotOk m'.heap m'.top.toNat i))
 
 /-- The frame at the bottom of a continuation that `T` relates is a frame below the bound that is no
 frame of the printer, so that the printer of an output procedure stops at the continuation of its

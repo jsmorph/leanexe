@@ -16,7 +16,11 @@ its top-level value sets.  The table of interned symbols is weak: field `c` of a
 symbol of the chain from `syms`, is no traced field, and the collection unlinks each unmarked symbol
 from the chain, since a later `intern` of its spelling builds an equal symbol, with the initial
 top-level value that the table of names gives the spelling.  `tracedFields` gives the traced fields
-by kind and subkind, and every field that it leaves out holds a number, except a symbol's link `c`.
+by kind and subkind.  A field that it leaves out holds a number, a symbol's link `c`, or, in a code
+node and in a frame of the evaluator, a field that the evaluator never reads, which the machine sets
+to 0 or `NONE`, except the scope that `case` keeps in field `c` of a chain cell of its own, which no
+code reaches.  Tracing only the fields that the evaluator reads lets the slots in use after a
+collection be bounded by the objects that the configuration of the reference reaches.
 
 | Kind | Traced fields | Other fields |
 |---|---|---|
@@ -25,8 +29,9 @@ by kind and subkind, and every field that it leaves out holds a number, except a
 | string, vector | b (first chunk) | a, the length |
 | chunk | a (next chunk), and b, c, and d of a vector's chunk | b, c, and d of a string's chunk, the bytes |
 | escape | a (frame chain) | b, c, and d are 0 |
-| code | a, b, c, d but the next column's | a of `C_LREF` and `C_LSET` (lexical addresses), a and b of `C_LAMBDA` (the number of fixed variables and the rest flag) |
-| frame | a, b, c, d but the next column's | d of `R_LIST` (the state of a dot), b of `R_BASE` (the session's flag), c of `P_VEC` (an index), c of `X_BEGIN` (a keyword code), b of `E_LSET` (a lexical address) |
+| code | a of `C_CONST`, `C_GREF`, and `C_IF`; b of `C_LSET`; c of `C_LAMBDA`; a and b of `C_GSET`, `C_GDEF`, `C_APP`, and `C_CHAIN`; none of `C_LREF` | the others: a of `C_LREF` and `C_LSET` (lexical addresses), a and b of `C_LAMBDA` (the number of fixed variables and the rest flag), and fields that the evaluator does not read |
+| frame of the evaluator | a and b of `E_FNV`, `E_GSET`, `E_GDEF`, and `E_TOP`; a and c of `E_LSET`; a, b, and c of `E_FN`, `E_IF`, `E_SEQ`, `E_FOREACH`, `E_TOPX`, and `E_TOPC`; all of `E_ARG` and `E_MAP` | the others: b of `E_LSET` (a lexical address), and fields that the evaluator does not read |
+| other frame | a, b, c, d but the next column's | d of `R_LIST` (the state of a dot), b of `R_BASE` (the session's flag), c of `P_VEC` (an index), c of `X_BEGIN` (a keyword code) |
 | bignum, flonum, port, engine | none | every field |
 
 The kind word is never traced: its count holds a source location or a count.  The mark stack
@@ -53,10 +58,18 @@ def tracedFields (w : UInt64) : UInt64 :=
   else if kind == K_CHUNK then if sub == CH_BYTES then 1 else 15
   else if kind == K_ESCAPE then 1
   else if kind == K_CODE then
-    if sub == C_LREF || sub == C_LSET then 14 else if sub == C_LAMBDA then 12 else 15
+    if sub == C_CONST || sub == C_GREF || sub == C_IF then 1
+    else if sub == C_LSET then 2
+    else if sub == C_LAMBDA then 4
+    else if sub == C_LREF then 0
+    else 3
   else if kind == K_FRAME then
     if sub == R_LIST then 7
-    else if sub == R_BASE || sub == E_LSET then 13
+    else if sub == R_BASE then 13
+    else if sub == E_LSET then 5
+    else if sub == E_FNV || sub == E_GSET || sub == E_GDEF || sub == E_TOP then 3
+    else if sub == E_FN || sub == E_IF || sub == E_SEQ || sub == E_FOREACH || sub == E_TOPX ||
+      sub == E_TOPC then 7
     else if sub == P_VEC || sub == X_BEGIN then 11
     else 15
   else 0

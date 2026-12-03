@@ -209,12 +209,33 @@ def vecChunk (m : Machine) (C : Nat) (e : Nat → UInt64) (q : Nat) : Slot :=
   ⟨VCHM, if q = 0 then NONE else ref (Fresh m (q - 1)), e (3 * (C - 1 - q)),
     e (3 * (C - 1 - q) + 1), e (3 * (C - 1 - q) + 2)⟩
 
-/-- The header of a fresh vector of `n` elements after its `C` chunks, which the first `C`
-allocations from `m` took: the machine extends `m` with the chunks and the header at the slot of
-allocation `C`, whose reference becomes the value. -/
+/-- The payload words past the `n` elements of the chunks of a fresh vector are 0 when the words
+`e j` of the elements past `n` are. -/
+theorem NewSlot.vecChunk_pad {m : Machine} {C n j : Nat} {e : Nat → UInt64}
+    (he0 : ∀ j, n ≤ j → e j = 0) (hj1 : n ≤ j) (hj2 : j < 3 * C) :
+    (vecChunk m C e (C - 1 - j / 3)).field ⟨j % 3 + 1, by omega⟩ = 0 := by
+  have e1 : C - 1 - (C - 1 - j / 3) = j / 3 := by omega
+  unfold vecChunk; rw [e1]
+  have e2 : j % 3 = 0 ∨ j % 3 = 1 ∨ j % 3 = 2 := by omega
+  rcases e2 with e3 | e3 | e3
+  · rw [show (⟨j % 3 + 1, by omega⟩ : Fin 4) = 1 from Fin.ext (by simp [e3])]
+    show e (3 * (j / 3)) = 0
+    rw [show 3 * (j / 3) = j by omega]; exact he0 j hj1
+  · rw [show (⟨j % 3 + 1, by omega⟩ : Fin 4) = 2 from Fin.ext (by simp [e3])]
+    show e (3 * (j / 3) + 1) = 0
+    rw [show 3 * (j / 3) + 1 = j by omega]; exact he0 j hj1
+  · rw [show (⟨j % 3 + 1, by omega⟩ : Fin 4) = 3 from Fin.ext (by simp [e3])]
+    show e (3 * (j / 3) + 2) = 0
+    rw [show 3 * (j / 3) + 2 = j by omega]; exact he0 j hj1
+
+/-- The header of a fresh vector of `n` elements after its `C = (n + 2) / 3` chunks, which the
+first `C` allocations from `m` took and whose words `e j` past the `n` elements are 0: the machine
+extends `m` with the chunks and the header at the slot of allocation `C`, whose reference becomes
+the value. -/
 theorem header_spec {m M0 : Machine} (hm : Inv m) (hl : m.status = 0) {n C : Nat}
     {e : Nat → UInt64} (hM0 : Inv M0) (hreg : SameRegs m M0) (hal : Allocs m M0 C)
-    (hroom : C < room m) (hq : ∀ q < C, M0.heap[Fresh m q]! = vecChunk m C e q) :
+    (hroom : C < room m) (hq : ∀ q < C, M0.heap[Fresh m q]! = vecChunk m C e q)
+    (hC : C = (n + 2) / 3) (he0 : ∀ j, n ≤ j → e j = 0) :
     let M := allocSlot M0 VECM (UInt64.ofNat n) (if C = 0 then NONE else ref (Fresh m (C - 1))) 0 0
     Ext m M ∧ M.k = m.k ∧ Allocs m M (C + 1) ∧ M.val = ref (Fresh m C) ∧
       M.heap[Fresh m C]! = ⟨VECM, UInt64.ofNat n, if C = 0 then NONE else ref (Fresh m (C - 1)),
@@ -267,10 +288,33 @@ theorem header_spec {m M0 : Machine} (hm : Inv m) (hl : m.status = 0) {n C : Nat
       · rw [hch q (by omega)] at ha; exact hw _ rfl ha
   refine ⟨⟨hinv, by rw [hreg'.status]; exact hl, hA.top, fun i hi => hA.used hm hi, hA.zero hm,
       fun i hi => ?_, hreg'.evalRegs, hreg'.syms, fun hlk => Allocs.chunkLinks hm hA hlk hnew
-        fun q hq' => by rcases hkind q hq' with e1 | e1 <;> rw [e1] <;> decide⟩,
+        (fun q hq' => by rcases hkind q hq' with e1 | e1 <;> rw [e1] <;> decide), fun i hi => ?_⟩,
     hreg'.k, hA, by show (allocSlot M0 _ _ _ _ _).val = _; rw [allocSlot_val hM0 hr, hF], hhd, hch⟩
-  obtain ⟨q, hq', rfl⟩ := hA.newIn hi
-  rcases hkind q hq' with e1 | e1 <;> rw [e1] <;> decide
+  · obtain ⟨q, hq', rfl⟩ := hA.newIn hi
+    rcases hkind q hq' with e1 | e1 <;> rw [e1] <;> decide
+  · obtain ⟨q, hq', rfl⟩ := hA.newIn hi
+    by_cases e1 : q = C
+    · rw [e1]
+      have hn24 : (UInt64.ofNat n).toNat = n := UInt64.toNat_ofNat_of_lt' (by
+        have := room_le24 hm; simp only [UInt64.size]; omega)
+      refine NewSlot.Ok.of_vec (cs := freshSlots m C) (ok := chunkOk CH_VALUES true)
+        (by rw [hhd]; exact (show kindByte VECM = K_VECTOR by decide)) ?_ ?_ ?_
+      · rw [hhd, freshSlots_length]
+        show C = ((UInt64.ofNat n).toNat + 2) / 3
+        rw [hn24, hC]
+      · rw [hhd]
+        exact chunkList_fresh hm (fun q hq => by rw [hch q hq]; exact ⟨rfl, rfl⟩)
+          (by omega) (fun q hq => hA.lt q (by omega)) C le_rfl
+      · intro j hj1 hj2
+        have hj1' : n ≤ j := by
+          rw [hhd] at hj1; dsimp only at hj1; rwa [hn24] at hj1
+        rw [freshSlots_length] at hj2
+        unfold payload
+        rw [freshSlots_get (by omega), hch _ (by omega)]
+        exact NewSlot.vecChunk_pad he0 hj1' hj2
+    · rcases hkind q hq' with e2 | e2
+      · exact absurd e2 (by rw [hch q (by omega)]; exact (show kindByte VCHM ≠ K_VECTOR by decide))
+      · exact NewSlot.Ok.of_kind (by rw [e2]; decide) (by rw [e2]; decide)
 
 /-- A fresh mutable vector of the values `vs`: with a map that places the reference's identity on
 the header and the element locations on the chunks' payload fields, the invariants of evaluation
@@ -570,7 +614,8 @@ theorem newVector_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {N : Nat} 
       obtain ⟨hprev, hM0, hreg, hal, hq⟩ := fill_spec hm x hroom
       dsimp only
       rw [hprev]
-      obtain ⟨hx, hk, hA, hval, hhd, hch⟩ := header_spec (n := N) hm hl hM0 hreg hal hroom hq
+      obtain ⟨hx, hk, hA, hval, hhd, hch⟩ := header_spec (n := N) hm hl hM0 hreg hal hroom hq rfl
+        fun j hj => by unfold fillElem; rw [ite_eq_right (by omega)]
       exact ⟨by omega, hx, hk, hA, hval, hhd, hch⟩
   · left
     obtain ⟨hr0, ht, hn⟩ := hm.room_of_cap (by omega)
@@ -1405,7 +1450,8 @@ theorem str_vectorSet : StrSim .vectorSet := by
         exact StepEnd.io hw ⟨φ, Grows.refl φ m.heap _, hkp, ⟨rfl, rfl, rfl, rfl⟩,
           Or.inr ⟨⟨rfl, .unspecified, hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp
             (Grows.refl φ m.heap _) le_rfl hr) hkp (Grows.refl φ m.heap _) le_rfl,
-            hev.of_regs _ _⟩, by show room m ≤ room m + _; omega⟩⟩
+            hev.of_regs _ _⟩, by show room m ≤ room m + _; omega,
+            fun i hi => (NewSlot.not_of_set hi (he.map.below _ _ _ hl rfl) rfl rfl).elim⟩⟩
     · rw [ite_eq_right hin]
       have hc : (decide (Int64.ofInt n < 0) ||
           decide ((Int64.ofInt n).toUInt64 ≥ UInt64.ofNat ls.length)) = true := by
@@ -1500,7 +1546,8 @@ theorem str_vector : StrSim .vector := by
         (argsStep (UInt64.ofNat is.length) ((UInt64.ofNat is.length + 2) / 3))).1
     · have hroom : (is.length + 2) / 3 < room m := by have := hal.spent; omega
       obtain ⟨hx', hkM, hA, hval, hhd, hq'⟩ :=
-        header_spec (n := is.length) hm he.live hM0 hreg hal hroom hq
+        header_spec (n := is.length) hm he.live hM0 hreg hal hroom hq rfl
+          fun j hj => by unfold argElem; rw [ite_eq_right (by omega)]
       refine freshVec_end hT he hk hw hlen'.symm hx' hkM hA hval hhd hq' (fun j hj => ?_)
         (by rw [hcost]; omega)
       unfold argElem

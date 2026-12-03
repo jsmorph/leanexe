@@ -78,7 +78,8 @@ theorem stepEnd_push {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
     rw [hpush]
     refine ⟨φ, Grows.refl φ m.heap _, hka,
       by rw [allocSlot_ok hm h]; exact ⟨rfl, rfl, rfl, rfl⟩,
-      Or.inr ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_⟩⟩
+      Or.inr ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_, fun i hi => (NewSlot.alloc hm h
+        (by rw [kindByte_frame sub n hsub]; decide) _ _ _ _ i hi).1⟩⟩
     · show (allocSlot m _ _ _ _ _).mode = EVAL
       rw [allocSlot_ok hm h]; exact hmode
     · show RunCode φ (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat _ x e

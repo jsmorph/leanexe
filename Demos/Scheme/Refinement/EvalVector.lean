@@ -338,6 +338,41 @@ theorem ChunkLinks.vector {h h' : Array Slot} {t t' C : Nat} {F : Nat → Nat} (
 def LinksUsed (h : Array Slot) (t : Nat) : Prop :=
   ∀ x c, 1 ≤ x → x < t → c < 2 ^ 61 → LinksTo h x c → c = 0 ∨ Used h t c
 
+/-- The chunks that `listToVector` allocated form the vector's chunk list, from the last. -/
+theorem chunkList_fresh {h : Array Slot} {T C : Nat} {m : Machine} (hm : Inv m)
+    (hslots : ∀ q < C, (h[Fresh m q]!).kind = mkKind K_CHUNK CH_VALUES 0 ||| MUTABLE ∧
+      (h[Fresh m q]!).a = (if q = 0 then NONE else ref (Fresh m (q - 1))))
+    (hC : C ≤ room m) (hT : ∀ q < C, Fresh m q < T) : ∀ C', C' ≤ C →
+    ChunkList h T (chunkOk CH_VALUES true) (if C' = 0 then NONE else ref (Fresh m (C' - 1)))
+      (freshSlots m C')
+  | 0, _ => trivial
+  | C' + 1, hC' => by
+    rw [show freshSlots m (C' + 1) = Fresh m C' :: freshSlots m C' by
+        simp [freshSlots, List.range_succ],
+      ite_eq_right (by omega), Nat.add_sub_cancel]
+    obtain ⟨hk, ha⟩ := hslots C' (by omega)
+    refine ⟨⟨rfl, fresh_pos hm C', hT C' (by omega), fresh_lt24 hm (by omega)⟩, by rw [hk]; decide,
+      hk.trans (ite_eq_left rfl).symm, ?_⟩
+    rw [ha]; exact chunkList_fresh hm hslots hC hT C' (by omega)
+
+/-- The payload words past the `N` elements of the chunks of `listToVector` are 0. -/
+theorem NewSlot.chunkSlot_pad {h : Array Slot} {is : List Nat} {m : Machine} {N C j : Nat}
+    (hj1 : N ≤ j) (hj2 : j < 3 * C) :
+    (chunkSlot h is m N C (C - 1 - j / 3)).field ⟨j % 3 + 1, by omega⟩ = 0 := by
+  have e1 : C - 1 - (C - 1 - j / 3) = j / 3 := by omega
+  unfold chunkSlot; rw [e1]
+  have e2 : j % 3 = 0 ∨ j % 3 = 1 ∨ j % 3 = 2 := by omega
+  rcases e2 with e | e | e
+  · rw [show (⟨j % 3 + 1, by omega⟩ : Fin 4) = 1 from Fin.ext (by simp [e])]
+    show elemWord _ _ _ (3 * (j / 3)) = _
+    unfold elemWord; rw [ite_eq_right (by omega)]
+  · rw [show (⟨j % 3 + 1, by omega⟩ : Fin 4) = 2 from Fin.ext (by simp [e])]
+    show elemWord _ _ _ (3 * (j / 3) + 1) = _
+    unfold elemWord; rw [ite_eq_right (by omega)]
+  · rw [show (⟨j % 3 + 1, by omega⟩ : Fin 4) = 3 from Fin.ext (by simp [e])]
+    show elemWord _ _ _ (3 * (j / 3) + 2) = _
+    unfold elemWord; rw [ite_eq_right (by omega)]
+
 /-- `listToVector` on a chain of `N` pairs allocates `C` chunks and the header at the slots of the
 next `C + 1` allocations, or runs out of space. -/
 theorem listToVector_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {lst : UInt64}
@@ -428,7 +463,31 @@ theorem listToVector_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {lst : 
               · rw [e] at hu; exact fresh_not_used hm q hu
             · rw [hch q hq']
               exact ⟨show kindByte (mkKind K_CHUNK CH_VALUES 0 ||| MUTABLE) = K_CHUNK by decide, rfl⟩
-            · rw [hhd]; exact ⟨Or.inr (show kindByte VECM = K_VECTOR by decide), rfl⟩ }
+            · rw [hhd]; exact ⟨Or.inr (show kindByte VECM = K_VECTOR by decide), rfl⟩
+          newOk := fun i hi => by
+            obtain ⟨q, hq', rfl⟩ := hA'.newIn hi
+            by_cases e : q = C
+            · rw [e]
+              have hN : (UInt64.ofNat is.length).toNat = is.length := ofNat_toNat24 hn
+              refine NewSlot.Ok.of_vec (cs := freshSlots m C) (ok := chunkOk CH_VALUES true)
+                (by rw [hhd]; exact (show kindByte VECM = K_VECTOR by decide)) ?_ ?_ ?_
+              · rw [hhd, freshSlots_length]
+                show C = ((UInt64.ofNat is.length).toNat + 2) / 3
+                rw [hN, hC]
+              · rw [hhd]
+                exact chunkList_fresh hm (fun q hq => by rw [hch q hq]; exact ⟨rfl, rfl⟩)
+                  (by have := hA'.spent; omega) (fun q hq => hA'.lt q (by omega)) C le_rfl
+              · intro j hj1 hj2
+                have hj1' : is.length ≤ j := by
+                  rw [hhd] at hj1; dsimp only at hj1; rwa [hN] at hj1
+                rw [freshSlots_length] at hj2
+                unfold payload
+                rw [freshSlots_get (by omega), hch _ (by omega)]
+                exact NewSlot.chunkSlot_pad hj1' hj2
+            · have hk : kindByte (M.heap[Fresh m q]!).kind = K_CHUNK := by
+                rw [hch q (by omega)]
+                exact (show kindByte (mkKind K_CHUNK CH_VALUES 0 ||| MUTABLE) = K_CHUNK by decide)
+              exact NewSlot.Ok.of_kind (by rw [hk]; decide) (by rw [hk]; decide) }
       refine Or.inl ⟨hroom1, hx, hA', hreg.1, ?_, hhd, hch⟩
       rw [hM, allocSlot_val hMi hr, hF]
     · have hr0 : room M1 = 0 := by omega
@@ -454,23 +513,6 @@ theorem allocAll_eq (s : State) : ∀ xs : List Val,
       ((⟨s.store ++ [x], s.globals⟩ : State).allocAll xs).2) = _
     rw [allocAll_eq _ xs]
     simp [List.range'_succ]
-
-/-- The chunks that `listToVector` allocated form the vector's chunk list, from the last. -/
-theorem chunkList_fresh {h : Array Slot} {T C : Nat} {m : Machine} (hm : Inv m)
-    (hslots : ∀ q < C, (h[Fresh m q]!).kind = mkKind K_CHUNK CH_VALUES 0 ||| MUTABLE ∧
-      (h[Fresh m q]!).a = (if q = 0 then NONE else ref (Fresh m (q - 1))))
-    (hC : C ≤ room m) (hT : ∀ q < C, Fresh m q < T) : ∀ C', C' ≤ C →
-    ChunkList h T (chunkOk CH_VALUES true) (if C' = 0 then NONE else ref (Fresh m (C' - 1)))
-      (freshSlots m C')
-  | 0, _ => trivial
-  | C' + 1, hC' => by
-    rw [show freshSlots m (C' + 1) = Fresh m C' :: freshSlots m C' by
-        simp [freshSlots, List.range_succ],
-      ite_eq_right (by omega), Nat.add_sub_cancel]
-    obtain ⟨hk, ha⟩ := hslots C' (by omega)
-    refine ⟨⟨rfl, fresh_pos hm C', hT C' (by omega), fresh_lt24 hm (by omega)⟩, by rw [hk]; decide,
-      hk.trans (ite_eq_left rfl).symm, ?_⟩
-    rw [ha]; exact chunkList_fresh hm hslots hC hT C' (by omega)
 
 /-- The map after `list->vector` from `m`: the elements' locations from `L + 1` on the payload
 fields of the chunks at the slots of the allocations `C - 1`, ..., 0, the last chunk first. -/

@@ -380,8 +380,22 @@ theorem ext {m M : Machine} {n : Nat} (ha : Allocs m M n) (hm : Inv m) (hinv : I
       by_contra hge
       obtain ⟨q, hq, e⟩ := ha.above i (by omega) hi
       exact hne q hq e
+  newOk i hi := by
+    obtain ⟨q, hq, e⟩ := ha.newIn hi
+    rw [e]; exact NewSlot.Ok.of_plain (hplain q hq)
 
 end Allocs
+
+/-- The slots that an extension and then allocations put in use meet `NewSlot.Ok` when the
+allocated slots do. -/
+theorem NewSlot.ext_allocs {m M N : Machine} {n : Nat} (hx : Ext m M) (ha : Allocs M N n)
+    (hq : ∀ q < n, NewSlot.Ok N.heap N.top.toNat (Fresh M q)) :
+    ∀ i, NewIn m N i → NewSlot.Ok N.heap N.top.toNat i := by
+  intro i hi
+  by_cases hu : Used M.heap M.top.toNat i
+  · exact (hx.newOk i ⟨hi.1, hu⟩).transfer ha.top (fun k hk => ha.used hx.inv hk) hu
+  · obtain ⟨q, hq', rfl⟩ := ha.newIn ⟨hu, hi.2⟩
+    exact hq q hq'
 
 /-! ## Walks that allocate -/
 

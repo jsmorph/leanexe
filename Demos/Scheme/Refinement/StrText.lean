@@ -1281,15 +1281,28 @@ theorem newString_fresh {m : Machine} (hm : Inv m) (hl : m.status = 0) {n : Nat}
   have hk0 : ∀ q < C + 1, kindByte (M.heap[Fresh m q]!).kind ≠ 0 := fun q hq' => by
     rcases hkind q hq' with e | e <;> rw [e] <;> decide
   refine ⟨⟨hinv, by rw [hreg.status]; exact hl, hal.top, fun i hi => hal.used hm hi, hal.zero hm,
-    fun i hi => ?_, hreg.evalRegs, hreg.syms, fun hlk => Allocs.chunkLinks hm hal hlk hnew hk0⟩,
-    hf, ?_⟩
+    fun i hi => ?_, hreg.evalRegs, hreg.syms, fun hlk => Allocs.chunkLinks hm hal hlk hnew hk0,
+    fun i hi => ?_⟩, hf, ?_⟩
   · obtain ⟨q, hq', rfl⟩ := hal.newIn hi
     rcases hkind q hq' with e | e <;> rw [e] <;> decide
+  · obtain ⟨q, hq', rfl⟩ := hal.newIn hi
+    rcases hkind q hq' with e | e <;>
+      exact NewSlot.Ok.of_kind (by rw [e]; decide) (by rw [e]; decide)
   · intro p hp
     rw [freshSlots_length] at hp
     rw [freshSlots_get (by omega), chunkByte_strChunk (hq _ (by omega)) hn hb (by omega),
       show 24 * (C - 1 - (C - 1 - p / 24)) + p % 24 = p by omega]
 
+
+/-- The allocations of a fresh string put no vector in use. -/
+theorem FreshStr.noVec {m M : Machine} {C n : Nat} {mu : Bool} (hal : Allocs m M (C + 1))
+    (hf : FreshStr M.heap m C n mu) :
+    ∀ i, NewIn m M i → kindByte (M.heap[i]!).kind ≠ K_VECTOR := by
+  intro i hi
+  obtain ⟨q, hq, rfl⟩ := hal.newIn hi
+  by_cases e : q = C
+  · rw [e, hf.1, kindByte_strHeader]; decide
+  · rw [(hf.2.2.2 q (by omega)).1, kindByte_strChunk]; decide
 
 /-- The chunks of a fresh string from `m` were not in use at the start, are slots other than 0
 within the arena, and are chunks. -/

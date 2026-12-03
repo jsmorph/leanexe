@@ -1005,7 +1005,7 @@ theorem copyFresh {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (he : Eva
     (Str.freshSlots_nodup hm C) (fun y hy hy' => (hfc y hy').1.1 (hsh.chunk hy).1)
     (fun y hy => (hfc y hy).2) hzero (P := 0) (Q := 0) (N := bs.length) (by omega)
     (by rw [freshSlots_length]; omega) (by omega)
-  have hx2 := Ext.write hext hsz2 hka2 hout2 fun y hy => (hfc y hy).1
+  have hx2 := Ext.write hext hsz2 hka2 hout2 (fun y hy => (hfc y hy).1) (hfr.noVec hal)
   rw [show UInt64.ofNat 0 = (0 : UInt64) from rfl] at hcp
   refine ⟨H2, hM, hval, hcp, hreg, hal, hx2,
     hfr.congr hka2 (by rw [hout2 _ (Str.fresh_not_mem hm C)]), ?_⟩
@@ -1174,7 +1174,13 @@ theorem str_stringToSymbol : StrSim .stringToSymbol := by
         have hval : N.val = ref (Fresh M2 0) := by rw [hNeq]
         have hkN : N.k = m.k := by rw [hNeq]; exact hreg.k
         have htN : m.top.toNat ≤ N.top.toNat := le_trans hx2.top hal2.top
-        refine StepEnd.io hw ⟨φ', hgm, hkeep, hregs, Or.inr ⟨⟨by rw [hNeq], ?_, ?_, hev⟩, ?_⟩⟩
+        have hnewN : ∀ i, NewIn m N i → NewSlotOk N.heap N.top.toNat i := fun i hi =>
+          (NewSlot.ext_allocs hx2 hal2 (fun q hq => by
+            obtain rfl : q = 0 := by omega
+            exact NewSlot.Ok.of_kind (by rw [hsym.2.1.kindByte]; decide)
+              (by rw [hsym.2.1.kindByte]; decide)) i hi).1
+        refine StepEnd.io hw
+          ⟨φ', hgm, hkeep, hregs, Or.inr ⟨⟨by rw [hNeq], ?_, ?_, hev⟩, ?_, hnewN⟩⟩
         · rw [hval]; exact .sym ⟨_, hsym⟩
         · rw [hkN]
           exact hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkeep hgm htN hr) hkeep hgm htN
@@ -1531,7 +1537,7 @@ theorem numStr_sim {T : TopRel} {src : LeanExe.Bytes} {φ : LocMap} {m : Machine
         (Str.freshSlots_nodup hm C) hsz hsz0 hout0 hka0 hf0 hch hoff (by omega)
         (by rw [freshSlots_length]; omega) hBget hdig
       rw [hloop]
-      have hx2 := Ext.write hext hHs hka hout hcs
+      have hx2 := Ext.write hext hHs hka hout hcs (hfr.noVec hal)
       have hfr2 : FreshStr HH m C W.length true := hfr.congr hka (by rw [hout _ hnot])
       have hch : ChunkChars HH (freshSlots m C) W := hfn.toChars
         (by rw [freshSlots_length]; omega) fun p hp => by

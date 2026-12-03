@@ -584,7 +584,7 @@ theorem fillEnd {pc : Prim → List Val → State → Nat} {T : TopRel} {src : L
         exact hcar j hj)
       (fun x hx hx' => (hfc x hx').1.1 (hch.used x hx)) hfn
     rw [hfill]
-    have hx3 := Ext.write hx2 hHs' hka hout fun x hx => (hfc x hx).1
+    have hx3 := Ext.write hx2 hHs' hka hout (fun x hx => (hfc x hx).1) (hf.noVec hal)
     have hf' : FreshStr H' m1 ((cs.length + 23) / 24) cs.length true :=
       hf.congr hka (by rw [hout _ (Str.fresh_not_mem hm1 _)])
     have hb : ChunkChars H' (freshSlots m1 ((cs.length + 23) / 24)) cs :=
@@ -673,7 +673,7 @@ theorem copyEnd {pc : Prim → List Val → State → Nat} {T : TopRel} {src : L
       (by rw [freshSlots_length]; omega) (by omega)
     rw [show UInt64.ofNat 0 = (0 : UInt64) from rfl] at hcopy
     rw [hcopy]
-    have hx3 := Ext.write hx2 hHs' hka hout fun x hx => (hfc x hx).1
+    have hx3 := Ext.write hx2 hHs' hka hout (fun x hx => (hfc x hx).1) (hf.noVec hal)
     have hf' : FreshStr H' m ((N + 23) / 24) N true :=
       hf.congr hka (by rw [hout _ (Str.fresh_not_mem hm _)])
     have hb : ChunkChars H' (freshSlots m ((N + 23) / 24)) ((bs.drop P).take N) :=
@@ -1788,7 +1788,7 @@ theorem str_stringAppend : StrSim .stringAppend := by
           (by rw [hflat]; exact h32) hfn (fun p => by split <;> rfl)
         rw [hflat] at hloop hfn'
         rw [hloop]
-        have hx3 := Ext.write hx2 hHs' hka hout fun x hx => (hfc x hx).1
+        have hx3 := Ext.write hx2 hHs' hka hout (fun x hx => (hfc x hx).1) (hf.noVec hal)
         have hf' := hf.congr hka (by rw [hout _ (Str.fresh_not_mem hmi _)])
         have hb : ChunkChars H' (freshSlots m
             ((((args.map (bytesOf s)).flatten).length + 23) / 24)) (args.map (bytesOf s)).flatten :=

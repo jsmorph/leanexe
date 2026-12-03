@@ -267,7 +267,8 @@ theorem stepEnd_write {pc : Prim → List Val → State → Nat} {T : TopRel} {�
     keep_set_place hf ⟨l, Or.inl hl⟩
   have hev := he.write hT hl hf hv hns
   refine ⟨φ, Grows.refl φ m.heap _, hkp, ⟨rfl, rfl, rfl, rfl⟩, Or.inr ⟨⟨rfl, .unspecified, ?_,
-    hev.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩, by show room m ≤ room m + _; omega⟩⟩
+    hev.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩, by show room m ≤ room m + _; omega,
+    fun i hi => (NewSlot.not_of_set hi (he.map.below l _ j hl rfl) rfl rfl).elim⟩⟩
   exact hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp (Grows.refl φ m.heap _) le_rfl hr) hkp
     (Grows.refl φ m.heap _) le_rfl
 
@@ -289,7 +290,9 @@ theorem stepEnd_assign {pc : Prim → List Val → State → Nat} {T : TopRel} {
     keep_set_assign hx.2.1.kindByte ⟨l, Or.inl hl⟩
   have hev := he.assign hT hx hl hv
   refine ⟨φ, Grows.refl φ m.heap _, hkp, ⟨rfl, rfl, rfl, rfl⟩, Or.inr ⟨⟨rfl, .unspecified, ?_,
-    hev.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩, by show room m ≤ room m + _; omega⟩⟩
+    hev.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩, by show room m ≤ room m + _; omega,
+    fun i hi =>
+      (NewSlot.not_of_set hi (hx.1.used (by rw [hx.2.1.kindByte]; decide)) rfl rfl).elim⟩⟩
   exact hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp (Grows.refl φ m.heap _) le_rfl hr) hkp
     (Grows.refl φ m.heap _) le_rfl
 
@@ -435,7 +438,9 @@ theorem ret_define (names : Array UInt64) (src : LeanExe.Bytes)
   · rw [hn]
     obtain ⟨hev, hkp, hg⟩ := he.define hT hsa hn hv
     refine ⟨_, hg, hkp, ⟨rfl, rfl, rfl, rfl⟩, Or.inr ⟨⟨rfl, .unspecified, ?_, ?_⟩,
-      by show room m ≤ room m + _; omega⟩⟩
+      by show room m ≤ room m + _; omega,
+      fun i hi =>
+        (NewSlot.not_of_set hi (hsa.1.used (by rw [hsa.2.1.kindByte]; decide)) rfl rfl).elim⟩⟩
     · exact hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp hg le_rfl hr) hkp hg le_rfl
     · exact hev.congr rfl rfl rfl rfl rfl rfl rfl rfl
   · rw [hl]

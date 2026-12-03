@@ -101,7 +101,8 @@ theorem simple_setField {pc : Prim → List Val → State → Nat} {T : TopRel} 
             keep_set_place (hsf f hf) ⟨l, Or.inl hl⟩
           have hev := he.write hT hl (hsf f hf) hx (by rw [hkd, kindByte_pairKind]; decide)
           refine ⟨φ, Grows.refl φ m.heap _, hkp, ⟨rfl, rfl, rfl, rfl⟩,
-            Or.inr ⟨⟨rfl, .unspecified, ?_, hev.of_regs _ _⟩, by show room m ≤ room m + _; omega⟩⟩
+            Or.inr ⟨⟨rfl, .unspecified, ?_, hev.of_regs _ _⟩, by show room m ≤ room m + _; omega,
+              fun x hx => (NewSlot.not_of_set hx (he.map.below l _ i hl rfl) rfl rfl).elim⟩⟩
           exact hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp (Grows.refl φ m.heap _) le_rfl hr)
             hkp (Grows.refl φ m.heap _) le_rfl
         cases b
@@ -259,7 +260,8 @@ theorem simple_num {pc : Prim → List Val → State → Nat} {T : TopRel} {φ :
     simp only [beq_eq_false_iff_ne.mpr h0, Bool.false_eq_true, ite_false]
     rw [fail_of_zero he.live]
     refine ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
-      Or.inr ⟨?_, by show room m ≤ room m + _; omega⟩⟩
+      Or.inr ⟨?_, by show room m ≤ room m + _; omega,
+        fun i hi => absurd hi (NewSlot.not_of_eq rfl rfl i)⟩⟩
     cases f with
     | error e =>
       refine ⟨by rw [hst]; rfl, fun x hx => ?_⟩

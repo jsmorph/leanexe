@@ -1074,7 +1074,8 @@ theorem callNext_end {T : TopRel} {src : LeanExe.Bytes} {φ φ1 : LocMap} {m M1 
     obtain ⟨r1, r2, r3, r4⟩ := hxf.regs
     refine ⟨⟨r1, r2, r3, congrArg Prod.fst r4⟩, Or.inr (Or.inr ⟨φ1, hg, hxf.keep φ1,
       ⟨rfl, .prim (Or.inr hp) (he2.map.prims p code (Or.inr hp)), ?_, rfl, h24, ?_,
-        he2.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩, hw.congr r4, ?_⟩)⟩
+        he2.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩, hw.congr r4, ?_,
+      fun i hi => (hxf.newOk i hi).1⟩)⟩
     · show ArgList φ1 _ _ T (pushPairs M1 NILV ws).val vs.reverse
       rw [hv2]; exact hargs
     · show KontRep φ1 _ _ T (pushPairs M1 NILV ws).k k

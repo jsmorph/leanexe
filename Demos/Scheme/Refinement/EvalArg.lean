@@ -7,10 +7,10 @@ public import Demos.Scheme.Refinement.EvalCall
 /-! Steps that only allocate, and the rules of an operator's and an operand's value (§4.1.3).
 
 `Ext m m'` states that `m'` extends `m`: the slots in use in `m` and slot 0 unchanged, new slots
-that are no symbols, no decided outcome, the registers that every step keeps, and the start of the
-chain of symbols.  Every relation and the invariants of evaluation survive it, so a rule that
-allocates several slots composes its allocations with `Ext.trans` and states the contents of the
-allocated slots alone.
+that are no symbols, no code nodes, and, for a vector, with its padding 0 (`NewSlot.Ok`), no
+decided outcome, the registers that every step keeps, and the start of the chain of symbols.  Every
+relation and the invariants of evaluation survive it, so a rule that allocates several slots
+composes its allocations with `Ext.trans` and states the contents of the allocated slots alone.
 
 The operator's value goes to the call when there are no operands, and otherwise to the first
 operand's evaluation under the frames `E_FNV` and `E_ARG`.  The value of an operand joins the
@@ -28,7 +28,7 @@ open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env
 
 /-- `m'` extends `m`: the shape, no decided outcome, the slots in use in `m` and slot 0 unchanged,
 new slots that are no symbols, the registers that every step keeps, the start of the chain of
-symbols, and the links of chunks. -/
+symbols, the links of chunks, and new slots that meet `NewSlot.Ok`. -/
 structure Ext (m m' : Machine) : Prop where
   inv : Inv m'
   live : m'.status = 0
@@ -39,11 +39,13 @@ structure Ext (m m' : Machine) : Prop where
   regs : EvalRegs m m'
   syms : m'.syms = m.syms
   links : ChunkLinks m.heap m.top.toNat → ChunkLinks m'.heap m'.top.toNat
+  newOk : ∀ i, NewIn m m' i → NewSlot.Ok m'.heap m'.top.toNat i
 
 namespace Ext
 
 theorem refl {m : Machine} (hm : Inv m) (hl : m.status = 0) : Ext m m :=
-  ⟨hm, hl, le_rfl, fun _ _ => rfl, rfl, fun _ h => absurd h.2 h.1, ⟨rfl, rfl, rfl, rfl⟩, rfl, id⟩
+  ⟨hm, hl, le_rfl, fun _ _ => rfl, rfl, fun _ h => absurd h.2 h.1, ⟨rfl, rfl, rfl, rfl⟩, rfl, id,
+    fun _ h => absurd h.2 h.1⟩
 
 /-- A slot in use at the start of an extension is in use at its end. -/
 theorem used {m m' : Machine} (he : Ext m m') {i : Nat} (hi : Used m.heap m.top.toNat i) :
@@ -66,6 +68,10 @@ theorem trans {m₁ m₂ m₃ : Machine} (h₁ : Ext m₁ m₂) (h₂ : Ext m₂
     exact ⟨a2.trans a1, b2.trans b1, c2.trans c1, d2.trans d1⟩
   syms := h₂.syms.trans h₁.syms
   links hl := h₂.links (h₁.links hl)
+  newOk i hi := by
+    by_cases hu : Used m₂.heap m₂.top.toNat i
+    · exact (h₁.newOk i ⟨hi.1, hu⟩).transfer h₂.top h₂.agree hu
+    · exact h₂.newOk i ⟨hu, hi.2⟩
 
 /-- A change of the registers that the invariants do not read.  The free list keeps its equation
 by `rfl` at every use that leaves it. -/
@@ -88,6 +94,9 @@ theorem congr {m m' m'' : Machine} (he : Ext m m') (h1 : m''.heap = m'.heap)
     exact ⟨h8.trans a, h9.trans b, h2.trans c, h4.trans d⟩
   syms := h10.trans he.syms
   links hl := by rw [h1, h3]; exact he.links hl
+  newOk i hi := by
+    have hi' : NewIn m m' i := by unfold NewIn at hi ⊢; rw [h1, h3] at hi; exact hi
+    rw [h1, h3]; exact he.newOk i hi'
 
 /-- An allocation of a slot that is no symbol. -/
 theorem alloc {m : Machine} (hm : Inv m) (hl : m.status = 0) (h : 0 < room m) {kind : UInt64}
@@ -96,7 +105,7 @@ theorem alloc {m : Machine} (hm : Inv m) (hl : m.status = 0) (h : 0 < room m) {k
   obtain ⟨hinv, ht, hag, h0, hns, -⟩ := allocSlot_core hm h hk hmk a b c d
   obtain ⟨hst, hsy, hregs, -⟩ := allocSlot_regs hm h kind a b c d
   exact ⟨hinv, by rw [hst]; exact hl, ht, hag, h0, fun i hi => by rw [(hns i hi).2]; exact hk.1,
-    hregs, hsy, allocSlot_links hm h hk a b c d⟩
+    hregs, hsy, allocSlot_links hm h hk a b c d, NewSlot.alloc hm h hk a b c d⟩
 
 variable {φ : LocMap} {T : TopRel} {m m' : Machine}
 
@@ -170,7 +179,7 @@ theorem pushFrameN_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) (h : 0 < 
 theorem stepEnd_ext {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap}
     {m m' : Machine} {c c' : Config} (he : Ext m m') (hc : ConfigRep φ T m' c')
     (hcost : room m ≤ room m' + stepCost pc c) : StepEnd pc T φ m m' c c' :=
-  ⟨φ, Grows.refl φ m.heap _, he.keep φ, he.regs, Or.inr ⟨hc, hcost⟩⟩
+  ⟨φ, Grows.refl φ m.heap _, he.keep φ, he.regs, Or.inr ⟨hc, hcost, fun i hi => (he.newOk i hi).1⟩⟩
 
 /-- A step that runs out of space after allocations that kept the slots in use. -/
 theorem stepEnd_space {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap}
@@ -327,7 +336,7 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
       have hm1 : Inv m1 := hx1.inv
       have hl1 : m1.status = 0 := hx1.live
       have hu1 : Used m1.heap m1.top.toNat (Fresh m0 0) :=
-        ⟨fresh_pos hm0 0, hFt1, by rw [hslot1]; exact hP.2.2.2.2⟩
+        ⟨fresh_pos hm0 0, hFt1, by rw [hslot1]; exact hP.2.2.2.2.1⟩
       let m2 := allocSlot m1 (mkKind K_FRAME E_ARG N') m1.k (m.heap[c]!).b (m.heap[i]!).c m1.val
       by_cases h2 : 0 < room m1
       · have hxa2 : Ext m1 m2 := Ext.alloc hm1 hl1 h2 hFk _ _ _ _
@@ -421,7 +430,7 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
       (.ret v (.fn [] ρ :: k) s) = .apply v [] k s from rfl]
     exact ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
       Or.inr ⟨⟨rfl, hv, .nil, rfl, by decide, hk, he.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩,
-        by show room m ≤ room m + _; omega⟩⟩
+        by show room m ≤ room m + _; omega, fun i hi => absurd hi (NewSlot.not_of_eq rfl rfl i)⟩⟩
   | cons a as =>
     obtain ⟨j, hatj, hcj, hrest⟩ := hch.cons_inv
     have hj61 : j < 2 ^ 61 := by have := hatj.2.2.2.1; omega

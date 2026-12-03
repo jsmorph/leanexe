@@ -35,10 +35,10 @@ theorem PrimSim.mono {pc pc' : Prim → List Val → State → Nat} {F : Prim �
       stepCost pc' (.apply (.proc tag (.prim p)) args k s) := by
     simp only [stepCost]; have := hle p args s hp; omega
   refine ⟨n, m', hr, hregs, ?_⟩
-  rcases hend with ⟨h1, h2, h3, h4⟩ | h | ⟨φ', h1, h2, h3, h4, h5⟩
+  rcases hend with ⟨h1, h2, h3, h4⟩ | h | ⟨φ', h1, h2, h3, h4, h5, h6⟩
   · exact Or.inl ⟨h1, h2, h3, h4.imp_left fun h => by omega⟩
   · exact Or.inr (Or.inl h)
-  · exact Or.inr (Or.inr ⟨φ', h1, h2, h3, h4, by omega⟩)
+  · exact Or.inr (Or.inr ⟨φ', h1, h2, h3, h4, by omega, h6⟩)
 
 /-- The share of the ports family: the length of the printed form for `write` and `display`, and
 nothing for every other procedure. -/
@@ -301,7 +301,8 @@ theorem ports_byte {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Worl
           (fun i hi => absurd (show Used m.heap m.top.toNat i by rw [← e1, ← e2]; exact hi.2)
             hi.1) e7⟩,
       WorldRep.append (b := [b]) hw e8 e9 e10 e11 hem2,
-      by show room m ≤ room m2 + _; unfold room; rw [e19, e14, e2]; omega⟩)⟩
+      by show room m ≤ room m2 + _; unfold room; rw [e19, e14, e2]; omega,
+      fun i hi => absurd hi (NewSlot.not_of_eq e1 e2 i)⟩)⟩
   · rw [emit_full hroom, fail_of_zero he.live, writeOut_failed (by show S_OUTPUT ≠ 0; decide)]
     refine ⟨⟨rfl, rfl, rfl, rfl⟩, Or.inr (Or.inl ⟨rfl, Or.inl ?_⟩)⟩
     have h6 := hw.2.2.2.2.2.1
@@ -329,7 +330,7 @@ theorem ports_rchar {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Wor
   rw [hr]
   refine StepEnd.io hw ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
     Or.inr ⟨⟨rfl, .eof, hk, he.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩,
-      by show room m ≤ room m + _; omega⟩⟩
+      by show room m ≤ room m + _; omega, fun i hi => absurd hi (NewSlot.not_of_eq rfl rfl i)⟩⟩
 
 end cases2
 
@@ -445,7 +446,8 @@ theorem ports_read {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Worl
       ⟨by rw [hstep2], by rw [hv3]; exact .eof,
         by rw [hk3]; exact hk.keep hTr hkeep (Grows.refl φ m.heap _) hle,
         he.frames hT hinv3 (by rw [hstep2, hstep]; exact he.live) hle hag hfr
-          (by rw [hstep2, hstep])⟩, ?_, by omega⟩)⟩
+          (by rw [hstep2, hstep])⟩, ?_, by omega,
+      fun i hi => ⟨by rw [hfr i hi]; decide, fun e => absurd e (by rw [hfr i hi]; decide)⟩⟩)⟩
     have hc3 : consoleRegs m3 = consoleRegs m := by
       rw [hstep2, hstep]
       simp only [consoleRegs, hw.flags]
@@ -589,7 +591,8 @@ theorem ports_print {d : Bool} {v : Val} {c : Config}
         ⟨by rw [hs4], by rw [show m4.val = UNSPEC by rw [hs4]]; exact .unspecified,
           by rw [f_k]; exact hk.keep hTr hkeep (Grows.refl φ m.heap _) htop4,
           he.frames hT hinv4 f_status htop4 hagm hfr4 f_syms⟩,
-        WorldRep.append hw f_host f_flags f_pos f_mark hem, by omega⟩)⟩
+        WorldRep.append hw f_host f_flags f_pos f_mark hem, by omega,
+        fun i hi => ⟨by rw [hfr4 i hi]; decide, fun e => absurd e (by rw [hfr4 i hi]; decide)⟩⟩)⟩
     · refine ⟨_, m2, r1 hr2, ⟨hf2.forms.trans e_forms,
         hf2.runMode.trans e_rm, hf2.cap.trans e_cap, hf2.outCap.trans e_ocap⟩,
         Or.inr (Or.inl ⟨hs2, Or.inl ?_⟩)⟩

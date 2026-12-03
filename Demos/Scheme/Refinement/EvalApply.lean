@@ -344,7 +344,7 @@ theorem mapStart_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {�
       rw [hf']
       exact ⟨φ, Grows.refl φ m.heap _, keep_of_agree φ hx.agree, hx.regs,
         Or.inr ⟨⟨rfl, fun _ h => nomatch h⟩,
-          by show room m ≤ room M + _; have := hA.spent; omega⟩⟩
+          by show room m ≤ room M + _; have := hA.spent; omega, fun i hi => (hx.newOk i hi).1⟩⟩
     | true =>
       simp only [Bool.not_true, Bool.false_eq_true, ite_false]
       have := mapNext_spec (pc := pc) (c := c) (done := []) isMap hT hx (hx.evalOk hT he) hfv hrest

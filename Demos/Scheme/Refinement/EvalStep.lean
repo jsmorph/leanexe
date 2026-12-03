@@ -197,9 +197,9 @@ theorem StepEnd.io {pc : Prim → List Val → State → Nat} {T : TopRel} {src 
   have hregs := h4
   simp only [consoleRegs, Prod.mk.injEq] at hregs
   obtain ⟨-, hout, -, hmark, -⟩ := hregs
-  rcases hend with ⟨hs, hcap⟩ | ⟨hc, htop⟩
+  rcases hend with ⟨hs, hcap⟩ | ⟨hc, htop, hnew⟩
   · exact Or.inl ⟨hs, hmark, fun i _ => by rw [hout], Or.inl hcap⟩
-  · exact Or.inr (Or.inr ⟨φ', hg, hk, hc, hw.congr h4, htop⟩)
+  · exact Or.inr (Or.inr ⟨φ', hg, hk, hc, hw.congr h4, htop, hnew⟩)
 
 /-- `StepSpec` from the simulations of `append` and `list->vector`: a call of a family's procedure
 by the family's hypothesis, and every other rule by `step_rule` and `StepEnd.io`. -/

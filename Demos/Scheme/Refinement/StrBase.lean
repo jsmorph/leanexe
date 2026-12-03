@@ -241,7 +241,8 @@ theorem restriction {pc : Prim → List Val → State → Nat} {T : TopRel} {src
       (.fault (.restriction r), w) := by
   rw [fail_eq he.live]
   exact StepEnd.io hw ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _,
-    ⟨rfl, rfl, rfl, rfl⟩, Or.inr ⟨rfl, by show room m ≤ room m + _; omega⟩⟩
+    ⟨rfl, rfl, rfl, rfl⟩, Or.inr ⟨rfl, by show room m ≤ room m + _; omega,
+      fun i hi => absurd hi (NewSlot.not_of_eq rfl rfl i)⟩⟩
 
 /-! ## Arguments -/
 
@@ -540,12 +541,13 @@ theorem linksTo_write {h H : Array Slot} {cs : List Nat}
   · unfold LinksTo; rw [hout i hi]
 
 /-- Writes into chunks that were not in use at the start, keeping the kind word and field `a` of
-every slot, extend the arena as before. -/
+every slot, extend the arena as before when the extension put no vector in use. -/
 theorem Ext.write {m M : Machine} (hx : Ext m M) {cs : List Nat} {H : Array Slot}
     (hsz : H.size = M.heap.size)
     (hka : ∀ x : Nat, (H[x]!).kind = (M.heap[x]!).kind ∧ (H[x]!).a = (M.heap[x]!).a)
     (hout : ∀ x, x ∉ cs → H[x]! = M.heap[x]!)
-    (hcs : ∀ x ∈ cs, ¬ Used m.heap m.top.toNat x ∧ 1 ≤ x ∧ kindByte (M.heap[x]!).kind = K_CHUNK) :
+    (hcs : ∀ x ∈ cs, ¬ Used m.heap m.top.toNat x ∧ 1 ≤ x ∧ kindByte (M.heap[x]!).kind = K_CHUNK)
+    (hnv : ∀ i, NewIn m M i → kindByte (M.heap[i]!).kind ≠ K_VECTOR) :
     Ext m { M with heap := H } where
   inv := hx.inv.of_kind_a hsz hka
   live := hx.live
@@ -570,6 +572,10 @@ theorem Ext.write {m M : Machine} (hx : Ext m M) {cs : List Nat} {H : Array Slot
     rcases hlM.1 i c hi1 hi hc ((hiff i c).mp hli) with h0 | hu
     · exact Or.inl h0
     · exact Or.inr ⟨hu.1, hu.2.1, by show kindByte (H[c]!).kind ≠ 0; rw [(hka c).1]; exact hu.2.2⟩
+  newOk i hi := by
+    have hu : NewIn m M i := ⟨hi.1, hi.2.1, hi.2.2.1, by rw [← (hka i).1]; exact hi.2.2.2⟩
+    have hk : kindByte (H[i]!).kind = kindByte (M.heap[i]!).kind := by rw [(hka i).1]
+    exact NewSlot.Ok.of_kind (by rw [hk]; exact (hx.newOk i hu).1.1) (by rw [hk]; exact hnv i hu)
 
 /-! ## Links of fresh chunks -/
 
