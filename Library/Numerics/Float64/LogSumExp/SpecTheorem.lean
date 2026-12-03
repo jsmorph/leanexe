@@ -98,9 +98,15 @@ theorem infinite_cases (w : UInt64) (hn : Wasm.IEEE64.isNaN w = false) (hf : ¬ 
     · exact Or.inl (UInt64.toNat_inj.mp h)
     · exact Or.inr (UInt64.toNat_inj.mp h)
 
-theorem logsumexp_spec (xs : Array Float) : LogSumExp xs (logsumexp xs) := by
-  intro hn
-  obtain ⟨h1, h2⟩ := scan_inv xs (by omega)
+theorem logsumexp_special_all (xs : Array Float) (hn : xs.size < 2 ^ 64) :
+    ((∃ j < xs.size, Wasm.IEEE64.isNaN xs[j]!.toBits = true) →
+        (logsumexp xs).toBits = Wasm.IEEE64.canonicalNaN) ∧
+      ((∀ j < xs.size, Wasm.IEEE64.isNaN xs[j]!.toBits = false) →
+        (∃ j < xs.size, xs[j]!.toBits = 0x7FF0000000000000) →
+          (logsumexp xs).toBits = 0x7FF0000000000000) ∧
+      ((∀ j < xs.size, xs[j]!.toBits = 0xFFF0000000000000) →
+        (logsumexp xs).toBits = 0xFFF0000000000000) := by
+  obtain ⟨h1, h2⟩ := scan_inv xs hn
   have hnanb : (Float.ofBits 0x7FF8000000000000).toBits = Wasm.IEEE64.canonicalNaN := by
     rw [F64Bits.toBits_ofBits]; decide
   have hval (hno : ∀ j < xs.size, Wasm.IEEE64.isNaN xs[j]!.toBits = false)
@@ -116,8 +122,7 @@ theorem logsumexp_spec (xs : Array Float) : LogSumExp xs (logsumexp xs) := by
         (scan xs).1.toBits == 0x7FF0000000000000) = true := by
       rcases hinf with h | h <;> simp [h]
     simp only [logsumexp, logsumexpWith, hb, hm1, Bool.false_eq_true, ite_false, ite_true]
-  refine ⟨LogSumExpTheorem.logsumexp_error xs hn, LogSumExpTheorem.logsumexp_within xs hn,
-    fun h => ?_, fun hno hpos => ?_, fun hall => ?_⟩
+  refine ⟨fun h => ?_, fun hno hpos => ?_, fun hall => ?_⟩
   · have hb : (scan xs).2 = true := h1.mpr h
     simp only [logsumexp, logsumexpWith, hb, ite_true]
     exact hnanb
@@ -142,5 +147,10 @@ theorem logsumexp_spec (xs : Array Float) : LogSumExp xs (logsumexp xs) := by
       · exact h
       · rw [hje]; exact hall j hj
     rw [hval hno (Or.inl hninf), hninf]
+
+theorem logsumexp_spec (xs : Array Float) : LogSumExp xs (logsumexp xs) :=
+  ⟨fun hn => LogSumExpTheorem.logsumexp_error xs hn, fun hn => LogSumExpTheorem.logsumexp_within xs hn,
+    fun hn => (logsumexp_special_all xs hn).1, fun hn => (logsumexp_special_all xs hn).2.1,
+    fun hn => (logsumexp_special_all xs hn).2.2⟩
 
 end Library.Numerics.Float64.LogSumExp.SpecTheorem

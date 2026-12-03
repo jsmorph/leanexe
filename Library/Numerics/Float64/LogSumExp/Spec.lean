@@ -68,22 +68,23 @@ def Log1pexp (x r : Float) : Prop :=
     (x.toBits = 0xFFF0000000000000 → r.toBits = 0) ∧
     (Wasm.IEEE64.isNaN x.toBits = true → r.toBits = Wasm.IEEE64.canonicalNaN)
 
-/-- `logsumexp` of an array of at most `2 ^ 24` elements: for elements that are finite or
-negative infinity, at least one finite, a finite result within `(2 n + 8) / 2 ^ 53 + |L| / 2 ^ 53`
-of `L`, and within two steps of `L` where `|L| ≥ 2 n + 8`; the canonical NaN when an element is a
-NaN; otherwise positive infinity when an element is positive infinity, and negative infinity when
-every element is negative infinity. -/
+/-- `logsumexp`: for an array of at most `2 ^ 24` elements that are finite or negative infinity,
+at least one finite, a finite result within `(2 n + 8) / 2 ^ 53 + |L| / 2 ^ 53` of `L`, and within
+two steps of `L` where `|L| ≥ 2 n + 8`.  For an array of fewer than `2 ^ 64` elements, the count of
+the program's loops, the canonical NaN when an element is a NaN; otherwise positive infinity when
+an element is positive infinity, and negative infinity when every element is negative
+infinity. -/
 def LogSumExp (xs : Array Float) (r : Float) : Prop :=
-  xs.size ≤ 2 ^ 24 →
-    (FiniteDomain xs → Finite r.toBits ∧
-        |value r.toBits - logsumexpReal xs| ≤
-          (2 * xs.size + 8) / 2 ^ 53 + |logsumexpReal xs| / 2 ^ 53) ∧
-      (FiniteDomain xs → 2 * xs.size + 8 ≤ |logsumexpReal xs| →
-        F64SignedRounding.WithinSteps 2 (logsumexpReal xs) r.toBits) ∧
-      ((∃ j < xs.size, Wasm.IEEE64.isNaN xs[j]!.toBits = true) →
-        r.toBits = Wasm.IEEE64.canonicalNaN) ∧
-      ((∀ j < xs.size, Wasm.IEEE64.isNaN xs[j]!.toBits = false) →
-        (∃ j < xs.size, xs[j]!.toBits = 0x7FF0000000000000) → r.toBits = 0x7FF0000000000000) ∧
-      ((∀ j < xs.size, xs[j]!.toBits = 0xFFF0000000000000) → r.toBits = 0xFFF0000000000000)
+  (xs.size ≤ 2 ^ 24 → FiniteDomain xs → Finite r.toBits ∧
+      |value r.toBits - logsumexpReal xs| ≤
+        (2 * xs.size + 8) / 2 ^ 53 + |logsumexpReal xs| / 2 ^ 53) ∧
+    (xs.size ≤ 2 ^ 24 → FiniteDomain xs → 2 * xs.size + 8 ≤ |logsumexpReal xs| →
+      F64SignedRounding.WithinSteps 2 (logsumexpReal xs) r.toBits) ∧
+    (xs.size < 2 ^ 64 → (∃ j < xs.size, Wasm.IEEE64.isNaN xs[j]!.toBits = true) →
+      r.toBits = Wasm.IEEE64.canonicalNaN) ∧
+    (xs.size < 2 ^ 64 → (∀ j < xs.size, Wasm.IEEE64.isNaN xs[j]!.toBits = false) →
+      (∃ j < xs.size, xs[j]!.toBits = 0x7FF0000000000000) → r.toBits = 0x7FF0000000000000) ∧
+    (xs.size < 2 ^ 64 → (∀ j < xs.size, xs[j]!.toBits = 0xFFF0000000000000) →
+      r.toBits = 0xFFF0000000000000)
 
 end Library.Numerics.Float64.LogSumExp.Spec

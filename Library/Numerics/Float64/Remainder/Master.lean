@@ -30,8 +30,8 @@ theorem fmod_master :
     (fun _ _ _ _ _ h => h) fun _ _ _ p _ _ => RemainderTheorem.fmod_spec p.1 p.2
 
 /-- The export `remquo`, called on `(x, y)`, returns the IEEE remainder `x - n y`, with `n` the
-nearest integer to `x / y` and halfway cases to even, together with the low three bits of `|n|`
-with the sign of `x / y`; the special values are those of `remainder` with the quotient 0. -/
+nearest integer to `x / y` and halfway cases to even, together with `|n|` modulo `2 ^ 31` with the
+sign of `x / y`; the special values are those of `remainder` with the integer 0. -/
 theorem remquo_master :
     Verified.Master compiled.module compiled.tables "remquo" compiled.remquo.bound (fun _ => True)
       (fun (p : Float × Float) (r : Float × Int64) => Spec.Remquo p.1 p.2 r) :=

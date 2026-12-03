@@ -3,6 +3,7 @@ module
 public import Library.Numerics.Float64.Rounding.RoundingTheorem
 public import LeanExe.ProofKit.Signed64Value
 public import Mathlib.Data.Int.Log
+public import LeanExe.ProofKit.Signed64Wasm
 
 @[expose] public section
 
@@ -383,7 +384,10 @@ theorem logb_spec (x : Float) : Logb x (logb x) := by
       ite_eq_right (by rw [hz]; simpa using fun h => hv (hmz.mp h))]
     obtain ⟨h1, h2, h3⟩ := ilogb_value x hf hv
     obtain ⟨hf', hv'⟩ := Signed64Value.toFloat_exact (ilogb x) (by omega)
-    exact ⟨hf', by rw [hv', h1]⟩
+    refine ⟨hf', by rw [hv', h1], fun h0 => ?_⟩
+    have hz0 : ilogb x = 0 := Int64.toInt_inj.mp (by rw [h1, h0]; rfl)
+    rw [hz0, Signed64Wasm.toBits_toFloat]
+    decide +kernel
   · have hE2 := finite_ne x.toBits hf
     simp only [logb]
     rw [ite_eq_right (by rw [exponent_beq]; simpa using hE2),

@@ -897,4 +897,45 @@ theorem hypot_spec (x y : Float) : Spec.Hypot x y (hypot x y) := by
 
 #print axioms hypot_spec
 
+/-- `|-y| = |y|` on `Float`s: the negation changes only the sign, and a NaN is the canonical
+one. -/
+theorem abs_neg_eq (y : Float) : (-y).abs = y.abs := by
+  rw [← F64Bits.ofBits_toBits (-y).abs, ← F64Bits.ofBits_toBits y.abs]
+  congr 1
+  rw [F64Bits.toBits_abs, F64Bits.toBits_abs, F64Bits.toBits_neg, F64Sign.sub_negZero]
+  by_cases hn : Wasm.IEEE64.isNaN y.toBits = true
+  · have hc := F64Bits.toBits_canonical y
+    rw [ite_eq_left hn] at hc
+    rw [ite_eq_left hn, ← hc]
+  · rw [ite_eq_right hn]
+    obtain ⟨he, hf, -⟩ := F64Sign.fields_negate y.toBits
+    simp only [Wasm.IEEE64.abs, he, hf]
+
+/-- C17 F.10.4.3: `hypot x (-y)` equals `hypot x y`. -/
+theorem hypot_neg (x y : Float) : hypot x (-y) = hypot x y := by
+  simp only [hypot, abs_neg_eq]
+
+/-- C17 F.10.4.3: `hypot y x` equals `hypot x y`. -/
+theorem hypot_comm (x y : Float) : hypot y x = hypot x y := by
+  simp only [hypot]
+  generalize x.abs = ax
+  generalize y.abs = ay
+  rw [Bool.or_comm (ay.toBits == _), Bool.or_comm (decide (ay.toBits > _))]
+  by_cases h1 : ax.toBits < ay.toBits
+  · have h2 : ¬ ay.toBits < ax.toBits := by
+      rw [UInt64.lt_iff_toNat_lt] at h1 ⊢; omega
+    simp only [h1, h2, ite_true, ite_false]
+  · by_cases h2 : ay.toBits < ax.toBits
+    · simp only [h1, h2, ite_true, ite_false]
+    · have he : ax = ay := by
+        rw [← F64Bits.ofBits_toBits ax, ← F64Bits.ofBits_toBits ay]
+        congr 1
+        rw [UInt64.lt_iff_toNat_lt] at h1 h2
+        exact UInt64.toNat_inj.mp (by omega)
+      subst he
+      rfl
+
+#print axioms hypot_neg
+#print axioms hypot_comm
+
 end Library.Numerics.Float64.Hypot.HypotTheorem

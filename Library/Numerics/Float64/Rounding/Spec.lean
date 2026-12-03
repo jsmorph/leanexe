@@ -65,10 +65,12 @@ def Ilogb (x : Float) (k : Int64) : Prop :=
     (¬ Finite x.toBits → k.toInt = 2147483647)
 
 /-- C's `logb` (7.12.6.11, F.10.3.11): the exponent `Int.log 2 |x|` as a double for a finite
-nonzero `x`, `-∞` for a zero, `+∞` for an infinity, and the canonical NaN for a NaN. -/
+nonzero `x`, `+0` when that exponent is 0, `-∞` for a zero, `+∞` for an infinity, and the canonical
+NaN for a NaN. -/
 def Logb (x y : Float) : Prop :=
   (Finite x.toBits → value x.toBits ≠ 0 →
-      Finite y.toBits ∧ value y.toBits = Int.log 2 |value x.toBits|) ∧
+      Finite y.toBits ∧ value y.toBits = Int.log 2 |value x.toBits| ∧
+        (Int.log 2 |value x.toBits| = 0 → y.toBits = 0)) ∧
     (Finite x.toBits → value x.toBits = 0 → y.toBits = 0xFFF0000000000000) ∧
     (Wasm.IEEE64.isInfinite x.toBits = true → y.toBits = 0x7FF0000000000000) ∧
     (Wasm.IEEE64.isNaN x.toBits = true → y.toBits = Wasm.IEEE64.canonicalNaN)

@@ -1,0 +1,17 @@
+Add sincos, the sine and cosine with one argument reduction, from the Trig family, as a family of
+the numerical library.  sincos returns the values of the library's sin and cos, so their accuracy
+theorems apply; prove that equation.  The results are single values with a proved error bound in
+the library's form F64SignedRounding.WithinSteps.  Compare with mpmath at 50 digits or more.
+
+The families follow the library's Float64 families: a specification in Lean against Mathlib, a
+program in the verified compiler's dialect, proofs, a compiled WebAssembly module with its
+theorems, file theorems, the C form through CompCert, cases run through the repository's
+mechanisms, accuracy checks, a README with the table of theorems and the references, and entries
+in the indexes.  Give every hypothesis the weakest form that is proved.  Register cases for every
+special value of C17 Annex F, signed zeros, subnormals, and the largest finite values, and add a
+check under uv run that compares the compiled module's results with exact references computed in
+Python, with mpmath at 50 digits or more for composite functions.
+
+References: IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, DOI
+10.1109/IEEESTD.2019.8766229, clause 5.3; ISO/IEC 9899:2018, Programming languages - C, 7.12 and
+Annex F, draft WG14 N2310.
