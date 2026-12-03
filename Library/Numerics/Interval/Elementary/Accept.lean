@@ -168,6 +168,14 @@ theorem outward4_accepted_of {up : Bool} {w : Float} {y : ℝ} (hw : WithinSteps
   rw [h4]
   exact outward2_accepted_of_finite g0 g1 g2
 
+/-- `join` returns status 0 or 1. -/
+theorem join_status_01 (ok : Bool) (l h : Checked) :
+    (join ok l h).status = 0 ∨ (join ok l h).status = 1 := by
+  unfold join
+  split
+  · exact Or.inl rfl
+  · exact Or.inr rfl
+
 theorem join_accepted_of {ok : Bool} {l h : Checked} (hok : ok = true) (hl : l.status = 0)
     (hh : h.status = 0) : (join ok l h).status = 0 := by
   unfold join
@@ -318,5 +326,70 @@ theorem abs_preimage {a : Interval} {x : ℝ} (hx : Contains a x) :
           · rw [max_eq_right hm] at t2; linarith
           · rw [max_eq_left hm] at t2; exact t2
         exact ⟨-t, by linarith, by linarith, by rw [abs_neg]; exact abs_of_nonneg t1⟩
+
+/-- On finite words, the order of positions is the order of values. -/
+theorem value_le_of_position {u v : UInt64} (hu : Finite u) (hv : Finite v)
+    (h : position u ≤ position v) : value u ≤ value v := by
+  have bu := u.toNat_lt
+  have bv := v.toNat_lt
+  by_cases su : u.toNat < 2 ^ 63
+  · by_cases sv : v.toNat < 2 ^ 63
+    · rw [F64SignedRounding.position_of_lt u su, F64SignedRounding.position_of_lt v sv] at h
+      exact (F64PositiveOrder.value_le_iff su sv).mpr (by exact_mod_cast h)
+    · have hs : Wasm.IEEE64.sign v = true := by
+        simp only [Wasm.IEEE64.sign, decide_eq_true_eq]; omega
+      have hp : position v = -((v.toNat - 2 ^ 63 : ℕ) : ℤ) := by simp only [position, hs, ite_true]
+      rw [F64SignedRounding.position_of_lt u su, hp] at h
+      have hu0 : u.toNat = 0 := by omega
+      have hv0 : v.toNat = 2 ^ 63 := by omega
+      have e1 : u = 0 := UInt64.toNat_inj.mp (by rw [hu0]; rfl)
+      have e2 : v = 0x8000000000000000 := UInt64.toNat_inj.mp (by rw [hv0]; rfl)
+      subst e1; subst e2
+      have : value (0 : UInt64) = 0 := by
+        have hs : Wasm.IEEE64.scaledValue 0 = 0 := by decide +kernel
+        simp [CodeLib.IEEE64.value, hs]
+      have h2 : value (0x8000000000000000 : UInt64) = 0 := by
+        have hs : Wasm.IEEE64.scaledValue 0x8000000000000000 = 0 := by decide +kernel
+        simp [CodeLib.IEEE64.value, hs]
+      rw [this, h2]
+  · obtain ⟨fn, vn⟩ := F64Magnitude.negate_value u hu
+    obtain ⟨gn, wn⟩ := F64Magnitude.negate_value v hv
+    have key : value (Wasm.IEEE64.negate v) ≤ value (Wasm.IEEE64.negate u) := by
+      have pu := F64SignedRounding.position_negate u
+      have pv := F64SignedRounding.position_negate v
+      have nu : (Wasm.IEEE64.negate u).toNat < 2 ^ 63 := by
+        rw [F64SignedRounding.negate_toNat]
+        simp only [Wasm.IEEE64.sign, decide_eq_true_eq]
+        split_ifs <;> omega
+      by_cases sv : v.toNat < 2 ^ 63
+      · have hv' : 0 ≤ value v := Library.Numerics.Interval.Steps.nonneg_value v sv
+        have : value u ≤ 0 := by
+          have := Library.Numerics.Interval.Steps.nonneg_value _ nu
+          linarith
+        linarith
+      · have nv : (Wasm.IEEE64.negate v).toNat < 2 ^ 63 := by
+          rw [F64SignedRounding.negate_toNat]
+          simp only [Wasm.IEEE64.sign, decide_eq_true_eq]
+          split_ifs <;> omega
+        rw [F64SignedRounding.position_of_lt _ nu] at pu
+        rw [F64SignedRounding.position_of_lt _ nv] at pv
+        exact (F64PositiveOrder.value_le_iff nv nu).mpr (by omega)
+    linarith
+
+set_option exponentiation.threshold 4096
+
+/-- A finite word lies below infinity's position in magnitude. -/
+theorem position_lt_of_finite {u : UInt64} (hu : Finite u) : |position u| < 0x7FF0000000000000 := by
+  have hb := F64Adjacent.finite_word_bound u hu
+  have hn := u.toNat_lt
+  by_cases hs : Wasm.IEEE64.sign u = true
+  · have hge : 2 ^ 63 ≤ u.toNat := by
+      simp only [Wasm.IEEE64.sign, decide_eq_true_eq] at hs; exact hs
+    simp only [position, hs, ite_true, abs_neg, Nat.abs_cast]
+    have : u.toNat % 2 ^ 63 = u.toNat - 2 ^ 63 := by omega
+    exact_mod_cast (show u.toNat - 2 ^ 63 < 0x7FF0000000000000 by omega)
+  · have hlt : u.toNat < 2 ^ 63 := by simp only [Wasm.IEEE64.sign, decide_eq_true_eq] at hs; omega
+    simp only [position, hs, Bool.false_eq_true, ite_false, Nat.abs_cast]
+    exact_mod_cast (show u.toNat < 0x7FF0000000000000 by rw [Nat.mod_eq_of_lt hlt] at hb; exact hb)
 
 end Library.Numerics.Interval

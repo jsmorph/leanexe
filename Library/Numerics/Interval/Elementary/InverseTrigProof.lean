@@ -130,6 +130,21 @@ theorem acosI_accepted {a : Interval} {x : ℝ} (hx : Contains a x)
   have := Real.pi_le_four
   exact abs_le.mpr ⟨by linarith [Real.arccos_nonneg t], by linarith [Real.arccos_le_pi t]⟩
 
+/-! ### Statuses -/
+
+theorem atanI_status (a : Interval) : (atanI a).status = 0 ∨ (atanI a).status = 1 := by
+  unfold atanI increasing; exact join_status_01 _ _ _
+
+theorem asinI_status (a : Interval) : (asinI a).status = 0 ∨ (asinI a).status = 1 := by
+  unfold asinI increasing; split_ifs
+  · exact join_status_01 _ _ _
+  · exact Or.inr rfl
+
+theorem acosI_status (a : Interval) : (acosI a).status = 0 ∨ (acosI a).status = 1 := by
+  unfold acosI decreasing; split_ifs
+  · exact join_status_01 _ _ _
+  · exact Or.inr rfl
+
 #print axioms atanI_sound
 #print axioms encloses_atanI
 #print axioms asinI_sound

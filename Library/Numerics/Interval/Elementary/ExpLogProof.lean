@@ -183,7 +183,8 @@ at most `2 ^ 1023` in magnitude. -/
 theorem log1pI_accepted {a : Interval} {x : ℝ} (hx : Contains a x) (hd : -1 < value a.lo.toBits)
     (hb : ∀ t, value a.lo.toBits ≤ t → t ≤ value a.hi.toBits → |Real.log (1 + t)| ≤ 2 ^ 1023) :
     (log1pI a).status = 0 := by
-  have hp : -1.0 < a.lo := (lt_iff_value neg_one_value.1 hx.2.1).mpr (by rw [neg_one_value.2]; exact hd)
+  have hp : -1.0 < a.lo :=
+    (lt_iff_value neg_one_value.1 hx.2.1).mpr (by rw [neg_one_value.2]; exact hd)
   unfold log1pI
   rw [ite_eq_left hp]
   have hh : -1 < value a.hi.toBits := hd.trans_le (hx.2.2.2.1.trans hx.2.2.2.2)
@@ -214,6 +215,36 @@ theorem log10I_accepted {a : Interval} {x : ℝ} (hx : Contains a x) (hd : 0 < v
   exact increasing_accepted_on (f := Real.logb 10) hx
     (fun f => Log10.Log10Theorem.log10_within_one _ f hd)
     (fun f => Log10.Log10Theorem.log10_within_one _ f hh) hb
+
+/-! ### Statuses -/
+
+/-- Each function returns status 0 or 1, never the status 2 of the empty set. -/
+theorem expI_status (a : Interval) : (expI a).status = 0 ∨ (expI a).status = 1 := by
+  unfold expI expIWith increasing; exact join_status_01 _ _ _
+
+theorem expm1I_status (a : Interval) : (expm1I a).status = 0 ∨ (expm1I a).status = 1 := by
+  unfold expm1I increasing; exact join_status_01 _ _ _
+
+theorem exp2I_status (a : Interval) : (exp2I a).status = 0 ∨ (exp2I a).status = 1 := by
+  unfold exp2I exp2IWith increasing; exact join_status_01 _ _ _
+
+theorem exp10I_status (a : Interval) : (exp10I a).status = 0 ∨ (exp10I a).status = 1 := by
+  unfold exp10I exp10IWith increasing; exact join_status_01 _ _ _
+
+theorem log1pI_status (a : Interval) : (log1pI a).status = 0 ∨ (log1pI a).status = 1 := by
+  unfold log1pI increasing; split_ifs
+  · exact join_status_01 _ _ _
+  · exact Or.inr rfl
+
+theorem log2I_status (a : Interval) : (log2I a).status = 0 ∨ (log2I a).status = 1 := by
+  unfold log2I log2IWith increasing; split_ifs
+  · exact join_status_01 _ _ _
+  · exact Or.inr rfl
+
+theorem log10I_status (a : Interval) : (log10I a).status = 0 ∨ (log10I a).status = 1 := by
+  unfold log10I increasing; split_ifs
+  · exact join_status_01 _ _ _
+  · exact Or.inr rfl
 
 #print axioms expI_sound
 #print axioms encloses_expI

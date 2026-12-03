@@ -67,6 +67,14 @@ theorem erfcI_accepted {a : Interval} {x : ℝ} (hx : Contains a x) : (erfcI a).
   unfold RealErf.erfc
   exact abs_le.mpr ⟨by linarith, by linarith⟩
 
+/-! ### Statuses -/
+
+theorem erfI_status (a : Interval) : (erfI a).status = 0 ∨ (erfI a).status = 1 := by
+  unfold erfI erfIWith increasing; exact join_status_01 _ _ _
+
+theorem erfcI_status (a : Interval) : (erfcI a).status = 0 ∨ (erfcI a).status = 1 := by
+  unfold erfcI erfcIWith decreasing; exact join_status_01 _ _ _
+
 #print axioms erfI_sound
 #print axioms encloses_erfI
 #print axioms erfcI_sound

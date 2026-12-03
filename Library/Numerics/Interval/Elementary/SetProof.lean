@@ -120,6 +120,58 @@ theorem hull_empty_left (b : Interval) : hull empty b = b := by
   rw [hull_cases]
   simp
 
+/-- The hull of `a` and the empty set is `a`, when `a` is not the empty set. -/
+theorem hull_empty_right {a b : Interval} (hb : b.status = 2) (ha : a.status ≠ 2) :
+    hull a b = a := by
+  rw [hull_cases, ite_eq_right (fun e => absurd (hb.symm.trans e.2) (by decide)),
+    ite_eq_right ha, ite_eq_left hb]
+
+/-- The hull of the empty set and `b` is `b`. -/
+theorem hull_left_empty {a b : Interval} (ha : a.status = 2) : hull a b = b := by
+  rw [hull_cases, ite_eq_right (fun e => absurd (ha.symm.trans e.1) (by decide)), ite_eq_left ha]
+
+/-- A rejected operand gives a rejection when neither operand is the empty set. -/
+theorem hull_rejected {a b : Interval} (ha : a.status ≠ 2) (hb : b.status ≠ 2)
+    (hn : ¬ (a.status = 0 ∧ b.status = 0)) : (hull a b).status = 1 := by
+  rw [hull_cases, ite_eq_right hn, ite_eq_right ha, ite_eq_right hb]
+
+theorem make_eq_of' {lo hi : Float} (f1 : Finite lo.toBits) (f2 : Finite hi.toBits)
+    (hle : value lo.toBits ≤ value hi.toBits) : make lo hi = ⟨0, lo, hi⟩ := by
+  have hb : (finite lo && finite hi) = true := by
+    simp only [Bool.and_eq_true, finite_iff]
+    exact ⟨f1, f2⟩
+  unfold make
+  rw [ite_eq_left hb, ite_eq_left ((le_iff_value f1 f2).mpr hle)]
+
+/-- The hull of two intervals that contain a point each runs from the smaller lower end to the
+larger upper end. -/
+theorem hull_values {a b : Interval} {x y : ℝ} (hx : Contains a x) (hy : Contains b y) :
+    value (hull a b).lo.toBits = min (value a.lo.toBits) (value b.lo.toBits) ∧
+      value (hull a b).hi.toBits = max (value a.hi.toBits) (value b.hi.toBits) := by
+  have h := hull_accepted hx hy
+  rw [hull_cases, ite_eq_left ⟨hx.1, hy.1⟩] at h ⊢
+  obtain ⟨fl, fh, hle, -⟩ := make_sound h
+  obtain ⟨-, vl⟩ := fmin_value hx.2.1 hy.2.1
+  obtain ⟨-, vh⟩ := fmax_value hx.2.2.1 hy.2.2.1
+  have e := make_eq_of' fl fh hle
+  rw [e]
+  exact ⟨vl, vh⟩
+
+/-- The hull encloses what an operand that is not the empty set encloses. -/
+theorem encloses_hull_left {a b : Interval} {x : ℝ} (ha : Encloses a x) (h2 : a.status ≠ 2) :
+    Encloses (hull a b) x := fun h => by
+  obtain ⟨s1, -, c1, -⟩ := hull_sound h
+  rcases s1 with s | s
+  · exact c1 x (ha s)
+  · exact absurd s h2
+
+theorem encloses_hull_right {a b : Interval} {x : ℝ} (hb : Encloses b x) (h2 : b.status ≠ 2) :
+    Encloses (hull a b) x := fun h => by
+  obtain ⟨-, s2, -, c2⟩ := hull_sound h
+  rcases s2 with s | s
+  · exact c2 x (hb s)
+  · exact absurd s h2
+
 /-! ### Intersection -/
 
 theorem intersection_cases (a b : Interval) :
@@ -190,6 +242,49 @@ theorem intersection_accepted {a b : Interval} {x : ℝ} (ha : Contains a x) (hb
     exact (max_le ha.2.2.2.1 hb.2.2.2.1).trans (le_min ha.2.2.2.2 hb.2.2.2.2)
   rw [ite_eq_left hle]
 
+/-- A rejected operand gives a rejection. -/
+theorem intersection_rejected {a b : Interval}
+    (h : ¬ (a.status = 0 ∨ a.status = 2) ∨ ¬ (b.status = 0 ∨ b.status = 2)) :
+    (intersection a b).status = 1 := by
+  rw [intersection_cases, ite_eq_right (fun e => by rcases h with h | h <;> simp [e.1, e.2] at h)]
+  rw [ite_eq_right (fun e => by rcases h with h | h <;> exact h (by first | exact e.1 | exact e.2))]
+
+/-- An empty operand gives the empty set when the other is accepted or empty. -/
+theorem intersection_empty_operand {a b : Interval}
+    (ha : a.status = 0 ∨ a.status = 2) (hb : b.status = 0 ∨ b.status = 2)
+    (he : a.status = 2 ∨ b.status = 2) : (intersection a b).status = 2 := by
+  rw [intersection_cases,
+    ite_eq_right (fun e => by rcases he with h | h <;> simp [e.1, e.2] at h), ite_eq_left ⟨ha, hb⟩]
+
+/-- Two intervals that contain a point each and share none have the empty intersection. -/
+theorem intersection_disjoint {a b : Interval} {x y : ℝ} (hx : Contains a x) (hy : Contains b y)
+    (hd : ∀ t, Contains a t → Contains b t → False) : (intersection a b).status = 2 := by
+  rw [intersection_cases, ite_eq_left ⟨hx.1, hy.1⟩]
+  obtain ⟨fl, vl⟩ := fmax_value hx.2.1 hy.2.1
+  obtain ⟨fh, vh⟩ := fmin_value hx.2.2.1 hy.2.2.1
+  rw [ite_eq_right]
+  intro hle
+  have v := (le_iff_value fl fh).mp hle
+  rw [vl, vh] at v
+  refine hd (max (value a.lo.toBits) (value b.lo.toBits)) ⟨hx.1, hx.2.1, hx.2.2.1, le_max_left _ _,
+    v.trans (min_le_left _ _)⟩ ⟨hy.1, hy.2.1, hy.2.2.1, le_max_right _ _,
+    v.trans (min_le_right _ _)⟩
+
+/-- An accepted intersection of two intervals that contain a point each runs from the larger
+lower end to the smaller upper end. -/
+theorem intersection_values {a b : Interval} {x y : ℝ} (hx : Contains a x) (hy : Contains b y)
+    (h : (intersection a b).status = 0) :
+    value (intersection a b).lo.toBits = max (value a.lo.toBits) (value b.lo.toBits) ∧
+      value (intersection a b).hi.toBits = min (value a.hi.toBits) (value b.hi.toBits) := by
+  rw [intersection_cases, ite_eq_left ⟨hx.1, hy.1⟩] at h ⊢
+  obtain ⟨-, vl⟩ := fmax_value hx.2.1 hy.2.1
+  obtain ⟨-, vh⟩ := fmin_value hx.2.2.1 hy.2.2.1
+  by_cases hle : fmax a.lo b.lo ≤ fmin a.hi b.hi
+  · rw [ite_eq_left hle]
+    exact ⟨vl, vh⟩
+  · rw [ite_eq_right hle] at h
+    exact absurd h (by decide)
+
 theorem encloses_intersection {a b : Interval} {x : ℝ} (ha : Encloses a x) (hb : Encloses b x) :
     Encloses (intersection a b) x := fun h => by
   obtain ⟨sa, sb, hc⟩ := intersection_sound h
@@ -222,9 +317,19 @@ theorem meet_accepted {a b : Interval} {x : ℝ} (ha : Contains a x) (hb : Conta
 #print axioms hull_sound
 #print axioms hull_accepted
 #print axioms hull_empty_left
+#print axioms hull_empty_right
+#print axioms hull_left_empty
+#print axioms hull_rejected
+#print axioms hull_values
+#print axioms encloses_hull_left
+#print axioms encloses_hull_right
 #print axioms intersection_sound
 #print axioms intersection_empty
 #print axioms intersection_accepted
+#print axioms intersection_rejected
+#print axioms intersection_empty_operand
+#print axioms intersection_disjoint
+#print axioms intersection_values
 #print axioms encloses_intersection
 #print axioms encloses_meet
 #print axioms meet_accepted

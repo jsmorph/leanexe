@@ -72,6 +72,14 @@ theorem tanhI_accepted {a : Interval} {x : ℝ} (hx : Contains a x) : (tanhI a).
     (Tanh.TanhMain.tanh_within_three _)
     fun t _ _ => small_le_top ((abs_tanh_le_one t).trans (by norm_num))
 
+/-! ### Statuses -/
+
+theorem sinhI_status (a : Interval) : (sinhI a).status = 0 ∨ (sinhI a).status = 1 := by
+  unfold sinhI sinhIWith increasing4; exact join_status_01 _ _ _
+
+theorem tanhI_status (a : Interval) : (tanhI a).status = 0 ∨ (tanhI a).status = 1 := by
+  unfold tanhI increasing4; exact join_status_01 _ _ _
+
 #print axioms sinhI_sound
 #print axioms encloses_sinhI
 #print axioms tanhI_sound

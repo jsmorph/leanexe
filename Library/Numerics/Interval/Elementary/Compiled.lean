@@ -49,7 +49,7 @@ verified_compile compiled := [absBits, finite, nextUpBits, nextDownBits, endpoin
   Trig.remLarge, Trig.remPio2, Tan.kernelTan, Tan.tanWith,
   hull, intersection, meet, outward3, increasing4, expIWith, expI, expm1I, exp2IWith, exp2I,
   exp10IWith, exp10I, log1pI, log2IWith, log2I, log10I, atanI, asinI, acosI, sinhIWith, sinhI,
-  tanhI, erfIWith, erfI, erfcIWith, erfcI, coshIWith, coshI, pownIWith, pownI, powIWith, powI,
-  tanIWith, tanI, atan2I, hypotCore, hypotI]
+  tanhI, erfIWith, erfI, erfcIWith, erfcI, coshIWith, coshI, pownSmall, sq2048, pownIWith, pownI,
+  powIWith, powI, tanIWith, tanI, atan2I, hypotCore, hypotI]
 
 end Library.Numerics.Interval.Elementary

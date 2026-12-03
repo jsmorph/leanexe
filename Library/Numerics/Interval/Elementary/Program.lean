@@ -157,8 +157,8 @@ def coshI (a : Interval) : Interval := coshIWith Exp.expTable a
 `n = 0`; for even `n`, the power of `|x|`, which increases on `[0, ∞)` for `n > 0` and decreases
 on `(0, ∞)` for `n < 0`; for odd `n > 0`, a function increasing on every real; and for odd
 `n < 0`, a function decreasing on `(-∞, 0)` and on `(0, ∞)`.  A negative `n` rejects an operand
-that holds 0. -/
-def pownIWith (logTab expTab : Array UInt64) (a : Interval) (n : Int64) : Interval :=
+that holds 0, and a larger `|n|` is rejected. -/
+def pownSmall (logTab expTab : Array UInt64) (a : Interval) (n : Int64) : Interval :=
   if a.status == 0 && -9007199254740992 ≤ n && n ≤ 9007199254740992 then
     let y := n.toFloat
     if n == 0 then ⟨0, 1.0, 1.0⟩
@@ -175,6 +175,17 @@ def pownIWith (logTab expTab : Array UInt64) (a : Interval) (n : Int64) : Interv
       decreasing a (Pow.powWith logTab expTab a.lo y) (Pow.powWith logTab expTab a.hi y)
     else rejected
   else rejected
+
+/-- The 2048th powers of the points of an interval, by eleven interval squarings. -/
+def sq2048 (a : Interval) : Interval := sq (sq (sq (sq (sq (sq (sq (sq (sq (sq (sq a))))))))))
+
+/-- The integer power `x ^ n` for every `Int64` exponent: `pownSmall` for `|n| ≤ 2 ^ 53`, and
+otherwise `(x ^ k) ^ 2048 · x ^ l` with `k = n / 2048` and `l = n % 2048`, truncated, so that
+`n = 2048 k + l` and `|k| ≤ 2 ^ 52`. -/
+def pownIWith (logTab expTab : Array UInt64) (a : Interval) (n : Int64) : Interval :=
+  if -9007199254740992 ≤ n && n ≤ 9007199254740992 then pownSmall logTab expTab a n
+  else
+    mul (sq2048 (pownSmall logTab expTab a (n / 2048))) (pownSmall logTab expTab a (n % 2048))
 
 def pownI (a : Interval) (n : Int64) : Interval := pownIWith Pow.powLogTable Exp.expTable a n
 
@@ -200,9 +211,10 @@ def powI (a b : Interval) : Interval := powIWith Pow.powLogTable Exp.expTable a 
 /-- The tangent on an interval that holds no pole `π/2 + kπ`, where it increases.  With `w` an
 upper bound of the width, the operand holds no pole when `w ≤ 1.5` and the result's ends are in
 order, since a pole within 1.5 of both ends makes the tangent at least `0.07` at the lower end and
-at most `-0.07` at the upper end; or when `w` is at most the double below `π` and the upper bound
-of the tangent at the lower end lies at or below the lower bound at the upper end, since the
-tangent increases between poles and has period `π`.  Any other operand is rejected. -/
+at most `-0.07` at the upper end; when it lies within `[-c, c]` for the double `c` below `π/2`;
+or when `w` is at most the double below `π` and the upper bound of the tangent at the lower end
+lies at or below the lower bound at the upper end, since the tangent increases between poles and
+has period `π`.  Any other operand is rejected. -/
 def tanIWith (inv half : Array UInt64) (a : Interval) : Interval :=
   let tl := Tan.tanWith inv half a.lo
   let th := Tan.tanWith inv half a.hi
@@ -212,6 +224,7 @@ def tanIWith (inv half : Array UInt64) (a : Interval) : Interval :=
   let lh := outward2 false th
   if r.status == 0 && w.status == 0 then
     if w.value ≤ 1.5 && r.lo ≤ r.hi then r
+    else if -Float.ofBits 0x3FF921FB54442D18 ≤ a.lo && a.hi ≤ Float.ofBits 0x3FF921FB54442D18 then r
     else if w.value ≤ Float.ofBits 0x400921FB54442D18 && ul.status == 0 && lh.status == 0 &&
         ul.value ≤ lh.value then r
     else rejected

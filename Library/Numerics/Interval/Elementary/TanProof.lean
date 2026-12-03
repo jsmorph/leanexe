@@ -1,6 +1,7 @@
 module
 
-public import Library.Numerics.Interval.Elementary.Outward
+public import Library.Numerics.Interval.Elementary.Accept
+public import LeanExe.ProofKit.F64ErrorTrack
 public import Library.Numerics.Float64.Tan.TanWith
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 public import Mathlib.Analysis.Real.Pi.Bounds
@@ -180,6 +181,35 @@ theorem lit_three_halves : Finite (1.5 : Float).toBits ∧ value (1.5 : Float).t
   push_cast
   norm_num
 
+/-- The double below `π / 2`, whose value is `7074237752028440 / 2 ^ 52`. -/
+theorem lit_half_pi_below : Finite (Float.ofBits 0x3FF921FB54442D18).toBits ∧
+    value (Float.ofBits 0x3FF921FB54442D18).toBits = 7074237752028440 / 2 ^ 52 := by
+  have hb : (Float.ofBits 0x3FF921FB54442D18).toBits = 0x3FF921FB54442D18 :=
+    toBits_ofBits_of_finite (by decide)
+  have hs : Wasm.IEEE64.scaledValue 0x3FF921FB54442D18 = 7074237752028440 * 2 ^ 1022 := by
+    decide +kernel
+  refine ⟨by rw [hb]; unfold CodeLib.IEEE64.Finite; decide +kernel, ?_⟩
+  simp only [hb, CodeLib.IEEE64.value, hs]
+  push_cast
+  norm_num
+
+theorem half_pi_below_lt : (7074237752028440 / 2 ^ 52 : ℝ) < Real.pi / 2 := by
+  have h1 := Real.pi_gt_d20
+  norm_num at h1 ⊢
+  linarith
+
+/-- An interval within `[-c, c]` for `c < π / 2` holds no pole. -/
+theorem principal_no_pole {l h : ℝ} (hl : -(7074237752028440 / 2 ^ 52) ≤ l)
+    (hh : h ≤ 7074237752028440 / 2 ^ 52) : ∀ t, l ≤ t → t ≤ h → ¬ IsPole t := by
+  rintro t lt th ⟨k, rfl⟩
+  have hc := half_pi_below_lt
+  have hpi := Real.pi_pos
+  rcases le_or_gt 0 k with hk | hk
+  · have : (0 : ℝ) ≤ k := by exact_mod_cast hk
+    nlinarith
+  · have : (k : ℝ) ≤ -1 := by exact_mod_cast (show k ≤ -1 by omega)
+    nlinarith
+
 /-- The double below `π`. -/
 theorem lit_pi_below : Finite (Float.ofBits 0x400921FB54442D18).toBits ∧
     value (Float.ofBits 0x400921FB54442D18).toBits < Real.pi := by
@@ -242,19 +272,27 @@ theorem tanI_sound {a : Interval} (h : (tanI a).status = 0) :
           have := abs_le.mp ph.2
           simp only [ite_true]
           omega
-      · by_cases t2 : ((outSub true a.hi a.lo).value ≤ Float.ofBits 0x400921FB54442D18 &&
-            (outward2 true tl).status == 0 && (outward2 false th).status == 0 &&
-            (outward2 true tl).value ≤ (outward2 false th).value) = true
-        · simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at t2
-          obtain ⟨⟨⟨t3, su⟩, sd⟩, tle⟩ := t2
-          have w3 := (le_iff_value fw lit_pi_below.1).mp t3
-          have wp := lit_pi_below.2
-          obtain ⟨fu, bu⟩ := outward2_upper (wl f1) su
-          obtain ⟨fd, bd⟩ := outward2_lower (wh f2) sd
-          have vle := (le_iff_value fu fd).mp tle
-          exact far_no_pole (by linarith) (by linarith) nolo nohi
-        · rw [ite_eq_right t1, ite_eq_right t2] at h
-          exact absurd h (by decide)
+      · by_cases tp : (-Float.ofBits 0x3FF921FB54442D18 ≤ a.lo &&
+            a.hi ≤ Float.ofBits 0x3FF921FB54442D18) = true
+        · simp only [Bool.and_eq_true, decide_eq_true_eq] at tp
+          have l1 := (le_iff_value (neg_value lit_half_pi_below.1).1 f1).mp tp.1
+          rw [(neg_value lit_half_pi_below.1).2, lit_half_pi_below.2] at l1
+          have h1 := (le_iff_value f2 lit_half_pi_below.1).mp tp.2
+          rw [lit_half_pi_below.2] at h1
+          exact principal_no_pole l1 h1
+        · by_cases t2 : ((outSub true a.hi a.lo).value ≤ Float.ofBits 0x400921FB54442D18 &&
+              (outward2 true tl).status == 0 && (outward2 false th).status == 0 &&
+              (outward2 true tl).value ≤ (outward2 false th).value) = true
+          · simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at t2
+            obtain ⟨⟨⟨t3, su⟩, sd⟩, tle⟩ := t2
+            have w3 := (le_iff_value fw lit_pi_below.1).mp t3
+            have wp := lit_pi_below.2
+            obtain ⟨fu, bu⟩ := outward2_upper (wl f1) su
+            obtain ⟨fd, bd⟩ := outward2_lower (wh f2) sd
+            have vle := (le_iff_value fu fd).mp tle
+            exact far_no_pole (by linarith) (by linarith) nolo nohi
+          · rw [ite_eq_right t1, ite_eq_right tp, ite_eq_right t2] at h
+            exact absurd h (by decide)
     have hmono := tan_monotoneOn nopole
     refine ⟨nopole x x1 x2, ?_⟩
     have hres := (increasing_sound hr hmono wl wh).2 x hx
@@ -267,11 +305,167 @@ theorem encloses_tanI {a : Interval} {x : ℝ} (ha : Encloses a x) :
   obtain ⟨sa, hc⟩ := tanI_sound h
   exact (hc x (ha sa)).2
 
+/-! ### Acceptance -/
+
+theorem word_three_halves : Finite (0x3FF8000000000000 : UInt64) ∧
+    value (0x3FF8000000000000 : UInt64) = 3 / 2 := by
+  have hs : Wasm.IEEE64.scaledValue 0x3FF8000000000000 = 3 * 2 ^ 1073 := by decide +kernel
+  refine ⟨by unfold CodeLib.IEEE64.Finite; decide, ?_⟩
+  simp only [CodeLib.IEEE64.value, hs]
+  push_cast
+  norm_num
+
+theorem word_eight : Finite (0x4020000000000000 : UInt64) ∧
+    value (0x4020000000000000 : UInt64) = 8 := by
+  have hs : Wasm.IEEE64.scaledValue 0x4020000000000000 = 2 ^ 1077 := by decide +kernel
+  refine ⟨by unfold CodeLib.IEEE64.Finite; decide, ?_⟩
+  simp only [CodeLib.IEEE64.value, hs]
+  norm_num
+
+/-- `outSub` accepts the upper bound of a difference of finite floats between 0 and 4. -/
+theorem outSub_up_accepted {a b : Float} (fa : Finite a.toBits) (fb : Finite b.toBits)
+    (h0 : 0 ≤ value a.toBits - value b.toBits) (h1 : value a.toBits - value b.toBits ≤ 4) :
+    (outSub true a b).status = 0 ∧ Finite (outSub true a b).value.toBits := by
+  have hw := outSub_word true a b
+  have hs : (outSub true a b).status = (F64Outward.sub true a.toBits b.toBits).status :=
+    congrArg F64Outward.Checked.status hw
+  have hv : (outSub true a b).value.toBits = (F64Outward.sub true a.toBits b.toBits).value :=
+    congrArg F64Outward.Checked.value hw
+  obtain ⟨fs, es⟩ := F64ErrorTrack.sub_approx (a := a.toBits) (b := b.toBits)
+    (A := value a.toBits) (B := value b.toBits) (ea := 0) (eb := 0) ⟨fa, by simp⟩ ⟨fb, by simp⟩
+    4 (by rw [abs_of_nonneg h0]; linarith) (by norm_num)
+  set s := Wasm.IEEE64.sub a.toBits b.toBits with hsdef
+  have hu : CodeLib.IEEE64.unitRoundoff64 ≤ 1 / 4 := by norm_num [CodeLib.IEEE64.unitRoundoff64]
+  have vs : value s ≤ 5 := by
+    have := (abs_le.mp es).2; nlinarith
+  obtain ⟨f8, v8⟩ := word_eight
+  have plt : position s < position (0x4020000000000000 : UInt64) := by
+    by_contra hc
+    have := value_le_of_position f8 fs (not_lt.mp hc)
+    rw [v8] at this
+    linarith
+  have ps := position_lt_of_finite fs
+  have p8 : position (0x4020000000000000 : UInt64) = 0x4020000000000000 := by decide
+  have fn : Finite (F64Outward.neighbor true s) := finite_of_position (by
+    rw [position_neighbor true fs]; simp only [ite_true]
+    rw [abs_lt] at ps ⊢; constructor <;> omega)
+  have hsub : F64Outward.sub true a.toBits b.toBits = ⟨0, F64Outward.neighbor true s⟩ := by
+    unfold F64Outward.sub F64Outward.endpoint
+    rw [(F64Order.finiteBits_iff _).mpr fa, (F64Order.finiteBits_iff _).mpr fb]
+    simp only [Bool.and_self, ite_true]
+    rw [(F64Order.finiteBits_iff _).mpr fs]
+    simp only [ite_true]
+    rw [(F64Order.finiteBits_iff _).mpr fn]
+    rfl
+  rw [hsub] at hs hv
+  exact ⟨hs, by rw [hv]; exact fn⟩
+
+/-- The upper bound of a difference of at most 1 that `outSub` returns is accepted and at most
+3/2. -/
+theorem outSub_up_small {a b : Float} (fa : Finite a.toBits) (fb : Finite b.toBits)
+    (h0 : 0 ≤ value a.toBits - value b.toBits) (h1 : value a.toBits - value b.toBits ≤ 1) :
+    (outSub true a b).status = 0 ∧ Finite (outSub true a b).value.toBits ∧
+      value (outSub true a b).value.toBits ≤ 3 / 2 := by
+  have hw := outSub_word true a b
+  have hs : (outSub true a b).status = (F64Outward.sub true a.toBits b.toBits).status :=
+    congrArg F64Outward.Checked.status hw
+  have hv : (outSub true a b).value.toBits = (F64Outward.sub true a.toBits b.toBits).value :=
+    congrArg F64Outward.Checked.value hw
+  obtain ⟨fs, es⟩ := F64ErrorTrack.sub_approx (a := a.toBits) (b := b.toBits)
+    (A := value a.toBits) (B := value b.toBits) (ea := 0) (eb := 0) ⟨fa, by simp⟩ ⟨fb, by simp⟩
+    1 (by rw [abs_of_nonneg h0]; linarith) (by norm_num)
+  set s := Wasm.IEEE64.sub a.toBits b.toBits with hsdef
+  have hu : CodeLib.IEEE64.unitRoundoff64 ≤ 1 / 4 := by norm_num [CodeLib.IEEE64.unitRoundoff64]
+  have vs : value s ≤ 5 / 4 := by
+    have := (abs_le.mp es).2; linarith
+  obtain ⟨f15, v15⟩ := word_three_halves
+  have plt : position s < position (0x3FF8000000000000 : UInt64) := by
+    by_contra hc
+    have := value_le_of_position f15 fs (not_lt.mp hc)
+    rw [v15] at this
+    linarith
+  have ps := position_lt_of_finite fs
+  have p15 : position (0x3FF8000000000000 : UInt64) = 0x3FF8000000000000 := by decide
+  have fn : Finite (F64Outward.neighbor true s) := finite_of_position (by
+    rw [position_neighbor true fs]; simp only [ite_true]
+    rw [abs_lt] at ps ⊢; constructor <;> omega)
+  have vn : value (F64Outward.neighbor true s) ≤ 3 / 2 := by
+    rw [← v15]
+    refine value_le_of_position fn f15 ?_
+    rw [position_neighbor true fs]; simp only [ite_true]; omega
+  have hsub : F64Outward.sub true a.toBits b.toBits = ⟨0, F64Outward.neighbor true s⟩ := by
+    unfold F64Outward.sub F64Outward.endpoint
+    rw [(F64Order.finiteBits_iff _).mpr fa, (F64Order.finiteBits_iff _).mpr fb]
+    simp only [Bool.and_self, ite_true]
+    rw [(F64Order.finiteBits_iff _).mpr fs]
+    simp only [ite_true]
+    rw [(F64Order.finiteBits_iff _).mpr fn]
+    rfl
+  rw [hsub] at hs hv
+  exact ⟨hs, by rw [hv]; exact fn, by rw [hv]; exact vn⟩
+
+/-- `tanI` accepts an operand of width at most 1 that contains a point, holds no pole, and keeps
+the tangent within `2 ^ 1023` in magnitude. -/
+theorem tanI_accepted {a : Interval} {x : ℝ} (hx : Contains a x)
+    (hw : value a.hi.toBits - value a.lo.toBits ≤ 1 ∨
+      (-(7074237752028440 / 2 ^ 52) ≤ value a.lo.toBits ∧
+        value a.hi.toBits ≤ 7074237752028440 / 2 ^ 52))
+    (hp : ∀ t, value a.lo.toBits ≤ t → t ≤ value a.hi.toBits → ¬ IsPole t)
+    (hb : ∀ t, value a.lo.toBits ≤ t → t ≤ value a.hi.toBits → |Real.tan t| ≤ 2 ^ 1023) :
+    (tanI a).status = 0 := by
+  simp only [tanI, tanIWith]
+  generalize ht : Tan.tanWith Trig.invPi Trig.halfPi a.lo = tl
+  generalize hth : Tan.tanWith Trig.invPi Trig.halfPi a.hi = th
+  have wl : Finite a.lo.toBits → WithinSteps 1 (Real.tan (value a.lo.toBits)) tl.toBits := by
+    intro f; rw [← ht]; exact Tan.TanWith.tan_within _ f
+  have wh : Finite a.hi.toBits → WithinSteps 1 (Real.tan (value a.hi.toBits)) th.toBits := by
+    intro f; rw [← hth]; exact Tan.TanWith.tan_within _ f
+  obtain ⟨sa, f1, f2, x1, x2⟩ := id hx
+  have hr : (increasing a tl th).status = 0 :=
+    increasing_accepted_on (f := Real.tan) hx wl wh hb
+  have hw4 : value a.hi.toBits - value a.lo.toBits ≤ 4 := by
+    rcases hw with hw | hw
+    · linarith
+    · have := half_pi_below_lt; have := Real.pi_lt_d2; linarith
+  obtain ⟨sw, -⟩ := outSub_up_accepted f2 f1 (by linarith) hw4
+  rw [ite_eq_left (by simp [hr, sw])]
+  have c := (increasing_sound hr (tan_monotoneOn hp) wl wh).2 x hx
+  rcases hw with hw | hw
+  · obtain ⟨-, fw', vw'⟩ := outSub_up_small (a := a.hi) (b := a.lo) f2 f1 (by linarith) hw
+    have near : ((outSub true a.hi a.lo).value ≤ 1.5 &&
+        (increasing a tl th).lo ≤ (increasing a tl th).hi) = true := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
+      exact ⟨(le_iff_value fw' lit_three_halves.1).mpr (by rw [lit_three_halves.2]; exact vw'),
+        (le_iff_value c.2.1 c.2.2.1).mpr (c.2.2.2.1.trans c.2.2.2.2)⟩
+    rw [ite_eq_left near]
+    exact hr
+  · have tp : (-Float.ofBits 0x3FF921FB54442D18 ≤ a.lo &&
+        a.hi ≤ Float.ofBits 0x3FF921FB54442D18) = true := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
+      refine ⟨(le_iff_value (neg_value lit_half_pi_below.1).1 f1).mpr ?_,
+        (le_iff_value f2 lit_half_pi_below.1).mpr ?_⟩
+      · rw [(neg_value lit_half_pi_below.1).2, lit_half_pi_below.2]; exact hw.1
+      · rw [lit_half_pi_below.2]; exact hw.2
+    by_cases near : ((outSub true a.hi a.lo).value ≤ 1.5 &&
+        (increasing a tl th).lo ≤ (increasing a tl th).hi) = true
+    · rw [ite_eq_left near]; exact hr
+    · rw [ite_eq_right near, ite_eq_left tp]; exact hr
+
+/-! ### Statuses -/
+
+theorem tanI_status (a : Interval) : (tanI a).status = 0 ∨ (tanI a).status = 1 := by
+  simp only [tanI, tanIWith]
+  split_ifs <;> first | (unfold increasing; exact join_status_01 _ _ _) | exact Or.inr rfl
+
 #print axioms tan_monotoneOn
 #print axioms not_pole_value
 #print axioms far_no_pole
 #print axioms near_no_pole
 #print axioms tanI_sound
 #print axioms encloses_tanI
+#print axioms outSub_up_small
+#print axioms tanI_accepted
+#print axioms principal_no_pole
+#print axioms outSub_up_accepted
 
 end Library.Numerics.Interval

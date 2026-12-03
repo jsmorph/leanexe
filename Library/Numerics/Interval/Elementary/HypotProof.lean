@@ -1,6 +1,6 @@
 module
 
-public import Library.Numerics.Interval.Elementary.Outward
+public import Library.Numerics.Interval.Elementary.Accept
 
 @[expose] public section
 
@@ -19,10 +19,6 @@ open CodeLib.IEEE64 (value Finite)
 
 set_option exponentiation.threshold 4096
 
-theorem encloses_sq_abs {a : Interval} {x : ℝ} (ha : Encloses a x) : Encloses (sq a) (x * x) := by
-  have h := encloses_mul (encloses_abs ha) (encloses_abs ha)
-  rwa [abs_mul_abs_self] at h
-
 theorem encloses_hypotCore {a b : Interval} {x y : ℝ} (ha : Encloses a x) (hb : Encloses b y) :
     Encloses (hypotCore a b) (Real.sqrt (x ^ 2 + y ^ 2)) := by
   have hq := encloses_add (encloses_sq_abs ha) (encloses_sq_abs hb)
@@ -37,7 +33,7 @@ theorem encloses_hypotCore {a b : Interval} {x y : ℝ} (ha : Encloses a x) (hb 
   have := encloses_sqrt hc
   rwa [show x * x + y * y = x ^ 2 + y ^ 2 by ring] at this
 
-theorem hypotCore_status {a b : Interval} (h : (hypotCore a b).status = 0) :
+theorem hypotCore_operands {a b : Interval} (h : (hypotCore a b).status = 0) :
     a.status = 0 ∧ b.status = 0 := by
   unfold hypotCore at h
   dsimp only at h
@@ -108,14 +104,25 @@ theorem hypotI_sound {a b : Interval} (h : (hypotI a b).status = 0) :
     unfold hypotI at h
     dsimp only at h
     split_ifs at h
-    · exact hypotCore_status h
+    · exact hypotCore_operands h
     · obtain ⟨s1, -, -⟩ := mul_sound h
-      obtain ⟨s2, s3⟩ := hypotCore_status s1
+      obtain ⟨s2, s3⟩ := hypotCore_operands s1
       exact ⟨(mul_sound s2).1, (mul_sound s3).1⟩
     · obtain ⟨s1, -, -⟩ := mul_sound h
-      obtain ⟨s2, s3⟩ := hypotCore_status s1
+      obtain ⟨s2, s3⟩ := hypotCore_operands s1
       exact ⟨(mul_sound s2).1, (mul_sound s3).1⟩
   exact ⟨hs.1, hs.2, fun x y hx hy => encloses_hypotI (fun _ => hx) (fun _ => hy) h⟩
+
+/-! ### Statuses -/
+
+theorem hypotI_status (a b : Interval) : (hypotI a b).status = 0 ∨ (hypotI a b).status = 1 := by
+  unfold hypotI hypotCore
+  dsimp only
+  split_ifs <;> exact join_status_01 _ _ _
+
+theorem hypotCore_status (a b : Interval) :
+    (hypotCore a b).status = 0 ∨ (hypotCore a b).status = 1 := by
+  unfold hypotCore sqrt; exact join_status_01 _ _ _
 
 #print axioms encloses_hypotCore
 #print axioms hypot_scale

@@ -5,22 +5,22 @@
 """The interval elementary functions of build/verified/libelementary.wasm against exact ranges.
 
 Standard input holds case lines NAME|EXPORT|RESULT|ARGS|EXPECTED, as the case executable
-verified-cases-elementary prints them; the check reads those of `libelementary`.  For each line it calls the
-export in the Wasmtime host, reads the result's status and ends, and computes with mpmath at 60
-digits the exact range of the function over the operands: the values at the ends and, where the
-function is not monotone, at the critical points inside (0 for `cosh`, the even powers, and
-`hypot`; the corners of the box for `pow` and `atan2`).
+verified-cases-elementary prints them; the check reads those of `libelementary`.  For each line it
+calls the export in the Wasmtime host, reads the result's status and ends, and computes with
+mpmath at 60 digits the exact range of the function over the operands: the values at the ends
+and, where the function is not monotone, at the critical points inside (0 for `cosh`, the even
+powers, and `hypot`; the corners of the box for `pow` and `atan2`).
 
 A result with status 0 must contain the exact range, comparing each binary64 end exactly with the
 60-digit value.  The status must follow the rules of the functions: a rejected or empty operand
 gives a rejection (status 1); an operand that leaves the domain gives a rejection; an operand
 within the domain whose exact range lies within 2^1000 in magnitude gives an accepted result,
-with the exceptions that the functions' own tests allow (`tan` on an operand of width above 1.5,
-`pown` with an exponent above 2^53 in magnitude); and the set operations follow their rules of
-the empty set.  The report gives, for each export, the accepted cases and the widths of the
-results relative to the exact ranges: the largest distance of an end from the exact range in
-units in the last place of the exact end, and for exact ranges wider than `2^-1000` the largest
-ratio of the result's width to the exact width.
+with the exceptions that the functions' own tests allow, `tan` on an operand of width above 1.5
+and `pown` with an exponent above 2^53 in magnitude, whose accepted results must still contain
+the range; and the set operations follow their rules of the empty set.  The report gives, for each
+export, the accepted cases and the widths of the results relative to the exact ranges: the
+largest distance of an end from the exact range in units in the last place of the exact end, and
+for exact ranges wider than `2^-1000` the largest ratio of the result's width to the exact width.
 
 Usage: uv run tests/elementary/oracle.py <CASES, as `make elementary` runs it.
 Needs build/tools/leanexe-wasmtime-host and build/verified/libelementary.wasm.
@@ -169,8 +169,12 @@ def unary(name, lo, hi):
 
 
 def pown(lo, hi, n):
-    if abs(n) > 2 ** 53:
+    if n < 0 and lo <= 0 <= hi:
         raise Reject
+    if abs(n) > 2 ** 53:
+        # No theorem states acceptance above 2^53; an accepted result must contain the range.
+        f = lambda t: t ** n
+        raise Allowed(even_range(f, lo, hi) if n % 2 == 0 else monotone(f, lo, hi))
     if n == 0:
         return mpf(1), mpf(1)
     if n < 0 and lo <= 0 <= hi:

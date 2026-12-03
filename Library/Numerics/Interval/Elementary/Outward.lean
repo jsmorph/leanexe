@@ -155,6 +155,10 @@ theorem pos_iff_value {u : Float} (f : Finite u.toBits) : 0 < u ↔ 0 < value u.
 theorem neg_iff_value {u : Float} (f : Finite u.toBits) : u < 0 ↔ value u.toBits < 0 := by
   rw [lt_iff_value f zero_value.1, zero_value.2]
 
+theorem encloses_sq_abs {a : Interval} {x : ℝ} (ha : Encloses a x) : Encloses (sq a) (x * x) := by
+  have h := encloses_mul (encloses_abs ha) (encloses_abs ha)
+  rwa [abs_mul_abs_self] at h
+
 theorem pos_of_lo {a : Interval} (hp : 0 < a.lo) (f : Finite a.lo.toBits) :
     0 < value a.lo.toBits := by
   rw [← zero_value.2]; exact (lt_iff_value zero_value.1 f).mp hp

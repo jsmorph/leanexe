@@ -406,6 +406,12 @@ theorem atan2I_accepted {y x : Interval} {s t : ℝ} (hy : Contains y s) (hx : C
         | exact outward3_accepted_of (atan2_corner_within _ _ fy2 fx1 (Or.inl n2.ne)) (bnd _ _)
         | exact outward3_accepted_of (atan2_corner_within _ _ fy2 fx2 (Or.inl n2.ne)) (bnd _ _)
 
+/-! ### Statuses -/
+
+theorem atan2I_status (y x : Interval) : (atan2I y x).status = 0 ∨ (atan2I y x).status = 1 := by
+  unfold atan2I
+  split_ifs <;> first | exact join_status_01 _ _ _ | exact Or.inr rfl
+
 #print axioms atan2_of_pos
 #print axioms atan2_of_neg_of_nonneg
 #print axioms atan2_of_neg_of_neg

@@ -131,12 +131,14 @@ theorem odd_of_low_bit {n : Int64} (h : ¬ (n.toUInt64 &&& 1) = 0) : Odd n.toInt
   rw [Int.odd_iff]
   omega
 
-/-- An accepted `pownI` comes from an accepted operand and an exponent of magnitude at most
+/-- An accepted `pownSmall` comes from an accepted operand and an exponent of magnitude at most
 `2 ^ 53`, and a negative exponent from an operand without 0. -/
-theorem pownI_sound {a : Interval} {n : Int64} (h : (pownI a n).status = 0) :
+theorem pownSmall_sound {a : Interval} {n : Int64}
+    (h : (pownSmall Pow.powLogTable Exp.expTable a n).status = 0) :
     a.status = 0 ∧ n.toInt.natAbs ≤ 2 ^ 53 ∧
-      ∀ x, Contains a x → (n.toInt < 0 → x ≠ 0) ∧ Contains (pownI a n) (x ^ n.toInt) := by
-  simp only [pownI, pownIWith] at h ⊢
+      ∀ x, Contains a x → (n.toInt < 0 → x ≠ 0) ∧
+        Contains (pownSmall Pow.powLogTable Exp.expTable a n) (x ^ n.toInt) := by
+  simp only [pownSmall] at h ⊢
   by_cases hc : (a.status == 0 && decide (-9007199254740992 ≤ n) &&
       decide (n ≤ 9007199254740992)) = true
   · rw [ite_eq_left hc] at h ⊢
@@ -228,9 +230,81 @@ theorem pownI_sound {a : Interval} {n : Int64} (h : (pownI a n).status = 0) :
   · rw [ite_eq_right hc] at h
     exact absurd h (by decide)
 
+theorem sq_status {a : Interval} (h : (sq a).status = 0) : a.status = 0 := by
+  unfold sq at h
+  exact (abs_sound (mul_sound h).1).1
+
+theorem sq2048_status {a : Interval} (h : (sq2048 a).status = 0) : a.status = 0 := by
+  unfold sq2048 at h
+  exact sq_status (sq_status (sq_status (sq_status (sq_status (sq_status (sq_status
+    (sq_status (sq_status (sq_status (sq_status h))))))))))
+
+theorem encloses_sq_pow {a : Interval} {v : ℝ} {m : ℕ} (ha : Encloses a (v ^ m)) :
+    Encloses (sq a) (v ^ (2 * m)) := by
+  have h := encloses_sq_abs ha
+  rwa [← pow_add, ← two_mul] at h
+
+theorem encloses_sq2048 {a : Interval} {v : ℝ} (ha : Encloses a v) :
+    Encloses (sq2048 a) (v ^ 2048) := by
+  have h0 : Encloses a (v ^ 1) := by rwa [pow_one]
+  unfold sq2048
+  exact encloses_sq_pow (encloses_sq_pow (encloses_sq_pow (encloses_sq_pow (encloses_sq_pow
+    (encloses_sq_pow (encloses_sq_pow (encloses_sq_pow (encloses_sq_pow (encloses_sq_pow
+      (encloses_sq_pow h0))))))))))
+
+/-- The exponent split of `pownI`: `n = 2048 (n / 2048) + n % 2048` with truncated division. -/
+theorem split_exponent (n : Int64) :
+    n.toInt = 2048 * (n / 2048).toInt + (n % 2048).toInt := by
+  rw [Int64.toInt_div_of_ne_right n 2048 (by decide), Int64.toInt_mod]
+  have h2048 : (2048 : Int64).toInt = 2048 := by decide
+  rw [h2048]
+  exact (Int.mul_tdiv_add_tmod n.toInt 2048).symm
+
+/-- An accepted `pownI` comes from an accepted operand, and a negative exponent from an operand
+without 0, and it contains `x ^ n` for every point `x` of the operand. -/
+theorem pownI_sound {a : Interval} {n : Int64} (h : (pownI a n).status = 0) :
+    a.status = 0 ∧
+      ∀ x, Contains a x → (n.toInt < 0 → x ≠ 0) ∧ Contains (pownI a n) (x ^ n.toInt) := by
+  simp only [pownI, pownIWith] at h ⊢
+  by_cases hs : (decide (-9007199254740992 ≤ n) && decide (n ≤ 9007199254740992)) = true
+  · rw [ite_eq_left hs] at h ⊢
+    obtain ⟨sa, -, hc⟩ := pownSmall_sound h
+    exact ⟨sa, hc⟩
+  · rw [ite_eq_right hs] at h ⊢
+    simp only [Bool.and_eq_true, decide_eq_true_eq, not_and_or, Int64.le_iff_toInt_le,
+      int64_toInt_lit_lo, int64_toInt_lit_hi] at hs
+    obtain ⟨s1, s2, hm⟩ := mul_sound h
+    obtain ⟨sa, -, hk⟩ := pownSmall_sound (sq2048_status s1)
+    obtain ⟨-, -, hl⟩ := pownSmall_sound s2
+    have hsplit := split_exponent n
+    have kk : (n / 2048).toInt = n.toInt.tdiv 2048 := by
+      rw [Int64.toInt_div_of_ne_right n 2048 (by decide)]; rfl
+    have ll : (n % 2048).toInt = n.toInt.tmod 2048 := by
+      rw [Int64.toInt_mod]; rfl
+    refine ⟨sa, fun x hx => ?_⟩
+    obtain ⟨nzk, ck⟩ := hk x hx
+    obtain ⟨-, cl⟩ := hl x hx
+    have c2048 := encloses_sq2048 (fun _ => ck) s1
+    have cm := hm _ _ c2048 cl
+    have lb := Int.lt_tmod_of_pos n.toInt (by norm_num : (0 : ℤ) < 2048)
+    have ub := Int.tmod_lt_of_pos n.toInt (by norm_num : (0 : ℤ) < 2048)
+    rw [← ll] at lb ub
+    have heq : x ^ n.toInt = (x ^ (n / 2048).toInt) ^ 2048 * x ^ (n % 2048).toInt := by
+      by_cases hx0 : x = 0
+      · subst hx0
+        rcases hs with hs | hs
+        · exact absurd rfl (nzk (by omega))
+        · have lnn : 0 ≤ (n % 2048).toInt := by rw [ll]; exact Int.tmod_nonneg _ (by omega)
+          rw [zero_zpow _ (by omega), zero_zpow _ (by omega), zero_pow (by norm_num), zero_mul]
+      · rw [hsplit, zpow_add₀ hx0, mul_comm (2048 : ℤ), zpow_mul,
+          show (2048 : ℤ) = ((2048 : ℕ) : ℤ) from rfl, zpow_natCast]
+    refine ⟨fun hn => nzk (by omega), ?_⟩
+    rw [heq]
+    exact cm
+
 theorem encloses_pownI {a : Interval} {n : Int64} {x : ℝ} (ha : Encloses a x) :
     Encloses (pownI a n) (x ^ n.toInt) := fun h => by
-  obtain ⟨sa, -, hc⟩ := pownI_sound h
+  obtain ⟨sa, hc⟩ := pownI_sound h
   exact (hc x (ha sa)).2
 
 /-! ### Real powers -/
@@ -396,15 +470,15 @@ theorem abs_lo_pos {a : Interval} {x : ℝ} (hx : Contains a x)
         (by rw [zero_value.2]; exact e))
       rcases hz with hz | hz <;> linarith
 
-/-- `pownI` accepts an operand that contains a point, for an exponent of magnitude at most
+/-- `pownSmall` accepts an operand that contains a point, for an exponent of magnitude at most
 `2 ^ 53`, a negative exponent only on an operand without 0, and a power that stays at most
 `2 ^ 1023` in magnitude on the operand. -/
-theorem pownI_accepted {a : Interval} {n : Int64} {x : ℝ} (hx : Contains a x)
+theorem pownSmall_accepted {a : Interval} {n : Int64} {x : ℝ} (hx : Contains a x)
     (hn : n.toInt.natAbs ≤ 2 ^ 53)
     (hz : n.toInt < 0 → 0 < value a.lo.toBits ∨ value a.hi.toBits < 0)
     (hb : ∀ t, value a.lo.toBits ≤ t → t ≤ value a.hi.toBits → |t ^ n.toInt| ≤ 2 ^ 1023) :
-    (pownI a n).status = 0 := by
-  simp only [pownI, pownIWith]
+    (pownSmall Pow.powLogTable Exp.expTable a n).status = 0 := by
+  simp only [pownSmall]
   obtain ⟨sa, f1, f2, x1, x2⟩ := id hx
   have hc : (a.status == 0 && decide (-9007199254740992 ≤ n) &&
       decide (n ≤ 9007199254740992)) = true := by
@@ -470,6 +544,23 @@ theorem pownI_accepted {a : Interval} {n : Int64} {x : ℝ} (hx : Contains a x)
           (pown_within _ _ _ fy vy fun e => absurd e ne_lo)
           (pown_within _ _ _ fy vy fun e => absurd e ne_hi) hb
 
+/-- `pownI` accepts an operand that contains a point, for an exponent of magnitude at most
+`2 ^ 53`, a negative exponent only on an operand without 0, and a power that stays at most
+`2 ^ 1023` in magnitude on the operand. -/
+theorem pownI_accepted {a : Interval} {n : Int64} {x : ℝ} (hx : Contains a x)
+    (hn : n.toInt.natAbs ≤ 2 ^ 53)
+    (hz : n.toInt < 0 → 0 < value a.lo.toBits ∨ value a.hi.toBits < 0)
+    (hb : ∀ t, value a.lo.toBits ≤ t → t ≤ value a.hi.toBits → |t ^ n.toInt| ≤ 2 ^ 1023) :
+    (pownI a n).status = 0 := by
+  simp only [pownI, pownIWith]
+  have hc : (decide (-9007199254740992 ≤ n) && decide (n ≤ 9007199254740992)) = true := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    refine ⟨?_, ?_⟩
+    · rw [Int64.le_iff_toInt_le, int64_toInt_lit_lo]; omega
+    · rw [Int64.le_iff_toInt_le, int64_toInt_lit_hi]; omega
+  rw [ite_eq_left hc]
+  exact pownSmall_accepted hx hn hz hb
+
 theorem extreme_accepted_of {up : Bool} {p q r s : Checked} (h1 : p.status = 0)
     (h2 : q.status = 0) (h3 : r.status = 0) (h4 : s.status = 0) :
     (extreme up p q r s).status = 0 := by
@@ -517,14 +608,40 @@ theorem powI_accepted {a b : Interval} {x y : ℝ} (hx : Contains a x) (hy : Con
       (outward2_accepted_of (by norm_num) w12 k12) (outward2_accepted_of (by norm_num) w21 k21)
       (outward2_accepted_of (by norm_num) w22 k22))
 
+/-! ### Statuses -/
+
+theorem coshI_status (a : Interval) : (coshI a).status = 0 ∨ (coshI a).status = 1 := by
+  simp only [coshI, coshIWith, increasing]; exact join_status_01 _ _ _
+
+theorem pownSmall_status (a : Interval) (n : Int64) :
+    (pownSmall Pow.powLogTable Exp.expTable a n).status = 0 ∨
+      (pownSmall Pow.powLogTable Exp.expTable a n).status = 1 := by
+  simp only [pownSmall, increasing, decreasing]
+  split_ifs <;> first | exact join_status_01 _ _ _ | exact Or.inr rfl | exact Or.inl rfl
+
+theorem pownI_status (a : Interval) (n : Int64) :
+    (pownI a n).status = 0 ∨ (pownI a n).status = 1 := by
+  simp only [pownI, pownIWith]
+  split_ifs
+  · exact pownSmall_status a n
+  · unfold mul; exact join_status_01 _ _ _
+
+theorem powI_status (a b : Interval) : (powI a b).status = 0 ∨ (powI a b).status = 1 := by
+  simp only [powI, powIWith]
+  split_ifs
+  · exact join_status_01 _ _ _
+  · exact Or.inr rfl
+
 #print axioms coshI_sound
 #print axioms encloses_coshI
+#print axioms pownSmall_sound
 #print axioms pownI_sound
 #print axioms encloses_pownI
 #print axioms rpow_corners
 #print axioms powI_sound
 #print axioms encloses_powI
 #print axioms coshI_accepted
+#print axioms pownSmall_accepted
 #print axioms pownI_accepted
 #print axioms powI_accepted
 
