@@ -30,13 +30,13 @@ build: build/tools/leanexe-wasmtime-host build/tools/leanexe-webgpu-host
 	  $(AXIOM_MODULES)
 
 # The tests of make check, the longest first, since make -j starts them in this order.
-CHECK = clightn references bignum axioms emit file-theorems cases accuracy verified-checks drone gpt module-cases \
-  chunks errorfree floatkeys linerating sgp4 regex polynomial conjunction talos script-host slew-edges isla m7-isla \
-  rv32-isla running-sum running-sumfp pump wasi-process orderbook native-verified native-aligned-verified native-aligned \
-  native-run native-bytes native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image \
-  baremetal-verified m7-qemu m7-board wasi-checks wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks $(WASI:%=wasi-%) \
-  wasi-host random-histogram random-choice manifest-check bignum-native wgsl ptx gpt32-wasm gpt32-swiftshader \
-  gpt32-llvmpipe gpt32-cuda layout doc-links vkb rocq
+CHECK = clightn references bignum axioms emit file-theorems cases accuracy float64-check verified-checks drone gpt \
+  module-cases chunks errorfree floatkeys linerating sgp4 regex polynomial conjunction talos script-host slew-edges \
+  isla m7-isla rv32-isla running-sum running-sumfp pump wasi-process orderbook native-verified native-aligned-verified \
+  native-aligned native-run native-bytes native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare \
+  bignum-calc-image baremetal-verified m7-qemu m7-board wasi-checks wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks \
+  $(WASI:%=wasi-%) wasi-host random-histogram random-choice manifest-check bignum-native wgsl ptx gpt32-wasm \
+  gpt32-swiftshader gpt32-llvmpipe gpt32-cuda layout doc-links vkb rocq
 check: build
 	$(MAKE) $(CHECK)
 
@@ -101,6 +101,12 @@ $(ACCURACY:%=accuracy-%): accuracy-%:
 	$(LEAN) --run tests/TestSupport/Numerics/$*.lean
 uscale:
 	$(LEAN) --run Library/Numerics/Arithmetic/Uscale/UscaleCheck.lean
+
+# The compiled modules of the rounding, remainder, hypot, cbrt, sincos, and logsumexp families in
+# the Wasmtime host against references computed exactly in Python, with integers, fractions, and
+# mpmath.  Needs uv and the Wasmtime host.
+float64-check: emit-rounding emit-remainder emit-hypot emit-cbrt emit-sincos emit-logsumexp
+	uv run tests/float64/check.py
 
 # Compiler checks outside the libraries: the typed trees' theorems and their well-formedness, tree
 # fields under if, the order of array and buffer trees, and the checks before reflection.
@@ -771,9 +777,9 @@ build/tools/leanexe-cuda-host: hosts/cuda-host.c
 	cc -std=c11 -O2 -Wall -Wextra -Werror -I$${CUDA_HOME:-/usr/local/cuda}/include $< -lcuda -o $@
 
 .PHONY: build check axioms emit $(VERIFIED:%=emit-%) file-theorems $(FILES:%=file-%) case-lines module-case-lines \
-  cases $(VERIFIED:%=cases-%) accuracy $(ACCURACY:%=accuracy-%) uscale verified-checks drone gpt module-cases chunks errorfree \
-  floatkeys linerating sgp4 regex polynomial conjunction talos script-host slew-edges isla m7-isla $(ISLA:%=isla-%) \
-  $(M7ISLA:%=m7-isla-%) \
+  cases $(VERIFIED:%=cases-%) accuracy $(ACCURACY:%=accuracy-%) uscale float64-check verified-checks drone gpt \
+  module-cases chunks errorfree floatkeys linerating sgp4 regex polynomial conjunction talos script-host slew-edges \
+  isla m7-isla $(ISLA:%=isla-%) $(M7ISLA:%=m7-isla-%) \
   rv32-isla $(RV32ISLA:%=rv32-isla-%) running-sum running-sumfp pump-build pump wasi-process orderbook native-verified \
   $(VERIFIED:%=native-verified-%) native-aligned-verified \
   native-aligned native-run \

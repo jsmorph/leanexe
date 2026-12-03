@@ -1,0 +1,24 @@
+Add hypot for binary64 without spurious overflow or underflow, by Borges's algorithm, as a family of
+the numerical library.  The result is a single value with a proved error bound: within one step of
+the nearest-even rounding of Real.sqrt (x^2 + y^2) for all finite x and y, with no hypothesis on
+their size, in the library's form F64SignedRounding.WithinSteps.  Borges's hypot corrects the
+square root with a fused multiply-add, which the dialect lacks: use Dekker's TwoProduct from the
+ErrorFree family if it is in the repository, and otherwise the library's software fma or a
+splitting, with the reason in the README.  Test arguments whose squares overflow or underflow, and
+compare with integer square roots of scaled values computed in Python.
+
+Reference: C. F. Borges, Algorithm 1014: An Improved Algorithm for hypot(x,y), ACM Transactions on
+Mathematical Software 47(1), Article 9, 2021, DOI 10.1145/3428446; arXiv:1904.09481.
+
+The families follow the library's Float64 families: a specification in Lean against Mathlib, a
+program in the verified compiler's dialect, proofs, a compiled WebAssembly module with its
+theorems, file theorems, the C form through CompCert, cases run through the repository's
+mechanisms, accuracy checks, a README with the table of theorems and the references, and entries
+in the indexes.  Give every hypothesis the weakest form that is proved.  Register cases for every
+special value of C17 Annex F, signed zeros, subnormals, and the largest finite values, and add a
+check under uv run that compares the compiled module's results with exact references computed in
+Python, with mpmath at 50 digits or more for composite functions.
+
+References: IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, DOI
+10.1109/IEEESTD.2019.8766229, clause 9.2; ISO/IEC 9899:2018, Programming languages - C, 7.12 and
+Annex F, draft WG14 N2310.

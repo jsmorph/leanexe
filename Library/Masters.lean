@@ -42,16 +42,22 @@ public import Library.Numerics.Float64.Asin.Master
 public import Library.Numerics.Float64.Asinh.Master
 public import Library.Numerics.Float64.Atan.Master
 public import Library.Numerics.Float64.Bessel.Master
+public import Library.Numerics.Float64.Cbrt.Master
 public import Library.Numerics.Float64.Erf.Master
 public import Library.Numerics.Float64.Erfc.Master
 public import Library.Numerics.Float64.Exp.Master
 public import Library.Numerics.Float64.Exp2.Master
+public import Library.Numerics.Float64.Hypot.Master
 public import Library.Numerics.Float64.Lgamma.Master
 public import Library.Numerics.Float64.Log.Master
 public import Library.Numerics.Float64.Log10.Master
 public import Library.Numerics.Float64.Log1p.Master
 public import Library.Numerics.Float64.Log2.Master
+public import Library.Numerics.Float64.LogSumExp.Master
 public import Library.Numerics.Float64.Pow.Master
+public import Library.Numerics.Float64.Remainder.Master
+public import Library.Numerics.Float64.Rounding.Master
+public import Library.Numerics.Float64.SinCos.Master
 public import Library.Numerics.Float64.Sinh.Master
 public import Library.Numerics.Float64.Sinpi.Master
 public import Library.Numerics.Float64.Tan.Master
@@ -206,18 +212,38 @@ master_registry [
   Library.Numerics.Float64.Bessel.y1_master,
   Library.Numerics.Float64.Bessel.jn_master,
   Library.Numerics.Float64.Bessel.yn_master,
+  Library.Numerics.Float64.Cbrt.cbrt_master,
   Library.Numerics.Float64.Erf.erf_master,
   Library.Numerics.Float64.Erfc.erfc_master,
   Library.Numerics.Float64.Exp.exp_master,
   Library.Numerics.Float64.Exp2.exp2_master,
   Library.Numerics.Float64.Exp2.exp10_master,
+  Library.Numerics.Float64.Hypot.hypot_master,
   Library.Numerics.Float64.Lgamma.lgamma_master,
   Library.Numerics.Float64.Lgamma.lgammaR_master,
   Library.Numerics.Float64.Log.log_master,
   Library.Numerics.Float64.Log10.log10_master,
   Library.Numerics.Float64.Log1p.log1p_master,
   Library.Numerics.Float64.Log2.log2_master,
+  Library.Numerics.Float64.LogSumExp.logistic_master,
+  Library.Numerics.Float64.LogSumExp.log1pexp_master,
+  Library.Numerics.Float64.LogSumExp.logsumexp_master,
   Library.Numerics.Float64.Pow.pow_master,
+  Library.Numerics.Float64.Remainder.fmod_master,
+  Library.Numerics.Float64.Remainder.remquo_master,
+  Library.Numerics.Float64.Remainder.remainder_master,
+  Library.Numerics.Float64.Rounding.trunc_master,
+  Library.Numerics.Float64.Rounding.floor_master,
+  Library.Numerics.Float64.Rounding.ceil_master,
+  Library.Numerics.Float64.Rounding.round_master,
+  Library.Numerics.Float64.Rounding.rint_master,
+  Library.Numerics.Float64.Rounding.frexp_master,
+  Library.Numerics.Float64.Rounding.ilogb_master,
+  Library.Numerics.Float64.Rounding.logb_master,
+  Library.Numerics.Float64.Rounding.copysign_master,
+  Library.Numerics.Float64.Rounding.ldexp_master,
+  Library.Numerics.Float64.Rounding.scalbn_master,
+  Library.Numerics.Float64.SinCos.sincos_master,
   Library.Numerics.Float64.Sinh.sinh_master,
   Library.Numerics.Float64.Sinh.cosh_master,
   Library.Numerics.Float64.Sinpi.sinpi_master,
