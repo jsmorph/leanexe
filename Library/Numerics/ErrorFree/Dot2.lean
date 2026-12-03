@@ -64,7 +64,7 @@ theorem negInf_value :
   rw [value, h]; push_cast; norm_num
 
 /-- A finite word whose value is the value of the reference of `y` has `|y|` below the overflow
-threshold: beyond it the reference is an infinity of value `± 2 ^ 1024`. -/
+threshold: at or beyond it the reference is an infinity of value `± 2 ^ 1024`. -/
 theorem lt_T_of_rn (w : UInt64) (hw : Finite w) (y : ℝ)
     (h : value w = value (F64SignedRounding.roundNearestEven y)) : |y| < Grid.T := by
   by_contra hc
