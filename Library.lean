@@ -309,6 +309,7 @@ public import Library.Numerics.Interval.Elementary.InverseTrigProof
 public import Library.Numerics.Interval.Elementary.HyperbolicProof
 public import Library.Numerics.Interval.Elementary.ErfProof
 public import Library.Numerics.Interval.Elementary.PowerProof
+public import Library.Numerics.Interval.Elementary.TanProof
 public import Library.Masters
 public import Library.Numerics.Fourier.RoundTrip
 public import Library.Numerics.Limiters.Minmod.Proof
