@@ -36,6 +36,7 @@ public import Library.Numerics.Bounds.Master
 public import Library.Numerics.Decimal.Int64Text.Master
 public import Library.Numerics.Decimal.ParseFloat.Master
 public import Library.Numerics.Decimal.PrintFloat.Master
+public import Library.Numerics.ErrorFree.Master
 public import Library.Numerics.Filters.Cic.Master
 public import Library.Numerics.Float64.Asin.Master
 public import Library.Numerics.Float64.Asinh.Master
@@ -181,6 +182,13 @@ master_registry [
   Library.Numerics.Decimal.PrintFloat.print64Ecma_master,
   Library.Numerics.Decimal.PrintFloat.print32_master,
   Library.Numerics.Decimal.PrintFloat.print32Ecma_master,
+  Library.Numerics.ErrorFree.twoSum_master,
+  Library.Numerics.ErrorFree.fastTwoSum_master,
+  Library.Numerics.ErrorFree.split_master,
+  Library.Numerics.ErrorFree.twoProduct_master,
+  Library.Numerics.ErrorFree.twoProductFma_master,
+  Library.Numerics.ErrorFree.sum2_master,
+  Library.Numerics.ErrorFree.dot2_master,
   Library.Numerics.Filters.Cic.cic_master,
   Library.Numerics.Float64.Asin.asin_master,
   Library.Numerics.Float64.Asin.acos_master,
