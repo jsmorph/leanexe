@@ -236,6 +236,44 @@ The checker runs `exec` from each printed state, with the instruction's address 
 
 The runs test QEMU's emulation of RV32IM, not a processor, and only in the states in which the model runs, with branches within 16 words.  Longer branches rest on `decode_encode`, the GNU assembler's encodings, and the Isla check.
 
+## Static bounds
+
+`staticCost m k` of `LeanExe/RV32/Bound.lean` bounds the instructions of every run of function `k` of `m` from the WebAssembly code alone, after [the Cortex-M7's](m7-bare-metal.md#the-simulation-theorem), and `costRun_le_staticCost` of `LeanExe/RV32/Proof/Bound.lean` states that it bounds `costRun` at every fuel, store, and argument list of a module that imports nothing.  It charges a straight-line form its instructions from `instrSize`, a division its 9 instructions and the 751 of `divBound`, an `if` 3 instructions and the larger of the then-branch with the `JAL` over the else-branch and the else-branch, a call 4 instructions for each argument and each result, `JAL`, and the callee's bound, and each function `frameCost`, the 9 instructions of `prologueMax`, the clearing of its named locals, and `epilogueMax`, and it fails on a loop.  `pathCost m k dec` charges an `if` whose test the table `dec` lists only the branch that the test's outcome selects, and `costRun_le_pathCost` states its bound for the arguments from which each test of the table has its outcome, which `TestsOk` states.  These are the charges of `costOne`, `costExec`, and `costRun`, which follow the same recursion on both back ends, so the proofs are the Cortex-M7's over the RV32 back end's definitions.
+
+`costRun_step_le_pathCost` states the bound of `pathCost` for the step's arguments, the words of a state followed by a value.  `step_call_static` and `step_call_path` of `LeanExe/RV32/Proof/StepBound.lean` bound the steps that `step_call_steps` counts: from the premises of `step_call`, the model returns from the call of the step within `c` steps, with the result that `step_call` states, when `staticCost m k = some c`, or when `pathCost m k dec = some c` and the state and the value in the outgoing area give each test of `dec` its outcome.  With `main_loop_steps`, `Counted.uniform` turns a bound `W` of every run of the step into the bound `13 + W` of every window of `main`, and `Counted.split` adds a second bound for the windows whose state and value satisfy a predicate.
+
+The kernel evaluates the bounds of the steps of the images for QEMU's `sifive_e` with `decide +kernel`, in `tests/TestSupport/RV32/SifiveBound.lean`, `SifiveSignedBound.lean`, `SifiveDelimBound.lean`, `SifiveGwBound.lean`, and `SifiveBmsBound.lean`.  The echo of records and the BMS step do long work in one kind of window, the window of a `0x00` after a nonempty segment, which decodes the segment and encodes the answer, and their other windows get bounds after the Cortex-M7's: `dl_paths` evaluates `pathCost` with the tests on the path of each other kind of window, `dl_poll` bounds every run from a state and a value outside `DlDecodes` by the largest, 1,831, `bms_pollPath` evaluates the path of the dispatch to `bmsPoll`, and `bms_poll` bounds every run outside `BmsDecodes` by 3,080.  The table gives each theorem's bound, the time of the kernel's check of the theorem on an x86-64 host and the peak resident memory of the build of its module, and every theorem depends only on the axioms `propext`, `Classical.choice`, and `Quot.sound`.
+
+| Step | Theorem | Bound | Kernel's check | Memory |
+|---|---|---|---|---|
+| The echo `sifiveTick`, function 5 | `echo_static` | 1,231 | 0.9 s | 2.2 GB |
+| The signed step `sgSifiveTick`, function 4 | `sg_static` | 1,194 | 0.6 s | 2.2 GB |
+| The echo of records `dlSifiveTick`, function 22 | `dl_static` | 155,289 | 4.4 s | 3.1 GB |
+| | `dl_paths`: phase 0, a nonzero byte, a `0x00` after an empty segment, phase 2, and the window after a write | 625, 1,257, 915, 1,831, and 1,182 | 1.9 s | |
+| The gateway `gwTickSifive`, function 33 | `gw_static` | 17,332 | 11.1 s | 4.6 GB |
+| The BMS step `bmsTickSifive`, function 56 | `bms_static` | 207,868 | 12.2 s | 4.8 GB |
+| | `bms_parts_static`: `bmsDelim` and `bmsPoll` | 207,120 and 2,289 | 11.2 s | |
+| | `bms_pollPath` | 3,080 | 3.1 s | |
+
+`make rv32-bounds` runs `rv32-windows bounds`, which runs the five images in the model as `tests/TestSupport/RV32/SifiveWindows.lean` describes, at the XIP flash with SP at the DTIM's top, UART0's initialization, and a far end that plays UART0's registers, with the checks of `make rv32-windows` against native Lean.  The inputs are the echo's 300 bytes for the echo and the signed step, the gateway's six records, and the Cortex-M7's inputs of records for the echo of records and the BMS step, whose answers must equal native Lean's.  The model's counts include the instructions of `udivmod64`.  A window's bound is 13 instructions of `main` and the step's bound, `pathCost` for the kinds of window that `dl_paths` and `bms_pollPath` bound and `staticCost` for the others, which the run computes from the definitions that the theorems evaluate, and the run fails at the first window above its bound.  Every window of the five runs lay within its bound, in 28.7 seconds in all, and with the 13 instructions of `main` left out of the bounds, the run of the echo of records failed at its first window, of 628 instructions, against a bound of 625.
+
+| Step | Windows | Instructions in the model | Bound |
+|---|---|---|---|
+| The echo | Every kind | 290 to 487 | 1,244 |
+| The signed step | Every kind | 249 to 483 | 1,207 |
+| The echo of records | Phase 0 | 627 and 628 | 638 |
+| | A nonzero byte | 875 to 1,256 | 1,270 |
+| | A `0x00` after an empty segment | 917 | 928 |
+| | Phase 2 | 921 and 1,087 | 1,844 |
+| | The window after a write | 1,177 and 1,178 | 1,195 |
+| | A `0x00` after a nonempty segment | 55,271 to 138,694 | 155,302 |
+| The gateway | Every kind but the tick | 2,477 to 3,659 | 17,345 |
+| | The tick | 7,330 | 17,345 |
+| The BMS step | Every kind but a `0x00` after a nonempty segment | 1,709 to 2,417 | 3,093 |
+| | A `0x00` after a nonempty segment | 112,537 to 154,993 | 207,881 |
+
+The bounds charge the remainder by 2^32 in `writeReq` the 9 instructions of a division and the 751 of `divBound`, while `udivmod64` runs 8 instructions on its path of the high words, so the bound of phase 2 of the echo of records exceeds its longest window by 757 instructions.  The bounds of phase 0, a nonzero byte, a `0x00` after an empty segment, and the window after a write exceed their longest windows by 10 to 17 instructions, among them the longest prologue and epilogue, which the bound charges every function, 9 and 4 r + 4 instructions for `r` results, where a frame of at most 2,032 bytes takes 7 and 4 r + 3, and the 13 instructions of `main`, where a read takes 12.  The static bounds of the echo, the signed step, and the gateway charge the longer branch of every `if` and the division of a write, and the gateway's six records reach a tick of 7,330 instructions, while the Cortex-M7's tick took up to 16,597 instructions over a simulated day of the NIST series ([the Cortex-M7's timing](m7-bare-metal.md#timing)), so the six records leave the tick's longer paths, which the bound covers, untested.
+
 ## Running the tests
 
 | Command | What it checks | Needs |

@@ -18,7 +18,10 @@
     "TestSupport.M7.DelimStep",
     "TestSupport.M7.DelimLoop",
     "TestSupport.M7.BmsStep",
-    "TestSupport.M7.BmsLoop"
+    "TestSupport.M7.BmsLoop",
+    "LeanExe.RV32.Proof.StepBound",
+    "TestSupport.RV32.SifiveDelimBound",
+    "TestSupport.RV32.SifiveBmsBound"
   ],
   "declarations": [
     "LeanExe.M7.PureKey",
@@ -43,7 +46,16 @@
     "LeanExe.M7.staticCost",
     "LeanExe.M7.stepArgs",
     "LeanExe.M7.Nucleo.boardWith_run_steps",
-    "LeanExe.M7.boot_run_steps"
+    "LeanExe.M7.boot_run_steps",
+    "LeanExe.RV32.staticCost",
+    "LeanExe.RV32.pathCost",
+    "LeanExe.RV32.TestOk",
+    "LeanExe.RV32.TestsOk",
+    "LeanExe.RV32.costRun_le_staticCost",
+    "LeanExe.RV32.costRun_le_pathCost",
+    "LeanExe.RV32.costRun_step_le_pathCost",
+    "LeanExe.RV32.step_call_static",
+    "LeanExe.RV32.step_call_path"
   ],
   "examples": [
     "TestSupport.M7.Delim.dlPhases",
@@ -73,7 +85,12 @@
     "TestSupport.M7.bms_dispatchTest",
     "TestSupport.M7.bms_poll",
     "TestSupport.M7.Bms.board_loop_poll",
-    "TestSupport.M7.Bms.qemu_loop_poll"
+    "TestSupport.M7.Bms.qemu_loop_poll",
+    "TestSupport.RV32.SifiveDelim.dl_paths",
+    "TestSupport.RV32.SifiveDelim.dl_params",
+    "TestSupport.RV32.SifiveDelim.dl_poll",
+    "TestSupport.RV32.SifiveBms.bms_pollPath",
+    "TestSupport.RV32.SifiveBms.bms_poll"
   ],
   "unimported": {
     "tests/TestSupport/M7/DelimBoardFile.lean": [

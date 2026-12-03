@@ -490,6 +490,7 @@ public import LeanExe.Requests.Reads
 public import LeanExe.Requests.Records
 public import LeanExe.Requests.Windows
 public import LeanExe.RV32.Boot
+public import LeanExe.RV32.Bound
 public import LeanExe.RV32.Cost
 public import LeanExe.RV32.Div
 public import LeanExe.RV32.Encode
@@ -506,6 +507,7 @@ public import LeanExe.RV32.Parts
 public import LeanExe.RV32.Proof.Access
 public import LeanExe.RV32.Proof.Area
 public import LeanExe.RV32.Proof.Boot
+public import LeanExe.RV32.Proof.Bound
 public import LeanExe.RV32.Proof.Branch
 public import LeanExe.RV32.Proof.Call
 public import LeanExe.RV32.Proof.Constructs
@@ -535,6 +537,7 @@ public import LeanExe.RV32.Proof.Slots
 public import LeanExe.RV32.Proof.Sim
 public import LeanExe.RV32.Proof.Simulation
 public import LeanExe.RV32.Proof.Step
+public import LeanExe.RV32.Proof.StepBound
 public import LeanExe.RV32.Proof.StepCall
 public import LeanExe.RV32.Proof.Store
 public import LeanExe.RV32.Proof.Straight
