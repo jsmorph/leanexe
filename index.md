@@ -35,6 +35,7 @@ The Forms column lists a row's codes in the order of the key below.  When an app
 - [5. Statistics](#5-statistics)
 - [6. Elementary and special functions](#6-elementary-and-special-functions)
   - [6.1. Bessel functions](#61-bessel-functions)
+  - [6.2. Polynomials and Chebyshev series](#62-polynomials-and-chebyshev-series)
 - [7. Linear algebra](#7-linear-algebra)
 - [8. Signal processing](#8-signal-processing)
   - [8.1. Discrete Fourier transform](#81-discrete-fourier-transform)
@@ -232,6 +233,19 @@ Sine, cosine, and tangent reduce large arguments by the method of Payne and Hane
 | `yn` | WASM MASTER WASMF C | [Bessel functions](Library/Numerics/Float64/Bessel/README.md) | `Y_n(x)`. | Master theorem: [`yn_master`](Library/Numerics/Float64/Bessel/Master.lean).  [`compiled.yn.implements`](Library/Numerics/Float64/Bessel/Compiled.lean).  [`BesselBytes.yn_bytes_accuracy`](Library/Numerics/Float64/Bessel/BesselBytes.lean): `(250 + 12 \|n\|) u M_\|n\|(x)` for finite results, with the overflow alternative below, for finite `x > 0` outside the open range. |
 
 The integer-order theorems exclude `2 ≤ |x| < 2^302` with `|n| > |x|/2`.  That range remains open: a proof needs a bound on `M_k(x)` for every order `k` through the turning point `k = x`.  For `yn`, the theorem permits the infinity with the sign of `Y_n(x)` only when `|Y_n(x)| > 2^1023`, and [`BesselYnTheorem.yn_overflow`](Library/Numerics/Float64/Bessel/BesselYnTheorem.lean) states that the result is that infinity when `|Y_n(x)| ≥ 2^1025`.  Between those thresholds the result is either that infinity or a finite value within the bound.  [`BesselBytes.bessel_module_accuracy`](Library/Numerics/Float64/Bessel/BesselBytes.lean) combines the specification theorems of `j0`, `j1`, `y0`, `y1`, `jn`, and `yn`.
+
+### 6.2. Polynomials and Chebyshev series
+
+[The polynomial family](Library/Numerics/Polynomial/README.md) evaluates polynomials with binary64 coefficients, stored with the coefficient of `xⁱ` at index `i`, and Chebyshev series with weight 1 for `c₀`.  The value, the derivative, and the Chebyshev sum are single values with error bounds of Higham's form that hold when the result is finite, and the interval forms are enclosures.  Each master theorem also states input conditions under which the result is finite or accepted.
+
+| Entry | Forms | Implementation | Behavior | Theorems, claims, and limits |
+|---|---|---|---|---|
+| `horner` | WASM MASTER WASMF C | [Polynomials](Library/Numerics/Polynomial/README.md) | Horner's rule of TAOCP §4.6.4 from `aₙ` down, one rounded product and sum per step. | Master theorem: [`horner_master`](Library/Numerics/Polynomial/Master.lean): a finite result lies within `γ_{2n} Σᵢ \|aᵢ\| \|x\|ⁱ + (1 + γ_{2n}) η Σ_{j<n} \|x\|ʲ` of `p(x)`, and finite inputs below a magnitude bound give a finite result.  [`compiled.horner.implements`](Library/Numerics/Polynomial/Compiled.lean). |
+| `hornerDeriv` | WASM MASTER WASMF C | [Polynomials](Library/Numerics/Polynomial/README.md) | The value and the derivative by the paired recurrence, the value bit for bit that of `horner`. | Master theorem: [`hornerDeriv_master`](Library/Numerics/Polynomial/Master.lean): the derivative within `γ_{2n-1} Σᵢ i \|aᵢ\| \|x\|^(i-1)` plus an underflow term of `p'(x)` when finite.  [`compiled.hornerDeriv.implements`](Library/Numerics/Polynomial/Compiled.lean). |
+| `hornerI` | WASM MASTER WASMF C | [Polynomials](Library/Numerics/Polynomial/README.md) | Horner's rule in the interval library's outward-rounded arithmetic, rejected for a rejected interval. | Master theorem: [`hornerI_master`](Library/Numerics/Polynomial/Master.lean): an accepted result contains `p(x)` for every `x` in the interval and has finite coefficients; a magnitude bound gives acceptance.  No bound on the width. |
+| `hornerDerivI` | WASM MASTER WASMF C | [Polynomials](Library/Numerics/Polynomial/README.md) | The paired recurrence in interval arithmetic: intervals of `p` and `p'` on the interval. | Master theorem: [`hornerDerivI_master`](Library/Numerics/Polynomial/Master.lean): each accepted interval contains `p(x)` or `p'(x)` for every `x` in the interval; a magnitude bound gives acceptance. |
+| `centered` | WASM MASTER WASMF C | [Polynomials](Library/Numerics/Polynomial/README.md) | The centered form `p(c) + p'(X)(X - c)` at the rounded midpoint `c` of `X`. | Master theorem: [`centered_master`](Library/Numerics/Polynomial/Master.lean): an accepted result contains `p(x)` for every `x` in the interval; for ordered ends a magnitude bound gives acceptance.  Narrower than `hornerI` on narrow intervals in the tests, wider on wide ones. |
+| `clenshaw` | WASM MASTER WASMF C | [Polynomials](Library/Numerics/Polynomial/README.md) | Clenshaw's recurrence for `Σₖ cₖ Tₖ(x)`, weight 1 for `c₀`. | Master theorem: [`clenshaw_master`](Library/Numerics/Polynomial/Master.lean): for `\|x\| ≤ 1` and `n ≤ 2^20`, a finite result lies within `(6n² + 3) u Σₖ \|cₖ\| + 2(n + 1) η` of the series; `(n + 1) Σₖ \|cₖ\| ≤ 2^1020` gives a finite result.  [`clenshaw_error_states`](Library/Numerics/Polynomial/ClenshawProof.lean): the bound by the computed states. |
 
 ## 7. Linear algebra
 
