@@ -13,7 +13,9 @@ datum's cost in free slots; with the syntax error that the reference function gi
 `EXPANDED` above the same frame chain, with the code of the reference's expression in `val`, every
 node of it a slot that the expansion allocated.  Every slot in use at the start stays as it was, so
 the owner's frames and every datum survive, and the registers that the expander does not use keep
-their values.
+their values.  Every step of the run is taken from one of the expander's modes (`ReachOff`), so the
+loop of `runWith`, whose `runStep` collects only before a step from the evaluator's modes, takes
+the same steps.
 
 `ExpanderSpec` and `TopSpec` are the main statements of the part; they are definitions until
 their proofs are complete, and the theorems below prove the cases of the atoms, the empty
@@ -111,12 +113,13 @@ def modeResult (mode depth : UInt64) (d : Datum) : Option (Except SyntaxError Ex
   else none
 
 /-- The main statement of part R2 for expressions: from every start, the run reaches the end
-that the reference function of the mode gives. -/
+that the reference function of the mode gives, through steps from the expander's modes, which are
+steps of `runStep` too (`ReachOff`). -/
 def ExpanderSpec : Prop :=
   ∀ (names : Array UInt64) (src : LeanExe.Bytes) (t0 : Nat) (d : Datum) (m : Machine)
     (σ : List Var) (r : Except SyntaxError Expr), ExpStart t0 m d σ →
     modeResult m.mode m.nargs d = some r →
-    ∃ n m', Reach names src n m m' ∧ ExpEnd t0 m m' σ (expCost d) r
+    ∃ n m', ReachOff names src n m m' ∧ ExpEnd t0 m m' σ (expCost d) r
 
 /-- The end of the expansion of a top-level datum: out of space, a syntax error, or the mode
 `TOPCODE` above the same frame chain with the chain of the datum's top-level forms in `val`.  The
@@ -139,17 +142,25 @@ structure TopEnd (t0 : Nat) (m m' : Machine) (cost : Nat)
       (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
       SynErr m'.heap m'.top.toNat m'.status m'.detail err)
 
+/-- The slots that the expansion of a top-level datum may allocate: those of its expansion as an
+expression, the frame and the chain cell of an expression, and the pairs that `allDefinitions`
+takes from the free list for the `begin`s it enters before it finds a form that is no
+definition. -/
+def topCost (d : Datum) : Nat := expCost d + datumSize d + 2
+
 /-- The main statement of part R2 for the top level: `topExpand` on a datum's word, the call that
 `returnStep` makes at a frame `E_TOP` and `topExpandNext` makes in mode 1, reaches the end that
-`expandTop` gives.  The registers other than those of the expander keep their values.  The frame
-on top is no walk of a `begin` of definitions, as in every run, and the datum's size is at most
-the arena's, which bounds the walk of `allDefinitions` over a datum whose parts are shared. -/
+`expandTop` gives, through steps of `ReachOff`.  The registers other than those of the expander
+keep their values.  The frame on top is `NONE` or a slot in use that is no walk of a `begin` of
+definitions, as in every run, and the datum's size is at most the arena's, which bounds the walk
+of `allDefinitions` over a datum whose parts are shared. -/
 def TopSpec : Prop :=
   ∀ (names : Array UInt64) (src : LeanExe.Bytes) (t0 : Nat) (d : Datum) (m : Machine) (w : UInt64),
     ExpStart t0 { m with x := w, env := NONE } d [] →
-    (m.k = NONE ∨ subAt m.heap m.k ≠ X_TOPWALK) → datumSize d ≤ m.cap.toNat →
-    ∃ n m', Reach names src n (topExpand m w) m' ∧ ExpRegs m m' ∧
-      TopEnd t0 m m' (expCost d) (Demos.Scheme.Semantics.expandTop d)
+    (m.k = NONE ∨ ∃ j, m.k = ref j ∧ Used m.heap m.top.toNat j ∧ subAt m.heap m.k ≠ X_TOPWALK) →
+    datumSize d ≤ m.cap.toNat →
+    ∃ n m', ReachOff names src n (topExpand m w) m' ∧ ExpRegs m m' ∧
+      TopEnd t0 m m' (topCost d) (Demos.Scheme.Semantics.expandTop d)
 
 /-! ## The first step of an expansion -/
 

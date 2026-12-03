@@ -17,7 +17,8 @@ through the reader's end of the console input above a frame `R_BASE`.  `write-ch
 write one byte.  `write` and `display` run the printer of `PrintSim.lean`, which ends at the frame
 of the call's continuation, no frame of the printer, and `writeOut` returns the unspecified
 value.  The share `portsCost` of `write` and `display` is the length of the printed form, which
-bounds the printer's frames. -/
+bounds the printer's frames.  Each procedure's run is `RuleReach`: the step from `APPLY`, then
+steps from `RCHAR`, `READ`, the printer's modes, and `WRITEOUT`. -/
 
 namespace Demos.Scheme.Refinement
 
@@ -29,11 +30,11 @@ open Demos.Scheme.Semantics (Val Proc Frame State Loc Prim Config Fault RunError
 theorem PrimSim.mono {pc pc' : Prim → List Val → State → Nat} {F : Prim → Prop}
     (hle : ∀ p args s, F p → pc p args s ≤ pc' p args s) (h : PrimSim pc F) : PrimSim pc' F := by
   intro T src φ m tag p args k s w hT hB hp hc hw
-  obtain ⟨n, m', hn, hr, hregs, hend⟩ := h T src φ m tag p args k s w hT hB hp hc hw
+  obtain ⟨n, m', hr, hregs, hend⟩ := h T src φ m tag p args k s w hT hB hp hc hw
   have hcost : stepCost pc (.apply (.proc tag (.prim p)) args k s) ≤
       stepCost pc' (.apply (.proc tag (.prim p)) args k s) := by
     simp only [stepCost]; have := hle p args s hp; omega
-  refine ⟨n, m', hn, hr, hregs, ?_⟩
+  refine ⟨n, m', hr, hregs, ?_⟩
   rcases hend with ⟨h1, h2, h3, h4⟩ | h | ⟨φ', h1, h2, h3, h4, h5⟩
   · exact Or.inl ⟨h1, h2, h3, h4.imp_left fun h => by omega⟩
   · exact Or.inr (Or.inl h)
@@ -180,8 +181,8 @@ theorem ports_error {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Wor
     (he : EvalOk φ T m s) (hmode : m.mode = APPLY) (hw : WorldRep src m w)
     (hstep : step names src m = runError m (errEntry e) 0) (hd : ∀ y, e ≠ .unbound y)
     (hr : r = (.fault (.error e), w)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧ StepEndIO pc T src φ m m' c w r := by
-  refine ⟨1, _, Nat.one_pos, reach_first he.live (not_done_of_apply hmode) hstep, ?_⟩
+    ∃ n m', RuleReach names src n m m' ∧ StepEndIO pc T src φ m m' c w r := by
+  refine ⟨_, _, RuleReach.of_off he.live (not_done_of_apply hmode) hstep (.refl _), ?_⟩
   rw [hr]
   exact StepEnd.io hw (stepEnd_error he e 0 fun y h => absurd h (hd y))
 
@@ -256,8 +257,8 @@ theorem ports_byte {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Worl
     (hmode : m.mode = APPLY) (hw : WorldRep src m w)
     (hstep : step names src m = Ports.writeOut (emit m b.toUInt64))
     (hr : r = (.ret .unspecified k s, { w with out := w.out ++ [b] })) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧ StepEndIO pc T src φ m m' c w r := by
-  refine ⟨1, _, Nat.one_pos, reach_first he.live (not_done_of_apply hmode) hstep, ?_⟩
+    ∃ n m', RuleReach names src n m m' ∧ StepEndIO pc T src φ m m' c w r := by
+  refine ⟨_, _, RuleReach.of_off he.live (not_done_of_apply hmode) hstep (.refl _), ?_⟩
   have ho := he.inv.outOk
   subst hr
   by_cases hroom : m.outLen.toNat < m.outCap.toNat
@@ -314,8 +315,7 @@ theorem ports_rchar {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Wor
     (hmode : m.mode = APPLY) (hw : WorldRep src m w)
     (hstep : step names src m = { m with aux := p, mode := RCHAR })
     (hr : r = (.ret .eof k s, w)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧ StepEndIO pc T src φ m m' c w r := by
-  have r1 := reach_first (src := src) he.live (not_done_of_apply hmode) hstep
+    ∃ n m', RuleReach names src n m m' ∧ StepEndIO pc T src φ m m' c w r := by
   have hflags := hw.flags
   have h2 : step names src { m with aux := p, mode := RCHAR } =
       { m with aux := p, val := EOFV, mode := RETURN } := by
@@ -324,8 +324,9 @@ theorem ports_rchar {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Wor
     simp only [hflags]
     rfl
   have r2 := reach_first (src := src) (m := { m with aux := p, mode := RCHAR }) he.live
-    (by show RCHAR ≠ DONE; decide) h2
-  refine ⟨2, _, by omega, r1.trans r2, ?_⟩
+    (by show RCHAR ≠ DONE; decide)
+    (by show RCHAR ≠ EVAL ∧ RCHAR ≠ RETURN ∧ RCHAR ≠ APPLY; decide) h2
+  refine ⟨_, _, RuleReach.of_off he.live (not_done_of_apply hmode) hstep r2, ?_⟩
   rw [hr]
   refine StepEnd.io hw ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
     Or.inr ⟨⟨rfl, .eof, hk, he.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩,
@@ -382,12 +383,12 @@ theorem ports_read {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Worl
     (hstep : step names src m = { pushFrame m R_BASE 0 0 0 with
       flags := (pushFrame m R_BASE 0 0 0).flags ||| F_CONSOLE ||| MUTABLE, mode := READ })
     (hcost : 1 ≤ stepCost pc c) (hr : r = (.ret .eof k s, w)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧ StepEndIO pc T src φ m m' c w r := by
+    ∃ n m', RuleReach names src n m m' ∧ StepEndIO pc T src φ m m' c w r := by
   have hm := he.inv
   subst hr
   generalize hm2 : step names src m = m2 at hstep
-  have r1 : Reach names src 1 m m2 := by
-    rw [← hm2]; exact Reach.one he.live (not_done_of_apply hmode)
+  have r1 : RuleReach names src 1 m m2 := by
+    rw [← hm2]; exact RuleReach.one he.live (not_done_of_apply hmode)
   have hkb : kindByte (mkKind K_FRAME R_BASE 0) = K_FRAME := kindByte_mkKind (by decide) (by decide)
   by_cases hroom : 0 < room m
   · have hok := allocSlot_ok hm hroom (mkKind K_FRAME R_BASE 0) m.k 0 0 0
@@ -403,10 +404,11 @@ theorem ports_read {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Worl
       (by rw [hstep]) (fresh_pos hm 0) hF61 (by rw [hslot]) (by rw [hslot])
     have hstep2 := (step_READ src (by rw [hstep])).trans hrs
     generalize hm3 : step names src m2 = m3 at hstep2
-    have r2 : Reach names src 1 m2 m3 := by
+    have r2 : ReachOff names src 1 m2 m3 := by
       rw [← hm3]
-      exact Reach.one (by rw [hstep]; exact he.live) (by rw [hstep]; show READ ≠ DONE; decide)
-    refine ⟨2, m3, by omega, r1.trans r2, ?_⟩
+      exact ReachOff.one (by rw [hstep]; exact he.live) (by rw [hstep]; show READ ≠ DONE; decide)
+        (by rw [hstep]; show READ ≠ EVAL ∧ READ ≠ RETURN ∧ READ ≠ APPLY; decide)
+    refine ⟨_, m3, RuleReach.of_off he.live (not_done_of_apply hmode) hm2 r2, ?_⟩
     rw [hslot] at hstep2
     have hA : (allocSlot m (mkKind K_FRAME R_BASE 0) m.k 0 0 0).heap = m3.heap := by
       rw [hok, hstep2, hstep]
@@ -451,7 +453,7 @@ theorem ports_read {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Worl
       simp only [consoleRegs, hw.flags]
     exact hw.congr hc3
   · rw [pushFrame_eq, allocSlot_full hm (by omega), fail_of_zero he.live] at hstep
-    refine ⟨1, m2, Nat.one_pos, r1, ⟨by rw [hstep], by rw [hstep], by rw [hstep],
+    refine ⟨1, m2, r1, ⟨by rw [hstep], by rw [hstep], by rw [hstep],
       by rw [hstep]⟩, Or.inl ⟨by rw [hstep], by rw [hstep], fun _ _ => by rw [hstep],
       Or.inl (by omega)⟩⟩
 
@@ -480,11 +482,11 @@ theorem ports_print {d : Bool} {v : Val} {c : Config}
     (hr : r = match Demos.Scheme.Semantics.Console.print d s v with
       | some b => (.ret .unspecified k s, { w with out := w.out ++ b })
       | none => (c, w)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧ StepEndIO pc T src φ m m' c w r := by
+    ∃ n m', RuleReach names src n m m' ∧ StepEndIO pc T src φ m m' c w r := by
   have hm := he.inv
   generalize hm1 : step names src m = m1 at hstep
-  have r1 : Reach names src 1 m m1 := by
-    rw [← hm1]; exact Reach.one he.live (not_done_of_apply hmode)
+  have r1 : ∀ {k m'}, ReachOff names src k m1 m' → RuleReach names src (k + 1) m m' :=
+    RuleReach.of_off he.live (not_done_of_apply hmode) hm1
   have hfl := hw.flags
   have hp1 : PInv m.heap m.top.toNat d m1 := by
     rw [hstep]
@@ -526,8 +528,9 @@ theorem ports_print {d : Bool} {v : Val} {c : Config}
           exact h5)
       generalize hm3 : step names src m2 = m3
       have hs3 : m3 = { m2 with mode := m2.aux } := by rw [← hm3, step_PRINTK src hmode2, hpf]
-      have r3 : Reach names src 1 m2 m3 := by
-        rw [← hm3]; exact Reach.one hpre.inv.live (by rw [hmode2]; decide)
+      have r3 : ReachOff names src 1 m2 m3 := by
+        rw [← hm3]
+        exact ReachOff.one hpre.inv.live (by rw [hmode2]; decide) (by rw [NoGc, hmode2]; decide)
       have hmode3 : m3.mode = WRITEOUT := by
         rw [hs3]; show m2.aux = _; rw [hpre.regs.aux, e_aux]
       have hst3 : m3.status = 0 := by rw [hs3]; exact hpre.inv.live
@@ -536,8 +539,9 @@ theorem ports_print {d : Bool} {v : Val} {c : Config}
       generalize hm4 : step names src m3 = m4
       have hs4 := writeOut_run hst3 hh3
       rw [← step_WRITEOUT src hmode3, hm4] at hs4
-      have r4 : Reach names src 1 m3 m4 := by
-        rw [← hm4]; exact Reach.one hst3 (by rw [hmode3]; decide)
+      have r4 : ReachOff names src 1 m3 m4 := by
+        rw [← hm4]; exact ReachOff.one hst3 (by rw [hmode3]; decide)
+          (by rw [NoGc, hmode3]; decide)
       have f_heap : m4.heap = m2.heap := by rw [hs4, hs3]
       have f_top : m4.top = m2.top := by rw [hs4, hs3]
       have f_k : m4.k = m.k := by rw [hs4, hs3]; exact hk2'
@@ -583,19 +587,19 @@ theorem ports_print {d : Bool} {v : Val} {c : Config}
         have e4 : room m4 = room m2 := by rw [hs4, hs3]; rfl
         have := hpre.cost
         omega
-      refine ⟨1 + k1 + 1 + 1, m4, by omega, ((r1.trans hr2).trans r3).trans r4,
+      refine ⟨_, m4, r1 ((hr2.trans r3).trans r4),
         ⟨f_forms, f_rm, f_cap, f_ocap⟩, Or.inr (Or.inr ⟨φ, Grows.refl φ m.heap _, hkeep,
         ⟨by rw [hs4], by rw [show m4.val = UNSPEC by rw [hs4]]; exact .unspecified,
           by rw [f_k]; exact hk.keep hTr hkeep (Grows.refl φ m.heap _) htop4,
           he.frames hT hinv4 f_status htop4 hagm h04 hfr4 f_syms⟩,
         WorldRep.append hw f_host f_flags f_pos f_mark hem, by omega⟩)⟩
-    · refine ⟨1 + k1, m2, by omega, r1.trans hr2, ⟨hf2.forms.trans e_forms,
+    · refine ⟨_, m2, r1 hr2, ⟨hf2.forms.trans e_forms,
         hf2.runMode.trans e_rm, hf2.cap.trans e_cap, hf2.outCap.trans e_ocap⟩,
         Or.inr (Or.inl ⟨hs2, Or.inl ?_⟩)⟩
       rw [e_ocap, e_len] at hcap2
       show m.outCap.toNat < (w.out ++ b).length + 1
       rw [List.length_append]; omega
-    · refine ⟨1 + k1, m2, by omega, r1.trans hr2, ⟨hf2.forms.trans e_forms,
+    · refine ⟨_, m2, r1 hr2, ⟨hf2.forms.trans e_forms,
         hf2.runMode.trans e_rm, hf2.cap.trans e_cap, hf2.outCap.trans e_ocap⟩,
         Or.inl ⟨hs2, hf2.outMark.trans e_mark, fun i hi => ?_, Or.inl ?_⟩⟩
       · rw [hf2.below i (by rw [e_len, ← hmarkw]; exact hi), e_out]
@@ -604,10 +608,10 @@ theorem ports_print {d : Bool} {v : Val} {c : Config}
   · rw [hnone] at hr
     subst hr
     rcases hst2 with hs2 | hs2
-    · exact ⟨1 + k1, m2, by omega, r1.trans hr2, ⟨hf2.forms.trans e_forms,
+    · exact ⟨_, m2, r1 hr2, ⟨hf2.forms.trans e_forms,
         hf2.runMode.trans e_rm, hf2.cap.trans e_cap, hf2.outCap.trans e_ocap⟩,
         Or.inr (Or.inl ⟨hs2, Or.inr rfl⟩)⟩
-    · exact ⟨1 + k1, m2, by omega, r1.trans hr2, ⟨hf2.forms.trans e_forms,
+    · exact ⟨_, m2, r1 hr2, ⟨hf2.forms.trans e_forms,
         hf2.runMode.trans e_rm, hf2.cap.trans e_cap, hf2.outCap.trans e_ocap⟩,
         Or.inl ⟨hs2, hf2.outMark.trans e_mark,
           fun i hi => by rw [hf2.below i (by rw [e_len, ← hmarkw]; exact hi), e_out], Or.inr rfl⟩⟩
@@ -689,7 +693,7 @@ theorem ports_sim : PrimSim portsCost isPorts := by
   rw [applyPrim_ports, har, hn, arityBounds_test hbelow hlen] at hstep
   have hinp : w.inp = [] := hw.2.2.2.1
   have hfl := hw.flags
-  show ∃ n m', 0 < n ∧ Reach names src n m m' ∧ StepEndIO portsCost T src φ m m' _ w
+  show ∃ n m', RuleReach names src n m m' ∧ StepEndIO portsCost T src φ m m' _ w
     (if op.arity.accepts args.length then Demos.Scheme.Semantics.Ports.applyIO
       Demos.Scheme.Semantics.Console.print Demos.Scheme.Semantics.Numeric.fixnum op args k s w
      else (.fault (.error .arity), w))
@@ -703,7 +707,7 @@ theorem ports_sim : PrimSim portsCost isPorts := by
   simp only [hacc, Bool.not_true, Bool.false_eq_true, if_false] at hstep
   have extra : ∀ {r : Config × Demos.Scheme.Semantics.Ports.World},
       Ports.apply m (portCode op) = runError m M_TYPE 0 → r = (.fault (.error .wrongType), w) →
-      ∃ n m', 0 < n ∧ Reach names src n m m' ∧ StepEndIO portsCost T src φ m m'
+      ∃ n m', RuleReach names src n m m' ∧ StepEndIO portsCost T src φ m m'
         (.apply (.proc (Demos.Scheme.Semantics.primTag (.ports op)) (.prim (.ports op))) args k s)
         w r := fun ha hr =>
     ports_error (e := .wrongType) he hmode hw (hstep.trans ha) (fun _ h => nomatch h) hr
@@ -810,7 +814,7 @@ theorem ports_sim : PrimSim portsCost isPorts := by
       have hx : fa m.heap m.args = (m.heap[q]!).a := by rw [hq, fa_ref _ hq61]
       have hs := hstep.trans (portCall_isEof m)
       rw [hx, hva.eq_eof_iff] at hs
-      refine ⟨1, _, Nat.one_pos, reach_first he.live (not_done_of_apply hmode) hs, ?_⟩
+      refine ⟨_, _, RuleReach.of_off he.live (not_done_of_apply hmode) hs (.refl _), ?_⟩
       have key := StepEnd.io (pc := portsCost)
         (c := .apply (.proc (Demos.Scheme.Semantics.primTag (.ports .isEofObject))
           (.prim (.ports .isEofObject))) [a] k s) hw

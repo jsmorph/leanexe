@@ -19,11 +19,11 @@ theorem apply_nonproc (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {f : Val}
     {args : List Val} {k : List Frame} {s : State}
     (hnp : Demos.Scheme.Semantics.isProc f = false) (hc : ConfigRep φ T m (.apply f args k s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.apply f args k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum (.apply f args k s)) := by
   obtain ⟨hmode, hf, _, _, _, _, he⟩ := hc
-  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+  refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_APPLY names src hmode]
   have hcl := hf.class
   have hprim : isPrim m.val = false := by
@@ -95,7 +95,7 @@ theorem apply_callcc (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {tag : Loc}
     {args : List Val} {k : List Frame} {s : State} (hT : T.Stable)
     (hc : ConfigRep φ T m (.apply (.proc tag (.prim .callcc)) args k s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.apply (.proc tag (.prim .callcc)) args k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.apply (.proc tag (.prim .callcc)) args k s)) := by
@@ -104,7 +104,7 @@ theorem apply_callcc (names : Array UInt64) (src : LeanExe.Bytes)
   have hcc : c = P_CALLCC := PrimRep.unique hpr primRep_callcc
   subst hcc
   have hm := he.inv
-  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+  refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_APPLY names src hmode, applyStep_prim (by decide) hv]
   have harity : primArity P_CALLCC = (1, 1) := by decide
   have href : Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum

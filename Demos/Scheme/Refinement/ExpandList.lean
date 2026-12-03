@@ -283,7 +283,7 @@ def WalkSpec (names : Array UInt64) (src : LeanExe.Bytes) (t0 tc N : Nat) (m0 : 
   ∀ (a : Datum) (W : Machine) (f c : Nat) (K wrest : UInt64) (σ : List Var),
     datumSize (.pair a rest) < N → σ.length + datumSize (.pair a rest) < 2 ^ 24 →
     WalkAt tc m0 W f c K wrest a rest σ →
-    ∃ n W', Reach names src n W W' ∧
+    ∃ n W', ReachOff names src n W W' ∧
       WEnd t0 tc m0 W W' f c K σ (32 * (datumCost a + datumCost rest)) (expandList (.pair a rest))
 
 theorem modeResult_expand {m : Machine} (hm : m.mode = EXPAND) (d : Datum) :
@@ -315,7 +315,7 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     (hN : datumSize (.pair a rest) < N) (hlen : σ.length + datumSize (.pair a rest) < 2 ^ 24)
     (hw : WalkAt tc m0 W f c K wrest a rest σ)
     (hrec : ∀ b r, rest = .pair b r → WalkSpec names src t0 tc N m0 r) :
-    ∃ n W', Reach names src n W W' ∧
+    ∃ n W', ReachOff names src n W W' ∧
       WEnd t0 tc m0 W W' f c K σ (32 * (datumCost a + datumCost rest)) (expandList (.pair a rest)) := by
   have hx := hw.ext
   have hW := hx.inv
@@ -356,8 +356,9 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
   have hcsz : c < W1.heap.size := lt_size_of_kind hcn1.2.2.2
   have hstep : step names src W1 = listNext W1 :=
     (step_EXPANDED names src hmode).trans (expandReturn_list hk1' hf61 hf1 (subOf_frame _ _))
-  have hreach1 : Reach names src (n1 + 1) W (listNext W1) :=
-    hr1.trans (by rw [← hstep]; exact Reach.one hst (by rw [hmode]; decide))
+  have hng1 : NoGc W1 := ⟨by rw [hmode]; decide, by rw [hmode]; decide, by rw [hmode]; decide⟩
+  have hreach1 : ReachOff names src (n1 + 1) W (listNext W1) :=
+    hr1.trans (by rw [← hstep]; exact ReachOff.one hst (by rw [hmode]; decide) hng1)
   -- the cell and the frame are no data
   have hcode_c : kindByte (W1.heap[c]!).kind = K_CODE := by
     rw [hc1, hw.cell]; exact kindByte_codeKind _ (by decide)
@@ -404,7 +405,7 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
   -- the end of the list: the token, the chain of one cell
   have hend : ∀ (p : Bool), expandList (.pair a rest) = .ok ([e], p) →
       listNext W1 = listEnd (cellSet W1 c) K (if p then LISTDONE else LISTIMPROPER) →
-      ∃ n W', Reach names src n W W' ∧ WEnd t0 tc m0 W W' f c K σ
+      ∃ n W', ReachOff names src n W W' ∧ WEnd t0 tc m0 W W' f c K σ
         (32 * (datumCost a + datumCost rest)) (expandList (.pair a rest)) := by
     intro p hres hln
     rw [hln] at hreach1

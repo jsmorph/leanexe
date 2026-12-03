@@ -811,6 +811,95 @@ The reader's failed allocation of a chunk after the first leaves the previous ch
 23. Collections inside the steps of one rule.  The recommendation is to add to `StepSpec`'s conclusion that the machines strictly inside its steps are in modes other than `EVAL`, `RETURN`, and `APPLY`, proved in G6 for each rule, most of which take one step.
 24. Traced fields that no relation reads.  The recommendation is to state in G8, before the bound of statement B, that such fields hold no reference, as a field of `KontRep`'s and `CodeRep`'s clauses or as a separate invariant of `EvalOk`.
 
+## G6: the representation under a collection
+
+Part G6 states and proves that a collection keeps the representation of a configuration, and it lifts `StepSpec` to the steps of `runStep`, which collects before a step from the evaluator's modes when fewer than half of the arena's slots are free.  The coordinator decided questions 21 to 23 as recommended: a second stability hypothesis `TopRel.StableGc` on the relation of the frames of the top level, the array `out` compared below `outCap` only where a statement spans a collection, and `StepSpec` with every machine after the first step of a rule in a mode other than `EVAL`, `RETURN`, and `APPLY`.
+
+### Statements
+
+| Statement | Form | Reason |
+|---|---|---|
+| `NoGc`, `ReachOff` | `ReachOff names src n m m'`: `n` steps of `step`, each from a machine whose status is 0, whose mode is not `DONE`, and whose mode is none of the evaluator's | `runStep` is `step` on such a machine (`gcStart_of_noGc`), so these steps are steps of `runStep` (`ReachOff.runReach`) |
+| `RuleReach` | one step from `m`, then `ReachOff` | question 23: `runStep` collects at most before the first step of a rule |
+| `RunReach`, `runStepFrom`, `runWith_eq`, `runStepFrom_of_runReach` | the steps of `runStep`, the loop of `runWith`, and the loop's result for a run that stops within the fuel | the bridge from the export's loop to the parts' runs, which G2 removed with `runWith_eq_runFrom` |
+| `gcStart`, `runStep_eq` | `runStep names src m = step names src (gcStart m)`, with `gcStart m` the collected machine when `runStep` collects and `m` otherwise | the machine from which a rule's steps start |
+| `PrimSim`, `StepSpec` | end in `RuleReach` in place of `0 < n ∧ Reach` | question 23 |
+| `ExpanderSpec`, `TopSpec` | end in `ReachOff` in place of `Reach` | the expander's runs must be runs of `runStep` when part R7 composes them, and every step of an expansion starts from one of the expander's modes |
+| `EvalOk.zero` | slot 0 has the kind byte 0 | `ChunkLinks` ranges over slot 0, and `ConfigRep` admitted a slot 0 of the kind string whose field `b` links to a garbage chunk in use: a collection frees the chunk, and `ChunkLinks` fails after it |
+| `GcPlace`, `gcMap` | `φ` restricted to the locations whose places are a traced field, a byte, or the identity of a live slot, or the identity of a standard procedure | every place that a relation of the configuration names is of this kind, and a field place that the collector does not trace may hold a word whose targets it frees |
+| `TopRel.StableGc` | for a collection whose chain `ys` holds symbols, `T` holds of the collected arena under `gcMap` when every slot that the frame word refers to is live | question 21 |
+| `collect_configRep` | from `ConfigRep φ T m c` in `EVAL`, `RETURN`, or `APPLY` with status 0, `ConfigRep (gcMap φ m ys) T (collect m) c` with `GcPre m ys` and `Collected m ys (collect m)` | the effect of a collection on the representation |
+| `collect_worldRep` | `WorldRep src m w` gives `WorldRep src (collect m) w` | question 22: `WorldRep` reads `out` below `outLen`, which `Inv` bounds by `outCap` |
+| `stepSpec_gc` | from `StepSpec pc`, `ConfigRep φ T m c`, and `WorldRep src m w`: a map `φ₀` that `φ` contains, either `gcStart m = m` with `φ₀ = φ` or the collection's `GcPre`, `Collected`, and `φ₀ = gcMap φ m ys`, `ConfigRep φ₀ T (gcStart m) c`, `WorldRep src (gcStart m) w`, `RunReach names src n m m'` with `0 < n`, and `StepEndIO` from `gcStart m` | the main statement of the part: `StepSpec` for the steps of `runStep` |
+| `evalOk_collect` and the transfers `kontRep_collect`, `valRep_collect`, `argList_collect`, `envRep_collect`, `runCode_collect`, `codeRep_collect`, `topRep_collect`, `topChainRep_collect` | the invariants of evaluation after a collection, and the relations of a word whose targets are live | part R7 collects at a machine that represents no configuration (see "Needs of R7") |
+
+The proof transfers each relation forward from a live word: every slot that a clause names has a kind other than 0 and is reached from the word through traced fields, so it is live and keeps its kind word and fields, but field `c` of a symbol of the table; every field that a clause reads as a reference is traced for its kind; and every place that a clause names satisfies `GcPlace`.  A symbol in use after the collection is live, so `SymAt` also transfers backward, which gives `SymsUnique`, `symsWf`, `GlobalsRep`, and `unassigned`; the chain of interned symbols follows from `Collected.table`, since the old chain held every symbol.  `FreshGlobals` holds of a spelling whose symbol the collection dropped: the symbol lacks `ASSIGNED`, since every symbol of the table with the flag is a root, so `unassigned` gives the spelling's initial location and content, and `gcMap` drops the location, whose place was field `b` of the dead symbol.  `GcRel.lean` states the transfers against an abstract restricted map (`GcRel.Restricts`) and run (`GcRel.GcRun`), and `GcStable.lean` instantiates them with `gcMap` and `collect`.
+
+| Module | Content | Lines | Time of `lake env lean` | Peak |
+|---|---|---|---|---|
+| `GcRel.lean` | live words, kept slots, the forward and backward transfers, `EvalOk` and `ConfigRep` after a run of the collector | 929 | 3.3 s | 2.1 GiB |
+| `GcStable.lean` | `gcMap`, `TopRel.StableGc`, `collect_configRep`, `collect_worldRep`, `stepSpec_gc`, the lemmas for R7 | 298 | 2.3 s | 2.0 GiB |
+
+The restatement for question 23 and `EvalOk.zero` changed 19 modules of R3 and of the families by 144 lines added and 126 removed: every rule theorem of the evaluator takes one step and ends in `RuleReach` through `RuleReach.one`, the printer's runs (`VS`, `TS`, `ES`, `NV`, `NT`, `NE`, `print_none`, `print_run`) are `ReachOff`, and `PortsSim.lean` assembles each procedure of ports with `RuleReach.of_off`: after the first step from `APPLY`, the steps start from `PRINT`, `PRINTK`, `WRITEOUT`, `RCHAR`, or `READ` only.  Every construction of `EvalOk` keeps slot 0 and so its field `zero`.
+
+Three independent reviews, each of which saw the request and the statements without their proofs, checked the statements.  The first found `collect_configRep` false for a configuration `.fault f` in an evaluator mode, since `ConfigRep` of a fault is `FaultRep` alone, which says nothing of the arena; it checked a counterexample in Lean, and the statement now assumes the status 0.  It found `stepSpec_gc` silent on whether a collection ran, which part G8 needs, and the conclusion now states it.  It found every other statement true: the conclusions `RuleReach` and `ReachOff` of the current machine (after its first step, a procedure of ports steps only from `PRINT`, `PRINTK`, `WRITEOUT`, `RCHAR`, and `READ`, and the expander only from its own modes), `EvalOk.zero` of every run (slot 0's kind word stays 0), and question 22's decision.  The second found `TopRel.StableGc` unprovable for any useful `T`: it quantified over `GcPre m ys` for any chain `ys` through field `c`, and `Collected` rewrites field `c` of every live member of `ys`, which for a chunk of a spelling holds bytes, as a check in Lean showed; `StableGc` now assumes that the members of `ys` are symbols, which every caller has.  The third found the restated `StableGc` provable by a relation of the frames `E_TOP` and `E_TOPC` over `TopChainRep` and `DatumRep`, which it checked in Lean, and the lemmas for R7 enough at the machine between the two steps of a top-level definition.
+
+## G7: the remaining forms of the expander
+
+Part G7 proves `ExpanderSpec` and `TopSpec`, the main statements of part R2, on the statements of G5: `expanderSpec` and `topSpec` in `ExpandAll.lean`.  `ExpandForms.lean` fixes the cases of the induction of `xspec_all` as statements of their own, so that the forms ran as seven tasks at once, each in a module of its own: `XSpecMode mode d` is `XSpec d` for the starts in one mode, `FormSpec s` the special form of the keyword `s` for every datum `(s . rest)` of a given size under the hypothesis of the induction, and `ModeSpec mode` the same for every datum in one of the modes `EXP_AND`, `EXP_OR`, `EXP_COND`, and `EXP_QQ`.  `xspec_of_parts` assembles `XSpec` of every datum from the atoms, the two kinds of application, the twenty keywords (`keywordSpec_of`), and the four modes, and `xspec_every` instantiates it.
+
+| Module | Statements | Lines | Time of `lake env lean` | Peak |
+|---|---|---|---|---|
+| `ExpandForms.lean` | `XSpecMode`, `FormSpec`, `ModeSpec`, `xspec_of_modes` | 56 | 1.7 s | 2.0 GiB |
+| `ExpandApp.lean` | the atoms, the applications, `quote`, `if`, `set!`, `begin`, and the one-step errors of `define`, `delay`, `do`, `let*`, `=>`, `else`, `unquote`, `unquote-splicing` | 2,043 | 18.2 s | 2.2 GiB |
+| `ExpandLambda.lean` | `lambda` | 1,323 | 5.4 s | 2.2 GiB |
+| `ExpandLet.lean` | `let`, `letrec` | 4,013 | 11 to 15 s | 2.4 GiB |
+| `ExpandCond.lean` | `and`, `or`, `cond`, and their modes | 2,535 | 8.8 s | 2.3 GiB |
+| `ExpandCase.lean` | `case` | 2,963 | 29.1 s | 2.3 GiB |
+| `ExpandQQ.lean` | `quasiquote` and `EXP_QQ` | 1,825 | 5.8 s | 2.3 GiB |
+| `ExpandTop.lean` | `topSpec_of`: `TopSpec` from `XSpec` of every datum | 2,197 | 5.7 s | 2.4 GiB |
+| `ExpandAll.lean` | `xspec_of_parts`, `keywordSpec_of`, `xspec_every`, `expanderSpec`, `topSpec` | 87 | 1.9 s | 2.0 GiB |
+
+The times and peaks are those of `lake env lean` on each file on an x86-64 or an ARM64 host under the load of other jobs.  The machine allocates at most 16 slots for a constructor of the datum beyond its subexpansions (the frame `X_OR` with the 15 nodes of `orCore`, a clause of `case` in its `cond`), within the 32 of `expCost`.  Every form checks in the reference's order, allocates only code nodes, frames, and pairs, and changes only the registers of `ExpRegs`, and every step of an expansion starts from one of the expander's modes, so the proofs found no false statement among `ExpanderSpec` and the cases.  `begin` leaves one node unused: its first step allocates a `C_LAMBDA` node with the form's location, and `beginCore` builds the code with a second one.
+
+`TopSpec` could not follow from `XSpec` as first stated, and it was restated before its proof.  Its cost `expCost d` left no room for the frame `X_TOPONE` and the chain cell of an expression, nor for the pairs that `allDefinitions` takes from the free list before it meets a form that is no definition, since `XSpec` gives the datum's own expansion all of `expCost d`; the cost is now `topCost d = expCost d + datumSize d + 2`, at most `33/32` of `expCost d` and 2 more.  Its hypothesis on the frame below, that it is no `X_TOPWALK` frame, admitted a slot not in use, which the expansion may allocate as such a frame, after which `retTopDef` would continue the walk; the frame below is now `NONE` or a slot in use, as in every run: the frame `E_TOPX` that `returnStep` pushes before the call in mode 2, and `NONE` in mode 1.  An independent review found the restated `TopSpec` true and its hypothesis met by every call.
+
+Three proof devices recur.  The walk of a body (`list_walk`) states its chain over every node that the owner allocated since its start (`NewIn m0 W'`), which includes cells that the owner rewrites after the walk, such as a clause's chain cell in `case`, the `if` cells of a `cond` clause, and the inner call's cell of `letrec`; those proofs start the walk from a machine outside the run, the run's machine before the cell with that cell cleared, which satisfies `XStart` and which the run's machine extends.  A version of `WEnd` over the slots allocated since the walk's own start would remove the device.  Several modules repeat small lemmas (the relation of `expandList` to `expandBody`, the walk of `startBody`, the code of `beginCore`, and lemmas of `PrintSim` and `ExpandLet` that `ExpandQQ` needed), since the tasks ran at once; a later pass can move one copy of each into a shared module.  The keyword spellings and the codes of the procedures that the expander names are checked by `decide +kernel`, which adds no axiom.
+
+### Tests of G6 and G7
+
+The tests ran on an ARM64 host in the tree of `ef695128d` with the files of the round, after each task had checked its own modules with `lake env lean` on an ARM64 or an x86-64 host.
+
+| Test | Command | Result |
+|---|---|---|
+| Track R | `lake -R -K leanThreads=1 build` of the 57 modules of `Demos/Scheme/Refinement/` at 6 jobs | exit 0 |
+| The modules together | a file that imports the 57 modules | loads |
+| Axioms | `Lean.collectAxioms` of every theorem of `Demos.Scheme.Refinement` in that file | 3,148 theorems, none with an axiom other than `propext`, `Classical.choice`, and `Quot.sound`; the same check reports a theorem proved by `sorry` with `sorryAx` |
+| No gaps | a search for `sorry`, `admit`, `native_decide`, and `bv_decide` in `Demos/Scheme/Refinement/` | none |
+| The library root | the imports of `Demos.Scheme.Refinement` in `Demos.lean` against the modules of the directory | the same 57 modules |
+
+No file of the machine, the reference, or the tests changed, so the case executable and the compiled module keep their results.  `lake build Demos` did not run to its end: in that tree the modules of `Library` predate the merge of main `25e08c5a7`, and the build began to rebuild them, about 1,400 modules that the round did not change, so it was stopped.
+
+### Needs of R4, R7, and G8
+
+The reviews and the proofs of G6 and G7 named what the later parts need beyond these statements.
+
+| Need | Part | Recommendation |
+|---|---|---|
+| A collection at the machine between the two steps of a top-level definition, in `EVAL` with `x` the `C_GDEF` node, which represents no configuration | R7 | `gcPre_of_evalOk`, `evalOk_collect`, `kontRep_collect` on `k`, and `topRep_collect` with `runConst_collect` on `x`, which the third review combined in Lean |
+| `ExpEnd` and `TopEnd` say nothing about slot 0, so `EvalOk`'s clauses on slot 0 (`zero`, and `symsWf` and `ChunkLinks` at slot 0) cannot be carried across an expansion | R7 | question 25 |
+| The literals of a later datum keep unmapped locations until the machine expands it, while `TopRel.Stable` and `StepEnd` admit every `Grows` | R7 | question 26 |
+| In mode 2, the step at `E_TOP` pushes `E_TOPX` and `E_TOPC` around `topExpand`, so it needs `topCost d + 2` free slots, and a failed push lies outside `TopSpec` | R7 | state the out-of-space case of that step on its own |
+| `ExpStart`'s bound `t0` was the end of the program's text, but `string->symbol` may intern a symbol at any free slot | R7 | take `t0 = top` at each call of `topExpand` |
+| `TopSpec` gives nothing for a datum larger than the arena (`datumSize d ≤ cap`) | R7 | a size hypothesis in the soundness theorem, as for `ExpStart.len` |
+| The reader's runs must be runs of `runStep` | R4 | state them with `ReachOff`, as R2's are |
+| The free slots after a collection, for statement B | G8 | the conjunct of `stepSpec_gc` with `Collected`; before the rules of the top-level frames and of the empty continuation, `collect_configRep`; at the definition's middle machine, `collect_spec` |
+
+### Questions of G6 and G7
+
+25. Slot 0.  `EvalOk.zero` makes `collect_configRep` true, and the first review found it true of every run, but no statement of R2 or R4 says that an expansion or a reading keeps slot 0, so R7 cannot establish it, nor `symsWf` and `ChunkLinks` at slot 0, which already ranged over it.  Either `ExpEnd`, `TopEnd`, and R4's end state that slot 0 is unchanged, or `symsWf` and both clauses of `ChunkLinks` start at slot 1 and `zero` goes, since no relation treats slot 0 as an object.  The recommendation is the second, which removes the obligation from every part; a link from slot 0 to a free slot that a later allocation takes is then harmless, since no relation reads slot 0.
+26. The literals of later data.  The reference's `prepare` allocates the locations of every datum's literals before the first rule, and the machine maps such a location to its `C_CONST` node only when it expands the datum, so the location must stay unmapped until then; `TopRel.Stable` and `StepEnd` admit every `Grows`, which may map any unmapped location.  Either a lemma states that the relations survive dropping a location that no relation names, or `StepEnd` and `StepEndIO` bound the locations that `Grows` adds by those the rule allocates.  The recommendation is the lemma, which changes no statement; it follows the transfers of `GcRel.lean` with every slot in use kept.
+
 ## Plan
 
 - [x] Stage 1: design report.
@@ -835,7 +924,7 @@ The reader's failed allocation of a chunk after the first leaves the previous ch
 - [ ] Task D9: the call theorems of `init`, `runFor`, `resume`, and `nextForm`.
 - [x] Track R, part R1: the arena and the representation.
 - [x] Track R, parts R2 and R3: the statements, the expander's one-step cases, constants, and closures.
-- [ ] Track R, part R2: the expander's remaining forms (applications, `lambda`, `if`, `set!`, `begin`, `let`, `letrec`, `and`, `or`, `cond`, `case`, quasiquotation, and the top level).
+- [x] Track R, part R2: the expander's remaining forms (applications, `lambda`, `if`, `set!`, `begin`, `let`, `letrec`, `and`, `or`, `cond`, `case`, quasiquotation, and the top level).
 - [x] Track R, part R3: the evaluator's rules, the standard procedures, and `StepSpec` (`stepSpec`).
 - [x] Branch `scheme/gc`: main `855d49ac1` with `scheme/int1` and `scheme/refine`, and the design of the collector and of proper tail recursion in space.
 - [x] G0: the integration of tracks B and D, with `Call.lean` at function 164 and the step's bound 0 again.
@@ -848,6 +937,6 @@ The reader's failed allocation of a chunk after the first leaves the previous ch
 - [x] G3: the collector's tests, native and on the emitted module.
 - [x] G4: the collector's proof at the level of the machine.
 - [x] G5: R1 to R3 on the free list, with question 16.
-- [ ] G6: the relations' stability under a collection.
-- [ ] G7: the remaining forms of R2 on G5's statements.
+- [x] G6: the relations' stability under a collection.
+- [x] G7: the remaining forms of R2 on G5's statements.
 - [ ] G8: proper tail recursion in space, statements B and A.

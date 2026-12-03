@@ -632,7 +632,7 @@ theorem apply_closure (names : Array UInt64) (src : LeanExe.Bytes)
     {fs : List Var} {r : Option Var} {body : List Expr} {last : Expr} {ρ : Env}
     {args : List Val} {k : List Frame} {s : State} (hT : T.Stable)
     (hc : ConfigRep φ T m (.apply (.proc tag (.closure fs r body last ρ)) args k s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.apply (.proc tag (.closure fs r body last ρ)) args k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.apply (.proc tag (.closure fs r body last ρ)) args k s)) := by
@@ -642,7 +642,7 @@ theorem apply_closure (names : Array UInt64) (src : LeanExe.Bytes)
   have hm := he.inv
   have hi61 := ho.lt
   have hq61 : q < 2 ^ 61 := by have := hat.2.2.2.1; omega
-  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+  refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_APPLY names src hmode]
   have hprim : isPrim m.val = false := by unfold isPrim; rw [ho.1, tag_ref hi61]; rfl
   have hk1 : isKind m.heap m.val K_CLOSURE = true := by unfold isKind; rw [hf.kindAt]; rfl

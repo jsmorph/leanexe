@@ -205,7 +205,7 @@ theorem apply_apply (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {tag : Loc}
     {args : List Val} {k : List Frame} {s : State} (hT : T.Stable)
     (hc : ConfigRep φ T m (.apply (.proc tag (.prim .apply)) args k s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.apply (.proc tag (.prim .apply)) args k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.apply (.proc tag (.prim .apply)) args k s)) := by
@@ -214,7 +214,7 @@ theorem apply_apply (names : Array UInt64) (src : LeanExe.Bytes)
   have hcc : c = P_APPLY := (hpr.code rfl).1
   subst hcc
   have hm := he.inv
-  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+  refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_APPLY names src hmode, applyStep_prim (by decide) hv]
   have href : Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
       (.apply (.proc tag (.prim .apply)) args k s) =
@@ -371,7 +371,7 @@ theorem apply_mapStart (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {tag : Loc}
     {p : Prim} {args : List Val} {k : List Frame} {s : State} (hp : p = .map ∨ p = .forEach)
     (hT : T.Stable) (hc : ConfigRep φ T m (.apply (.proc tag (.prim p)) args k s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.apply (.proc tag (.prim p)) args k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.apply (.proc tag (.prim p)) args k s)) := by
@@ -379,7 +379,7 @@ theorem apply_mapStart (names : Array UInt64) (src : LeanExe.Bytes)
   obtain ⟨c, hv, hpr, _⟩ := hf.prim_inv
   have hfam : isFamily p = false := by rcases hp with rfl | rfl <;> rfl
   obtain ⟨hcode, _, har, hb, _⟩ := hpr.code hfam
-  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+  refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_APPLY names src hmode, applyStep_prim hpr.lt hv]
   have href : Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
       (.apply (.proc tag (.prim p)) args k s) =

@@ -733,7 +733,8 @@ theorem EvalOk.newSymbol_of {φ φ' : LocMap} {T : TopRel} {M N : Machine} {s : 
   have hkbu : kindByte (N.heap[Fresh M 0]!).kind = K_SYMBOL := hnew.2.1.kindByte
   have hfbs := he.fresh bs hno
   have huM : ¬ Used M.heap M.top.toNat (Fresh M 0) := fresh_not_used hm 0
-  refine ⟨hinv, hlive, hmap, hstore, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hinv, hlive, hmap, hstore, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    by rw [hal.same 0 fun q _ => by have := fresh_pos hm q; omega]; exact he.zero⟩
   · intro i x hx
     by_cases hiu : i = Fresh M 0
     · rw [hiu] at hx ⊢

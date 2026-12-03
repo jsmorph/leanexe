@@ -20,7 +20,9 @@ that the printer allocates, from the free list or from `top`; from
 vector.  A
 value whose printed form is `none` at every fuel makes the run fail, since it writes at least `n`
 bytes for every `n` while it lives.  The values that the relation relates own their locations
-(`Owned`), so a printed form that is `none` at `s.fuel` is `none` at every fuel. -/
+(`Owned`), so a printed form that is `none` at `s.fuel` is `none` at every fuel.  The printer's
+runs are `ReachOff`, since each of their steps is taken from `PRINT` or `PRINTK`, before which
+`runStep` collects nothing. -/
 
 namespace Demos.Scheme.Refinement
 
@@ -1719,8 +1721,8 @@ theorem Pre.fails {m m₁ m₂ : Machine} {p q : List UInt8} {F : Nat} (hp : Pre
   exact Fails.prefix hp.fregs hlen hp.cost hp.regs.outCap h
 
 theorem reach_first {src : LeanExe.Bytes} {m m₁ : Machine} (hs : m.status = 0) (hd : m.mode ≠ DONE)
-    (he : step names src m = m₁) : Reach names src 1 m m₁ := by
-  have := Reach.one (names := names) (src := src) hs hd
+    (hn : NoGc m) (he : step names src m = m₁) : ReachOff names src 1 m m₁ := by
+  have := ReachOff.one (names := names) (src := src) hs hd hn
   rwa [he] at this
 
 variable (φ T s h0 t0 d) in
@@ -1728,7 +1730,7 @@ variable (φ T s h0 t0 d) in
 def VS (src : LeanExe.Bytes) (n : Nat) : Prop :=
   ∀ m w v b, PInv h0 t0 d m → m.mode = PRINT → m.x = w → ValRep φ h0 t0 T w v →
     printVal d s n v = some b →
-    ∃ k m', Reach names src k m m' ∧ Ends h0 t0 d m b m.k m.top.toNat m'
+    ∃ k m', ReachOff names src k m m' ∧ Ends h0 t0 d m b m.k m.top.toNat m'
 
 variable (φ T s h0 t0 d) in
 /-- The printer on the rest of a list at the fuel `n`, from `PRINTK` with its frame `F` on top. -/
@@ -1736,7 +1738,7 @@ def TS (src : LeanExe.Bytes) (n : Nat) : Prop :=
   ∀ m F u b, PInv h0 t0 d m → m.mode = PRINTK → m.k = ref F → 1 ≤ F → ¬ Used h0 t0 F →
     F < m.top.toNat → (m.heap[F]!).kind = mkKind K_FRAME P_TAIL 0 →
     ValRep φ h0 t0 T (m.heap[F]!).b u → printTail d s n u = some b →
-    ∃ k m', Reach names src k m m' ∧ Ends h0 t0 d m b (m.heap[F]!).a F m'
+    ∃ k m', ReachOff names src k m m' ∧ Ends h0 t0 d m b (m.heap[F]!).a F m'
 
 variable (φ T s h0 t0 d) in
 /-- The printer on the elements of a vector from the `j`-th at the fuel `n`, from `PRINTK` with
@@ -1746,14 +1748,14 @@ def ES (src : LeanExe.Bytes) (n : Nat) : Prop :=
     ¬ Used h0 t0 F → F < m.top.toNat → (m.heap[F]!).kind = mkKind K_FRAME P_VEC 0 →
     ValRep φ h0 t0 T (m.heap[F]!).b (.vec tag ls mm) → (m.heap[F]!).c = UInt64.ofNat j →
     j ≤ ls.length → printElems d s n ((ls.drop j).map s.read) = some b →
-    ∃ k m', Reach names src k m m' ∧ Ends h0 t0 d m b (m.heap[F]!).a F m'
+    ∃ k m', ReachOff names src k m m' ∧ Ends h0 t0 d m b (m.heap[F]!).a F m'
 
 theorem vs_atom {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
     (hst : StoreRep φ h0 t0 T s) {n : Nat}
     {m : Machine} {w : UInt64} {v : Val} {b : List UInt8} (hp : PInv h0 t0 d m)
     (hmode : m.mode = PRINT) (hx : m.x = w) (hv : ValRep φ h0 t0 T w v) (ha : IsAtom v)
     (hb : printVal d s (n + 1) v = some b) :
-    ∃ k m', Reach names src k m m' ∧ Ends h0 t0 d m b m.k m.top.toNat m' := by
+    ∃ k m', ReachOff names src k m m' ∧ Ends h0 t0 d m b m.k m.top.toNat m' := by
   rw [printVal_atom ha] at hb
   cases hb
   have hv' := hp.val hT hv
@@ -1768,7 +1770,7 @@ theorem vs_atom {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
     cases v with
     | proc _ q => cases q <;> rfl
     | _ => first | rfl | exact absurd ha id
-  refine ⟨1, _, reach_first hp.live (by rw [hmode]; decide)
+  refine ⟨1, _, reach_first hp.live (by rw [hmode]; decide) (by rw [NoGc, hmode]; decide)
     (by rw [step_PRINT src hmode, printStep_atom hx hpair hvec]), ?_⟩
   have he := emitAtom_spec hp.inv.outOk hp.live hv' (hp.store hT hmap hst) ha
   rw [hp.disp] at he
@@ -1779,7 +1781,7 @@ theorem vs_pair {src : LeanExe.Bytes} (hst : StoreRep φ h0 t0 T s) {n : Nat}
     {m : Machine} {w : UInt64} {a dd : Loc} {mm : Bool} {b : List UInt8} (hp : PInv h0 t0 d m)
     (hmode : m.mode = PRINT) (hx : m.x = w) (hv : ValRep φ h0 t0 T w (.pair a dd mm))
     (hb : printVal d s (n + 1) (.pair a dd mm) = some b) :
-    ∃ k m', Reach names src k m m' ∧ Ends h0 t0 d m b m.k m.top.toNat m' := by
+    ∃ k m', ReachOff names src k m m' ∧ Ends h0 t0 d m b m.k m.top.toNat m' := by
   rw [printVal_pair] at hb
   obtain ⟨x, y, hx1, hy1, rfl⟩ := both2_some.mp hb
   cases hv with
@@ -1792,7 +1794,8 @@ theorem vs_pair {src : LeanExe.Bytes} (hst : StoreRep φ h0 t0 T s) {n : Nat}
   have hcdr : ValRep φ h0 t0 T (m.heap[i]!).b (s.read dd) := by rw [hagi]; exact (hst dd _ hld).2
   have hstep : step names src m = pushStep m [40] P_TAIL (m.heap[i]!).b 0 0 (m.heap[i]!).a := by
     rw [step_PRINT src hmode]; exact printStep_pair hx ho.1 hi hkb
-  have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) hstep
+  have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
+    (by rw [NoGc, hmode]; decide) hstep
   rcases emit_push hp [40] (by simp) (show P_TAIL < 256 by decide) (m.heap[i]!).b 0 0
       (m.heap[i]!).a with ⟨hpre, hF, hk1, hFp, hFn, hFlt, hmode1, hx1'⟩ | hfail
   · obtain ⟨k1, m2, hr2, hend2⟩ := ihV _ _ _ x hpre.inv (by rw [hmode1, hmode]) hx1' hcar hx1
@@ -1820,7 +1823,7 @@ theorem vs_vec {src : LeanExe.Bytes} (hst : StoreRep φ h0 t0 T s) {n : Nat}
     (hp : PInv h0 t0 d m) (hmode : m.mode = PRINT) (hx : m.x = w)
     (hv : ValRep φ h0 t0 T w (.vec tag ls mm))
     (hb : printVal d s (n + 1) (.vec tag ls mm) = some b) :
-    ∃ k m', Reach names src k m m' ∧ Ends h0 t0 d m b m.k m.top.toNat m' := by
+    ∃ k m', ReachOff names src k m m' ∧ Ends h0 t0 d m b m.k m.top.toNat m' := by
   have hv0 := hv
   cases hv with
   | vec hshape htag hls =>
@@ -1839,8 +1842,8 @@ theorem vs_vec {src : LeanExe.Bytes} (hst : StoreRep φ h0 t0 T s) {n : Nat}
     cases hb
     have h0a : ((m.heap[i]!).a == 0) = true := by rw [hlen]; rfl
     rw [if_pos h0a] at hstep
-    refine ⟨1, _, reach_first hp.live (by rw [hmode]; decide) (by rw [step_PRINT src hmode, hstep]),
-      ?_⟩
+    refine ⟨1, _, reach_first hp.live (by rw [hmode]; decide)
+      (by rw [NoGc, hmode]; decide) (by rw [step_PRINT src hmode, hstep]), ?_⟩
     have he : EmitsTo m (emitsW m [35, 40, 41]) (wordsOf (Demos.Scheme.Semantics.bytes "#()")) := by
       rw [bytes_vnil]; exact emitsW_spec hp.inv.outOk hp.live [35, 40, 41]
     exact emit_done hp he m.top.toNat
@@ -1867,7 +1870,7 @@ theorem vs_vec {src : LeanExe.Bytes} (hst : StoreRep φ h0 t0 T s) {n : Nat}
       rw [show (0 : UInt64) = UInt64.ofNat 0 from rfl, hel, hagc]
       simpa using hrel0
     have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
-      (by rw [step_PRINT src hmode, hstep])
+      (by rw [NoGc, hmode]; decide) (by rw [step_PRINT src hmode, hstep])
     rcases emit_push hp [35, 40] (by simp) (show P_VEC < 256 by decide) w 1 0
         (vectorRef m.heap w 0) with ⟨hpre, hF, hk1, hFp, hFn, hFlt, hmode1, hx1'⟩ | hfail
     · obtain ⟨k1, m2, hr2, hend2⟩ := ihV _ _ _ x hpre.inv (by rw [hmode1, hmode]) hx1' hrel hx1
@@ -1930,7 +1933,8 @@ theorem ts_step {src : LeanExe.Bytes} (hT : T.Stable) (hst : StoreRep φ h0 t0 T
     rw [printTail_nil] at hb
     cases hb
     simp only [hw, show (NILV == NILV) = true from rfl, if_true] at hpf
-    have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) (hstepF.trans hpf)
+    have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
+      (by rw [NoGc, hmode]; decide) (hstepF.trans hpf)
     rcases emit_pop hp [41] (m.heap[F]!).a F with ⟨hpre, hmd, hkk⟩ | hfail
     · exact ⟨1, _, r1, Or.inl ⟨hpre, by rw [hmd, hmode], hkk⟩⟩
     · exact ⟨1, _, r1, Or.inr (hfail _ le_rfl)⟩
@@ -1954,7 +1958,8 @@ theorem ts_step {src : LeanExe.Bytes} (hT : T.Stable) (hst : StoreRep φ h0 t0 T
     simp only [ho.1, hpair, if_true, fa_ref _ hi, fb_ref _ hi] at hpf
     have hcar : ValRep φ h0 t0 T (m.heap[i]!).a (s.read a) := by rw [hagi]; exact (hst a _ hla).2
     have hcdr : ValRep φ h0 t0 T (m.heap[i]!).b (s.read dd) := by rw [hagi]; exact (hst dd _ hld).2
-    have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) (hstepF.trans hpf)
+    have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
+      (by rw [NoGc, hmode]; decide) (hstepF.trans hpf)
     rcases emit_set hp [32] hF1 hF0 hFt hfk ⟨(m.heap[F]!).kind, (m.heap[F]!).a, (m.heap[i]!).b,
         (m.heap[F]!).c, (m.heap[F]!).d⟩ hfk (hp.inv.unmarked F hFt) (m.heap[i]!).a PRINT with
       ⟨hpre, hF1', hk1, htop1, hx1', hmode1⟩ | hfail
@@ -1981,7 +1986,8 @@ theorem ts_step {src : LeanExe.Bytes} (hT : T.Stable) (hst : StoreRep φ h0 t0 T
     simp only [hpair, Bool.false_eq_true, if_false] at hpf
     rw [printTail_other hnil hnp] at hb
     obtain ⟨x, hx1, rfl⟩ := Option.map_eq_some_iff.mp hb
-    have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) (hstepF.trans hpf)
+    have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
+      (by rw [NoGc, hmode]; decide) (hstepF.trans hpf)
     have hck : kindByte (mkKind K_FRAME P_CLOSE 0) = K_FRAME :=
       kindByte_mkKind (by decide) (by decide)
     rcases emit_set hp [32, 46, 32] hF1 hF0 hFt hfk ⟨mkKind K_FRAME P_CLOSE 0, (m.heap[F]!).a,
@@ -2003,7 +2009,7 @@ theorem ts_step {src : LeanExe.Bytes} (hT : T.Stable) (hst : StoreRep φ h0 t0 T
           show (P_CLOSE == P_VEC) = false from rfl, show (P_CLOSE == P_CLOSE) = true from rfl,
           Bool.false_eq_true, if_false, if_true] at hpf2
         have r3 := reach_first (src := src) hpre2.inv.live (by rw [hmode2]; decide)
-          ((step_PRINTK src hmode2).trans hpf2)
+          (by rw [NoGc, hmode2]; decide) ((step_PRINTK src hmode2).trans hpf2)
         rcases emit_pop hpre2.inv [41] (m.heap[F]!).a F with ⟨hpre3, hmd3, hkk3⟩ | hfail3
         · refine ⟨1 + k1 + 1, _, (r1.trans hr2).trans r3, Or.inl ⟨?_, by rw [hmd3, hmode2], hkk3⟩⟩
           have hpre12 := hpre.trans hpre2 (Or.inr fun hu => by have := hu.2.1; rw [htop1] at this; omega)
@@ -2050,7 +2056,8 @@ theorem es_step {src : LeanExe.Bytes} (hst : StoreRep φ h0 t0 T s) {n : Nat}
     rw [List.drop_length, List.map_nil, printElems_nil] at hb
     cases hb
     simp only [beq_self_eq_true, if_true] at hpf
-    have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) (hstepF.trans hpf)
+    have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
+      (by rw [NoGc, hmode]; decide) (hstepF.trans hpf)
     rcases emit_pop hp [41] (m.heap[F]!).a F with ⟨hpre, hmd, hkk⟩ | hfail
     · exact ⟨1, _, r1, Or.inl ⟨hpre, by rw [hmd, hmode], hkk⟩⟩
     · exact ⟨1, _, r1, Or.inr (hfail _ le_rfl)⟩
@@ -2083,7 +2090,8 @@ theorem es_step {src : LeanExe.Bytes} (hst : StoreRep φ h0 t0 T s) {n : Nat}
       hp.agree _ (PrintSim.chunk_used hshape.2.2.2.2.2 (by omega))
     have hrel : ValRep φ h0 t0 T (vectorRef m.heap wv (UInt64.ofNat j)) (s.read ls[j]!) := by
       rw [hel, hagc]; exact (hst _ _ (hls j hjl')).2
-    have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) (hstepF.trans hpf)
+    have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
+      (by rw [NoGc, hmode]; decide) (hstepF.trans hpf)
     rcases emit_set hp [32] hF1 hF0 hFt hfk ⟨(m.heap[F]!).kind, (m.heap[F]!).a, wv,
         UInt64.ofNat j + 1, (m.heap[F]!).d⟩ hfk (hp.inv.unmarked F hFt)
         (vectorRef m.heap wv (UInt64.ofNat j)) PRINT with
@@ -2199,14 +2207,14 @@ variable (φ T s h0 t0 d) in
 /-- The printer on a value whose printed form does not end, from `PRINT`. -/
 def NV (src : LeanExe.Bytes) (n : Nat) : Prop :=
   ∀ m w v, PInv h0 t0 d m → m.mode = PRINT → m.x = w → ValRep φ h0 t0 T w v →
-    (∀ k, Path s k (.val v)) → ∃ k m', Reach names src k m m' ∧ Writes m n m'
+    (∀ k, Path s k (.val v)) → ∃ k m', ReachOff names src k m m' ∧ Writes m n m'
 
 variable (φ T s h0 t0 d) in
 /-- The printer on the rest of a list whose printed form does not end. -/
 def NT (src : LeanExe.Bytes) (n : Nat) : Prop :=
   ∀ m F u, PInv h0 t0 d m → m.mode = PRINTK → m.k = ref F → 1 ≤ F → ¬ Used h0 t0 F →
     F < m.top.toNat → (m.heap[F]!).kind = mkKind K_FRAME P_TAIL 0 →
-    ValRep φ h0 t0 T (m.heap[F]!).b u → (∀ k, Path s k (.tail u)) → ∃ k m', Reach names src k m m' ∧ Writes m n m'
+    ValRep φ h0 t0 T (m.heap[F]!).b u → (∀ k, Path s k (.tail u)) → ∃ k m', ReachOff names src k m m' ∧ Writes m n m'
 
 variable (φ T s h0 t0 d) in
 /-- The printer on the elements of a vector whose printed form does not end. -/
@@ -2215,7 +2223,7 @@ def NE (src : LeanExe.Bytes) (n : Nat) : Prop :=
     ¬ Used h0 t0 F → F < m.top.toNat → (m.heap[F]!).kind = mkKind K_FRAME P_VEC 0 →
     ValRep φ h0 t0 T (m.heap[F]!).b (.vec tag ls mm) → (m.heap[F]!).c = UInt64.ofNat j →
     j ≤ ls.length → (∀ k, Path s k (.elems ((ls.drop j).map s.read))) →
-    ∃ k m', Reach names src k m m' ∧ Writes m n m'
+    ∃ k m', ReachOff names src k m m' ∧ Writes m n m'
 
 
 theorem nv_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
@@ -2238,7 +2246,8 @@ theorem nv_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
       rw [hagi]; exact (hst dd _ hld).2
     have hstep : step names src m = pushStep m [40] P_TAIL (m.heap[i]!).b 0 0 (m.heap[i]!).a := by
       rw [step_PRINT src hmode]; exact printStep_pair hx ho.1 hi hkb
-    have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) hstep
+    have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
+      (by rw [NoGc, hmode]; decide) hstep
     rcases emit_push hp [40] (by simp) (show P_TAIL < 256 by decide) (m.heap[i]!).b 0 0
         (m.heap[i]!).a with ⟨hpre, hF, hk1, hFp, hFn, hFlt, hmode1, hx1'⟩ | hfail
     · by_cases hcf : ∀ k, Path s k (.val (s.read a))
@@ -2304,7 +2313,7 @@ theorem nv_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
       rw [show (0 : UInt64) = UInt64.ofNat 0 from rfl, hel, hagc]
       simpa using hrel0
     have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
-      (by rw [step_PRINT src hmode, hstep])
+      (by rw [NoGc, hmode]; decide) (by rw [step_PRINT src hmode, hstep])
     rcases emit_push hp [35, 40] (by simp) (show P_VEC < 256 by decide) w 1 0
         (vectorRef m.heap w 0) with ⟨hpre, hF, hk1, hFp, hFn, hFlt, hmode1, hx1'⟩ | hfail
     · by_cases hcf : ∀ k, Path s k (.val (s.read l))
@@ -2374,7 +2383,8 @@ theorem nt_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
     have hcar : ValRep φ h0 t0 T (m.heap[i]!).a (s.read a) := by rw [hagi]; exact (hst a _ hla).2
     have hcdr : ValRep φ h0 t0 T (m.heap[i]!).b (s.read dd) := by
       rw [hagi]; exact (hst dd _ hld).2
-    have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) (hstepF.trans hpf)
+    have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
+      (by rw [NoGc, hmode]; decide) (hstepF.trans hpf)
     rcases emit_set hp [32] hF1 hF0 hFt hfk ⟨(m.heap[F]!).kind, (m.heap[F]!).a, (m.heap[i]!).b,
         (m.heap[F]!).c, (m.heap[F]!).d⟩ hfk (hp.inv.unmarked F hFt) (m.heap[i]!).a PRINT with
       ⟨hpre, hF1', hk1, htop1, hx1', hmode1⟩ | hfail
@@ -2409,7 +2419,8 @@ theorem nt_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
       | pair a dd mm => exact absurd rfl (hnp a dd mm)
       | _ => rfl
     have huI := path_single hnext hinf
-    have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) (hstepF.trans hpf)
+    have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
+      (by rw [NoGc, hmode]; decide) (hstepF.trans hpf)
     have hck : kindByte (mkKind K_FRAME P_CLOSE 0) = K_FRAME :=
       kindByte_mkKind (by decide) (by decide)
     rcases emit_set hp [32, 46, 32] hF1 hF0 hFt hfk ⟨mkKind K_FRAME P_CLOSE 0, (m.heap[F]!).a,
@@ -2479,7 +2490,8 @@ theorem ne_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
     hp.agree _ (PrintSim.chunk_used hshape.2.2.2.2.2 (by omega))
   have hrel : ValRep φ h0 t0 T (vectorRef m.heap wv (UInt64.ofNat j)) (s.read ls[j]!) := by
     rw [hel, hagc]; exact (hst _ _ (hls j hjl')).2
-  have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide) (hstepF.trans hpf)
+  have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
+    (by rw [NoGc, hmode]; decide) (hstepF.trans hpf)
   rcases emit_set hp [32] hF1 hF0 hFt hfk ⟨(m.heap[F]!).kind, (m.heap[F]!).a, wv,
       UInt64.ofNat j + 1, (m.heap[F]!).d⟩ hfk (hp.inv.unmarked F hFt)
       (vectorRef m.heap wv (UInt64.ofNat j)) PRINT with
@@ -2526,7 +2538,7 @@ theorem print_none {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
     (hst : StoreRep φ h0 t0 T s) {m : Machine} {w : UInt64} {v : Val}
     (hp : PInv h0 t0 d m) (hmode : m.mode = PRINT) (hx : m.x = w) (hv : ValRep φ h0 t0 T w v)
     (hinf : ∀ k, printVal d s k v = none) :
-    ∃ k m', Reach names src k m m' ∧ (m'.status = S_OUTPUT ∨ m'.status = S_SPACE) ∧ FRegs m m' := by
+    ∃ k m', ReachOff names src k m m' ∧ (m'.status = S_OUTPUT ∨ m'.status = S_SPACE) ∧ FRegs m m' := by
   have hpath : ∀ k, Path s k (.val v) := fun k => (printItem_none_iff d s k (.val v)).mp (hinf k)
   obtain ⟨k, m', hr, hw⟩ := (none_all (src := src) (d := d) hT hmap hst
     (m.outCap.toNat + 1)).1 m w v hp hmode hx hv hpath
@@ -2840,9 +2852,9 @@ theorem print_run {φ : LocMap} {T : TopRel} {s : State} {h0 : Array Slot} {t0 :
     (hl : ChunkLinks h0 t0) {m : Machine} {w : UInt64} {v : Val}
     (hp : PInv h0 t0 d m) (hmode : m.mode = PRINT) (hx : m.x = w) (hv : ValRep φ h0 t0 T w v) :
     (∃ b, Demos.Scheme.Semantics.Console.print d s v = some b ∧
-      ∃ k m', Reach names src k m m' ∧ Ends h0 t0 d m b m.k m.top.toNat m') ∨
+      ∃ k m', ReachOff names src k m m' ∧ Ends h0 t0 d m b m.k m.top.toNat m') ∨
     (Demos.Scheme.Semantics.Console.print d s v = none ∧
-      ∃ k m', Reach names src k m m' ∧ (m'.status = S_OUTPUT ∨ m'.status = S_SPACE) ∧
+      ∃ k m', ReachOff names src k m m' ∧ (m'.status = S_OUTPUT ∨ m'.status = S_SPACE) ∧
         FRegs m m') := by
   rw [print_eq]
   cases e : printVal d s s.fuel v with

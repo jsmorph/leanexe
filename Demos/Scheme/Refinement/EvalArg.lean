@@ -213,7 +213,7 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {v : Val}
     {f : Val} {done : List Val} {rest : List Expr} {ρ : Env} {k : List Frame} {s : State}
     (hT : T.Stable) (hc : ConfigRep φ T m (.ret v (.arg f done rest ρ :: k) s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.ret v (.arg f done rest ρ :: k) s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.ret v (.arg f done rest ρ :: k) s)) := by
@@ -234,7 +234,7 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
   have d2 : (E_ARG == E_IF) = false := rfl
   have d3 : (E_ARG == E_LSET) = false := rfl
   have d4 : (E_ARG == E_GSET) = false := rfl
-  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+  refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_RETURN names src hmode]
   have hcost : stepCost pc (.ret v (.arg f done rest ρ :: k) s) = 8 := rfl
   let m0 : Machine := { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[j]!).kind }
@@ -394,7 +394,7 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {v : Val}
     {args : List Expr} {ρ : Env} {k : List Frame} {s : State} (hT : T.Stable)
     (hc : ConfigRep φ T m (.ret v (.fn args ρ :: k) s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.ret v (.fn args ρ :: k) s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.ret v (.fn args ρ :: k) s)) := by
@@ -406,7 +406,7 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
   have d2 : (E_FN == E_IF) = false := rfl
   have d3 : (E_FN == E_LSET) = false := rfl
   have d4 : (E_FN == E_GSET) = false := rfl
-  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+  refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_RETURN names src hmode]
   cases args with
   | nil =>

@@ -1682,7 +1682,7 @@ theorem EvalOk.writeByte {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (h
     he.store.writeByte hT he.map h24 hl hmut hc, ?_, ?_, ?_, ?_, ?_,
     ⟨fun a b ha hb hli => ?_,
       fun a b x ha hb h1 h2 hla hlb => he.links.2 a b x ha hb h1 h2 ((hlinks a x).mp hla)
-        ((hlinks b x).mp hlb)⟩, ?_⟩
+        ((hlinks b x).mp hlb)⟩, ?_, by rw [(hka 0).1]; exact he.zero⟩
   · intro j x hx
     have hx' : SymAt m.heap m.top.toNat (ref j) j x := hsym hx
     have hj := hsame j (by rw [hx'.2.1.kindByte]; decide)

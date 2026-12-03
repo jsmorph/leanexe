@@ -646,9 +646,10 @@ theorem vector_sim : SimpleSim .listToVector := by
         (by show room m ≤ room M + _; have := hA.spent; rw [hcost, hcl]; simp; omega)
     · exact stepEnd_space hag hst hr (by rw [hcost, hcl]; simp; omega)
 
-/-- The main theorem of part R3: every rule that the evaluator's part covers is matched by one or
-more steps of the machine of the export `run` in the console's world, given the numeric layer and,
-for a call of a family's procedure, that family's simulation with its share `pc` of the cost. -/
+/-- The main theorem of part R3: every rule that the evaluator's part covers is matched by the
+steps of one rule (`RuleReach`) of the machine of the export `run` in the console's world, given the
+numeric layer and, for a call of a family's procedure, that family's simulation with its share `pc`
+of the cost. -/
 theorem stepSpec (pc : Prim → List Val → State → Nat) : StepSpec pc :=
   stepSpec_of append_sim vector_sim
 

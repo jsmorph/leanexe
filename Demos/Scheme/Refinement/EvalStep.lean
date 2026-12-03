@@ -39,7 +39,7 @@ theorem apply_prim_all (names : Array UInt64) (src : LeanExe.Bytes)
     (hnf : isFamily p = false)
     (happ : SimpleSim .append) (hvec : SimpleSim .listToVector) (hT : T.Stable)
     (hc : ConfigRep φ T m (.apply (.proc tag (.prim p)) args k s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.apply (.proc tag (.prim p)) args k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.apply (.proc tag (.prim p)) args k s)) := by
@@ -119,7 +119,7 @@ theorem step_rule (names : Array UInt64) (src : LeanExe.Bytes) {pc : Prim → Li
     {φ : LocMap} {m : Machine} {c : Config} (hT : T.Stable) (hc : ConfigRep φ T m c)
     (hrule : EvalRule c)
     (hnf : ∀ tag p args k s, c = .apply (.proc tag (.prim p)) args k s → isFamily p = false) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' c (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum c) := by
   cases c with
   | eval e ρ k s =>
@@ -218,9 +218,9 @@ theorem stepSpec_of {pc : Prim → List Val → State → Nat} (happ : SimpleSim
       cases hp : isFamily p
       · rfl
       · exact absurd ⟨tag, p, args, k, s, e, hp⟩ hf
-    obtain ⟨n, m', hn, hr, he⟩ := step_rule names src happ hvec hnum hT hc hrule hnf
+    obtain ⟨n, m', hr, he⟩ := step_rule names src happ hvec hnum hT hc hrule hnf
     rw [stepIO_of_not_ports w fun tag op args k s e => by
       have := hnf tag (.ports op) args k s e; simp [isFamily] at this]
-    exact ⟨n, m', hn, hr, he.io hw⟩
+    exact ⟨n, m', hr, he.io hw⟩
 
 end Demos.Scheme.Refinement

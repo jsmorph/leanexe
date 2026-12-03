@@ -36,7 +36,7 @@ theorem ret_map (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {v f : Val}
     {lists done : List Val} {k : List Frame} {s : State} (hT : T.Stable)
     (hc : ConfigRep φ T m (.ret v (.map f lists done :: k) s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.ret v (.map f lists done :: k) s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.ret v (.map f lists done :: k) s)) := by
@@ -44,7 +44,7 @@ theorem ret_map (names : Array UInt64) (src : LeanExe.Bytes)
   obtain ⟨i, lf, hf, hfv, hl, hd, hk⟩ := hkr.map_inv
   obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
   have hm := he.inv
-  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+  refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_RETURN names src hmode]
   have hstep : returnStep m =
       mapNext (allocSlot { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind }
@@ -111,7 +111,7 @@ theorem ret_forEach (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {v f : Val}
     {lists : List Val} {k : List Frame} {s : State} (hT : T.Stable)
     (hc : ConfigRep φ T m (.ret v (.forEach f lists :: k) s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.ret v (.forEach f lists :: k) s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.ret v (.forEach f lists :: k) s)) := by
@@ -119,7 +119,7 @@ theorem ret_forEach (names : Array UInt64) (src : LeanExe.Bytes)
   obtain ⟨i, lf, hf, hfv, hl, hk⟩ := hkr.forEach_inv
   obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
   have hm := he.inv
-  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+  refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_RETURN names src hmode]
   have hstep : returnStep m =
       mapNext { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind } (m.heap[i]!).b

@@ -65,9 +65,11 @@ def FreshGlobals (φ : LocMap) (h : Array Slot) (t : Nat) (s : State) : Prop :=
 /-- The invariants of evaluation: the shape of the record, no decided outcome, the map, the
 store, the top-level environment, interned symbols, every symbol slot a symbol with a spelling of
 ASCII bytes, the chain of interned symbols from `syms`, the initial top-level locations of the
-spellings without symbols, the links of chunks, and, for a symbol without the flag `ASSIGNED`, the
+spellings without symbols, the links of chunks, for a symbol without the flag `ASSIGNED`, the
 initial top-level location of its spelling with its initial content, so that a collection may drop
-such a symbol from the table and a later `intern` of the spelling builds an equal one. -/
+such a symbol from the table and a later `intern` of the spelling builds an equal one, and slot 0,
+which no allocation takes and which `NONE` names, with the kind byte 0, so that it links to no
+chunk that a collection may free. -/
 structure EvalOk (φ : LocMap) (T : TopRel) (m : Machine) (s : State) : Prop where
   inv : Inv m
   live : m.status = 0
@@ -83,6 +85,7 @@ structure EvalOk (φ : LocMap) (T : TopRel) (m : Machine) (s : State) : Prop whe
   unassigned : ∀ i x, SymAt m.heap m.top.toNat (ref i) i x → (m.heap[i]!).kind &&& ASSIGNED = 0 →
     s.global x = Demos.Scheme.Semantics.initState.global x ∧
     ∀ l, s.global x = some l → s.read l = Demos.Scheme.Semantics.initState.read l
+  zero : kindByte (m.heap[0]!).kind = 0
 
 /-- The entry of the text of a run-time error. -/
 def errEntry : RunError → UInt64
@@ -217,15 +220,16 @@ abbrev stepIO (c : Config) (w : Demos.Scheme.Semantics.Ports.World) :
   Demos.Scheme.Semantics.Console.stepIO Demos.Scheme.Semantics.Numeric.fixnum (c, w)
 
 /-- The simulation of the calls of the standard procedures that `F` selects: from a machine of the
-export `run` that represents a call of such a procedure and the console's world, the run reaches
-the configuration and the world of the rule of the console's semantics, the check of the arity
-included. -/
+export `run` that represents a call of such a procedure and the console's world, the steps of one
+rule (`RuleReach`: every machine after the first is in a mode other than `EVAL`, `RETURN`, and
+`APPLY`) reach the configuration and the world of the rule of the console's semantics, the check of
+the arity included. -/
 def PrimSim (pc : Prim → List Val → State → Nat) (F : Prim → Prop) : Prop :=
   ∀ (T : TopRel) (src : LeanExe.Bytes) (φ : LocMap) (m : Machine) (tag : Loc) (p : Prim)
     (args : List Val) (k : List Frame) (s : State) (w : Demos.Scheme.Semantics.Ports.World),
     T.Stable → T.Bottom → F p → ConfigRep φ T m (.apply (.proc tag (.prim p)) args k s) →
     WorldRep src m w →
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEndIO pc T src φ m m' (.apply (.proc tag (.prim p)) args k s) w
         (stepIO (.apply (.proc tag (.prim p)) args k s) w)
 
@@ -258,16 +262,17 @@ def NumSim : Prop :=
     | .ok v => r.1 = 0 ∧ ValRep φ h t T r.2 v
     | .error f => r.1 ≠ 0 ∧ r.1 = faultStatus f
 
-/-- The main statement of part R3: every rule that the evaluator's part covers is matched by one
-or more steps of the machine of the export `run` in the console's world, given the numeric layer
-and, for a call of a family's procedure, the simulation of that family's procedures with their
-share `pc` of the cost. -/
+/-- The main statement of part R3: every rule that the evaluator's part covers is matched by the
+steps of one rule of the machine of the export `run` in the console's world (`RuleReach`: one or
+more steps, every machine after the first in a mode other than `EVAL`, `RETURN`, and `APPLY`, so
+that `runStep` collects before none of them), given the numeric layer and, for a call of a family's
+procedure, the simulation of that family's procedures with their share `pc` of the cost. -/
 def StepSpec (pc : Prim → List Val → State → Nat) : Prop :=
   NumSim →
   ∀ (T : TopRel) (src : LeanExe.Bytes) (φ : LocMap) (m : Machine) (c : Config)
     (w : Demos.Scheme.Semantics.Ports.World), T.Stable → T.Bottom → ConfigRep φ T m c →
     WorldRep src m w → EvalRule c → FamilySim pc c →
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧ StepEndIO pc T src φ m m' c w (stepIO c w)
+    ∃ n m', RuleReach names src n m m' ∧ StepEndIO pc T src φ m m' c w (stepIO c w)
 
 /-! ## The families -/
 

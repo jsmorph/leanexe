@@ -82,7 +82,7 @@ invariants of evaluation. -/
 theorem EvalOk.of_regs {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (he : EvalOk φ T m s)
     (v mode : UInt64) : EvalOk φ T { m with val := v, mode := mode } s :=
   ⟨he.inv.of_eq rfl rfl rfl rfl rfl rfl, he.live, he.map, he.store, he.globals, he.syms,
-    he.symsWf, he.chain, he.fresh, he.links, he.unassigned⟩
+    he.symsWf, he.chain, he.fresh, he.links, he.unassigned, he.zero⟩
 
 /-- A step that returns a value without touching the arena. -/
 theorem stepEnd_ret {pc : Prim → List Val → State → Nat}
@@ -111,7 +111,7 @@ theorem eval_const (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap}
     {m : Machine} {c : Const} {ρ : Env} {k : List Frame} {s : State}
     (hc : ConfigRep φ T m (.eval (.const c) ρ k s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.eval (.const c) ρ k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.eval (.const c) ρ k s)) := by
@@ -123,7 +123,7 @@ theorem eval_const (names : Array UInt64) (src : LeanExe.Bytes)
     have hsub : subOf (m.heap[i]!).kind = C_CONST := hat.sub_eq
     have hstep : evalStep m = returnVal m (m.heap[i]!).a := by
       unfold evalStep; simp only [hslot, hsub]; simp
-    refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+    refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
     rw [step_EVAL names src hmode, hstep, step_const]
     have hs' : (constVal s c).2 = s := by
       cases c with
@@ -491,7 +491,7 @@ theorem EvalOk.ext_core {φ φ' : LocMap} {T : TopRel} {m m' : Machine} {s s' : 
   have hsym : ∀ i x, SymAt m'.heap m'.top.toNat (ref i) i x →
       SymAt m.heap m.top.toNat (ref i) i x :=
     fun i x hx => SymAt.of_used hk ht he.symsWf hback hx
-  refine ⟨hinv, hlive, hmap, ?_, ?_, ?_, ?_, ?_, ?_, hlk, ?_⟩
+  refine ⟨hinv, hlive, hmap, ?_, ?_, ?_, ?_, ?_, ?_, hlk, ?_, by rw [h0]; exact he.zero⟩
   · exact StoreRep.grow hT he.store hag hg ht he.map hpre
       fun l p e e' => ⟨(hnew l p e e').1, (hnew l p e e').2.1⟩
   · exact GlobalsRep.grow he.globals hag hg hsym hglob fun l p e e' => (hnew l p e e').2.2
@@ -591,7 +591,7 @@ theorem eval_lam (names : Array UInt64) (src : LeanExe.Bytes)
     {m : Machine} {fs : List Var} {r : Option Var} {body : List Expr} {last : Expr} {ρ : Env}
     {k : List Frame} {s : State} (hT : T.Stable)
     (hc : ConfigRep φ T m (.eval (.lam fs r body last) ρ k s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.eval (.lam fs r body last) ρ k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.eval (.lam fs r body last) ρ k s)) := by
@@ -606,7 +606,7 @@ theorem eval_lam (names : Array UInt64) (src : LeanExe.Bytes)
     have hstep : evalStep m = returnVal (allocSlot m (mkKind K_CLOSURE 0 0) m.x m.env 0 0)
         (allocSlot m (mkKind K_CLOSURE 0 0) m.x m.env 0 0).val := by
       unfold evalStep; simp only [hslot, hsub]; simp [C_CONST, C_LREF, C_GREF, C_APP, C_LAMBDA]
-    refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+    refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
     rw [step_EVAL names src hmode, hstep]
     have hm := he.inv
     have hsc : stepCost pc (.eval (.lam fs r body last) ρ k s) = 8 := rfl
@@ -740,12 +740,12 @@ theorem eval_var (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap}
     {m : Machine} {x : Var} {ρ : Env} {k : List Frame} {s : State}
     (hc : ConfigRep φ T m (.eval (.var x) ρ k s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.eval (.var x) ρ k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.eval (.var x) ρ k s)) := by
   obtain ⟨hmode, ⟨N, _, hcode⟩, henv, hk, he⟩ := hc
-  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+  refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_EVAL names src hmode, step_var]
   cases hcode with
   | @lref _ _ i _ n hat ha hn24 hsi =>

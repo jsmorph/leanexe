@@ -141,14 +141,15 @@ theorem expandStep_const {m : Machine} {t : Nat} {d : Datum} (hd : DatumRep m.he
 theorem expand_const (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {m : Machine}
     {d : Datum} {σ : List Var} (hs : ExpStart t0 m d σ) (hm : m.mode = EXPAND)
     (hd : (∃ b, d = .bool b) ∨ (∃ n, d = .int n) ∨ (∃ c, d = .char c) ∨ (∃ s, d = .str s)) :
-    ∃ n m', Reach names src n m m' ∧
+    ∃ n m', ReachOff names src n m m' ∧
       ExpEnd t0 m m' σ (expCost d) (Demos.Scheme.Semantics.expand d) := by
   have hex : Demos.Scheme.Semantics.expand d = .ok (.const (.datum d)) := by
     rcases hd with ⟨b, rfl⟩ | ⟨n, rfl⟩ | ⟨c, rfl⟩ | ⟨s, rfl⟩ <;> rfl
   have hk : datumKind d ≠ K_SYMBOL ∧ datumKind d ≠ K_PAIR ∧ datumKind d ≠ K_VECTOR ∧ d ≠ .nil := by
     rcases hd with ⟨b, rfl⟩ | ⟨n, rfl⟩ | ⟨c, rfl⟩ | ⟨s, rfl⟩ <;>
       simp [datumKind, K_SYMBOL, K_PAIR, K_VECTOR, K_STRING]
-  refine ⟨1, _, Reach.one hs.live (by rw [hm]; decide), ?_⟩
+  refine ⟨1, _, ReachOff.one hs.live (by rw [hm]; decide)
+    ⟨by rw [hm]; decide, by rw [hm]; decide, by rw [hm]; decide⟩, ?_⟩
   rw [step_EXPAND names src hm, expandStep_const hs.data hk.1 hk.2.1 hk.2.2.1 hk.2.2.2, hex]
   refine expEnd_node hs _ _ _ _ (by decide) (by unfold expCost; have := datumCost_pos d; omega)
     fun h => ?_
@@ -167,9 +168,10 @@ theorem DatumRep.sym_inv {h : Array Slot} {t : Nat} {w : UInt64} {s : Sym}
 theorem expand_nil_vec (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {m : Machine}
     {d : Datum} {σ : List Var} (hs : ExpStart t0 m d σ) (hm : m.mode = EXPAND)
     (hd : d = .nil ∨ ∃ e, d = .vec e) :
-    ∃ n m', Reach names src n m m' ∧
+    ∃ n m', ReachOff names src n m m' ∧
       ExpEnd t0 m m' σ (expCost d) (Demos.Scheme.Semantics.expand d) := by
-  refine ⟨1, _, Reach.one hs.live (by rw [hm]; decide), ?_⟩
+  refine ⟨1, _, ReachOff.one hs.live (by rw [hm]; decide)
+    ⟨by rw [hm]; decide, by rw [hm]; decide, by rw [hm]; decide⟩, ?_⟩
   rw [step_EXPAND names src hm]
   rcases hd with rfl | ⟨e, rfl⟩
   · have hn : (m.x == NILV) = true := by rw [beq_iff_eq]; exact hs.data.eq_nil.mpr rfl
@@ -190,9 +192,10 @@ theorem expand_nil_vec (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {
 lexical address in the scope, or of its symbol at the top level. -/
 theorem expand_sym (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {m : Machine}
     {s : Sym} {σ : List Var} (hs : ExpStart t0 m (.sym s) σ) (hm : m.mode = EXPAND) :
-    ∃ n m', Reach names src n m m' ∧
+    ∃ n m', ReachOff names src n m m' ∧
       ExpEnd t0 m m' σ (expCost (.sym s)) (Demos.Scheme.Semantics.expand (.sym s)) := by
-  refine ⟨1, _, Reach.one hs.live (by rw [hm]; decide), ?_⟩
+  refine ⟨1, _, ReachOff.one hs.live (by rw [hm]; decide)
+    ⟨by rw [hm]; decide, by rw [hm]; decide, by rw [hm]; decide⟩, ?_⟩
   rw [step_EXPAND names src hm]
   have hsym : SymObj m.heap m.top.toNat m.x s := hs.data.sym_inv
   have hkw := hsym.keywordOf

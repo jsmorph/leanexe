@@ -14,7 +14,11 @@ A slot is named by its index, a natural number, and `ref i` is the word that ref
 lemma about a helper states the record after the helper as an update of the record before it, or
 the read of a slot after it, so that the proofs of the parts unfold one helper at a time.  `Reach`
 counts the steps of `step` from a machine whose outcome is not decided and whose phase is not
-`DONE`, which are the steps that `runWith` takes between two collections. -/
+`DONE`.  `runWith` iterates `runStep`, which collects before a step from the modes `EVAL`,
+`RETURN`, and `APPLY` when the arena runs low and is `step` otherwise: `ReachOff` counts steps
+from machines in other modes, which are steps of `runStep` too, `RuleReach` the steps of one rule
+of the evaluator, a step from such a mode followed by steps of `ReachOff`, and `RunReach` the steps
+of `runStep`. -/
 
 namespace Demos.Scheme.Refinement
 
@@ -881,8 +885,7 @@ theorem one {m : Machine} (hs : m.status = 0) (hd : m.mode ≠ DONE) :
 end Reach
 
 /-- The run of `step` from `m` for `fuel` steps: the loop of `runWith` with `step` in place of
-`runStep`, which is the loop of `runWith` while no collection runs.  Part G6 of the plan relates the
-loop of `runStep` to `Reach`. -/
+`runStep`, which is the loop of `runWith` while no collection runs. -/
 def runFrom (names : Array UInt64) (src : LeanExe.Bytes) (fuel : Nat) (m : Machine) : Machine :=
   LeanExe.repeatWhile.go (fun m => m.status == 0 && m.mode != DONE)
     (fun m => step names src m) fuel m
@@ -908,6 +911,155 @@ theorem runFrom_of_reach {names : Array UInt64} {src : LeanExe.Bytes} {n : Nat} 
     | zero => omega
     | succ f =>
       unfold runFrom; rw [LeanExe.repeatWhile.go]
+      have : (m₁.status == 0 && m₁.mode != DONE) = true := by simp [hs, hd]
+      rw [this]; exact ih hstop (by omega)
+
+
+/-! ## Runs of `runStep` -/
+
+/-- A machine before whose step `runStep` never collects: its mode is none of the evaluator's. -/
+def NoGc (m : Machine) : Prop := m.mode ≠ EVAL ∧ m.mode ≠ RETURN ∧ m.mode ≠ APPLY
+
+/-- `ReachOff names src n m m'`: `n` steps of the run lead from `m` to `m'`, each taken from a
+machine whose outcome is not decided, whose phase is not `DONE`, and whose mode is none of the
+evaluator's, so that `runStep` takes the same steps without a collection. -/
+inductive ReachOff (names : Array UInt64) (src : LeanExe.Bytes) : Nat → Machine → Machine → Prop
+  | refl (m : Machine) : ReachOff names src 0 m m
+  | next {n : Nat} {m m' : Machine} : m.status = 0 → m.mode ≠ DONE → NoGc m →
+      ReachOff names src n (Demos.Scheme.Machine.step names src m) m' →
+      ReachOff names src (n + 1) m m'
+
+/-- `RuleReach names src n m m'`: the `n` steps of one rule of the evaluator from `m` to `m'`, a
+step from `m` and then `n - 1` steps of `ReachOff`, so that `runStep` collects at most before the
+first of them. -/
+def RuleReach (names : Array UInt64) (src : LeanExe.Bytes) (n : Nat) (m m' : Machine) : Prop :=
+  0 < n ∧ m.status = 0 ∧ m.mode ≠ DONE ∧
+    ReachOff names src (n - 1) (Demos.Scheme.Machine.step names src m) m'
+
+/-- `RunReach names src n m m'`: `n` steps of `runStep`, the step of the loop of `runWith`, lead from
+`m` to `m'`, each taken from a machine whose outcome is not decided and whose phase is not
+`DONE`. -/
+inductive RunReach (names : Array UInt64) (src : LeanExe.Bytes) : Nat → Machine → Machine → Prop
+  | refl (m : Machine) : RunReach names src 0 m m
+  | next {n : Nat} {m m' : Machine} : m.status = 0 → m.mode ≠ DONE →
+      RunReach names src n (runStep names src m) m' → RunReach names src (n + 1) m m'
+
+/-- The machine from which `runStep` takes its step: `m` collected when its mode is one of the
+evaluator's and fewer than half of the arena's slots are free, and `m` otherwise. -/
+def gcStart (m : Machine) : Machine :=
+  if (m.mode == EVAL || m.mode == RETURN || m.mode == APPLY) && collectDue m then collect m else m
+
+/-- The loop of `runWith` from `m` for `fuel` steps. -/
+def runStepFrom (names : Array UInt64) (src : LeanExe.Bytes) (fuel : Nat) (m : Machine) : Machine :=
+  LeanExe.repeatWhile.go (fun m => m.status == 0 && m.mode != DONE)
+    (fun m => runStep names src m) fuel m
+
+namespace ReachOff
+
+variable {names : Array UInt64} {src : LeanExe.Bytes}
+
+theorem trans {a b : Nat} {m₁ m₂ m₃ : Machine} (h₁ : ReachOff names src a m₁ m₂)
+    (h₂ : ReachOff names src b m₂ m₃) : ReachOff names src (a + b) m₁ m₃ := by
+  induction h₁ with
+  | refl => simpa using h₂
+  | next hs hd hn _ ih =>
+    rw [Nat.add_right_comm]
+    exact .next hs hd hn (ih h₂)
+
+theorem one {m : Machine} (hs : m.status = 0) (hd : m.mode ≠ DONE) (hn : NoGc m) :
+    ReachOff names src 1 m (step names src m) := .next hs hd hn (.refl _)
+
+theorem reach {n : Nat} {m m' : Machine} (h : ReachOff names src n m m') : Reach names src n m m' := by
+  induction h with
+  | refl => exact .refl _
+  | next hs hd _ _ ih => exact .next hs hd ih
+
+end ReachOff
+
+namespace RuleReach
+
+variable {names : Array UInt64} {src : LeanExe.Bytes}
+
+theorem one {m : Machine} (hs : m.status = 0) (hd : m.mode ≠ DONE) :
+    RuleReach names src 1 m (step names src m) := ⟨Nat.one_pos, hs, hd, .refl _⟩
+
+theorem of_off {k : Nat} {m m₁ m' : Machine} (hs : m.status = 0) (hd : m.mode ≠ DONE)
+    (he : step names src m = m₁) (h : ReachOff names src k m₁ m') :
+    RuleReach names src (k + 1) m m' := by
+  subst he; exact ⟨Nat.succ_pos k, hs, hd, h⟩
+
+theorem reach {n : Nat} {m m' : Machine} (h : RuleReach names src n m m') : Reach names src n m m' := by
+  obtain ⟨hn, hs, hd, hr⟩ := h
+  obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
+  exact .next hs hd hr.reach
+
+end RuleReach
+
+theorem runStep_eq (names : Array UInt64) (src : LeanExe.Bytes) (m : Machine) :
+    runStep names src m = step names src (gcStart m) := by
+  unfold runStep gcStart
+  dsimp only
+  rw [apply_ite (step names src)]
+
+theorem gcStart_of_noGc {m : Machine} (h : NoGc m) : gcStart m = m := by
+  obtain ⟨h1, h2, h3⟩ := h
+  unfold gcStart
+  have : (m.mode == EVAL || m.mode == RETURN || m.mode == APPLY) = false := by
+    simp [h1, h2, h3]
+  rw [this]; rfl
+
+namespace RunReach
+
+variable {names : Array UInt64} {src : LeanExe.Bytes}
+
+theorem trans {a b : Nat} {m₁ m₂ m₃ : Machine} (h₁ : RunReach names src a m₁ m₂)
+    (h₂ : RunReach names src b m₂ m₃) : RunReach names src (a + b) m₁ m₃ := by
+  induction h₁ with
+  | refl => simpa using h₂
+  | next hs hd _ ih =>
+    rw [Nat.add_right_comm]
+    exact .next hs hd (ih h₂)
+
+end RunReach
+
+/-- Steps from machines in modes other than the evaluator's are steps of `runStep`. -/
+theorem ReachOff.runReach {names : Array UInt64} {src : LeanExe.Bytes} {n : Nat} {m m' : Machine}
+    (h : ReachOff names src n m m') : RunReach names src n m m' := by
+  induction h with
+  | refl => exact .refl _
+  | next hs hd hn _ ih =>
+    refine .next hs hd ?_
+    rw [runStep_eq, gcStart_of_noGc hn]
+    exact ih
+
+/-- The loop of `runWith` is the loop of `runStep` from the initial machine. -/
+theorem runWith_eq (names : Array UInt64) (mode cap outCap fuel : UInt64) (src : LeanExe.Bytes) :
+    runWith names mode cap outCap fuel src =
+      finish names (outSize outCap) (runStepFrom names src fuel.toNat (initMachine H_RUN cap outCap mode)) :=
+  rfl
+
+/-- `n` steps of `runStep` that end at a stopped machine are the loop's steps for any fuel of at
+least `n`. -/
+theorem runStepFrom_of_runReach {names : Array UInt64} {src : LeanExe.Bytes} {n : Nat}
+    {m m' : Machine} (hr : RunReach names src n m m') (hstop : ¬ (m'.status = 0 ∧ m'.mode ≠ DONE))
+    {fuel : Nat} (hf : n ≤ fuel) : runStepFrom names src fuel m = m' := by
+  induction hr generalizing fuel with
+  | refl m =>
+    cases fuel with
+    | zero => rfl
+    | succ f =>
+      unfold runStepFrom; rw [LeanExe.repeatWhile.go]
+      have : (m.status == 0 && m.mode != DONE) = false := by
+        simp only [Bool.and_eq_false_iff, beq_eq_false_iff_ne, bne_eq_false_iff_eq]
+        by_cases h : m.status = 0
+        · exact Or.inr (Classical.byContradiction fun hd => hstop ⟨h, hd⟩)
+        · exact Or.inl h
+      rw [this]; rfl
+  | @next k m₁ m₂ hs hd _ ih =>
+    cases fuel with
+    | zero => omega
+    | succ f =>
+      unfold runStepFrom; rw [LeanExe.repeatWhile.go]
       have : (m₁.status == 0 && m₁.mode != DONE) = true := by simp [hs, hd]
       rw [this]; exact ih hstop (by omega)
 

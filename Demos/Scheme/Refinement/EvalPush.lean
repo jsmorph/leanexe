@@ -24,11 +24,11 @@ theorem EvalOk.congr {φ : LocMap} {T : TopRel} {m m' : Machine} {s : State} (he
     (h5 : m'.outLen = m.outLen) (h6 : m'.outCap = m.outCap) (h7 : m'.status = m.status)
     (h8 : m'.syms = m.syms) (h9 : m'.free = m.free := by rfl) (h10 : m'.nfree = m.nfree := by rfl) :
     EvalOk φ T m' s := by
-  obtain ⟨hinv, hlive, hmap, hstore, hglob, hsyms, hwf, hchain, hfresh, hlinks, hun⟩ := he
+  obtain ⟨hinv, hlive, hmap, hstore, hglob, hsyms, hwf, hchain, hfresh, hlinks, hun, hz⟩ := he
   exact ⟨hinv.of_eq h1 h2 h3 h4 h5 h6 h9 h10, by rw [h7]; exact hlive, by rw [h1, h3]; exact hmap,
     by rw [h1, h3]; exact hstore, by rw [h1, h3]; exact hglob, by rw [h1, h3]; exact hsyms,
     by rw [h1, h3]; exact hwf, by rw [h1, h3, h8]; exact hchain, by rw [h1, h3]; exact hfresh,
-    by rw [h1, h3]; exact hlinks, by rw [h1, h3]; exact hun⟩
+    by rw [h1, h3]; exact hlinks, by rw [h1, h3]; exact hun, by rw [h1]; exact hz⟩
 
 /-- An allocation of a slot that is no symbol and that no location names keeps the invariants of
 evaluation. -/
@@ -119,7 +119,7 @@ theorem eval_app (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {f : Expr}
     {args : List Expr} {ρ : Env} {k : List Frame} {s : State} (hT : T.Stable)
     (hc : ConfigRep φ T m (.eval (.app f args) ρ k s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.eval (.app f args) ρ k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.eval (.app f args) ρ k s)) := by
@@ -130,7 +130,7 @@ theorem eval_app (names : Array UInt64) (src : LeanExe.Bytes)
     have hstep : evalStep m = { pushFrameN m E_FN (locOf m (m.heap[i]!).kind) (m.heap[i]!).b m.env 0
         with x := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind } := by
       unfold evalStep locOf; simp only [hslot, hsub]; simp [C_CONST, C_LREF, C_GREF, C_APP]
-    refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+    refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
     rw [step_EVAL names src hmode, hstep]
     refine stepEnd_push hT he hmode (by decide) rfl ⟨N, hN, hf⟩ henv
       fun h1 t1 hka ht1 hslot1 hfr => ?_
@@ -155,7 +155,7 @@ theorem eval_ite (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {c a b : Expr}
     {ρ : Env} {k : List Frame} {s : State} (hT : T.Stable)
     (hc : ConfigRep φ T m (.eval (.ite c a b) ρ k s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.eval (.ite c a b) ρ k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.eval (.ite c a b) ρ k s)) := by
@@ -171,7 +171,7 @@ theorem eval_ite (names : Array UInt64) (src : LeanExe.Bytes)
             with x := (m.heap[j]!).a, loc := locOf m (m.heap[i]!).kind } := by
         unfold evalStep locOf; simp only [hslot, hsub, hfa]
         simp [C_CONST, C_LREF, C_GREF, C_APP, C_LAMBDA, C_IF]
-      refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+      refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
       rw [step_EVAL names src hmode, hstep]
       refine stepEnd_push hT he hmode (by decide) rfl ⟨N, hN, hcj⟩ henv
         fun h1 t1 hka ht1 hslot1 hfr => ?_
@@ -188,7 +188,7 @@ theorem eval_set (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {x : Var}
     {e : Expr} {ρ : Env} {k : List Frame} {s : State} (hT : T.Stable)
     (hc : ConfigRep φ T m (.eval (.set x e) ρ k s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.eval (.set x e) ρ k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.eval (.set x e) ρ k s)) := by
@@ -197,7 +197,7 @@ theorem eval_set (names : Array UInt64) (src : LeanExe.Bytes)
       KontRep φ h1 t1 T m.k k := fun h1 t1 hka ht1 =>
     hkr.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hka (Grows.refl φ m.heap _) ht1 hr) hka
       (Grows.refl φ m.heap _) ht1
-  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+  refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_EVAL names src hmode]
   cases hcode with
   | @lset _ _ i _ n _ hat ha hn24 hsi he' =>

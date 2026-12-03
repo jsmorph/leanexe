@@ -86,7 +86,7 @@ structure XEnd (t0 tc : Nat) (m m' : Machine) (σ : List Var) (cost : Nat)
 def XSpec (d : Datum) : Prop :=
   ∀ (names : Array UInt64) (src : LeanExe.Bytes) (t0 tc : Nat) (m : Machine) (σ : List Var)
     (r : Except SyntaxError Expr), XStart t0 tc m d σ → modeResult m.mode m.nargs d = some r →
-    ∃ n m', Reach names src n m m' ∧ XEnd t0 tc m m' σ (expCost d) r
+    ∃ n m', ReachOff names src n m m' ∧ XEnd t0 tc m m' σ (expCost d) r
 
 /-- The statement for every datum smaller than `N`, the hypothesis of the induction. -/
 def XBelow (N : Nat) : Prop := ∀ d, datumSize d < N → XSpec d
@@ -504,8 +504,8 @@ theorem XEnd.bind {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc : Nat} {m 
     (hok : ∀ e, r = .ok e → M'.status = 0 → M'.mode = EXPANDED → M'.k = M.k → XExt m M' →
       (∀ i, Used M.heap M.top.toNat i → M'.heap[i]! = M.heap[i]!) → room M ≤ room M' + c →
       CodeRep M'.heap M.top.toNat (NewIn M M') (ExpConst M'.heap tc) σ' M'.val e →
-      ∃ n m'', Reach names src n M' m'' ∧ XEnd t0 tc m m'' σ cost R) :
-    ∃ n m'', Reach names src n M' m'' ∧ XEnd t0 tc m m'' σ cost R := by
+      ∃ n m'', ReachOff names src n M' m'' ∧ XEnd t0 tc m m'' σ cost R) :
+    ∃ n m'', ReachOff names src n M' m'' ∧ XEnd t0 tc m m'' σ cost R := by
   rcases he.out with ⟨hst, hlt⟩ | ⟨e, hr, hst, hmode, hk, hroom, hag, hkinds, hcode⟩ |
       ⟨err, hr, hst, hag, hsyn⟩
   · exact ⟨0, M', .refl _, he.inv, hx.regs.trans he.regs, le_trans hx.top he.top_le,

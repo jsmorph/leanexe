@@ -197,7 +197,7 @@ theorem ret_branch (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {v : Val}
     {a b : Expr} {ρ : Env} {k : List Frame} {s : State}
     (hc : ConfigRep φ T m (.ret v (.branch a b ρ :: k) s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.ret v (.branch a b ρ :: k) s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.ret v (.branch a b ρ :: k) s)) := by
@@ -224,7 +224,7 @@ theorem ret_branch (names : Array UInt64) (src : LeanExe.Bytes)
       unfold returnStep locOf
       simp only [hne, hslot, hsub, hthen, helse, Bool.false_eq_true, ite_false]
       simp [E_FN, E_ARG, E_IF]
-    refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+    refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
     rw [step_RETURN names src hmode, hstep]
     refine ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩, Or.inr ⟨?_, ?_⟩⟩
     · have hst : Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
@@ -243,7 +243,7 @@ theorem ret_seq (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {v : Val}
     {cmds : List Expr} {last : Expr} {ρ : Env} {k : List Frame} {s : State} (hT : T.Stable)
     (hc : ConfigRep φ T m (.ret v (.seq cmds last ρ :: k) s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.ret v (.seq cmds last ρ :: k) s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.ret v (.seq cmds last ρ :: k) s)) := by
@@ -255,7 +255,7 @@ theorem ret_seq (names : Array UInt64) (src : LeanExe.Bytes)
       unfold returnStep locOf
       simp only [hne, hslot, hsub, Bool.false_eq_true, ite_false]
       simp [E_FN, E_ARG, E_IF, E_SEQ]
-    refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+    refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
     rw [step_RETURN names src hmode, hstep]
     have he1 : EvalOk φ T { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind } s :=
       he.congr rfl rfl rfl rfl rfl rfl rfl rfl

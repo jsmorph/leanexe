@@ -50,12 +50,12 @@ theorem familySim (c : Config) : FamilySim familyCost c := by
   | .eval .. | .ret .. | .halt .. | .fault _ => trivial
 
 /-- `StepSpec` for the share `familyCost` with the families' hypotheses discharged: every rule
-that the evaluator's part covers is matched by one or more steps of the machine of the export
-`run` in the console's world, given the numeric layer. -/
+that the evaluator's part covers is matched by the steps of one rule (`RuleReach`) of the machine
+of the export `run` in the console's world, given the numeric layer. -/
 theorem stepSpec_families (hnum : NumSim) (T : TopRel) (src : LeanExe.Bytes) (φ : LocMap)
     (m : Machine) (c : Config) (w : Demos.Scheme.Semantics.Ports.World) (hT : T.Stable)
     (hB : T.Bottom) (hc : ConfigRep φ T m c) (hw : WorldRep src m w) (hr : EvalRule c) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧ StepEndIO familyCost T src φ m m' c w (stepIO c w) :=
+    ∃ n m', RuleReach names src n m m' ∧ StepEndIO familyCost T src φ m m' c w (stepIO c w) :=
   stepSpec familyCost hnum T src φ m c w hT hB hc hw hr (familySim c)
 
 end Demos.Scheme.Refinement

@@ -645,7 +645,7 @@ theorem strings_sim_of (h : ∀ op, StrSim op) : PrimSim strCost isStrings := by
   obtain ⟨op, rfl⟩ := hp
   have hc' := hc
   obtain ⟨hmode, _, _, _, _, _, he⟩ := hc'
-  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+  refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [str_step src hc, str_stepIO]
   cases hacc : op.arity.accepts args.length with
   | true =>

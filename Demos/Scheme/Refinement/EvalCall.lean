@@ -41,14 +41,14 @@ theorem apply_escape (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {tag : Loc}
     {k' : List Frame} {args : List Val} {k : List Frame} {s : State}
     (hc : ConfigRep φ T m (.apply (.proc tag (.escape k')) args k s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.apply (.proc tag (.escape k')) args k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.apply (.proc tag (.escape k')) args k s)) := by
   obtain ⟨hmode, hf, hargs, hn, hlen, _, he⟩ := hc
   have hstepA : step names src m = applyStep names m := by
     unfold step; simp [hmode, EVAL, RETURN, APPLY]
-  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+  refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [hstepA]
   obtain ⟨e, ho, hkind, _, hke⟩ := hf.escape_inv
   · have hcls := hf.class

@@ -47,7 +47,7 @@ theorem EvalOk.write {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT : 
   refine ⟨inv_set hm (not_free_of_kind hm hju.2.2)
       (fun _ => by rw [Slot.set_kind]; exact hm.unmarked j hju.2.1),
     he.live, he.map.mono hk le_rfl, he.store.write hT he.map hl hf hw,
-    he.globals.write hl hf, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    he.globals.write hl hf, ?_, ?_, ?_, ?_, ?_, ?_, by rw [hkind 0]; exact he.zero⟩
   · intro a b x ha hb
     exact he.syms a b x (hsym _ _ ha) (hsym _ _ hb)
   · intro i hi hkb
@@ -115,7 +115,7 @@ theorem EvalOk.assign {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT :
       show ((m.heap[j]!).kind ||| ASSIGNED) &&& MARKED = 0
       rw [or_assigned_and_marked]; exact hm.unmarked j hju.2.1),
     he.live, he.map.mono hk le_rfl, he.store.assign hT he.map hl hkb hw,
-    he.globals.assign hx hl, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    he.globals.assign hx hl, ?_, ?_, ?_, ?_, ?_, ?_, by rw [hkbs 0]; exact he.zero⟩
   · intro a b y ha hb
     exact he.syms a b y (hsym _ _ ha) (hsym _ _ hb)
   · intro i hi hkb'
@@ -199,7 +199,7 @@ theorem EvalOk.define {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT :
   refine ⟨⟨inv_set hm (not_free_of_kind hm hju.2.2) (fun _ => by
       show ((m.heap[j]!).kind ||| ASSIGNED) &&& MARKED = 0
       rw [or_assigned_and_marked]; exact hm.unmarked j hju.2.1),
-    he.live, hφ', hs', hgl', ?_, ?_, ?_, ?_, ?_, ?_⟩, hk, hg⟩
+    he.live, hφ', hs', hgl', ?_, ?_, ?_, ?_, ?_, ?_, by rw [hkbs 0]; exact he.zero⟩, hk, hg⟩
   · intro a b y ha hb
     exact he.syms a b y (hsym _ _ ha) (hsym _ _ hb)
   · intro i hi hkb'
@@ -323,12 +323,12 @@ theorem ret_assign (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {v : Val}
     {x : Var} {ρ : Env} {k : List Frame} {s : State} (hT : T.Stable)
     (hc : ConfigRep φ T m (.ret v (.assign x ρ :: k) s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.ret v (.assign x ρ :: k) s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.ret v (.assign x ρ :: k) s)) := by
   obtain ⟨hmode, hv, hkr, he⟩ := hc
-  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+  refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_RETURN names src hmode]
   have hst : Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
       (.ret v (.assign x ρ :: k) s) =
@@ -406,7 +406,7 @@ theorem ret_define (names : Array UInt64) (src : LeanExe.Bytes)
     {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap} {m : Machine} {v : Val}
     {x : Sym} {k : List Frame} {s : State} (hT : T.Stable)
     (hc : ConfigRep φ T m (.ret v (.define x :: k) s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.ret v (.define x :: k) s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.ret v (.define x :: k) s)) := by
@@ -425,7 +425,7 @@ theorem ret_define (names : Array UInt64) (src : LeanExe.Bytes)
     simp only [hne, hslot, hsub, Bool.false_eq_true, ite_false]
     simp [E_FN, E_ARG, E_IF, E_SEQ, E_LSET, E_GSET, E_GDEF]
     rw [hw, setGlobal_eq _ hjy]; rfl
-  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+  refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_RETURN names src hmode, hstep]
   have hst : Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
       (.ret v (.define x :: k) s) =

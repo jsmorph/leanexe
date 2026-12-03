@@ -59,14 +59,14 @@ theorem apply_simple (names : Array UInt64) (src : LeanExe.Bytes)
     (hsim : p.arity.accepts args.length = true →
       StepEnd pc T φ m (applySimple m (primCodeOf p)) (.apply (.proc tag (.prim p)) args k s)
         (simpleRes p args k s)) :
-    ∃ n m', 0 < n ∧ Reach names src n m m' ∧
+    ∃ n m', RuleReach names src n m m' ∧
       StepEnd pc T φ m m' (.apply (.proc tag (.prim p)) args k s)
         (Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.apply (.proc tag (.prim p)) args k s)) := by
   obtain ⟨hmode, hfv, _, hn, hlen, _, he⟩ := hc
   obtain ⟨c, hv, hpr, _⟩ := hfv.prim_inv
   have hcode := (hpr.code hf).1
-  refine ⟨1, _, Nat.one_pos, Reach.one he.live (by rw [hmode]; decide), ?_⟩
+  refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
   rw [step_APPLY names src hmode, applyStep_prim hpr.lt hv]
   have href : Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
       (.apply (.proc tag (.prim p)) args k s) =
