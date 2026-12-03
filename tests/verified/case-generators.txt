@@ -19,3 +19,9 @@ bignum:verified-cases-bignum
 bignum2:verified-cases-bignum2
 bignum3:verified-cases-bignum3
 bignumCalc:verified-cases-bignum-calc
+rounding:verified-cases-float64
+remainder:verified-cases-float64
+hypot:verified-cases-float64
+cbrt:verified-cases-float64
+sincos:verified-cases-float64
+logsumexp:verified-cases-float64

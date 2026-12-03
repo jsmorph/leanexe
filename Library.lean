@@ -320,6 +320,20 @@ public import Library.Hashing.XxHash64.Bytes
 public import Library.Regex.Bytes
 public import Library.Hashing.MerkleDamgard
 public import Library.Numerics.Float64.Exp2.Exp2Bytes
+public import Library.Numerics.Float64.Cbrt.Compiled
+public import Library.Numerics.Float64.Hypot.Compiled
+public import Library.Numerics.Float64.LogSumExp.Compiled
+public import Library.Numerics.Float64.Remainder.Compiled
+public import Library.Numerics.Float64.Rounding.Compiled
+public import Library.Numerics.Float64.SinCos.Compiled
+public import Library.Numerics.Float64.Rounding.RoundingTheorem
+public import Library.Numerics.Float64.Rounding.ExponentTheorem
+public import Library.Numerics.Float64.Rounding.ScaleTheorem
+public import Library.Numerics.Float64.Remainder.RemainderTheorem
+public import Library.Numerics.Float64.Hypot.HypotTheorem
+public import Library.Numerics.Float64.Cbrt.CbrtTheorem
+public import Library.Numerics.Float64.SinCos.SinCosTheorem
+public import Library.Numerics.Float64.LogSumExp.SpecTheorem
 public import Library.Hashing.Sha2.Equiv.AxiomCheck
 public import Library.Native
 
