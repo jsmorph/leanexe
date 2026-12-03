@@ -96,7 +96,9 @@ def hypotCases : IO Unit := do
   binary "hypot" "hypot" Hypot.hypot (pairs xs xs ++
     [(3.0, 4.0), (5.0, 12.0), (1e308, 1e308), (bits 0x7FEFFFFFFFFFFFFF, bits 0x7FEFFFFFFFFFFFFF),
       (1e-308, 1e-308), (bits 1, bits 1), (1.0, 1e-8), (1.0, 1e-9), (1.0, 7.450580596923828e-9),
-      (6.0e153, 6.0e153), (1.5e-154, 1.5e-154)])
+      (6.0e153, 6.0e153), (1.5e-154, 1.5e-154),
+      (bits 0x7FEFFFFFFFFFFF72, bits 0x7E87CA6EE3299D81),
+      (bits 0x7E87CA6EE3299D81, bits 0x7FEFFFFFFFFFFF72)])
 
 def cbrtCases : IO Unit :=
   unary "cbrt" "cbrt" Cbrt.cbrt (specials ++ [27.0, -8.0, 3.0, 1e-310, -1e-310, 0.001, 1e30,

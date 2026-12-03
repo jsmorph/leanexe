@@ -281,7 +281,16 @@ def check_hypot_cbrt():
     pairs = list(zip(hashed(4000), hashed(4000))) + \
         list(zip(hashed(3000, 1000, 40), hashed(3000, 1000, 40))) + \
         [(x, y) for x in SPECIALS for y in SPECIALS]
+    # pairs whose sqrt(x^2 + y^2) lies next to the overflow threshold, the midpoint M between the
+    # largest finite double and 2^1024
+    m2 = ((2 ** 54 - 1) * 2 ** 970) ** 2
+    for k in range(400):
+        xb = TOP - k
+        d = m2 - int(frac(xb)) ** 2
+        yb = bits(float(math.isqrt(d)))
+        pairs += [(xb, yb - 1), (xb, yb), (xb, yb + 1)]
     out = session("hypot", [("hypot", [("f", x), ("f", y)], "f64") for x, y in pairs])
+    spurious = 0
     for (x, y), (got,) in zip(pairs, out):
         fx, fy = flt(x), flt(y)
         if math.isinf(fx) or math.isinf(fy):
@@ -301,6 +310,9 @@ def check_hypot_cbrt():
                     j += 1
                 want = isqrt_nearest(int(s), -j)
         record("hypot", steps(got, want), 1)
+        if got == 0x7FF0000000000000 and want != 0x7FF0000000000000:
+            spurious += 1
+    worst["hypot results +inf where the reference is finite"] = spurious
     xs = SPECIALS + hashed(5000) + [bits(float(k ** 3)) for k in range(1, 1000)]
     out = session("cbrt", [("cbrt", [("f", x)], "f64") for x in xs])
     for x, (got,) in zip(xs, out):

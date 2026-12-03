@@ -38,6 +38,18 @@ def reference (x y : Float) : Float :=
       let r := isqrt m
       sticky false r (r * r == m) (e0 - k)
 
+/-- Pairs whose `√(x² + y²)` lies just below or above the overflow threshold
+`M = 2 ^ 1024 - 2 ^ 970`, the midpoint between the largest finite double and `2 ^ 1024`: for each
+`x` within 3,000 steps of the largest finite double, the doubles `y` next to `√(M² - x²)`. -/
+def nearTop : Array (Float × Float) :=
+  let m2 : Int := ((2 ^ 54 - 1) * 2 ^ 970 : Int) ^ 2
+  (Array.range 3000).flatMap fun k =>
+    let x := Float.ofBits (0x7FEFFFFFFFFFFFFF - UInt64.ofNat k)
+    let (mx, ex) := exactValue x
+    let d := m2 - mx ^ 2 * 2 ^ (2 * ex.toNat)
+    let yb := (toFloat (isqrt d.toNat) 0).toBits
+    #[yb - 1, yb, yb + 1].map fun w => (x, Float.ofBits w)
+
 def pairs : Array (Float × Float) :=
   let hashedPairs := (Array.range 60000).map fun i =>
     let a := hashed 1 (UInt64.ofNat (2 * i + 11)) 0 2047
@@ -58,20 +70,23 @@ def pairs : Array (Float × Float) :=
       (Float.ofBits 0x0010000000000000, Float.ofBits 0x0010000000000000), (0.0, -0.0),
       (-0.0, 5.0), (inf, Float.ofBits 0x7FF8000000000000), (Float.ofBits 0x7FF8000000000000, -inf),
       (Float.ofBits 0x7FF8000000000000, 1.0), (1e308, 1e308), (1.5e-154, 1.5e-154)]
-  hashedPairs ++ close ++ ratios ++ edges
+  hashedPairs ++ close ++ ratios ++ edges ++ nearTop
+
 
 end TestSupport.Numerics.HypotAccuracy
 
 open TestSupport.Numerics TestSupport.Numerics.Reference TestSupport.Numerics.HypotAccuracy in
 def main : IO UInt32 := do
   let mut ours : Tally := {}
+  let mut spurious := 0
   for (x, y) in pairs do
     let ref := reference x y
     let r := Library.Numerics.Float64.Hypot.hypot x y
     unless (distance r ref).any (· ≤ 1) do
       IO.eprintln s!"fail: hypot at bits {x.toBits} {y.toBits}: {r.toBits}, the reference {ref.toBits}"
       return 1
+    if r.isInf && !ref.isInf then spurious := spurious + 1
     ours := ours.add r ref
   IO.println s!"hypot accuracy: {pairs.size} results lie within {units ours.worst} of the \
-    reference, {ours.unequal} of them unequal"
+    reference, {ours.unequal} of them unequal; {spurious} are +∞ where the reference is finite"
   return 0
