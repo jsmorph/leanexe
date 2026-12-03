@@ -1,6 +1,7 @@
 module
 
 public import Library.Numerics.Interval.Program
+public import Library.Numerics.ErrorFree.Program
 public import LeanExe.Dialect.Loop
 
 @[expose] public section
@@ -67,5 +68,19 @@ def clenshaw (c : Array Float) (x : Float) : Float :=
     let s := LeanExe.loop (n - 1) ((0.0 : Float), (0.0 : Float)) fun i s =>
       (t * s.1 - s.2 + c[(n - 1 - i).toNat]!, s.1)
     x * s.1 - s.2 + c[(0 : UInt64).toNat]!
+
+/-- Compensated Horner of Graillat, Langlois, and Louvet: Horner's rule with each product by
+Dekker's TwoProduct and each sum by Knuth's TwoSum, whose errors `π` and `σ` form the coefficients
+`π + σ` of a correction that Horner's rule evaluates in the same loop, added to the value at the
+end. -/
+def compHorner (a : Array Float) (x : Float) : Float :=
+  let n := a.size.toUInt64
+  if n == 0 then 0.0
+  else
+    let s := LeanExe.loop (n - 1) (a[(n - 1).toNat]!, (0.0 : Float)) fun i st =>
+      let (p, pe) := Library.Numerics.ErrorFree.twoProduct x st.1
+      let (h, se) := Library.Numerics.ErrorFree.twoSum p a[(n - 2 - i).toNat]!
+      (h, x * st.2 + (pe + se))
+    s.1 + s.2
 
 end Library.Numerics.Polynomial
