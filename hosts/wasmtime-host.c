@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 199309L
 
 #include <inttypes.h>
+#include <dlfcn.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -14,6 +15,8 @@
 #include <wasm.h>
 #include <wasmtime.h>
 #include <wasi.h>
+
+#include "foreign/word_abi.h"
 
 typedef struct {
   wasm_engine_t *engine;
@@ -42,6 +45,7 @@ typedef struct {
   size_t env_count;
   const char *preopen_dir;
   const char *random_bytes_file;
+  const char *foreign_file;
 } HostOptions;
 
 /* The bytes of the file of --random-bytes and the position of the next byte that `random_get`
@@ -386,6 +390,68 @@ static wasmtime_error_t *define_random_file(wasmtime_linker_t *linker) {
   return error;
 }
 
+/* The most parameters of an import of the bridge of --foreign. */
+enum { foreign_max_arity = 16 };
+
+/* An import of the bridge of --foreign: the arguments as words, then the bridge's result word, or
+   a trap when the bridge rejects a word outside its parameter's C type. */
+static wasm_trap_t *foreign_call(void *env, wasmtime_caller_t *caller,
+                                 const wasmtime_val_t *args, size_t nargs,
+                                 wasmtime_val_t *results, size_t nresults) {
+  (void)caller;
+  (void)nresults;
+  const lx_foreign_import *import = env;
+  unsigned long long words[foreign_max_arity];
+  for (size_t i = 0; i < nargs; i++) {
+    memcpy(&words[i], &args[i].of.i64, sizeof words[i]);
+  }
+  unsigned long long result;
+  if (import->call(words, &result) != 0) {
+    return new_trap("foreign call: an argument lies outside its C type");
+  }
+  results[0].kind = WASMTIME_I64;
+  memcpy(&results[0].of.i64, &result, sizeof result);
+  return NULL;
+}
+
+/* Loads the bridge of --foreign, a shared library with the table `lx_foreign_imports` of
+   `lx_foreign_import_count` imports, and defines each import in `linker` as a function of its
+   arity's i64 words to one i64 word. */
+static wasmtime_error_t *define_foreign(wasmtime_linker_t *linker) {
+  void *bridge = dlopen(options.foreign_file, RTLD_NOW | RTLD_LOCAL);
+  if (bridge == NULL) {
+    fprintf(stderr, "%s\n", dlerror());
+    finish_host(1);
+  }
+  const lx_foreign_import *imports = dlsym(bridge, "lx_foreign_imports");
+  const unsigned *count = dlsym(bridge, "lx_foreign_import_count");
+  if (imports == NULL || count == NULL) {
+    die("the bridge of --foreign has no table of imports");
+  }
+  for (unsigned i = 0; i < *count; i++) {
+    if (imports[i].arity > foreign_max_arity) {
+      die("an import of the bridge of --foreign has more than 16 parameters");
+    }
+    wasm_valtype_vec_t params;
+    wasm_valtype_vec_new_uninitialized(&params, imports[i].arity);
+    for (unsigned j = 0; j < imports[i].arity; j++) {
+      params.data[j] = wasm_valtype_new_i64();
+    }
+    wasm_valtype_vec_t results;
+    wasm_valtype_vec_new_uninitialized(&results, 1);
+    results.data[0] = wasm_valtype_new_i64();
+    wasm_functype_t *type = wasm_functype_new(&params, &results);
+    wasmtime_error_t *error = wasmtime_linker_define_func(
+        linker, imports[i].module, strlen(imports[i].module), imports[i].name,
+        strlen(imports[i].name), type, foreign_call, (void *)&imports[i], NULL);
+    wasm_functype_delete(type);
+    if (error != NULL) {
+      return error;
+    }
+  }
+  return NULL;
+}
+
 static void init_runtime(Runtime *runtime, const char *wasm_path) {
   memset(runtime, 0, sizeof(*runtime));
   size_t wasm_len = 0;
@@ -414,17 +480,24 @@ static void init_runtime(Runtime *runtime, const char *wasm_path) {
   runtime->context = wasmtime_store_context(runtime->store);
 
   wasm_trap_t *trap = NULL;
-  if (options.wasi) {
-    wasi_config_t *wasi = configure_wasi();
-    error = wasmtime_context_set_wasi(runtime->context, wasi);
-    check_outcome(error, NULL, 1);
+  if (options.wasi || options.foreign_file != NULL) {
+    if (options.wasi) {
+      wasi_config_t *wasi = configure_wasi();
+      error = wasmtime_context_set_wasi(runtime->context, wasi);
+      check_outcome(error, NULL, 1);
+    }
     wasmtime_linker_t *linker = wasmtime_linker_new(runtime->engine);
     if (linker == NULL) {
       die("failed to create Wasmtime linker");
     }
-    error = wasmtime_linker_define_wasi(linker);
+    if (options.wasi) {
+      error = wasmtime_linker_define_wasi(linker);
+    }
     if (error == NULL && options.random_bytes_file != NULL) {
       error = define_random_file(linker);
+    }
+    if (error == NULL && options.foreign_file != NULL) {
+      error = define_foreign(linker);
     }
     if (error == NULL) {
       error = wasmtime_linker_instantiate(linker, runtime->context, runtime->module,
@@ -1782,7 +1855,8 @@ static _Noreturn void usage(void) {
   fprintf(stderr,
           "usage: wasmtime-host [--wasi] [--stdin-file PATH] [--stdout-file PATH] "
           "[--stderr-file PATH] [--control-file PATH] [--arg VALUE]... [--env NAME=VALUE]... "
-          "[--dir PATH] [--random-bytes PATH] <mode> <module.wasm> [arguments]\n"
+          "[--dir PATH] [--random-bytes PATH] [--foreign PATH] <mode> <module.wasm> "
+          "[arguments]\n"
           "       wasmtime-host [options] run <module.wasm>\n"
           "       wasmtime-host [options] call|call-stats <module.wasm> <function> "
           "<i64|f64|f32|bytes|array-u64|chain-u64|tree-u64|records-u64|file-u64:PATH|slots:N|"
@@ -1854,6 +1928,8 @@ static int parse_options(int argc, char **argv) {
       path = &options.control_file;
     } else if (strcmp(option, "--random-bytes") == 0) {
       path = &options.random_bytes_file;
+    } else if (strcmp(option, "--foreign") == 0) {
+      path = &options.foreign_file;
     } else {
       fprintf(stderr, "unknown host option: %s\n", option);
       usage();

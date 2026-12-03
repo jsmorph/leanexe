@@ -429,6 +429,13 @@ $(WASI:%=wasi-%): wasi-%:
 wasi-host: wasi-bytes
 	tests/wasi/host.sh
 
+# The program of Verified/Examples/Foreign.lean, which calls the C library's toupper, on the cases
+# of tests/foreign/cases.txt in Talos, as a native executable, and under the Wasmtime host, and the
+# rejection of a bridge whose binding disagrees with ctype.h.  Needs a C compiler and the Wasmtime
+# host.
+foreign:
+	tests/foreign/run.sh
+
 # The demos' commands: the reviewed specifications against their hashes, the theorems of
 # tests/DEMO/Axioms.lean, the modules and their AArch64 Linux executables, and their runs in
 # tests/demos.py.  Need an AArch64 Linux host, uv, wasm-tools, qemu-aarch64, strace, prlimit, and the
@@ -742,7 +749,7 @@ $(WGPU):
 	echo '$(WGPU_SHA256_$(ARCH))  $@.zip' | sha256sum -c -
 	unzip -q -o -d $@.part $@.zip
 	mv $@.part $@
-build/tools/leanexe-wasmtime-host: hosts/wasmtime-host.c | $(WASMTIME)
+build/tools/leanexe-wasmtime-host: hosts/wasmtime-host.c hosts/foreign/word_abi.h | $(WASMTIME)
 	cc -std=c11 -Wall -Wextra -Werror -I$(WASMTIME)/include $< -L$(WASMTIME)/lib -lwasmtime \
 	  -Wl,-rpath,'$$ORIGIN/wasmtime/$(notdir $(WASMTIME))/lib' -o $@
 build/tools/leanexe-webgpu-host: hosts/webgpu-host.c | $(WGPU)
@@ -755,7 +762,7 @@ build/tools/leanexe-cuda-host: hosts/cuda-host.c
 .PHONY: build check axioms emit $(VERIFIED:%=emit-%) file-theorems $(FILES:%=file-%) case-lines module-case-lines \
   cases $(VERIFIED:%=cases-%) accuracy $(ACCURACY:%=accuracy-%) uscale verified-checks drone gpt module-cases chunks \
   linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla $(ISLA:%=isla-%) $(M7ISLA:%=m7-isla-%) \
-  rv32-isla $(RV32ISLA:%=rv32-isla-%) running-sum running-sumfp pump-build pump wasi-process orderbook native-verified \
+  rv32-isla $(RV32ISLA:%=rv32-isla-%) running-sum running-sumfp pump-build pump wasi-process orderbook foreign native-verified \
   $(VERIFIED:%=native-verified-%) native-aligned-verified \
   native-aligned native-run \
   native-bytes native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image \
