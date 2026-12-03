@@ -15,7 +15,9 @@ rounding error of a product.  Under the exponent condition, `a b` lies on the gr
 lies on that grid too, and `a b - p`, at most `2 ^ -53 |a b|`, has fewer than `2 ^ 53` steps of it,
 so a word holds it and `e` is exact.  Without the condition, `a b` lies below `2 ^ -969`, so
 `a b - p` lies below `2 ^ 53` units of `2 ^ -1074`, where the rounding of `e` errs by at most half
-a unit: `|p + e - a b| ≤ 2 ^ -1075` for every finite `a` and `b` with a finite product.
+a unit: `|p + e - a b| ≤ 2 ^ -1075` for every finite `a` and `b` with a finite product.  There
+`a b - p` is exact when `a b` is a multiple of `2 ^ -1074`, and a sum of two words is always such a
+multiple, so `p + e = a b` holds exactly when `a b` lies on that grid.
 -/
 
 namespace Library.Numerics.ErrorFree.TwoProductFmaProof
@@ -66,14 +68,14 @@ theorem neg_facts (p : Float) (hp : Finite p.toBits) :
 
 /-- The FMA TwoProduct: for finite `a` and `b` whose product lies below the overflow threshold,
 `p` is the nearest-even rounding of `a b`, `e` is finite, `p + e` lies within `2 ^ -1075` of `a b`,
-and `p + e = a b` when a factor is zero or `expo a + expo b ≥ -970`. -/
+and `p + e = a b` exactly when `a b` is an integer multiple of `2 ^ -1074`. -/
 theorem twoProductFma_spec (a b : Float) (ha : Finite a.toBits) (hb : Finite b.toBits)
     (hab : |val a * val b| < overflow) :
     Finite (twoProductFma a b).1.toBits ∧ val (twoProductFma a b).1 = rn (val a * val b) ∧
       Finite (twoProductFma a b).2.toBits ∧
       |val (twoProductFma a b).1 + val (twoProductFma a b).2 - val a * val b| ≤ 1 / 2 ^ 1075 ∧
-      (val a * val b = 0 ∨ -970 ≤ expo (val a) + expo (val b) →
-        val (twoProductFma a b).1 + val (twoProductFma a b).2 = val a * val b) := by
+      (val (twoProductFma a b).1 + val (twoProductFma a b).2 = val a * val b ↔
+        ∃ k : ℤ, val a * val b = k / 2 ^ 1074) := by
   unfold twoProductFma val rn
   dsimp only
   rw [F64Bits.toBits_mul, FmaTheorem.fma_toBits]
@@ -161,47 +163,66 @@ theorem twoProductFma_spec (a b : Float) (ha : Finite a.toBits) (hb : Finite b.t
         div_le_div_of_nonneg_right (pow_le_pow_right₀ (by norm_num) (by omega)) (by positivity)
       refine lt_of_lt_of_le ?_ this
       norm_num
-  have hex : 1074 ≤ gx a.toBits + gx b.toBits ∨ value a.toBits * value b.toBits = 0 → Rep y := by
-    rintro (hj | h0)
-    · exact hrep hj
-    · have : y = 0 := by
-        rw [hy, hpv, h0, Rounding.reference_zero, sub_zero]
-      rw [this]; exact rep_zero
+  -- without the exponent condition `|y|` lies below `2 ^ 53` units
+  have hy53 : ¬ 1074 ≤ gx a.toBits + gx b.toBits → |y| < 2 ^ (53 + 0) / 2 ^ 1074 := by
+    intro hj
+    rcases hysize with h | h
+    · refine lt_of_le_of_lt h ?_
+      have h1 : (2 : ℝ) ^ (106 + (gx a.toBits + gx b.toBits)) / 2 ^ 2148 ≤
+          2 ^ (106 + 1073) / 2 ^ 2148 :=
+        div_le_div_of_nonneg_right (pow_le_pow_right₀ (by norm_num) (by omega)) (by positivity)
+      have h2 : 1 / 2 ^ 53 * |value a.toBits * value b.toBits| <
+          1 / 2 ^ 53 * (2 ^ (106 + 1073) / 2 ^ 2148) :=
+        mul_lt_mul_of_pos_left (lt_of_lt_of_le hlt h1) (by positivity)
+      refine lt_of_lt_of_le h2 ?_
+      norm_num
+    · exact lt_of_le_of_lt h (by norm_num)
+  have e : value (Wasm.IEEE64.mul a.toBits b.toBits) +
+      value (FmaTheorem.fmaReference a.toBits b.toBits (-(a * b)).toBits) -
+        value a.toBits * value b.toBits =
+      value (FmaTheorem.fmaReference a.toBits b.toBits (-(a * b)).toBits) - y := by
+    rw [hy]; ring
   refine ⟨hpf, hpv, hef, ?_, ?_⟩
   · by_cases hj : 1074 ≤ gx a.toBits + gx b.toBits
-    · rw [eq_of_nearest hen (hrep hj), hy]
-      norm_num
-    · -- `|y|` lies below `2 ^ 53` units, where the rounding errs by half a unit at most
-      have hy53 : |y| < 2 ^ (53 + 0) / 2 ^ 1074 := by
-        rcases hysize with h | h
-        · refine lt_of_le_of_lt h ?_
-          have h1 : (2 : ℝ) ^ (106 + (gx a.toBits + gx b.toBits)) / 2 ^ 2148 ≤
-              2 ^ (106 + 1073) / 2 ^ 2148 :=
-            div_le_div_of_nonneg_right (pow_le_pow_right₀ (by norm_num) (by omega)) (by positivity)
-          have h2 : 1 / 2 ^ 53 * |value a.toBits * value b.toBits| <
-              1 / 2 ^ 53 * (2 ^ (106 + 1073) / 2 ^ 2148) :=
-            mul_lt_mul_of_pos_left (lt_of_lt_of_le hlt h1) (by positivity)
-          refine lt_of_lt_of_le h2 ?_
-          norm_num
-        · exact lt_of_le_of_lt h (by norm_num)
-      obtain ⟨q, ⟨w, hw, hwv⟩, hq⟩ := near_grid y 0 (by norm_num) hy53 hyT
+    · rw [e, eq_of_nearest hen (hrep hj), sub_self, abs_zero]
+      positivity
+    · -- the rounding of `y` errs by half a unit at most
+      obtain ⟨q, ⟨w, hw, hwv⟩, hq⟩ := near_grid y 0 (by norm_num) (hy53 hj) hyT
       have := hen w hw
       rw [hwv] at this
-      have e : value (Wasm.IEEE64.mul a.toBits b.toBits) +
-          value (FmaTheorem.fmaReference a.toBits b.toBits (-(a * b)).toBits) -
-            value a.toBits * value b.toBits =
-          value (FmaTheorem.fmaReference a.toBits b.toBits (-(a * b)).toBits) - y := by
-        rw [hy]; ring
       rw [e]
       norm_num at hq this ⊢
       linarith
-  · intro hc
-    have hc' : 1074 ≤ gx a.toBits + gx b.toBits ∨ value a.toBits * value b.toBits = 0 := by
-      rcases hc with h | h
-      · exact Or.inr h
-      · exact Or.inl ((expo_cond _ _).mp h)
-    rw [eq_of_nearest hen (hex hc'), hy]
-    ring
+  · constructor
+    · -- a sum of two words is a multiple of `2 ^ -1074`
+      intro h
+      obtain ⟨n, hn⟩ := onGrid_add
+        (onGrid_mono (onGrid_word (Wasm.IEEE64.mul a.toBits b.toBits)) (Nat.zero_le _))
+        (onGrid_mono (onGrid_word (FmaTheorem.fmaReference a.toBits b.toBits (-(a * b)).toBits))
+          (Nat.zero_le _))
+      exact ⟨n, by rw [← h, hn]; ring⟩
+    · rintro ⟨k, hk⟩
+      have hg0 : OnGrid (value a.toBits * value b.toBits) 0 := ⟨k, by rw [hk]; ring⟩
+      have hr : Rep y := by
+        by_cases hj : 1074 ≤ gx a.toBits + gx b.toBits
+        · exact hrep hj
+        · exact rep_of_grid (onGrid_sub hg0 (onGrid_mono (onGrid_word _) (Nat.zero_le _)))
+            (by norm_num) (hy53 hj)
+      rw [eq_of_nearest hen hr, hy]
+      ring
+
+/-- The Handbook's condition, a zero factor or `expo a + expo b ≥ -970`, makes `a b` an integer
+multiple of `2 ^ -1074`. -/
+theorem grid_of_expo (a b : Float)
+    (hexp : val a * val b = 0 ∨ -970 ≤ expo (val a) + expo (val b)) :
+    ∃ k : ℤ, val a * val b = k / 2 ^ 1074 := by
+  rcases hexp with h0 | hc
+  · exact ⟨0, by rw [h0]; simp⟩
+  · unfold val at hc ⊢
+    have hj := (expo_cond _ _).mp hc
+    obtain ⟨n, hn⟩ := onGrid_mono (onGrid_of_grid2
+      (onGrid2_mul (onGrid_word a.toBits) (onGrid_word b.toBits)) hj) (Nat.zero_le _)
+    exact ⟨n, by rw [hn]; ring⟩
 
 /-- The FMA TwoProduct is an error-free transformation when a factor is zero or
 `expo a + expo b ≥ -970`, for finite `a` and `b` whose product lies below the overflow
@@ -211,9 +232,10 @@ theorem twoProductFma_eft (a b : Float) (ha : Finite a.toBits) (hb : Finite b.to
     (hexp : val a * val b = 0 ∨ -970 ≤ expo (val a) + expo (val b)) :
     Eft (val a * val b) (twoProductFma a b) := by
   obtain ⟨h1, h2, h3, -, h5⟩ := twoProductFma_spec a b ha hb hab
-  exact ⟨h1, h2, h3, h5 hexp⟩
+  exact ⟨h1, h2, h3, h5.mpr (grid_of_expo a b hexp)⟩
 
 #print axioms twoProductFma_spec
+#print axioms grid_of_expo
 #print axioms twoProductFma_eft
 
 end Library.Numerics.ErrorFree.TwoProductFmaProof

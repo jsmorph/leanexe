@@ -108,7 +108,7 @@ theorem lam_sum (a b : UInt64) (hab : 1074 ≤ gx a + gx b) : 1126 ≤ lam a + l
 
 /-- The magnitudes of the products of the parts, in units of `P = Pa Pb`. -/
 theorem part_bounds (ah al bh bl Pa Pb : ℝ) (hah : |ah| ≤ 2 * Pa) (hal : |al| * 2 ^ 26 ≤ Pa)
-    (hbh : |bh| ≤ 2 * Pb) (hbl : |bl| * 2 ^ 26 ≤ Pb) (hPa : 0 < Pa) (hPb : 0 < Pb) :
+    (hbh : |bh| ≤ 2 * Pb) (hbl : |bl| * 2 ^ 26 ≤ Pb) (hPa : 0 < Pa) (_hPb : 0 < Pb) :
     |ah * bh| ≤ 4 * (Pa * Pb) ∧ |ah * bl| ≤ 2 / 2 ^ 26 * (Pa * Pb) ∧
       |al * bh| ≤ 2 / 2 ^ 26 * (Pa * Pb) ∧ |al * bl| ≤ 1 / 2 ^ 52 * (Pa * Pb) := by
   have hal' : |al| ≤ Pa / 2 ^ 26 := by rw [le_div_iff₀ (by positivity)]; exact hal

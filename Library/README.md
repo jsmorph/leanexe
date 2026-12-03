@@ -21,6 +21,7 @@ The library groups reusable implementations and their proofs by algorithm family
 | [Decimal conversion](../index.md#9-conversion-between-decimal-strings-and-binary-numbers) | WASM SPEC WASMF C A64 | Parsing and shortest-decimal printing of binary64 and binary32 values, and reading and printing of `Int64` values. |
 | [Fourier transforms](Numerics/Fourier/README.md) | WASM WASMF C | DFT, inverse transform, and power spectrum. |
 | [Reductions](Numerics/Reductions/README.md) | WASM WASMF C | Word and binary64 folds, including pairwise summation. |
+| [Error-free transformations](Numerics/ErrorFree/README.md) | WASM WASMF C | TwoSum, Fast2Sum, Veltkamp's splitting, TwoProduct by Dekker's product and by the software FMA, Kahan's compensated summation, and Sum2 and Dot2 of Ogita, Rump, and Oishi. |
 | [Linear algebra](Numerics/LinearAlgebra/README.md) | WASM WASMF C | Vector and matrix operations in binary64 and binary32. |
 | [Statistics](../index.md#5-statistics) | WASM WASMF C | Mean and sum of squares. |
 | [Arithmetic bounds](Numerics/Bounds/README.md) | WASM SPEC WASMF C | Checked outward-rounded operations and their real bounds. |

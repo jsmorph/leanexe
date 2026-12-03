@@ -57,11 +57,11 @@ the value of the nearest-even rounding of `x`, `e` is finite, and `s + e = x` ex
 def Eft (x : ℝ) (r : Float × Float) : Prop :=
   Finite r.1.toBits ∧ val r.1 = rn x ∧ Finite r.2.toBits ∧ val r.1 + val r.2 = x
 
-/-- `r = (hi, lo)` splits `x`: both parts are finite, `hi + lo = x` exactly, and each part has at
-most 26 significant bits. -/
+/-- `r = (hi, lo)` splits `x` into a high and a low part: both parts are finite, `hi + lo = x`
+exactly, each part has at most 26 significant bits, and `|lo| ≤ 2 ^ -26 |x|`. -/
 def Splits (x : ℝ) (r : Float × Float) : Prop :=
   Finite r.1.toBits ∧ Finite r.2.toBits ∧ val r.1 + val r.2 = x ∧ Bits 26 (val r.1) ∧
-    Bits 26 (val r.2)
+    Bits 26 (val r.2) ∧ |val r.2| * 2 ^ 26 ≤ |x|
 
 /-- The exact sum of the elements' values. -/
 noncomputable def total (xs : Array Float) : ℝ := ∑ i : Fin xs.size, val xs[i]

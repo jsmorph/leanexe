@@ -86,20 +86,10 @@ theorem add_le_max (x y : ℝ) : x + y ≤ max (2 * x) (2 * y) := by
   · exact le_trans (by linarith) (le_max_right _ _)
   · exact le_trans (by linarith) (le_max_left _ _)
 
-/-- A bound `c P + k U` lies below `max (c' P) (2 ^ 53 U)` when `2 c < c'` and `2 k < 2 ^ 53`. -/
-theorem lt_max (c c' k P U : ℝ) (hP : 0 < P) (hU : 0 < U) (hc : 2 * c < c') (hk : 2 * k < 2 ^ 53)
-    (hc0 : 0 ≤ c) (hk0 : 0 ≤ k) : c * P + k * U < max (c' * P) (2 ^ 53 * U) := by
-  refine lt_of_le_of_lt (add_le_max _ _) ?_
-  rcases le_total (2 * (c * P)) (2 * (k * U)) with h | h
-  · rw [max_eq_right h]
-    exact lt_of_lt_of_le (by nlinarith) (le_max_right _ _)
-  · rw [max_eq_left h]
-    exact lt_of_lt_of_le (by nlinarith) (le_max_left _ _)
-
 /-- A bound `c P + k U` lies below `max (c' P) (2 ^ 53 U)` when `c < c'` and
 `k c' < 2 ^ 53 (c' - c)`. -/
-theorem lt_max2 (c c' k P U : ℝ) (hP : 0 < P) (hU : 0 < U) (hc0 : 0 ≤ c) (hc : c < c')
-    (hk0 : 0 ≤ k) (hk : k * c' < 2 ^ 53 * (c' - c)) :
+theorem lt_max2 (c c' k P U : ℝ) (_hP : 0 < P) (hU : 0 < U) (hc0 : 0 ≤ c) (hc : c < c')
+    (_hk0 : 0 ≤ k) (hk : k * c' < 2 ^ 53 * (c' - c)) :
     c * P + k * U < max (c' * P) (2 ^ 53 * U) := by
   by_cases h : k * U < (c' - c) * P
   · exact lt_of_lt_of_le (by linarith) (le_max_left _ _)

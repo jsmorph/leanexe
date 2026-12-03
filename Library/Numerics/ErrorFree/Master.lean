@@ -14,8 +14,9 @@ public import Verified.Master
 The master theorems of the error-free transformations and compensated sums.  Each states, for an
 export of `compiled.module`, the specification of `Library.Numerics.ErrorFree.Spec` over the
 values of its arguments: the exact transformations of TwoSum, Fast2Sum, the splitting, and both
-TwoProducts, and the error bounds of Sum2 and Dot2.  The domains state the conditions on overflow, on the
-exponents, and on `n u` in the specification's terms.
+TwoProducts, and the error bounds of Sum2 and Dot2.  The domains state the conditions on overflow
+and on `n u` in the specification's terms, and the results of the TwoProducts state the conditions
+on the exponents under which `p + e = a b`.
 -/
 
 namespace Library.Numerics.ErrorFree
@@ -41,7 +42,7 @@ theorem finite_sum (a b : Float) (ha : Finite a.toBits) (hb : Finite b.toBits)
   exact (Rounding.finite_add_iff _ _ ha hb).mpr h
 
 /-- The export `twoSum`, called on finite `a` and `b` whose sum and `rn (a + b) - b` lie below the
-overflow threshold, returns `(s, e)` with `s` finite and the nearest-even rounding of `a + b`, `e`
+overflow threshold in magnitude, returns `(s, e)` with `s` finite and the nearest-even rounding of `a + b`, `e`
 finite, and `s + e = a + b`. -/
 theorem twoSum_master :
     Verified.Master compiled.module compiled.tables "twoSum" compiled.twoSum.bound
@@ -72,8 +73,8 @@ theorem fastTwoSum_master :
 #print axioms fastTwoSum_master
 
 /-- The export `split`, called on a finite `x` with `(2 ^ 27 + 1) |x|` below the overflow
-threshold, returns `(hi, lo)`, both finite, with `hi + lo = x` and at most 26 significant bits in
-each. -/
+threshold, returns `(hi, lo)`, both finite, with `hi + lo = x`, at most 26 significant bits in
+each, and `|lo| ≤ 2 ^ -26 |x|`. -/
 theorem split_master :
     Verified.Master compiled.module compiled.tables "split" compiled.split.bound
       (fun x : Float => Finite x.toBits ∧ |val x| * (2 ^ 27 + 1) < overflow)
@@ -107,17 +108,17 @@ theorem twoProduct_master :
 #print axioms twoProduct_master
 
 /-- The export `twoProductFma`, called on finite `a` and `b` whose product lies below the overflow
-threshold, returns `(p, e)` with `p` finite and the nearest-even rounding of `a b`, `e` finite,
-`p + e` within `2 ^ -1075` of `a b`, and `p + e = a b` when a factor is zero or
-`expo a + expo b ≥ -970`. -/
+threshold in magnitude, returns `(p, e)` with `p` finite and the nearest-even rounding of `a b`,
+`e` finite, `p + e` within `2 ^ -1075` of `a b`, and `p + e = a b` exactly when `a b` is an integer
+multiple of `2 ^ -1074`, which a zero factor or `expo a + expo b ≥ -970` implies
+(`TwoProductFmaProof.grid_of_expo`). -/
 theorem twoProductFma_master :
     Verified.Master compiled.module compiled.tables "twoProductFma" compiled.twoProductFma.bound
       (fun x : Float × Float => Finite x.1.toBits ∧ Finite x.2.toBits ∧
         |val x.1 * val x.2| < overflow)
       (fun x (y : Float × Float) => Finite y.1.toBits ∧ val y.1 = rn (val x.1 * val x.2) ∧
         Finite y.2.toBits ∧ |val y.1 + val y.2 - val x.1 * val x.2| ≤ 1 / 2 ^ 1075 ∧
-        (val x.1 * val x.2 = 0 ∨ -970 ≤ expo (val x.1) + expo (val x.2) →
-          val y.1 + val y.2 = val x.1 * val x.2)) :=
+        (val y.1 + val y.2 = val x.1 * val x.2 ↔ ∃ k : ℤ, val x.1 * val x.2 = k / 2 ^ 1074)) :=
   .of_trapFree (.ofA compiled.twoProductFma.trapFree) nofun twoProductFma_export
     (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ h => h)
     fun _ _ _ x _ ⟨ha, hb, hp⟩ => TwoProductFmaProof.twoProductFma_spec x.1 x.2 ha hb hp

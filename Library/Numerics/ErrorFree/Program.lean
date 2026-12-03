@@ -26,7 +26,8 @@ def twoSum (a b : Float) : Float × Float :=
   (s, da + db)
 
 /-- Dekker's Fast2Sum: the rounded sum `s` of `a` and `b` and its error `b - (s - a)`, in three
-operations, for an `a` whose exponent is at least that of `b`. -/
+operations, for an `a` that is an integer multiple of the spacing of the binade of `b`, which
+holds when the exponent of `a` is at least that of `b`. -/
 def fastTwoSum (a b : Float) : Float × Float :=
   let s := a + b
   let z := s - a

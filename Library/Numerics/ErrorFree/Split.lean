@@ -500,7 +500,8 @@ theorem split_zero (x : UInt64) (hx : Finite x) (hx0 : value x = 0) :
 theorem bits_zero : Bits 26 0 := ⟨0, -1074, by norm_num, le_rfl, by simp⟩
 
 /-- Veltkamp's splitting of the program, for finite `x` with `(2 ^ 27 + 1) |x|` below the overflow
-threshold: both parts are finite, `hi + lo = x`, and each part has at most 26 significant bits. -/
+threshold: both parts are finite, `hi + lo = x`, each part has at most 26 significant bits, and
+`|lo| ≤ 2 ^ -26 |x|`. -/
 theorem split_splits (x : Float) (hx : Finite x.toBits) (hb : |val x| * (2 ^ 27 + 1) < overflow) :
     Splits (val x) (split x) := by
   obtain ⟨h1, h2⟩ := split_bits x
@@ -508,12 +509,12 @@ theorem split_splits (x : Float) (hx : Finite x.toBits) (hb : |val x| * (2 ^ 27 
   rw [h1, h2]
   by_cases hx0 : value x.toBits = 0
   · obtain ⟨hhf, hlf, hhv, hlv⟩ := split_zero x.toBits hx hx0
-    refine ⟨hhf, hlf, by rw [hhv, hlv, hx0]; ring, ?_, ?_⟩
+    refine ⟨hhf, hlf, by rw [hhv, hlv, hx0]; ring, ?_, ?_, by rw [hlv, hx0]; simp⟩
     · rw [hhv]; exact bits_zero
     · rw [hlv]; exact bits_zero
   · obtain ⟨hhf, hlf, hsum, hgh, hhb, hgl, hlb⟩ := split_spec x.toBits hx hx0 hb
     have hLg := lam_gx x.toBits hx0
-    refine ⟨hhf, hlf, hsum, ?_, ?_⟩
+    refine ⟨hhf, hlf, hsum, ?_, ?_, hlb.trans (lam_bounds x.toBits hx0).1⟩
     · by_cases hL : 25 ≤ lam x.toBits
       · exact bits26_of _ _ hgh (by rw [show lam x.toBits - 25 + 26 = lam x.toBits + 1 by omega]; exact hhb)
       · exact bits26_of _ _ hgh (hhb.trans (two_pow_le _ _ (by omega)))
