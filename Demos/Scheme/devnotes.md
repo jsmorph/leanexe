@@ -1005,6 +1005,10 @@ The tests ran on an ARM64 host in a tree of `d6a290031` with the round's files.
 | Track R | `lake -R -K leanThreads=1 build` of the 79 modules of `Demos/Scheme/Refinement/` at 6 jobs | exit 0 |
 | Axioms | `Lean.collectAxioms` of every theorem of `Demos.Scheme.Refinement` | 4,070 theorems, none with an axiom other than `propext`, `Classical.choice`, and `Quot.sound` |
 | No gaps | a search for `sorry`, `admit`, `native_decide`, and `bv_decide` in `Demos/Scheme/Refinement/` | none |
+| The full build | `make build` in a tree of `8bcd76788` at four Lake jobs | exit 0 in 1 h 47 min, largest process 13.7 GB; it rebuilt the `Library` modules and the demos' compiled modules that predated the merge of main `25e08c5a7` |
+| The full check | `make -k -j 5 check` in that tree at `1dba18953` | exit 2 in 2 h 20 min, largest process 25.9 GB; every failed target fails for the host or failed before the round, and every other target passes |
+
+The full check ran on a host without CompCert's `clightgen`, so the native translations and the bare-metal runs (`native-run`, `bignum-native`, `bignum-calc-bare`, `baremetal-run`, `baremetal-programs`, `baremetal-inputs`, `baremetal-ctl`, and the 199 targets `baremetal-verified-*`) failed with status 127, and without `COMPCERT_TREE` and `SERIES` (`clightn`, `rocq`, `m7-qemu-gateway`).  `native-verified`, `native-aligned`, `native-aligned-verified`, `native-bytes`, and `native-clight` refused the translation of the verified examples, which lack `translationAligned_eq`, the alignment test of `verified_compile.alignedNative`.  `doc-links` and `vkb` failed as before the round: three VKB entries are unreachable from the VKB's README, and the entry `omega-abbreviation-types` names `closureMap_inj`, which no longer existed at `6b43f24ad`.  `cases` (every module's lines on the emitted modules), `space-scheme`, `file-theorems`, `emit`, `axioms`, `accuracy`, and `verified-checks` passed.
 
 ### Questions of this round
 
