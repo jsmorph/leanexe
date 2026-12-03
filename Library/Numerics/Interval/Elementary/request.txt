@@ -1,0 +1,64 @@
+Interval versions of the elementary functions of IEEE 1788 (candidate FP5 of the library's
+candidate list, chosen on 2026-12-02 as a foundation of the library).
+
+What to build.  Interval versions of exp, expm1, exp2, exp10, log1p, log2, log10, atan, atan2,
+tan, asin, acos, sinh, cosh, tanh, erf, erfc, hypot, the integer power, and the real power, and
+the set operations hull and intersection, on the library's Interval with its status, as new
+modules in Library/Numerics/Interval or a subdirectory of it.  The demos hold several of these as
+local code with enclosure theorems: asinI (Demos/Attitude/Program.lean), acosI
+(Demos/Orbit/LambertBox.lean), arctanI and the two-argument hypotenuse axisI
+(Demos/Frames/Enclose.lean), expI, erfI, and erfcI (Demos/Conjunction/Program.lean, with
+encloses_expI and encloses_erfcI in Demos/Gate/Soundness.lean), hullOf
+(Demos/Avoidance/Program.lean), and meet (Demos/PassiveSafety/Program.lean and
+Demos/Conjunction/Adaptive.lean).  Bring their code and proofs into the library, generalized where
+needed, and leave the demos unchanged.
+
+Specification and result kind.  The results are enclosures, as the user decided for results that
+feed verdicts, authorizations, and safety checks; the README states this.  Each function's theorem
+states Encloses of Library/Numerics/Interval: the result contains f x for every real x in the
+operand (for two operands, every pair), with the status rules of the library's interval
+arithmetic for invalid operands, overflow, and operands outside the domain.  The real functions
+are Mathlib's Real.exp, Real.log, Real.logb 2 and Real.logb 10, Real.arctan, Real.arcsin,
+Real.arccos, Real.tan, Real.sinh, Real.cosh, Real.tanh, Real.sqrt, Real.rpow, and integer powers;
+ProofKit's RealErf for erf and erfc; and for atan2 a definition through Complex.arg with a lemma
+that relates it to Real.arctan on each quadrant.
+
+Domains follow IEEE 1788-2015 and 1788.1-2017 and the library's status rules: log1p on (-1, inf),
+log2 and log10 on (0, inf), asin and acos on [-1, 1], the real power on nonnegative bases with 0^y
+for y > 0, the integer power with a negative exponent away from zero.  An operand that leaves a
+domain returns the library's invalid status, or the enclosure of the part inside the domain if
+the library's existing functions (logI) do so; follow logI and record the rule in the README.  tan
+on an operand that contains a pole returns the invalid status; elsewhere it is increasing.  atan2
+splits by quadrant and returns the invalid status for a box that meets the negative x-axis or
+contains the origin.  cosh, the even integer powers, and hypot split at zero; the real power is
+monotone in each argument on each part of its domain.  The hull contains both operands, and the
+intersection contains every real in both operands, with an empty result reported by the status
+that the library uses for it, or by a new status if it has none; record the choice.
+
+Existing pieces.  Library/Numerics/Interval (increasing, decreasing, increasing_sound, sinI, cosI,
+logI, enclosure_def, ArithEncloses), the demo functions above, and the Float64 family's binary64
+functions with their accuracy theorems.  For hypot, use the binary64 hypot of candidate FP3 if its
+branch is in this repository; otherwise bound it with the interval square root and squares,
+scaled by an exact power of two so that no spurious overflow occurs, and state the choice in the
+README.
+
+Standard of the library.  A specification in Lean against Mathlib, a program in the verified
+compiler's dialect, proofs, a compiled WebAssembly module with its theorems, file theorems, the C
+form through CompCert, cases run through the repository's mechanisms (make cases-NAME,
+make file-NAME, make native-verified-NAME), the README of Library/Numerics/Interval extended with
+the table of theorems and the references, this file and review.md with the statement review, and
+entries in index.md, Library/README.md, Library.lean, Library/Native.lean, and Library/Masters.lean.
+
+Tests.  Point intervals, wide intervals, intervals at the ends of each domain and across them,
+intervals that contain the extrema of cosh and of the even powers, intervals next to and across
+the poles of tan, boxes in each quadrant for atan2 and boxes that meet the negative x-axis,
+operands whose results overflow, and empty and disjoint operands for the intersection.  A check
+under uv run with mpmath at 50 digits or more that the exact range of each function over the
+operand, computed from the endpoints and the critical points inside it, lies in the compiled
+module's result, with the widths of the results relative to the exact ranges.
+
+References.  IEEE Std 1788-2015, IEEE Standard for Interval Arithmetic, IEEE, 2015,
+DOI 10.1109/IEEESTD.2015.7140721.  IEEE Std 1788.1-2017, IEEE Standard for Interval Arithmetic
+(Simplified), IEEE, 2018, DOI 10.1109/IEEESTD.2018.8277144.  Cite standards by clause number and
+state their content in one's own words; where a statement follows a source that could not be
+read, say so.

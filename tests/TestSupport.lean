@@ -15,6 +15,7 @@ public import TestSupport.Numerics.GammaReference
 public import TestSupport.Numerics.BesselReference
 public import TestSupport.Numerics.IntervalLog
 public import TestSupport.Numerics.EncloseSq
+public import TestSupport.Numerics.RootReference
 public import TestSupport.Hashing.Packing
 public import TestSupport.Native.AlignedCrc
 public import TestSupport.Native.ClightGen
@@ -70,5 +71,6 @@ public import TestSupport.Bare.InputOn
 public import TestSupport.A64.Mss
 public import TestSupport.Bignum.Cases
 public import TestSupport.BignumCalc.Cases
+public import TestSupport.ErrorFree.Cases
 
 @[expose] public section

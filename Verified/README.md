@@ -1072,10 +1072,12 @@ binding.  The nested contexts share their tails, so a new binding does not copy 
 the earlier bindings.  Its bound and frames builders use the same contexts.
 
 The command evaluates the module and encoder natively to obtain literal byte lists `p.sections`,
-`p.bodies`, and `p.data`.  The kernel checks the encoding and locals bound of each function in
-`p.func_ok_k`, the remaining sections in `p.rest_ok` and `p.data_ok`, and the code-section bounds
-in `p.codes_ok`.  `p.encoded` assembles these proofs into the equation for `encode p.module`.
-`p.bytes` follows by `decode_encode`.  Native evaluation supplies the literals, and the kernel
+`p.bodies`, and `p.data`, and each function of the module as a literal `p.code_k`.  The kernel
+computes each function once, in the check of `p.code_eq_k : p.module.funcs[k]? = some p.code_k`,
+and checks the encoding and locals bound of the literal in `p.func_ok_k`, the remaining sections
+in `p.rest_ok` and `p.data_ok`, and the code-section bounds in `p.codes_ok`.  `p.encoded`
+assembles these proofs into the equation for `encode p.module`.  `p.bytes` follows by
+`decode_encode`.  Native evaluation supplies the literals, and the kernel
 checks every claim about them.  It checks each function's encoding in a separate theorem.
 
 For each source function of the program the reflector also adds `p.f.bound`, the function's allocation
