@@ -128,8 +128,9 @@ theorem twoProductFma_master :
 
 /-- The export `kahanSum`, called on an array of `n` finite floats with `n u ≤ 1/10` and
 `(1 + 8 u) Σ |x_i|` below the largest finite value, returns a finite float within
-`(5/2 u + 7 n u²) Σ |x_i|` of the exact sum.  The leading constant is `5/2`, where the bound that the
-request gives has `2`: five terms make Kahan's summation err by `2.25 u Σ |x_i|`. -/
+`(5/2 u + 7 n u²) Σ |x_i|` of the exact sum.  The leading constant is `5/2`, where the bound that
+the request gives has `2`: five terms make Kahan's summation err by `2.2499999999999984 u Σ |x_i|`.
+-/
 theorem kahanSum_master :
     Verified.Master compiled.module compiled.tables "kahanSum" compiled.kahanSum.bound
       (fun xs : Array Float => (∀ x ∈ xs, Finite x.toBits) ∧ xs.size * u ≤ 1 / 10 ∧

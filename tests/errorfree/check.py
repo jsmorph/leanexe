@@ -21,9 +21,9 @@ that meet each theorem's hypotheses, it checks with Fractions:
   the nearest-even rounding of a b, e is finite, and p + e = a b; below the exponent condition it
   checks |p + e - a b| <= 2 units of 2^-1074 for twoProduct and 1/2 unit for twoProductFma, and
   that twoProductFma gives p + e = a b exactly when a b is a multiple of 2^-1074;
-- kahanSum: |s - sum x| <= (5/2 u + c n u^2) sum |x|, with c given by --kahan-c, 7 by default,
-  and the inputs of an error of 2.25 u sum |x| and of a family whose error approaches
-  5/2 u sum |x|;
+- kahanSum: |s - sum x| <= (5/2 u + c n u^2) sum |x|, with c given by --kahan-c, 7 by default;
+  for five terms, the result -0x1.0000000000004p+1 and an error of more than 2 u sum |x|, and for
+  the family of 2m + 1 terms with m = 50, an error of more than 2.49 u sum |x|;
 - sum2: |s - sum x| <= u |sum x| + gamma(n-1)^2 sum |x|;
 - dot2: |s - x.y| <= u |x.y| + gamma(n)^2 sum |x_i y_i| + (1 + u) n (eta + gamma(n) ((gamma(n) + 1)
   2^-1075 + eta)), with eta given by --dot-allowance in units of 2^-1074, 2 by default, the error
@@ -293,10 +293,13 @@ KAHAN_HARD = [
     ['-0x1.941fc26082ed7p-56', '-0x1.a69373b2ef654p-19', '0x1.011af16eb7bbep-4',
      '-0x1.3b71a23d5bd31p-33', '0x1.b0d13b7fbbf3ap-41'],
     ['0x1.0p-1', '0x1.4000000000001p-52', '0x1.0p+0', '0x1.0000000000001p-53'],
-    # an error of 2.25 u sum |x|, beyond the 2u of Higham's section 4.3
-    ['0x1.fffffffffffffp-55', '-0x1.0000000000006p-1', '-0x1.0000000000001p-54',
-     '-0x1.0000000000003p+0', '-0x1.fffffffffffffp-2'],
 ]
+
+# Five terms whose sum by Kahan's method is -0x1.0000000000004p+1, an error of
+# 2.2499999999999984 u sum |x|, beyond the leading term 2u of the bound that the request gives.
+KAHAN_FIVE = ['0x1.fffffffffffffp-55', '-0x1.0000000000006p-1', '-0x1.0000000000001p-54',
+              '-0x1.0000000000003p+0', '-0x1.fffffffffffffp-2']
+KAHAN_FIVE_SUM = '-0x1.0000000000004p+1'
 
 
 def kahan_family(m, h):
@@ -401,7 +404,8 @@ def check_pairs(report, pool, pairs):
                 if on_grid:
                     report.count(f'{export} below the exponent condition, a b on the grid')
                     if err == 0:
-                        report.count(f'{export} below the exponent condition, a b on the grid, exact')
+                        report.count(f'{export} below the exponent condition, a b on the grid, '
+                                     'exact')
                 if export == 'twoProductFma' and (err == 0) != on_grid:
                     report.fail(f'{export}({a.hex()}, {b.hex()}) = ({s.hex()}, {e.hex()}): '
                                 f'exact {err == 0}, a b on the grid of 2^-1074 {on_grid}')
@@ -466,6 +470,27 @@ def check_sums(report, pool, arrays, kahan_c):
         if err > bound:
             report.fail(f'{export} of {n} elements: error {float(err):.3e} exceeds the bound '
                         f'{float(bound):.3e}')
+
+
+def check_kahan_examples(report, pool):
+    """The five terms give their stated sum and an error above 2 u sum |x|, and the family of
+    2m + 1 terms with m = 50 errs by more than 2.49 u sum |x|."""
+    five = [float.fromhex(h) for h in KAHAN_FIVE]
+    family = kahan_family(50, 52)
+    jobs = [(name, xs, pool.submit(call, 'kahanSum', 'f64', [arg_a(xs)]))
+            for name, xs in (('five terms', five), ('family of 101 terms', family))]
+    for name, xs, job in jobs:
+        (r,) = job.result()
+        s = sum((F(x) for x in xs), F(0))
+        a = sum((abs(F(x)) for x in xs), F(0))
+        ratio = abs(F(r) - s) / (U * a)
+        report.ratio(f'kahanSum error / (u sum |x|) on the {name}', ratio)
+        if name == 'five terms':
+            if r != float.fromhex(KAHAN_FIVE_SUM) or ratio <= 2:
+                report.fail(f'kahanSum of the five terms = {r.hex()}, '
+                            f'error {float(ratio)} u sum |x|')
+        elif ratio <= F(249, 100):
+            report.fail(f'kahanSum of the {name}: error {float(ratio)} u sum |x|')
 
 
 def check_dots(report, pool, pairs, allowance):
@@ -549,7 +574,7 @@ def main():
 
     arrays = [[], [1.0], [-0.0], [flt(1)], [1.0, -1.0], [1.0, 2.0 ** -53, 2.0 ** -53],
               [1e100, 1.0, -1e100, 1.0]]
-    arrays += [[float.fromhex(h) for h in hs] for hs in KAHAN_HARD]
+    arrays += [[float.fromhex(h) for h in hs] for hs in KAHAN_HARD + [KAHAN_FIVE]]
     arrays += [kahan_family(m, h) for m, h in ((2, 1), (10, 20), (40, 40), (50, 52))]
     for n in (2, 5, 17, 100, 400):
         for _ in range(4 * k):
@@ -589,6 +614,7 @@ def main():
         check_pairs(report, pool, pairs)
         check_split(report, pool, split_inputs)
         check_sums(report, pool, arrays, args.kahan_c)
+        check_kahan_examples(report, pool)
         check_dots(report, pool, dots, args.dot_allowance)
 
     for name in sorted(report.counts):

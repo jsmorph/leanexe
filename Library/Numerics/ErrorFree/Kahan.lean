@@ -15,9 +15,9 @@ and `step_err` bounds `|β| + |ε|` by `(3/2) u (1 + u) |x - c| + u |δ|`.  The 
 satisfies `s' - T' = (s - c - T) + β - δ`, so `|s' - T'| ≤ G + |β| + |δ|`, whose first-order part is
 `(3/2) u A + u |x| + u A' ≤ (5/2) u A'`.  With `n u ≤ 1/10` the second-order terms stay below
 `7 n u² A`: `kahan_bound` states `|ŝ - Σ x| ≤ (5/2 u + 7 n u²) Σ |x|`.  The check's
-`kahan_family` gives inputs whose error exceeds `2.49 u Σ |x|`, and five terms give `2.25 u Σ |x|`,
-so the form `(2u + c n u²) Σ |x|` that the request gives fails for this algorithm in binary64 with
-ties to even unless `c` exceeds `4.5 · 10^14`.
+`kahan_family` gives inputs whose error exceeds `2.49 u Σ |x|`, and five terms give
+`2.2499999999999984 u Σ |x|`, so the form `(2u + c n u²) Σ |x|` that the request gives fails for
+this algorithm in binary64 with ties to even unless `c` exceeds `4.5 · 10^14`.
 -/
 
 namespace Library.Numerics.ErrorFree.KahanProof

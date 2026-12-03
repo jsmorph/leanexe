@@ -19,7 +19,7 @@ takes the special values, arbitrary finite values, and the values around the spl
 `2 ^ 997 - 2 ^ 970`, at which `(2 ^ 27 + 1) x` reaches the overflow threshold.  The sums take the
 empty array, single elements, sums that cancel exactly, sums of a large term and many small terms
 whose rounding a compensated sum recovers, five terms whose sum by Kahan's method errs by
-`2.25 u Σ |x_i|`, sums with infinities and NaNs, and arbitrary arrays, and
+`2.2499999999999984 u Σ |x_i|`, sums with infinities and NaNs, and arbitrary arrays, and
 `dot2` takes those arrays against arrays of the same, a shorter, and a longer length; an element of
 `ys` past its end reads as 0, and native Lean reports the read.
 -/
