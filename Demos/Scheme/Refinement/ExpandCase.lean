@@ -1711,9 +1711,8 @@ structure CEnd (t0 tc : Nat) (m0 W W' : Machine) (g L f : Nat) (σ : List Var) (
       (∀ i, Used W.heap W.top.toNat i → i ≠ L → i ≠ g → W'.heap[i]! = W.heap[i]!) ∧
       (W'.heap[L]!).kind = (W.heap[L]!).kind ∧ (W'.heap[L]!).a = (W.heap[L]!).a ∧
       Chn m0 tc W' σ (W'.heap[L]!).b ts ∧ Within (chainFoot W'.heap (W'.heap[L]!).b ts) S) ∨
-    (∃ err, r = .error err ∧ W'.status ≠ 0 ∧
-      (∀ i, Used m0.heap m0.top.toNat i → W'.heap[i]! = m0.heap[i]!) ∧
-      SynErr W'.heap W'.top.toNat W'.status W'.detail err)
+    (∃ err, r = .error err ∧ room W ≤ room W' + cost ∧
+      (∀ i, Used m0.heap m0.top.toNat i → W'.heap[i]! = m0.heap[i]!) ∧ SynEnd W' err)
 
 theorem CEnd.spent {t0 tc : Nat} {m0 W M : Machine} {g L f : Nat} {σ : List Var} {cost : Nat}
     {S : List Nat} {r : Except SyntaxError (List Expr × Expr)} (hs : Spent t0 m0 M)
@@ -1724,14 +1723,14 @@ theorem CEnd.error {t0 tc : Nat} {m0 W M : Machine} {g L f : Nat} {σ : List Var
     {S : List Nat} {err : SyntaxError} (ht0 : 1 ≤ t0)
     (hns : ∀ i, t0 ≤ i → i < m0.top.toNat → kindByte (m0.heap[i]!).kind ≠ K_SYMBOL)
     (hx : XExt m0 M) (entry detail : UInt64) (hne : S_SYNTAX + entry ≠ 0)
-    (he : SynErr M.heap M.top.toNat (S_SYNTAX + entry) detail err) :
+    (he : SynErr M.heap M.top.toNat (S_SYNTAX + entry) detail err)
+    (hroom : room W ≤ room M + cost) :
     CEnd t0 tc m0 W (syntaxError M entry detail) g L f σ cost S (.error err) := by
-  have e : syntaxError M entry detail =
-      { M with status := S_SYNTAX + entry, detail := detail, mode := DONE } := fail_eq hx.live _ _
-  rw [e]
+  obtain ⟨v, st, md, e, hend⟩ := syntaxError_end hx.live entry detail hne he
+  rw [e] at hend ⊢
   exact ⟨hx.inv.of_eq rfl rfl rfl rfl rfl rfl, hx.regs.trans rfl, hx.top,
     fun i h1 h2 => hx.noSyms ht0 hns i h1 h2, hx.plain,
-    Or.inr (Or.inr ⟨err, rfl, hne, hx.agree, he⟩)⟩
+    Or.inr (Or.inr ⟨err, rfl, hroom, hx.agree, hend⟩)⟩
 
 theorem spent_startList {t0 : Nat} {m M : Machine} (hs : Spent t0 m M) (cell l : UInt64) :
     Spent t0 m (startList M cell l) := by
@@ -1741,7 +1740,8 @@ theorem spent_startList {t0 : Nat} {m M : Machine} (hs : Spent t0 m M) (cell l :
 theorem spent_startBody {t0 : Nat} {m M : Machine} (hs : Spent t0 m M) (lam body kw : UInt64) :
     Spent t0 m (startBody M lam body kw) := by
   unfold startBody
-  exact Spent.ite (fun _ => spent_startList ((hs.node _ _ _ _).setC _ _) _ _) (fun _ => hs.fail _ _)
+  exact Spent.ite (fun _ => spent_startList ((hs.node _ _ _ _).setC _ _) _ _)
+    (fun _ => hs.syntaxError _ _)
 
 /-- The part of `caseClause` after the allocation of the thunk's node. -/
 def clauseRest (M1 : Machine) (wL fr more scope seq : UInt64) : Machine :=
@@ -1952,7 +1952,7 @@ theorem clause_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} 
         .error (.badForm (kw "case")) := by
       rw [expandCase_clause]; simp [hA.1, hA.2]
     rw [hcc, hr]
-    exact CEnd.error ht0 hns hx _ _ (by decide) synErr_badForm
+    exact CEnd.error ht0 hns hx _ _ (by decide) synErr_badForm (Nat.le_add_right _ _)
   have c1 : ¬ (((data == .sym (kw "else")) && !(more == .nil)) = true) := by
     intro h; simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', beq_eq_false_iff_ne] at h
     exact hA h
@@ -1969,7 +1969,7 @@ theorem clause_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} 
       have : (data == .sym (kw "else")) = false := by simp [hB.1]
       simp [this, hB.2]
     rw [hcc, hr]
-    exact CEnd.error ht0 hns hx _ _ (by decide) synErr_badForm
+    exact CEnd.error ht0 hns hx _ _ (by decide) synErr_badForm (Nat.le_add_right _ _)
   have c2 : ¬ ((!(data == .sym (kw "else")) && !(data.toList?.isSome)) = true) := by
     intro h
     simp only [Bool.and_eq_true, Bool.not_eq_true', beq_eq_false_iff_ne] at h
@@ -2163,7 +2163,9 @@ theorem clause_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} 
     rw [startBody_bad hnp] at hcc
     refine ⟨1, _, hreach1, ?_⟩
     rw [hcc, hrE _ (expandBody_other _ _ (fun a d e => hsp ⟨a, d, e⟩))]
-    exact CEnd.error ht0 hns X5' _ _ (by decide) synErr_badForm
+    refine CEnd.error ht0 hns X5' _ _ (by decide) synErr_badForm ?_
+    have : room W5' = room W2 := by rw [e5', e5, e4, e3]; rfl
+    have := N1.room; have := N2.room; omega
   obtain ⟨a, rest, rfl⟩ := hsp
   have hp5 : isPair W5'.heap (fb W.heap (fa W.heap wl)) = true := by
     rw [e5']; show isPair W5.heap _ = true
@@ -2461,15 +2463,15 @@ theorem clause_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} 
   have hEm0 : XExt m0 Y := hYx
   rcases hwe.out with ⟨hst, hlt⟩ |
       ⟨es, p, hres, hxW', hmode', hk', hv', htop', hroom', hag', hch', hnd', hsub'⟩ |
-      ⟨err, hres, hst', hag', hsyn'⟩
+      ⟨err, hres, hroomE, hag', hsyn'⟩
   · exact ⟨1 + n1, W', hreach9.trans hr1, hwe.inv, hYx.regs.trans hwe.regs,
       le_trans hYx.top hwe.top_le, hwe.noSyms, hYx.plain_trans hwe.plain,
       Or.inl ⟨hst, by rw [hroom9, hwc, hdcs]; omega⟩⟩
   rotate_left
   · refine ⟨1 + n1, W', hreach9.trans hr1, hwe.inv, hYx.regs.trans hwe.regs,
       le_trans hYx.top hwe.top_le, hwe.noSyms, hYx.plain_trans hwe.plain,
-      Or.inr (Or.inr ⟨err, hrE _ ((expandBody_list _ a rest).1 _ hres), hst', fun j hj => ?_,
-        hsyn'⟩)⟩
+      Or.inr (Or.inr ⟨err, hrE _ ((expandBody_list _ a rest).1 _ hres),
+        by rw [hroom9, hwc, hdcs]; omega, fun j hj => ?_, hsyn'⟩)⟩
     rw [hag' j (hYx.used hj), hYx.agree j hj]
   -- the token of the body's end returns to the frame `X_CASEWALK`
   have hxW0 : XExt m0 W' := hYx.trans hxW'
@@ -2493,6 +2495,7 @@ theorem clause_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} 
     refine ⟨1 + n1 + 1, _, (hreach9.trans hr1).trans hreachW', ?_⟩
     rw [hrE _ ((expandBody_list _ a rest).2.1 _ hres)]
     exact CEnd.error ht0 hns hxW0 _ _ (by decide) synErr_badForm
+      (by rw [hroom9, hwc, hdcs]; omega)
   | true =>
   have hv : ¬ ((W'.val == LISTIMPROPER) = true) := by rw [hv']; decide
   rw [hret, ite_eq_right hv] at hreachW'
@@ -2544,10 +2547,11 @@ theorem clause_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} 
   have htopW'' := hce.top_le
   rcases hce.out with ⟨hst2, hlt2⟩ |
       ⟨ts', body', hres2, hx'', hm'', hk'', hv'', htop'', hroom'', hag'',
-      hkL'', haL'', hch'', hw''⟩ | ⟨err, hres2, hst2, hag2, hsyn2⟩
+      hkL'', haL'', hch'', hw''⟩ | ⟨err, hres2, hroomE2, hag2, hsyn2⟩
   · exact Or.inl ⟨hst2, by rw [hroom9, hwc, hdcs]; rw [hroomX'] at hlt2; omega⟩
   rotate_left
-  · exact Or.inr (Or.inr ⟨err, hrE2 cs l hbody err hres2, hst2, hag2, hsyn2⟩)
+  · refine Or.inr (Or.inr ⟨err, hrE2 cs l hbody err hres2, ?_, hag2, hsyn2⟩)
+    rw [hroom9, hwc, hdcs]; rw [hroomX'] at hroomE2; omega
   obtain ⟨body, hres3⟩ := hrOk cs l hbody ts' body' hres2
   -- the cell `L` and the thunk
   have hX'used : ∀ j, Used W'.heap W'.top.toNat j → Used X'.heap X'.top.toNat j :=
@@ -2682,6 +2686,7 @@ theorem clause_walk {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat}
       · rw [hcc, expandCase_other _ _ (by simp)
           (fun d s m e => by cases e; exact hcp ⟨d, s, rfl⟩)]
         exact CEnd.error hs0.t0_pos hs0.noSyms hx _ _ (by decide) synErr_badForm
+          (Nat.le_add_right _ _)
   | nil =>
     intro i W L wl hN hlen hc
     have hx := hc.ext
@@ -2715,6 +2720,7 @@ theorem clause_walk {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat}
         (noGc_of hc.mode (by decide) (by decide) (by decide))
     · rw [hcc, expandCase_other _ _ (by simp) (by simp)]
       exact CEnd.error hs0.t0_pos hs0.noSyms hx _ _ (by decide) synErr_badForm
+        (Nat.le_add_right _ _)
 
 /-! ## The end of the form -/
 
@@ -3100,14 +3106,15 @@ theorem case_key {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
   have hreach : ReachOff names src (1 + n2) M' MW := hreach1.trans hr2
   rcases hce.out with ⟨hst, hlt⟩ |
       ⟨ts, body, hres, hxW, hmW, hkW, hvW, htopW, hroomW, hagW, -, -,
-      hth, hwT⟩ | ⟨err, hres, hst, hagE, hsyn⟩
+      hth, hwT⟩ | ⟨err, hres, hroomE, hagE, hsyn⟩
   · exact ⟨1 + n2, MW, hreach, ⟨hce.inv, hce.regs, hce.top_le, hce.noSyms, hce.plain,
       Or.inl ⟨hst, by rw [hcostF]; unfold expCost at hroom'; omega⟩⟩,
       fun _ _ h0 => absurd (hst.symm.trans h0) (by decide)⟩
   rotate_left
   · refine ⟨1 + n2, MW, hreach, ⟨hce.inv, hce.regs, hce.top_le, hce.noSyms, hce.plain,
-      Or.inr (Or.inr ⟨err, ?_, hst, hagE, hsyn⟩)⟩, fun _ he _ => ?_⟩
+      Or.inr (Or.inr ⟨err, ?_, ?_, hagE, hsyn⟩)⟩, fun _ he _ => ?_⟩
     · rw [caseRef_main hne hdup, hkey, hres]
+    · rw [hcostF]; unfold expCost at hroom'; omega
     · rw [caseRef_main hne hdup, hkey, hres] at he; cases he
   -- the end of the form
   have hfF : Used MF.heap MF.top.toNat f := by
@@ -3225,8 +3232,8 @@ theorem case_run {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     have hr : caseRef (.pair key clauses) = .error (.badForm (kw "case")) := by
       unfold caseRef; dsimp only; rw [ite_eq_left (by simp [hne])]
     rw [hr]
-    exact ⟨0, _, .refl _, XEnd.error ht0 hns hx1 _ _ (by decide) synErr_badForm,
-      fun _ he _ => by cases he⟩
+    exact ⟨0, _, .refl _, XEnd.error ht0 hns hx1 _ _ (by decide) synErr_badForm
+      (Nat.le_add_right _ _), fun _ he _ => by cases he⟩
   have h1 : ¬ ((fb m1.heap (fb m1.heap m1.x) == NILV) = true) := by
     rw [beq_iff_eq]; intro h; exact hne (hclw.eq_nil.mp h)
   rw [ite_eq_right h1]
@@ -3239,7 +3246,8 @@ theorem case_run {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     have hr : caseRef (.pair key clauses) = .error .duplicateDatum := by
       unfold caseRef; dsimp only; rw [ite_eq_right (by simp [hne]), ite_eq_left hdup]
     rw [hr]
-    exact ⟨0, _, .refl _, XEnd.error ht0 hns hx1 _ _ (by decide) rfl, fun _ he _ => by cases he⟩
+    exact ⟨0, _, .refl _, XEnd.error ht0 hns hx1 _ _ (by decide) rfl (Nat.le_add_right _ _),
+      fun _ he _ => by cases he⟩
   have hdup' : Demos.Scheme.Semantics.hasDupAtom (Demos.Scheme.Semantics.atomsOf
       (Demos.Scheme.Semantics.caseData clauses)) = false := by simpa using hdup
   rw [hdupE, ite_eq_right hdup]
@@ -3330,7 +3338,7 @@ theorem case_run {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
   obtain ⟨n1, M', hr1, he, hl⟩ := IH key hksz names src t0 tc MC σ _ hsC
     (modeResult_expand hmC key)
   rcases he.out with ⟨hst, hlt⟩ | ⟨e, hres, hst, hmode', hk', hroom', hag', hkinds', hcode'⟩ |
-      ⟨err, hres, hst, hag', hsyn⟩
+      ⟨err, hres, hroomE, hag', hsyn⟩
   · exact ⟨n1, M', hr1, ⟨he.inv, XC.regs.trans he.regs, le_trans XC.top he.top_le, he.noSyms,
       XC.plain_trans he.plain, Or.inl ⟨hst, by rw [hcostF]; unfold expCost at hlt; omega⟩⟩,
       fun _ _ h0 => absurd (hst.symm.trans h0) (by decide)⟩
@@ -3342,9 +3350,10 @@ theorem case_run {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
       hdup' XC hkC hfC hhC hfC' hhC' hroomC hres hmode' hk' hx' he.top_le hag' hroom' hcode' hlk
     exact ⟨n1 + n2, m'', hr1.trans hr2, hend, hlit⟩
   · refine ⟨n1, M', hr1, ⟨he.inv, XC.regs.trans he.regs, le_trans XC.top he.top_le, he.noSyms,
-      XC.plain_trans he.plain, Or.inr (Or.inr ⟨err, ?_, hst, fun i hi => ?_, hsyn⟩)⟩,
+      XC.plain_trans he.plain, Or.inr (Or.inr ⟨err, ?_, ?_, fun i hi => ?_, hsyn⟩)⟩,
       fun _ he' _ => ?_⟩
     · rw [caseRef_main hne hdup', hres]
+    · rw [hcostF]; unfold expCost at hroomE; omega
     · rw [hag' i (XC.used hi), XC.agree i hi]
     · rw [caseRef_main hne hdup', hres] at he'; cases he'
 
@@ -3390,6 +3399,6 @@ theorem formSpec_case : FormSpec (kw "case") := by
       | _ => rfl
     rw [expandCase_eq, ite_eq_right hnp, hr]
     exact ⟨0, _, .refl _, XEnd.error hs1.t0_pos hs1.noSyms (XExt.refl hs1.inv hs1.live) _ _
-      (by decide) synErr_badForm, fun _ he _ => by cases he⟩
+      (by decide) synErr_badForm (Nat.le_add_right _ _), fun _ he _ => by cases he⟩
 
 end Demos.Scheme.Refinement

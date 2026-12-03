@@ -302,7 +302,8 @@ theorem spent_startList {t0 : Nat} {m M : Machine} (hs : Spent t0 m M) (cell l :
 theorem spent_startBody {t0 : Nat} {m M : Machine} (hs : Spent t0 m M) (lam body kw : UInt64) :
     Spent t0 m (startBody M lam body kw) := by
   unfold startBody
-  exact Spent.ite (fun _ => spent_startList ((hs.node _ _ _ _).setC _ _) _ _) (fun _ => hs.fail _ _)
+  exact Spent.ite (fun _ => spent_startList ((hs.node _ _ _ _).setC _ _) _ _)
+    (fun _ => hs.syntaxError _ _)
 
 theorem spent_argsStep {t0 : Nat} {m M : Machine} (hs : Spent t0 m M) (app wl : UInt64)
     (g envf : Machine → UInt64) : Spent t0 m (argsStep M app wl g envf) := by
@@ -410,10 +411,11 @@ theorem error_end {t0 tc : Nat} {m M : Machine} {σ : List Var} {cost : Nat} {er
     {U : Nat → Prop} (ht0 : 1 ≤ t0)
     (hns : ∀ i, t0 ≤ i → i < m.top.toNat → kindByte (m.heap[i]!).kind ≠ K_SYMBOL)
     (hx : XExt m M) (entry detail : UInt64) (hne : S_SYNTAX + entry ≠ 0)
-    (he : SynErr M.heap M.top.toNat (S_SYNTAX + entry) detail err) :
+    (he : SynErr M.heap M.top.toNat (S_SYNTAX + entry) detail err)
+    (hroom : room m ≤ room M + cost) :
     XEnd t0 tc m (syntaxError M entry detail) σ cost (.error err) ∧
       LitsEnd (.error err) (syntaxError M entry detail) U :=
-  ⟨XEnd.error ht0 hns hx entry detail hne he, LitsEnd.error⟩
+  ⟨XEnd.error ht0 hns hx entry detail hne he hroom, LitsEnd.error⟩
 
 /-! ## The representations of the parts of a pair -/
 
@@ -514,7 +516,7 @@ theorem form_error {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc : Nat} {m
   ⟨1, _, reach_expand names src hs.live hmode, by
     rw [hstep]
     exact error_end hs.t0_pos hs.noSyms (ext_loc (XExt.refl hs.inv hs.live) L) entry detail hne
-      he⟩
+      he (Nat.le_add_right _ _)⟩
 
 /-! ## The reference's forms -/
 
@@ -1059,7 +1061,7 @@ theorem walk_bind {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {
   have hAr := A.room
   rcases hwe.out with ⟨hst, hlt⟩ |
       ⟨es, p, hres, hx', hm', hk', hv', htop', hroom', hun', hch', hnd', hsub'⟩ |
-      ⟨err, hres, hst, hag', hsyn⟩
+      ⟨err, hres, hroom', hag', hsyn⟩
   · exact ⟨n, W', hr, ⟨hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms, hwe.plain,
       Or.inl ⟨hst, by omega⟩⟩, LitsEnd.of_fail (by rw [hst]; decide)⟩
   · have hagW : ∀ i, Used M.heap M.top.toNat i → i ≠ c → W'.heap[i]! = M.heap[i]! := by
@@ -1077,7 +1079,7 @@ theorem walk_bind {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {
     exact ⟨n + n2, m', hr.trans hr2, he2⟩
   · rw [herr err hres]
     exact ⟨n, W', hr, ⟨hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms, hwe.plain,
-      Or.inr (Or.inr ⟨err, rfl, hst, hag', hsyn⟩)⟩, LitsEnd.error⟩
+      Or.inr (Or.inr ⟨err, rfl, by omega, hag', hsyn⟩)⟩, LitsEnd.error⟩
 
 /-- A subexpansion of the datum `d` from `M` in mode `EXPAND`, sequenced with the owner's
 continuation from its code and the literals of that code. -/
@@ -1103,7 +1105,7 @@ theorem sub_bind {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
   obtain ⟨n1, M', hr1, he1, hl1⟩ := IH d hN names src t0 tc M σ _ hstart
     (modeResult_expand hmode d)
   obtain ⟨n2, m'', hr2, he2⟩ := XEnd.bindWith (names := names) (src := src) hx he1 hcost herr
-    LitsEnd.of_fail fun e h1 h2 h3 h4 h5 h6 h7 h8 =>
+    LitsEnd.of_fail (fun _ h => h ▸ LitsEnd.error) fun e h1 h2 h3 h4 h5 h6 h7 h8 =>
       hok e M' h1 h2 h3 h4 h5 h6 he1.top_le h7 h8 (hl1 e h1 h2)
   exact ⟨n1 + n2, m'', hr1.trans hr2, he2⟩
 
@@ -1273,6 +1275,7 @@ theorem args_end {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
       rw [ite_eq_left hc, hres_err .improper (by rw [args_ok hres]; rfl)]
       refine stop ?_
       exact error_end (err := .improper) ht0 hns (ext_loc hxW L') M_IMPROPER 0 (by decide) rfl
+        (show room m ≤ room W' + cost by simp only [datumCost] at hcost; omega)
     | true =>
       have hc : (W'.val == LISTIMPROPER) = false := by rw [hvW]; rfl
       rw [ite_eq_right (by rw [hc]; decide), hres_ok es (by rw [args_ok hres]; rfl)]
@@ -1319,6 +1322,10 @@ theorem args_end {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     simp only [expanded, beq_self_eq_true, ↓reduceIte]
     refine stop ?_
     exact error_end (err := .improper) ht0 hns (ext_loc hxE L') M_IMPROPER 0 (by decide) rfl
+      (by
+        have e : ∀ M : Machine, room { expanded M LISTIMPROPER with loc := L' } = room M :=
+          fun _ => rfl
+        rw [e]; omega)
 
 /-! ## Atoms -/
 
@@ -1359,7 +1366,7 @@ theorem atom_sym {t0 tc : Nat} {m : Machine} {s : Sym} {σ : List Var} {U : Nat 
     have hex : Demos.Scheme.Semantics.expand (.sym s) = .error (.keyword s) := by
       simp [Demos.Scheme.Semantics.expand, hkey]
     rw [hex]
-    exact error_end hs.t0_pos hs.noSyms hx0 _ _ (by decide) ⟨rfl, rfl⟩
+    exact error_end hs.t0_pos hs.noSyms hx0 _ _ (by decide) ⟨rfl, rfl⟩ (Nat.le_add_right _ _)
   · have hkf : Demos.Scheme.Semantics.isKeyword s = false := by simpa using hkey
     have hz : (kwCode s != 0) = false := by simp [(kwCode_eq_zero s).mpr hkf]
     have hex : Demos.Scheme.Semantics.expand (.sym s) = .ok (.var (.id s)) := by
@@ -1410,14 +1417,14 @@ theorem xspec_atom (d : Datum) (hd : ∀ a b, d ≠ .pair a b) : XSpecMode EXPAN
       unfold expandStep
       simp [datumKind, K_SYMBOL, K_PAIR, isKind_datum hdat, isPair_datum hdat, hn]
     rw [this]
-    exact XApp.error_end hs.t0_pos hs.noSyms hx0 _ _ (by decide) rfl
+    exact XApp.error_end hs.t0_pos hs.noSyms hx0 _ _ (by decide) rfl (Nat.le_add_right _ _)
   | vec e =>
     have hn : (m.x == NILV) = false := XApp.nil_false hdat (by simp)
     have : expandStep m = syntaxError m M_VECTOR 0 := by
       unfold expandStep
       simp [datumKind, K_SYMBOL, K_PAIR, K_VECTOR, isKind_datum hdat, isPair_datum hdat, hn]
     rw [this]
-    exact XApp.error_end hs.t0_pos hs.noSyms hx0 _ _ (by decide) rfl
+    exact XApp.error_end hs.t0_pos hs.noSyms hx0 _ _ (by decide) rfl (Nat.le_add_right _ _)
   | sym s => exact XApp.atom_sym hs hdat
   | bool b =>
     exact XApp.atom_const hs hdat (by simp [datumKind, K_SYMBOL]) (by simp [datumKind, K_PAIR])
@@ -1553,6 +1560,7 @@ theorem formSpec_quote : FormSpec (kw "quote") := by
     dsimp only
     rw [ite_eq_right (by rw [hc]; decide)]
     exact XApp.error_end hs.t0_pos hs.noSyms hx1 _ _ (by decide) ⟨rfl, by decide +kernel⟩
+      (Nat.le_add_right _ _)
 
 /-! ## Calls -/
 
@@ -1912,7 +1920,7 @@ theorem formSpec_if : FormSpec (kw "if") := by
     rw [ite_eq_right (by rw [hc3]; decide), ite_eq_left hc2]
     refine XApp.stop ?_
     exact XApp.error_end (err := .unsupported (kw "if")) ht0 hns hx1 _ _ (by decide)
-      ⟨rfl, by decide +kernel⟩
+      ⟨rfl, by decide +kernel⟩ (Nat.le_add_right _ _)
   · rename_i h1 h2
     obtain ⟨hc3, hc2⟩ := XApp.if_bad hrest h1 h2
     rw [hstep]
@@ -1921,7 +1929,7 @@ theorem formSpec_if : FormSpec (kw "if") := by
     rw [ite_eq_right (by rw [hc3]; decide), ite_eq_right (by rw [hc2]; decide)]
     refine XApp.stop ?_
     exact XApp.error_end (err := .badForm (kw "if")) ht0 hns hx1 _ _ (by decide)
-      ⟨rfl, by decide +kernel⟩
+      ⟨rfl, by decide +kernel⟩ (Nat.le_add_right _ _)
 
 /-! ## `set!` -/
 
@@ -1962,6 +1970,7 @@ theorem formSpec_set : FormSpec (kw "set!") := by
     · rw [ite_eq_left (by simp [kwCode_keyword hkx]), ite_eq_left hkx]
       refine XApp.stop ?_
       exact XApp.error_end (err := .keyword x) ht0 hns hx1 _ _ (by decide) ⟨rfl, rfl⟩
+        (Nat.le_add_right _ _)
     have hkf : Demos.Scheme.Semantics.isKeyword x = false := by simpa using hkx
     rw [ite_eq_right (show ¬ ((kwCode x != 0) = true) by simp [(kwCode_eq_zero x).mpr hkf]),
       ite_eq_right (show ¬ (Demos.Scheme.Semantics.isKeyword x = true) by simp [hkf])]
@@ -2081,7 +2090,7 @@ theorem formSpec_set : FormSpec (kw "set!") := by
     rw [ite_eq_right (by rw [XApp.set_bad hrest hb]; decide)]
     refine XApp.stop ?_
     exact XApp.error_end (err := .badForm (kw "set!")) ht0 hns hx1 _ _ (by decide)
-      ⟨rfl, by decide +kernel⟩
+      ⟨rfl, by decide +kernel⟩ (Nat.le_add_right _ _)
 
 /-! ## `begin` -/
 
@@ -2150,7 +2159,7 @@ theorem formSpec_begin : FormSpec (kw "begin") := by
     rw [hR]
     refine XApp.stop ?_
     exact XApp.error_end (err := .badForm (kw "begin")) ht0 hns A3.ext _ _ (by decide)
-      ⟨rfl, by decide +kernel⟩
+      ⟨rfl, by decide +kernel⟩ (by omega)
   obtain ⟨a, b, rfl⟩ := hpr
   have hp3 := (XApp.pair_parts hrest3).1
   have hsb : startBody M3 (ref lam) (fb m.heap m.x) KW_BEGIN =
@@ -2229,7 +2238,7 @@ theorem formSpec_begin : FormSpec (kw "begin") := by
     rw [hR]
     refine XApp.stop ?_
     exact XApp.error_end (err := .badForm (kw "begin")) ht0 hns (XApp.ext_loc hxW L') _ _
-      (by decide) ⟨rfl, by decide +kernel⟩
+      (by decide) ⟨rfl, by decide +kernel⟩ (show room m ≤ room W' + _ by omega)
   | true =>
     have hc : (W'.val == LISTIMPROPER) = false := by rw [hvW]; rfl
     rw [ite_eq_right (by rw [hc]; decide)]

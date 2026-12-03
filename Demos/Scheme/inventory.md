@@ -25,7 +25,7 @@ A status of *implemented and tested* marks a feature of milestones 1 and 2, or a
 | `(quasiquote template)`, `` `template ``, with `unquote`, `unquote-splicing`, nesting, and vector templates | §4.2.6, §7.1.4 | Implemented and tested | `qq` | `expandQQ` | `quasiquote-capture`, `nested-quasiquote`, `quasiquote-vector`, `quasiquote-double` |
 | Top-level `(define var expression)` | §5.2, §5.2.1 | Implemented and tested | `expandTop`, `Frame.define` | `topExpand`, `returnStep` | `redefinition`, `forward-global`, `define-shorthand` |
 | Top-level `(begin definition …)` | §5.2, §7.1.5 | Implemented and tested | `expandTops`, `allDefinitions` | `allDefinitions`, `topWalk` | `begin-definitions`, `internal-define` |
-| A program: a sequence of commands and definitions | §5.1, §7.1.5 | Implemented and tested | `start`, `prepare`, `Frame.top` | `startEval`, `topRun`, `returnStep` | `toplevel-reentry`, `empty-program` |
+| A program: a sequence of commands and definitions | §5.1, §7.1.5 | Implemented and tested | `start`, `prepare`, `Frame.top` | `prepStart`, `prepNext`, `prepAdd`, `prepError`, `startEval`, `returnStep` | `toplevel-reentry`, `empty-program` |
 
 The forms below are not essential, and the profile omits them.
 

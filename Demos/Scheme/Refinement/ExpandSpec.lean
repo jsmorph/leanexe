@@ -34,11 +34,12 @@ def datumSize : Datum → Nat
   | .vec e => datumSize e + 1
   | _ => 1
 
-/-- The weight of a datum for the cost of its expansion: its constructors, and a vector's list once
-more, since a quasiquoted vector's expansion builds a fresh list of its elements first. -/
+/-- The weight of a datum for the cost of its expansion: its constructors, and a vector's elements
+once more, one pair each, since a quasiquoted vector's expansion builds a fresh list of its elements
+first. -/
 def datumCost : Datum → Nat
   | .pair a d => datumCost a + datumCost d + 1
-  | .vec e => datumCost e + datumSize e + 1
+  | .vec e => datumCost e + listLen e + 1
   | _ => 1
 
 /-- The slots that the expansion of a datum may allocate: 32 for each unit of its weight. -/
@@ -58,6 +59,15 @@ def SynErr (h : Array Slot) (t : Nat) (status detail : UInt64) : SyntaxError →
   | .definition => status = S_SYNTAX + M_DEFINITION
   | .misplaced s => status = S_SYNTAX + M_MISPLACED ∧ detail = kwCode s
   | .template => status = S_SYNTAX + M_TEMPLATE
+
+/-- The end of an expansion at the syntax error `err`.  In modes 0 and 1 the error is the outcome,
+with its status and its irritant `detail`.  In mode 2, where the expansion prepares a datum of the
+program before the evaluation, the run goes on: the status stays 0, the mode is `PREPERR`, and the
+error's status lies in `val` and its irritant in `detail`. -/
+def SynEnd (m' : Machine) (err : SyntaxError) : Prop :=
+  (m'.runMode ≠ 2 ∧ m'.status ≠ 0 ∧ SynErr m'.heap m'.top.toNat m'.status m'.detail err) ∨
+    (m'.runMode = 2 ∧ m'.status = 0 ∧ m'.mode = PREPERR ∧
+      SynErr m'.heap m'.top.toNat m'.val m'.detail err)
 
 /-- The start of an expansion of the datum `d` in the scope `σ`.  Below `t0`, the end of the
 program's text, lie the program's symbols; from `t0` to `top` the arena holds no symbol.  The
@@ -85,8 +95,9 @@ def ExpRegs (m m' : Machine) : Prop :=
 /-- The end of an expansion from `m` with the reference result `r`.  Every slot in use at the
 start is unchanged unless the run ran out of space: after a failed allocation the rest of the step
 may write through a stale word, and the outcome *out of space* reads no slot.  The slots that the
-expansion allocates are no symbols, strings, vectors, or chunks, and it allocates at most `cost`
-slots: out of space only when fewer than `cost` slots are free at the start (`room`). -/
+expansion allocates are no symbols, strings, vectors, or chunks.  The run is out of space only when
+fewer than `cost` slots are free at the start (`room`), and at every other end it has allocated at
+most `cost` slots. -/
 structure ExpEnd (t0 : Nat) (m m' : Machine) (σ : List Var) (cost : Nat)
     (r : Except SyntaxError Expr) : Prop where
   inv : Inv m'
@@ -101,9 +112,8 @@ structure ExpEnd (t0 : Nat) (m m' : Machine) (σ : List Var) (cost : Nat)
       room m ≤ room m' + cost ∧
       (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
       CodeRep m'.heap m.top.toNat (NewIn m m') (ExpConst m'.heap m.top.toNat) σ m'.val e) ∨
-    (∃ err, r = .error err ∧ m'.status ≠ 0 ∧
-      (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
-      SynErr m'.heap m'.top.toNat m'.status m'.detail err)
+    (∃ err, r = .error err ∧ room m ≤ room m' + cost ∧
+      (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧ SynEnd m' err)
 
 /-- The expansions that a mode starts: `expand` in `EXPAND`, the rules of `or`, `and`, and `cond`
 in their modes, and `qq` at the depth `nargs` in `EXP_QQ`. -/
@@ -126,10 +136,11 @@ def ExpanderSpec : Prop :=
     ∃ n m', ReachOff names src n m m' ∧ ExpEnd t0 m m' σ (expCost d) r ∧
       ∀ e, r = .ok e → m'.status = 0 → LitsIn m'.heap m'.val e (FootIn m.heap m.x d)
 
-/-- The end of the expansion of a top-level datum: out of space, a syntax error, or the mode
-`TOPCODE` above the same frame chain with the chain of the datum's top-level forms in `val`.  The
-slots that the expansion allocates are no symbols, strings, vectors, or chunks, and it allocates at
-most `cost` slots. -/
+/-- The end of the expansion of a top-level datum: out of space, a syntax error (`SynEnd`), or the
+mode `TOPCODE` above the same frame chain with the chain of the datum's top-level forms in `val`.
+The slots that the expansion allocates are no symbols, strings, vectors, or chunks.  The run is out
+of space only when fewer than `cost` slots are free at the start, and at every other end it has
+allocated at most `cost` slots. -/
 structure TopEnd (t0 : Nat) (m m' : Machine) (cost : Nat)
     (r : Except SyntaxError (List TopForm)) : Prop where
   inv : Inv m'
@@ -143,9 +154,8 @@ structure TopEnd (t0 : Nat) (m m' : Machine) (cost : Nat)
       room m ≤ room m' + cost ∧
       (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
       TopChainRep m'.heap m.top.toNat (NewIn m m') (ExpConst m'.heap m.top.toNat) m'.val fs) ∨
-    (∃ err, r = .error err ∧ m'.status ≠ 0 ∧
-      (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
-      SynErr m'.heap m'.top.toNat m'.status m'.detail err)
+    (∃ err, r = .error err ∧ room m ≤ room m' + cost ∧
+      (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧ SynEnd m' err)
 
 /-- The slots that the expansion of a top-level datum may allocate: those of its expansion as an
 expression, the frame and the chain cell of an expression, and the pairs that `allDefinitions`
@@ -154,7 +164,7 @@ definition. -/
 def topCost (d : Datum) : Nat := expCost d + datumSize d + 2
 
 /-- The main statement of part R2 for the top level: `topExpand` on a datum's word, the call that
-`returnStep` makes at a frame `E_TOP` and `topExpandNext` makes in mode 1, reaches the end that
+`prepNext` makes in mode 2 and `topExpandNext` makes in mode 1, reaches the end that
 `expandTop` gives, through steps of `ReachOff`.  The registers other than those of the expander
 keep their values.  The frame on top is `NONE` or a slot in use that is no walk of a `begin` of
 definitions, as in every run.  The literals of the forms' code take disjoint slots of the datum's

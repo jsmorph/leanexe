@@ -296,7 +296,6 @@ public import Demos.Scheme.Refinement.RefReach
 public import Demos.Scheme.Refinement.Render
 public import Demos.Scheme.Refinement.RenderRef
 public import Demos.Scheme.Refinement.Rep
-public import Demos.Scheme.Refinement.Restrict
 public import Demos.Scheme.Refinement.RunSpec
 public import Demos.Scheme.Refinement.Space
 public import Demos.Scheme.Refinement.SpaceBound

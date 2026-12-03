@@ -66,7 +66,8 @@ def PlainFrom (m m' : Machine) : Prop :=
     XPlain (kindByte (m'.heap[i]!).kind)
 
 /-- The end of an expansion with the constants below `tc`.  Every slot in use at the end that the
-expansion allocated or whose kind changed is plain. -/
+expansion allocated or whose kind changed is plain.  The run is out of space only when fewer than
+`cost` slots are free at the start, and at every other end it has allocated at most `cost` slots. -/
 structure XEnd (t0 tc : Nat) (m m' : Machine) (σ : List Var) (cost : Nat)
     (r : Except SyntaxError Expr) : Prop where
   inv : Inv m'
@@ -79,9 +80,8 @@ structure XEnd (t0 tc : Nat) (m m' : Machine) (σ : List Var) (cost : Nat)
       room m ≤ room m' + cost ∧ (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
       (∀ i, NewIn m m' i → NewKind (m'.heap[i]!).kind) ∧
       CodeRep m'.heap m.top.toNat (NewIn m m') (ExpConst m'.heap tc) σ m'.val e) ∨
-    (∃ err, r = .error err ∧ m'.status ≠ 0 ∧
-      (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
-      SynErr m'.heap m'.top.toNat m'.status m'.detail err)
+    (∃ err, r = .error err ∧ room m ≤ room m' + cost ∧
+      (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧ SynEnd m' err)
 
 /-- The generalized statement for one datum, with the literals of the code on disjoint slots of the
 datum's representation. -/
@@ -490,6 +490,13 @@ theorem alloc (hs : Spent t0 m M) (kind a b c d : UInt64) :
 theorem fail (hs : Spent t0 m M) (st d : UInt64) : Spent t0 m (Machine.fail M st d) := by
   rw [fail_of_status (by rw [hs.status]; decide)]; exact hs
 
+/-- A syntax error after a failed allocation keeps the outcome *out of space*, in every mode. -/
+theorem syntaxError (hs : Spent t0 m M) (entry d : UInt64) :
+    Spent t0 m (Machine.syntaxError M entry d) := by
+  have h0 : (M.status == 0) = false := by rw [hs.status]; decide
+  simp only [Machine.syntaxError, h0, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+  exact hs.fail _ _
+
 theorem upd (hs : Spent t0 m M) (x env val nargs mode k : UInt64) :
     Spent t0 m { M with x := x, env := env, val := val, nargs := nargs, mode := mode, k := k } :=
   ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl, hs.regs.trans rfl, hs.top_le, hs.noSyms, hs.plain,
@@ -587,38 +594,38 @@ theorem XEnd.bind {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc : Nat} {m 
       ∃ n m'', ReachOff names src n M' m'' ∧ XEnd t0 tc m m'' σ cost R) :
     ∃ n m'', ReachOff names src n M' m'' ∧ XEnd t0 tc m m'' σ cost R := by
   rcases he.out with ⟨hst, hlt⟩ | ⟨e, hr, hst, hmode, hk, hroom, hag, hkinds, hcode⟩ |
-      ⟨err, hr, hst, hag, hsyn⟩
+      ⟨err, hr, hroom, hag, hsyn⟩
   · exact ⟨0, M', .refl _, he.inv, hx.regs.trans he.regs, le_trans hx.top he.top_le,
       he.noSyms, hx.plain_trans he.plain, Or.inl ⟨hst, by omega⟩⟩
   · exact hok e hr hst hmode hk
       (hx.trans ⟨he.inv, hst, he.top_le, hag, hkinds, he.regs⟩) hag hroom hcode
   · refine ⟨0, M', .refl _, he.inv, hx.regs.trans he.regs, le_trans hx.top he.top_le,
-      he.noSyms, hx.plain_trans he.plain, Or.inr (Or.inr ⟨err, herr err hr, hst, fun i hi => ?_,
-        hsyn⟩)⟩
+      he.noSyms, hx.plain_trans he.plain, Or.inr (Or.inr ⟨err, herr err hr, by omega,
+        fun i hi => ?_, hsyn⟩)⟩
     rw [hag i (hx.used hi), hx.agree i hi]
 
-/-- `XEnd.bind` with a clause `Q` of the owner's end that holds of every end whose status is not
-0, such as the literals' clause of `XSpec`. -/
+/-- `XEnd.bind` with a clause `Q` of the owner's end that holds when the status is not 0 and when
+the owner's result is an error, such as the literals' clause of `XSpec`. -/
 theorem XEnd.bindWith {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc : Nat}
     {m M M' : Machine} {σ σ' : List Var} {c cost : Nat} {r R : Except SyntaxError Expr}
     {Q : Machine → Prop} (hx : XExt m M) (he : XEnd t0 tc M M' σ' c r)
     (hc : room m + c ≤ room M + cost) (herr : ∀ err, r = .error err → R = .error err)
-    (hQ : M'.status ≠ 0 → Q M')
+    (hQ : M'.status ≠ 0 → Q M') (hQe : ∀ err, R = .error err → Q M')
     (hok : ∀ e, r = .ok e → M'.status = 0 → M'.mode = EXPANDED → M'.k = M.k → XExt m M' →
       (∀ i, Used M.heap M.top.toNat i → M'.heap[i]! = M.heap[i]!) → room M ≤ room M' + c →
       CodeRep M'.heap M.top.toNat (NewIn M M') (ExpConst M'.heap tc) σ' M'.val e →
       ∃ n m'', ReachOff names src n M' m'' ∧ XEnd t0 tc m m'' σ cost R ∧ Q m'') :
     ∃ n m'', ReachOff names src n M' m'' ∧ XEnd t0 tc m m'' σ cost R ∧ Q m'' := by
   rcases he.out with ⟨hst, hlt⟩ | ⟨e, hr, hst, hmode, hk, hroom, hag, hkinds, hcode⟩ |
-      ⟨err, hr, hst, hag, hsyn⟩
+      ⟨err, hr, hroom, hag, hsyn⟩
   · exact ⟨0, M', .refl _, ⟨he.inv, hx.regs.trans he.regs, le_trans hx.top he.top_le,
       he.noSyms, hx.plain_trans he.plain, Or.inl ⟨hst, by omega⟩⟩,
       hQ (by rw [hst]; decide)⟩
   · exact hok e hr hst hmode hk
       (hx.trans ⟨he.inv, hst, he.top_le, hag, hkinds, he.regs⟩) hag hroom hcode
   · refine ⟨0, M', .refl _, ⟨he.inv, hx.regs.trans he.regs, le_trans hx.top he.top_le,
-      he.noSyms, hx.plain_trans he.plain, Or.inr (Or.inr ⟨err, herr err hr, hst, fun i hi => ?_,
-        hsyn⟩)⟩, hQ hst⟩
+      he.noSyms, hx.plain_trans he.plain, Or.inr (Or.inr ⟨err, herr err hr, by omega,
+        fun i hi => ?_, hsyn⟩)⟩, hQe err (herr err hr)⟩
     rw [hag i (hx.used hi), hx.agree i hi]
 
 /-- The end of an expansion whose last step returns the code `v` above the start's frames. -/
@@ -635,13 +642,14 @@ theorem XEnd.ok {t0 tc : Nat} {m M : Machine} {σ : List Var} {cost : Nat} {e : 
 theorem XEnd.error {t0 tc : Nat} {m M : Machine} {σ : List Var} {cost : Nat} {err : SyntaxError}
     (ht0 : 1 ≤ t0) (hns : ∀ i, t0 ≤ i → i < m.top.toNat → kindByte (m.heap[i]!).kind ≠ K_SYMBOL)
     (hx : XExt m M) (entry detail : UInt64) (hne : S_SYNTAX + entry ≠ 0)
-    (he : SynErr M.heap M.top.toNat (S_SYNTAX + entry) detail err) :
+    (he : SynErr M.heap M.top.toNat (S_SYNTAX + entry) detail err)
+    (hroom : room m ≤ room M + cost) :
     XEnd t0 tc m (syntaxError M entry detail) σ cost (.error err) := by
-  have e : syntaxError M entry detail =
-      { M with status := S_SYNTAX + entry, detail := detail, mode := DONE } := fail_eq hx.live _ _
-  rw [e]
+  obtain ⟨v, st, md, e, hend⟩ := syntaxError_end hx.live entry detail hne he
+  rw [e] at hend ⊢
   exact ⟨hx.inv.of_eq rfl rfl rfl rfl rfl rfl, hx.regs.trans rfl, hx.top,
-    fun i h1 h2 => hx.noSyms ht0 hns i h1 h2, hx.plain, Or.inr (Or.inr ⟨err, rfl, hne, hx.agree, he⟩)⟩
+    fun i h1 h2 => hx.noSyms ht0 hns i h1 h2, hx.plain,
+    Or.inr (Or.inr ⟨err, rfl, hroom, hx.agree, hend⟩)⟩
 
 /-! ## Data -/
 

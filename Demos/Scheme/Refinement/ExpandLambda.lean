@@ -660,7 +660,8 @@ theorem Spent.startList {t0 : Nat} {m M : Machine} (hs : Spent t0 m M) (cell l :
 theorem Spent.startBody {t0 : Nat} {m M : Machine} (hs : Spent t0 m M) (lam body kw : UInt64) :
     Spent t0 m (Demos.Scheme.Machine.startBody M lam body kw) := by
   unfold Demos.Scheme.Machine.startBody
-  exact Spent.ite (fun _ => Spent.startList ((hs.node _ _ _ _).setC _ _) _ _) (fun _ => hs.fail _ _)
+  exact Spent.ite (fun _ => Spent.startList ((hs.node _ _ _ _).setC _ _) _ _)
+    (fun _ => hs.syntaxError _ _)
 
 /-- After a failed allocation, the outcome *out of space* is an end of the expansion, and the
 clause of the literals holds, since the status is not 0. -/
@@ -804,7 +805,8 @@ theorem lamBuild_spec {t0 tc : Nat} {m S : Machine} {σ' : List Var} {env l n fl
     (htree : (footList m.heap wR (.pair F B)).Nodup) :
     let W := lamBuild S env l n flag wF wR
     (Spent t0 m W ∧ room S < 4) ∨
-    ((∀ a b, B ≠ .pair a b) ∧ ∃ M3, XExt m M3 ∧ W = syntaxError M3 M_BADFORM KW_LAMBDA) ∨
+    ((∀ a b, B ≠ .pair a b) ∧
+      ∃ M3, XExt m M3 ∧ W = syntaxError M3 M_BADFORM KW_LAMBDA ∧ room M3 + 2 = room S) ∨
     (∃ a b wb iL fL c f, B = .pair a b ∧ WalkAt tc m W f c (ref fL) wb a b σ' ∧
       LamAt m W wF n flag l iL fL c f ∧ room W + 4 = room S ∧
       List.Sublist (footList W.heap W.x a ++ footList W.heap wb b)
@@ -863,7 +865,7 @@ theorem lamBuild_spec {t0 tc : Nat} {m S : Machine} {σ' : List Var} {env l n fl
   have hBM3 : DatumRep M3.heap tc (m.heap[i1]!).b B := hBd.ext (hx.trans X3') htc
   by_cases hBp : ∃ a b, B = .pair a b
   swap
-  · refine Or.inr (Or.inl ⟨fun a b e => hBp ⟨a, b, e⟩, M3, hx.trans X3', ?_⟩)
+  · refine Or.inr (Or.inl ⟨fun a b e => hBp ⟨a, b, e⟩, M3, hx.trans X3', ?_, by omega⟩)
     have hnp : isPair M3.heap (m.heap[i1]!).b = false := by
       rw [isPair_datum hBM3]
       cases B with
@@ -1079,7 +1081,8 @@ theorem lam_one (names : Array UInt64) (src : LeanExe.Bytes) {t0 tc : Nat} {m : 
       | _ => rfl
     rw [expandLambda_bad (M := { m with loc := L }) hnp,
       expand_bad (fun F B e => hRp ⟨F, B, e⟩)]
-    exact error_end (XEnd.error hs.t0_pos hs.noSyms X1 _ _ (by decide) ⟨rfl, kwCode_lambda.symm⟩)
+    exact error_end (XEnd.error hs.t0_pos hs.noSyms X1 _ _ (by decide) ⟨rfl, kwCode_lambda.symm⟩
+      (Nat.le_add_right _ _))
   obtain ⟨F, B, rfl⟩ := hRp
   obtain ⟨i1, n1, ho1, hk1, hFd, hBd⟩ := hRd.pair_inv
   have hp : isPair m.heap (fb m.heap m.x) = true := by rw [hfb0, isPair_datum hRd]; rfl
@@ -1099,7 +1102,7 @@ theorem lam_one (names : Array UInt64) (src : LeanExe.Bytes) {t0 tc : Nat} {m : 
       (parseFormals m.heap (fa m.heap (fb m.heap m.x))).2.2.1
       (parseFormals m.heap (fa m.heap (fb m.heap m.x))).2.2.2) σ _ _
     rw [hfa]
-    exact XEnd.error hs.t0_pos hs.noSyms X1 _ _ hne' (hsyn _ _)
+    exact XEnd.error hs.t0_pos hs.noSyms X1 _ _ hne' (hsyn _ _) (Nat.le_add_right _ _)
   | ok x =>
     obtain ⟨fs, r⟩ := x
     unfold PRes at hpar; rw [hl] at hpar; simp only [Nat.zero_add] at hpar
@@ -1118,15 +1121,18 @@ theorem lam_one (names : Array UInt64) (src : LeanExe.Bytes) {t0 tc : Nat} {m : 
           hs.t0_pos hs.noSyms htc hxS hkS hscS (show DatumRep m.heap tc (fb m.heap m.x) _ from
             by rw [hfb0]; exact hRd)
           ((footList_cdr_sublist m.heap m.x (.sym (kw "lambda")) _).nodup hs.tree) with
-            ⟨hsp, hlt⟩ | ⟨hnp, M3, hx3, he3⟩ | ⟨a, b, wb, iL, fL, c, f, rfl, hw, hlam, hroom, hsub⟩
+            ⟨hsp, hlt⟩ | ⟨hnp, M3, hx3, he3, hr3⟩ |
+            ⟨a, b, wb, iL, fL, c, f, rfl, hw, hlam, hroom, hsub⟩
       · left
         refine spent_end hsp ?_
         have : room { m with loc := L } = room m := rfl
         unfold expCost; simp only [datumCost]; omega
       · left
         rw [he3, expand_body hl (expandBody_bad _ hnp)]
-        exact error_end
-          (XEnd.error hs.t0_pos hs.noSyms hx3 _ _ (by decide) ⟨rfl, kwCode_lambda.symm⟩)
+        refine error_end
+          (XEnd.error hs.t0_pos hs.noSyms hx3 _ _ (by decide) ⟨rfl, kwCode_lambda.symm⟩ ?_)
+        have : room { m with loc := L } = room m := rfl
+        unfold expCost; simp only [datumCost]; omega
       · right
         refine ⟨F, a, b, fs, r, (m.heap[i1]!).a, wb, iL, fL, c, f,
           countOf (slotAt m.heap m.x).kind, rfl, hl, hFd, hw, hlam, ?_,
@@ -1303,7 +1309,10 @@ theorem lam_two (names : Array UInt64) (src : LeanExe.Bytes) {t0 tc : Nat} {m W 
     have hc : (W'.val == LISTIMPROPER) = true := by rw [hv]; rfl
     simp only [hc, ↓reduceIte]
     rw [expand_body hl (b2 es hres)]
-    exact error_end (XEnd.error hs.t0_pos hs.noSyms X' _ _ (by decide) ⟨rfl, kwCode_lambda.symm⟩)
+    refine error_end
+      (XEnd.error hs.t0_pos hs.noSyms X' _ _ (by decide) ⟨rfl, kwCode_lambda.symm⟩ ?_)
+    show room m ≤ room W' + _
+    unfold expCost; simp only [datumCost]; omega
   | true =>
     have hc : (W'.val == LISTIMPROPER) = false := by rw [hv]; decide
     simp only [hc, Bool.false_eq_true, ↓reduceIte]
@@ -1324,7 +1333,9 @@ theorem lam_two (names : Array UInt64) (src : LeanExe.Bytes) {t0 tc : Nat} {m W 
     · rw [ite_eq_left hlt]
       obtain ⟨v, hv1, hv2⟩ := d1 (by rwa [UInt64.lt_iff_toNat_lt, hTn] at hlt)
       rw [expand_dup hl hbody hv1]
-      exact error_end (XEnd.error hs.t0_pos hs.noSyms X' _ _ (by decide) ⟨rfl, hv2⟩)
+      refine error_end (XEnd.error hs.t0_pos hs.noSyms X' _ _ (by decide) ⟨rfl, hv2⟩ ?_)
+      show room m ≤ room W' + _
+      unfold expCost; simp only [datumCost]; omega
     · rw [ite_eq_right hlt]
       rw [expand_ok hl hbody (d2 (by rw [UInt64.lt_iff_toNat_lt, hTn] at hlt; omega))]
       have hU : Used W'.heap W'.top.toNat iL := used_of hlam.iL_new.2 htop (by rw [hiLW, hlam.node])
@@ -1371,7 +1382,7 @@ theorem formSpec_lambda : FormSpec (kw "lambda") := by
       omega) hw
   rcases hwe.out with ⟨hst, hlt⟩ |
       ⟨es, p, hres, hx', hm', hk', hv', htop', hroom', hun', hch', hnd', hsub'⟩ |
-      ⟨err, hres, hst, hag, hsyn⟩
+      ⟨err, hres, hroomE, hag, hsyn⟩
   · refine ⟨1 + n2, W', hr1.trans hr2, ⟨hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms, hwe.plain,
       Or.inl ⟨hst, ?_⟩⟩, fun _ _ h0 => absurd (hst.symm.trans h0) (by decide)⟩
     unfold expCost; simp only [datumCost]; omega
@@ -1382,8 +1393,9 @@ theorem formSpec_lambda : FormSpec (kw "lambda") := by
   · have he : Demos.Scheme.Semantics.expand (.pair (.sym (kw "lambda")) (.pair F (.pair a b))) =
         .error err := XLam.expand_body hl ((XLam.body_of_list _ b a).1 err hres)
     refine ⟨1 + n2, W', hr1.trans hr2, ⟨hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms, hwe.plain,
-      Or.inr (Or.inr ⟨err, he, hst, hag, hsyn⟩)⟩, fun _ h => ?_⟩
-    rw [he] at h
-    cases h
+      Or.inr (Or.inr ⟨err, he, ?_, hag, hsyn⟩)⟩, fun _ h => ?_⟩
+    · unfold expCost; simp only [datumCost]; omega
+    · rw [he] at h
+      cases h
 
 end Demos.Scheme.Refinement

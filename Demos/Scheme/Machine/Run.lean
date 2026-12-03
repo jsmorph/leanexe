@@ -75,6 +75,39 @@ def topCode (m : Machine) : Machine :=
   let m := pushFrame m V_TOP m.val 0 0
   { m with mode := M1NEXT }
 
+/-- The start of the preparation in mode 2: the walk of the program's pairs from `forms`, whose
+first pair `args` keeps. -/
+def prepStart (m : Machine) : Machine := { m with args := m.forms, mode := PREP }
+
+/-- One step of `PREP`: the expansion of the datum of the pair `forms` at the datum's source
+location, or after the last pair the start of the evaluation. -/
+def prepNext (m : Machine) : Machine :=
+  let p := m.forms
+  if isPair m.heap p then
+    let d := fa m.heap p
+    let l := countOf (slotAt m.heap p).kind
+    topExpand { m with loc := l } d
+  else startEval m
+
+/-- The end of a datum's preparation: the word `v`, the chain of the datum's forms or the node of
+its syntax error, replaces the datum in the pair `forms`, and the walk moves to the next pair. -/
+def prepAdd (m : Machine) (v : UInt64) : Machine :=
+  let p := m.forms
+  let next := fb m.heap p
+  let m := setA m p v
+  { m with forms := next, mode := PREP }
+
+/-- One step of `PREPERR`: the node `C_SYNERR` of the syntax error with the status `val` and the
+irritant `detail`, with the location `loc` in its count, in the datum's place, and without the
+expander's frames.  The node keeps the irritant of a duplicate, a symbol, in its traced field
+`a`. -/
+def prepError (m : Machine) : Machine :=
+  let st := m.val
+  let d := m.detail
+  let sym := if st == S_SYNTAX + M_DUPLICATE then d else NONE
+  let m := allocSlot { m with k := NONE } (mkKind K_CODE C_SYNERR m.loc) sym NONE st d
+  prepAdd m m.val
+
 /-- One step of the machine. -/
 def step (names : Array UInt64) (src : LeanExe.Bytes) (m : Machine) : Machine :=
   let mode := m.mode
@@ -91,8 +124,8 @@ def step (names : Array UInt64) (src : LeanExe.Bytes) (m : Machine) : Machine :=
   else if mode == CASECL then caseClause m
   else if mode == TOPWALK then topWalk m
   else if mode == TOP then
-    if m.runMode == 0 then topStep m else if m.runMode == 1 then topExpandNext m else startEval m
-  else if mode == TOPCODE then if m.runMode == 1 then topCode m else topRun m
+    if m.runMode == 0 then topStep m else if m.runMode == 1 then topExpandNext m else prepStart m
+  else if mode == TOPCODE then if m.runMode == 1 then topCode m else prepAdd m m.val
   else if mode == CONV then convStep m
   else if mode == CONVK then convReturn m
   else if mode == M1NEXT then m1Next m
@@ -103,6 +136,8 @@ def step (names : Array UInt64) (src : LeanExe.Bytes) (m : Machine) : Machine :=
   else if mode == WRITEOUT then Ports.writeOut m
   else if mode == RTOP then replTop m
   else if mode == WAIT || mode == FORMDONE then m
+  else if mode == PREP then prepNext m
+  else if mode == PREPERR then prepError m
   else { m with mode := DONE }
 
 /-- One step of a run: a collection when the phase is `EVAL`, `RETURN`, or `APPLY` and fewer than

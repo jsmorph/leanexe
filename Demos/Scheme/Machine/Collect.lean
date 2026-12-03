@@ -29,8 +29,8 @@ collection be bounded by the objects that the configuration of the reference rea
 | string, vector | b (first chunk) | a, the length |
 | chunk | a (next chunk), and b, c, and d of a vector's chunk | b, c, and d of a string's chunk, the bytes |
 | escape | a (frame chain) | b, c, and d are 0 |
-| code | a of `C_CONST`, `C_GREF`, and `C_IF`; b of `C_LSET`; c of `C_LAMBDA`; a and b of `C_GSET`, `C_GDEF`, `C_APP`, and `C_CHAIN`; none of `C_LREF` | the others: a of `C_LREF` and `C_LSET` (lexical addresses), a and b of `C_LAMBDA` (the number of fixed variables and the rest flag), and fields that the evaluator does not read |
-| frame of the evaluator | a and b of `E_FNV`, `E_GSET`, `E_GDEF`, and `E_TOP`; a and c of `E_LSET`; a, b, and c of `E_FN`, `E_IF`, `E_SEQ`, `E_FOREACH`, `E_TOPX`, and `E_TOPC`; all of `E_ARG` and `E_MAP` | the others: b of `E_LSET` (a lexical address), and fields that the evaluator does not read |
+| code | a of `C_CONST`, `C_GREF`, and `C_IF`; b of `C_LSET`; c of `C_LAMBDA`; a and b of `C_GSET`, `C_GDEF`, `C_APP`, `C_CHAIN`, and `C_SYNERR`; none of `C_LREF` | the others: a of `C_LREF` and `C_LSET` (lexical addresses), a and b of `C_LAMBDA` (the number of fixed variables and the rest flag), c and d of `C_SYNERR` (a status and an irritant, which a's symbol keeps), and fields that the evaluator does not read |
+| frame of the evaluator | a and b of `E_FNV`, `E_GSET`, and `E_GDEF`; a and c of `E_LSET`; a, b, and c of `E_FN`, `E_IF`, `E_SEQ`, `E_FOREACH`, and `E_TOP`; all of `E_ARG` and `E_MAP` | the others: b of `E_LSET` (a lexical address), and fields that the evaluator does not read |
 | other frame | a, b, c, d but the next column's | d of `R_LIST` (the state of a dot), b of `R_BASE` (the session's flag), c of `P_VEC` (an index), c of `X_BEGIN` (a keyword code) |
 | bignum, flonum, port, engine | none | every field |
 
@@ -67,9 +67,8 @@ def tracedFields (w : UInt64) : UInt64 :=
     if sub == R_LIST then 7
     else if sub == R_BASE then 13
     else if sub == E_LSET then 5
-    else if sub == E_FNV || sub == E_GSET || sub == E_GDEF || sub == E_TOP then 3
-    else if sub == E_FN || sub == E_IF || sub == E_SEQ || sub == E_FOREACH || sub == E_TOPX ||
-      sub == E_TOPC then 7
+    else if sub == E_FNV || sub == E_GSET || sub == E_GDEF then 3
+    else if sub == E_FN || sub == E_IF || sub == E_SEQ || sub == E_FOREACH || sub == E_TOP then 7
     else if sub == P_VEC || sub == X_BEGIN then 11
     else 15
   else 0

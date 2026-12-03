@@ -16,7 +16,9 @@ The mode `EXPAND` expands the datum `x` in the scope `env`, the modes `EXP_OR`, 
 at the depth `nargs`, and the walk of `expandCase`, and `EXPANDED` returns the code `val` to the
 frame on top.  A list frame expands a list of expressions into a chain and returns the token
 `LISTDONE`, or `LISTIMPROPER` at a tail that is no list, to the frame below it, which owns the
-list. -/
+list.  In mode 2 the program's data are expanded before the evaluation, as the reference's
+`prepare` expands them: `PREP` expands the datum of the pair `forms`, and the datum's code, or the
+record of its syntax error from `PREPERR`, replaces the datum in the pair. -/
 
 namespace Demos.Scheme.Machine
 
@@ -27,6 +29,8 @@ def EXP_QQ : UInt64 := 14
 def CASECL : UInt64 := 15
 def TOPWALK : UInt64 := 16
 def TOPCODE : UInt64 := 17
+def PREP : UInt64 := 21
+def PREPERR : UInt64 := 22
 
 /-- The tokens that a list frame returns. -/
 def LISTDONE : UInt64 := 6
@@ -68,9 +72,14 @@ def popFrame (m : Machine) : Machine :=
 /-- The code `v` returned to the frame on top. -/
 def expanded (m : Machine) (v : UInt64) : Machine := { m with val := v, mode := EXPANDED }
 
-/-- The syntax error `entry` with the keyword code or symbol `detail`. -/
-@[inline] def syntaxError (m : Machine) (entry detail : UInt64) : Machine :=
-  fail m (S_SYNTAX + entry) detail
+/-- The syntax error `entry` with the keyword code or symbol `detail`: in modes 0 and 1 the outcome,
+and in mode 2, where the expansion prepares a datum of the program before the evaluation, the
+error's record for the datum, with its status in `val` and its irritant in `detail`, which the mode
+`PREPERR` stores in the datum's place. -/
+def syntaxError (m : Machine) (entry detail : UInt64) : Machine :=
+  if m.runMode == 2 && m.status == 0 then
+    { m with val := S_SYNTAX + entry, detail := detail, mode := PREPERR }
+  else fail m (S_SYNTAX + entry) detail
 
 /-- The scope with the key `key` first. -/
 @[inline] def scopeWith (m : Machine) (scope key : UInt64) : Machine :=

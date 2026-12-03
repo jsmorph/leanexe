@@ -349,7 +349,7 @@ theorem ret_assign (names : Array UInt64) (src : LeanExe.Bytes)
           mode := RETURN } := by
       unfold returnStep locOf
       simp only [hne, hslot, hsub, hb, hcell, Bool.false_eq_true, ite_false]
-      simp only [E_FN, E_ARG, E_IF, E_SEQ, E_TOP, E_TOPC, E_LSET, E_GSET, E_GDEF]
+      simp only [E_FN, E_ARG, E_IF, E_SEQ, E_TOP, E_LSET, E_GSET, E_GDEF]
       simp
       rw [setA_slot _ (by omega)]; rfl
     rw [hstep]

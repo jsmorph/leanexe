@@ -20,12 +20,14 @@ top-level variable is its symbol.
 | `C_LAMBDA` | a: the number of fixed variables, b: 1 with a rest variable, c: the chain of the body | `lambda` |
 | `C_APP` | a: the operator, b: the chain of the operands, or `NONE` | a call |
 | `C_CHAIN` | a: a code, b: the next cell, or `NONE` | a sequence |
+| `C_SYNERR` | a: the symbol of the irritant or `NONE`, b: `NONE`, c: the status, d: the irritant | the syntax error of a datum of the program |
 
 The environment of a call holds the fixed variables from the first, then the rest variable, then
 the environment of the closure, so the position of the `i`-th fixed variable is `i` within the
 body.  The count of the node of a call, a `lambda`, an `if`, a `set!`, or a definition holds the
 source location of its form, and so does the count of the `C_LAMBDA` node that holds a `begin`'s
-body while the expander expands it, which the `begin`'s code does not keep. -/
+body while the expander expands it, which the `begin`'s code does not keep.  The count of a
+`C_SYNERR` node holds the location at which the expander found the error. -/
 
 namespace Demos.Scheme.Machine
 
@@ -39,6 +41,7 @@ def C_IF : UInt64 := 7
 def C_LAMBDA : UInt64 := 8
 def C_APP : UInt64 := 9
 def C_CHAIN : UInt64 := 10
+def C_SYNERR : UInt64 := 11
 
 @[inline] def codeKind (sub : UInt64) : UInt64 := mkKind K_CODE sub 0
 

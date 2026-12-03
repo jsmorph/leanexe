@@ -38,7 +38,7 @@ verified_compile compiled := [fail, allocSlot, pushFrame, pushFrameN, setA, setB
   Numeric.apply, advanceLoc, stringEnds, tokenReady, inputRequest, baseDeliver, baseEnd, appendElem,
   deliver, readString, readHash, readChar, readAtom, readClose, readStep, emit, emitEntry, emitInt,
   emitString, emitAtom, printStep, printFrame, chain2, callPrim2, callPrim1, beginCore, twoTempLet,
-  orCore, andCore, popFrame, expanded, setCount, lookupScope, varCode, listLength,
+  orCore, andCore, popFrame, expanded, syntaxError, setCount, lookupScope, varCode, listLength,
   scopeWithBindings, firstDuplicate, startList, startBody, listNext, startBindings, bindNext,
   bindingPrefix, parseFormals, formalAt, expandLambda, lambdaDone, expandIf, expandSet, expandLet,
   expandLetrec, memList, isProperList, inLaterClauses, caseDuplicate, expandCase, expandForm,
@@ -55,8 +55,9 @@ verified_compile compiled := [fail, allocSlot, pushFrame, pushFrameN, setA, setB
   -- the listed functions of Demos/Scheme/Machine/Ports.lean
   Ports.writeOut, Ports.readCharStep, Ports.portCall,
   primArity, properLength, memFind, assFind, allPairs, cxrWalk, appendLists, applySimple, applyPrim,
-  applyStep, returnStep, topRun, startEval, tracedFields, markPush, markRoots, markLoop,
-  unlinkSymbols, sweep, collect, initMachine, replTop, topStep, topExpandNext, topCode, step,
+  applyStep, returnStep, startEval, tracedFields, markPush, markRoots, markLoop,
+  unlinkSymbols, sweep, collect, initMachine, replTop, topStep, topExpandNext, topCode, prepStart,
+  prepNext, prepAdd, prepError, step,
   runStep, renderOutcome, finish, runWith, run, init, lineEnd, settle, runForWith, runFor,
   appendInput, inputJoined, verdict, resume, nextForm]
 

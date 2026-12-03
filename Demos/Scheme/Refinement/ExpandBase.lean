@@ -29,17 +29,43 @@ theorem not_newIn {m m' : Machine} (h1 : m'.heap = m.heap) (h2 : m'.top = m.top)
     ¬ NewIn m m' i := by
   rintro ⟨hn, hu⟩; rw [h1, h2] at hu; exact hn hu
 
+/-- The machine after a syntax error from a machine whose status is 0: in mode 2 the error's
+record for the preparation, and in the other modes the outcome. -/
+theorem syntaxError_eq {m : Machine} (hl : m.status = 0) (entry detail : UInt64) :
+    syntaxError m entry detail =
+      if m.runMode = 2 then { m with val := S_SYNTAX + entry, detail := detail, mode := PREPERR }
+      else { m with status := S_SYNTAX + entry, detail := detail, mode := DONE } := by
+  unfold syntaxError
+  by_cases h : m.runMode = 2
+  · rw [ite_eq_left (by simp [h, hl]), ite_eq_left h]
+  · rw [ite_eq_right (by simp [h]), ite_eq_right h]
+    exact fail_eq hl _ _
+
+/-- A syntax error from a machine whose status is 0 changes only `val`, `status`, `detail`, and
+`mode`, and ends the expansion there (`SynEnd`). -/
+theorem syntaxError_end {m : Machine} {err : SyntaxError} (hl : m.status = 0)
+    (entry detail : UInt64) (hne : S_SYNTAX + entry ≠ 0)
+    (he : SynErr m.heap m.top.toNat (S_SYNTAX + entry) detail err) :
+    ∃ v st md, syntaxError m entry detail =
+        { m with val := v, status := st, detail := detail, mode := md } ∧
+      SynEnd (syntaxError m entry detail) err := by
+  rw [syntaxError_eq hl]
+  by_cases h : m.runMode = 2
+  · rw [ite_eq_left h]
+    exact ⟨_, _, _, rfl, Or.inr ⟨h, hl, rfl, he⟩⟩
+  · rw [ite_eq_right h]
+    exact ⟨_, _, _, rfl, Or.inl ⟨h, hne, he⟩⟩
+
 /-- An expansion that ends with a syntax error and changes nothing else. -/
 theorem expEnd_error {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {err : SyntaxError}
     (hs : ExpStart t0 m d σ) (entry detail : UInt64) (hne : S_SYNTAX + entry ≠ 0)
     (he : SynErr m.heap m.top.toNat (S_SYNTAX + entry) detail err) :
     ExpEnd t0 m (syntaxError m entry detail) σ cost (.error err) := by
-  have e : syntaxError m entry detail =
-      { m with status := S_SYNTAX + entry, detail := detail, mode := DONE } := fail_eq hs.live _ _
-  rw [e]
+  obtain ⟨v, st, md, e, hend⟩ := syntaxError_end hs.live entry detail hne he
+  rw [e] at hend ⊢
   exact ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl, rfl, le_rfl, hs.noSyms,
     fun i hi => absurd hi (not_newIn rfl rfl i),
-    Or.inr (Or.inr ⟨err, rfl, hne, fun _ _ => rfl, he⟩)⟩
+    Or.inr (Or.inr ⟨err, rfl, Nat.le_add_right _ _, fun _ _ => rfl, hend⟩)⟩
 
 /-- An expansion whose one step allocates the node of the code and returns it. -/
 theorem expEnd_node {t0 : Nat} {m : Machine} {σ : List Var} {cost : Nat} {e : Expr}
@@ -117,6 +143,17 @@ theorem datumSize_pos (d : Datum) : 1 ≤ datumSize d := by
 
 theorem datumCost_pos (d : Datum) : 1 ≤ datumCost d := by
   cases d <;> simp [datumCost]
+
+/-- The sum of a datum's weight and the number of pairs on its spine is at most twice the number of
+its constructors. -/
+theorem datumCost_listLen_le (d : Datum) : datumCost d + listLen d ≤ 2 * datumSize d := by
+  induction d with
+  | pair a d iha ihd => simp only [datumCost, listLen, datumSize]; omega
+  | vec e ih => simp only [datumCost, listLen, datumSize]; omega
+  | _ => simp [datumCost, listLen, datumSize]
+
+theorem datumCost_le (d : Datum) : datumCost d ≤ 2 * datumSize d := by
+  have := datumCost_listLen_le d; omega
 
 /-! ## The tests of `expandStep` on a datum's word -/
 

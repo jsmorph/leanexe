@@ -251,26 +251,28 @@ theorem Sp.of_xend {tc : Nat} {M' : Machine} {σ : List Var} {cost : Nat}
 theorem endSyntax {cost : Nat} {err : SyntaxError} {R : Except SyntaxError (List TopForm)}
     (ht0 : 1 ≤ t0) (hns : ∀ i, t0 ≤ i → i < m.top.toNat → kindByte (m.heap[i]!).kind ≠ K_SYMBOL)
     (hX : XExt m M) (entry detail : UInt64) (hne : S_SYNTAX + entry ≠ 0)
-    (he : SynErr M.heap M.top.toNat (S_SYNTAX + entry) detail err) (hR : R = .error err) :
+    (he : SynErr M.heap M.top.toNat (S_SYNTAX + entry) detail err) (hR : R = .error err)
+    (hroom : room m ≤ room M + cost) :
     ExpRegs m (syntaxError M entry detail) ∧ TopEnd t0 m (syntaxError M entry detail) cost R := by
-  have e : syntaxError M entry detail =
-      { M with status := S_SYNTAX + entry, detail := detail, mode := DONE } := fail_eq hX.live _ _
-  rw [e, hR]
+  obtain ⟨v, st, md, e, hend⟩ := syntaxError_end hX.live entry detail hne he
+  rw [e] at hend ⊢
+  rw [hR]
   exact ⟨hX.regs.trans rfl, hX.inv.of_eq rfl rfl rfl rfl rfl rfl, hX.top,
     fun i h1 h2 => hX.noSyms ht0 hns i h1 h2, fun i hi => hX.plain i hi.2 fun h => hi.1 h.1,
-    Or.inr (Or.inr ⟨err, rfl, hne, hX.agree, he⟩)⟩
+    Or.inr (Or.inr ⟨err, rfl, hroom, hX.agree, hend⟩)⟩
 
 /-- The error of a subexpansion after steps that extend the start. -/
 theorem endXError {tc : Nat} {M' : Machine} {σ : List Var} {c cost : Nat} {err : SyntaxError}
     {r : Except SyntaxError Expr} {R : Except SyntaxError (List TopForm)}
-    (hX : XExt m M) (he : XEnd t0 tc M M' σ c r) (hst : M'.status ≠ 0)
-    (hag : ∀ i, Used M.heap M.top.toNat i → M'.heap[i]! = M.heap[i]!)
-    (hsyn : SynErr M'.heap M'.top.toNat M'.status M'.detail err) (hR : R = .error err) :
+    (hX : XExt m M) (he : XEnd t0 tc M M' σ c r)
+    (hroom : room m ≤ room M' + cost)
+    (hag : ∀ i, Used M.heap M.top.toNat i → M'.heap[i]! = M.heap[i]!) (hsyn : SynEnd M' err)
+    (hR : R = .error err) :
     ExpRegs m M' ∧ TopEnd t0 m M' cost R := by
   rw [hR]
   refine ⟨hX.regs.trans he.regs, he.inv, le_trans hX.top he.top_le, he.noSyms,
     fun i hi => (hX.plain_trans he.plain) i hi.2 fun h => hi.1 h.1,
-    Or.inr (Or.inr ⟨err, rfl, hst, fun i hi => ?_, hsyn⟩)⟩
+    Or.inr (Or.inr ⟨err, rfl, hroom, fun i hi => ?_, hsyn⟩)⟩
   rw [hag i (hX.used hi), hX.agree i hi]
 
 /-- The end with the chain of the forms in mode `TOPCODE`. -/
@@ -747,7 +749,7 @@ theorem exprPath (hx : ∀ d, XSpec d) (names : Array UInt64) (src : LeanExe.Byt
     obtain ⟨n1, M2, hr1, he, hl⟩ := hx d names src t0 m.top.toNat M1 [] _ hst
       (modeResult_expand (by rw [← hM1]) d)
     rcases he.out with ⟨hst2, hlt⟩ | ⟨e, hed, hst2, hmode2, hk2, hroom2, hag2, hkinds2, hcode⟩ |
-        ⟨err, hed, hst2, hag2, hsyn⟩
+        ⟨err, hed, hroomE, hag2, hsyn⟩
     · have hsp := Sp.of_xend hX1 he hst2
       refine ⟨n1, M2, hr1, hsp.regs, hsp.topEnd ?_, TLits.of_ne hsp.ne⟩
       unfold expCost at hlt ⊢; omega
@@ -841,7 +843,8 @@ theorem exprPath (hx : ∀ d, XSpec d) (names : Array UInt64) (src : LeanExe.Byt
         refine ⟨n1 + 1, _, hrun, hsp'.regs, hsp'.topEnd ?_, TLits.of_ne hsp'.ne⟩
         unfold expCost at hroom2 ⊢; omega
     · have hR : topExpr d = .error err := by unfold topExpr; rw [hed]
-      obtain ⟨hregs, hend⟩ := endXError (cost := expCost d + datumSize d + 2) hX1 he hst2 hag2 hsyn
+      obtain ⟨hregs, hend⟩ := endXError (cost := expCost d + datumSize d + 2) hX1 he
+        (by unfold expCost at hroomE ⊢; omega) hag2 hsyn
         (R := topExpr d) hR
       exact ⟨n1, M2, hr1, hregs, hend, TLits.of_err hR⟩
   · have h0 : room M = 0 := by omega
@@ -1626,7 +1629,7 @@ theorem defPath (hx : ∀ d, XSpec d) (names : Array UInt64) (src : LeanExe.Byte
   obtain ⟨n1, M2, hr1, he, hl⟩ := hx e names src t0 m.top.toNat M1 [] _ hst
     (modeResult_expand (by rw [← hM1]) e)
   rcases he.out with ⟨hst2, hlt⟩ | ⟨y, hey, hst2, hmode2, hk2, hroom2, hag2, hkinds2, hcode⟩ |
-      ⟨err, hey, hst2, hag2, hsyn⟩
+      ⟨err, hey, hroomE, hag2, hsyn⟩
   · have hsp := Sp.of_xend hX1 he hst2
     refine ⟨n1, M2, hr1, hsp.regs, hsp.topEnd ?_, TLits.of_ne hsp.ne⟩
     unfold expCost at hlt; omega
@@ -1726,8 +1729,8 @@ theorem defPath (hx : ∀ d, XSpec d) (names : Array UInt64) (src : LeanExe.Byte
       refine ⟨n1 + 1, _, hrun, hsp.regs, hsp.topEnd ?_, TLits.of_ne hsp.ne⟩
       unfold expCost at hroom2; omega
   · have hRe : expandTop d = .error err := by rw [hR, hey]
-    obtain ⟨hregs, hend⟩ := endXError (cost := 32 * (datumCost e + 6) + datumSize d + 2) hX1 he hst2
-      hag2 hsyn (R := expandTop d) hRe
+    obtain ⟨hregs, hend⟩ := endXError (cost := 32 * (datumCost e + 6) + datumSize d + 2) hX1 he
+      (by unfold expCost at hroomE; omega) hag2 hsyn (R := expandTop d) hRe
     exact ⟨n1, M2, hr1, hregs, hend, TLits.of_err hRe⟩
 
 /-! ## The shape of a definition -/
@@ -1901,7 +1904,7 @@ theorem walk_def (hx : ∀ d, XSpec d) (names : Array UInt64) (src : LeanExe.Byt
       rw [hR]; exact tops_error (top_define_short a b c)
     obtain ⟨hregs, hend⟩ := endSyntax (cost := C) (R := R) ht0 hns hX' M_UNSUPPORTED KW_DEFINE
       (by decide)
-      (err := .unsupported (kw "define")) ⟨rfl, kwCode_define.symm⟩ hRe
+      (err := .unsupported (kw "define")) ⟨rfl, kwCode_define.symm⟩ hRe (by omega)
     exact ⟨1, _, hreach hstep, hregs, hend, TLits.of_err hRe⟩
   · -- any other shape
     rw [hsh, hso] at hstep
@@ -1910,7 +1913,7 @@ theorem walk_def (hx : ∀ d, XSpec d) (names : Array UInt64) (src : LeanExe.Byt
       rw [hR]; exact tops_error (top_define_bad h1 h2)
     obtain ⟨hregs, hend⟩ := endSyntax (cost := C) (R := R) ht0 hns hX' M_BADFORM KW_DEFINE
       (by decide)
-      (err := .badForm (kw "define")) ⟨rfl, kwCode_define.symm⟩ hRe
+      (err := .badForm (kw "define")) ⟨rfl, kwCode_define.symm⟩ hRe (by omega)
     exact ⟨1, _, hreach hstep, hregs, hend, TLits.of_err hRe⟩
   -- a variable and an expression
   rw [hsh] at hstep
@@ -1924,7 +1927,7 @@ theorem walk_def (hx : ∀ d, XSpec d) (names : Array UInt64) (src : LeanExe.Byt
       rw [hR]; exact tops_error (by rw [top_define_ok]; simp [hkx])
     obtain ⟨hregs, hend⟩ := endSyntax (cost := C) (R := R) ht0 hns hX' M_KEYWORD (kwCode x)
       (by decide)
-      (err := .keyword x) ⟨rfl, rfl⟩ hRe
+      (err := .keyword x) ⟨rfl, rfl⟩ hRe (by omega)
     exact ⟨1, _, hreach hstep, hregs, hend, TLits.of_err hRe⟩
   have hkx' : isKeyword x = false := by simpa using hkx
   have hz : (kwCode x != 0) = false := by simp [(kwCode_eq_zero x).mpr hkx']
@@ -1999,14 +2002,15 @@ theorem walk_def (hx : ∀ d, XSpec d) (names : Array UInt64) (src : LeanExe.Byt
   obtain ⟨n1, M2, hr1, he, hl⟩ := hx init names src t0 m0.top.toNat M1 [] _ hst
     (modeResult_expand (by rw [← hM1]) init)
   rcases he.out with ⟨hst2, hlt⟩ | ⟨y, hey, hst2, hmode2, hk2, hroom2, hag2, hkinds2, hcode⟩ |
-      ⟨err, hey, hst2, hag2, hsyn⟩
+      ⟨err, hey, hroomE, hag2, hsyn⟩
   · have hsp := Sp.of_xend hX1 he hst2
     refine ⟨1 + n1, M2, hrun1.trans hr1, hsp.regs, hsp.topEnd ?_, TLits.of_ne hsp.ne⟩
     unfold expCost at hlt; omega
   rotate_left
   · have hRe : R = .error err := by
       rw [hR]; exact tops_error (by rw [top_define_ok]; simp [hkx', hey])
-    obtain ⟨hregs, hend⟩ := endXError (cost := C) hX1 he hst2 hag2 hsyn (R := R) hRe
+    obtain ⟨hregs, hend⟩ := endXError (cost := C) hX1 he (by unfold expCost at hroomE; omega)
+      hag2 hsyn (R := R) hRe
     exact ⟨1 + n1, M2, hrun1.trans hr1, hregs, hend, TLits.of_err hRe⟩
   -- the return to the frame of the definition
   have hX12 : XExt M1 M2 := ⟨he.inv, hst2, he.top_le, hag2, hkinds2, he.regs⟩
@@ -2441,7 +2445,7 @@ theorem topSpec_of (hx : ∀ d, XSpec d) : TopSpec := by
         have hR : expandTop (.pair (.sym (kw "define")) (.pair (.sym x) (.pair e .nil))) =
             .error (.keyword x) := by rw [top_define_ok]; simp [hkx]
         obtain ⟨hregs, hend⟩ := endSyntax (cost := topCost _) (R := expandTop _) ht0 hns hX0
-          M_KEYWORD (kwCode x) (by decide) (err := .keyword x) ⟨rfl, rfl⟩ hR
+          M_KEYWORD (kwCode x) (by decide) (err := .keyword x) ⟨rfl, rfl⟩ hR (Nat.le_add_right _ _)
         exact ⟨0, _, .refl _, hregs, hend, TLits.of_err hR⟩
       · have hkx' : isKeyword x = false := by simpa using hkx
         have hz : (kwCode x != 0) = false := by simp [(kwCode_eq_zero x).mpr hkx']
@@ -2453,12 +2457,12 @@ theorem topSpec_of (hx : ∀ d, XSpec d) : TopSpec := by
     · rw [topExpand_short hkw' hrest hsh hso]
       obtain ⟨hregs, hend⟩ := endSyntax (cost := topCost _) (R := expandTop _) ht0 hns hX0
         M_UNSUPPORTED KW_DEFINE (by decide) (err := .unsupported (kw "define"))
-        ⟨rfl, kwCode_define.symm⟩ (top_define_short a b c)
+        ⟨rfl, kwCode_define.symm⟩ (top_define_short a b c) (Nat.le_add_right _ _)
       exact ⟨0, _, .refl _, hregs, hend, TLits.of_err (top_define_short a b c)⟩
     · rw [topExpand_bad hkw' hrest hsh hso]
       obtain ⟨hregs, hend⟩ := endSyntax (cost := topCost _) (R := expandTop _) ht0 hns hX0
         M_BADFORM KW_DEFINE (by decide) (err := .badForm (kw "define"))
-        ⟨rfl, kwCode_define.symm⟩ (top_define_bad h1 h2)
+        ⟨rfl, kwCode_define.symm⟩ (top_define_bad h1 h2) (Nat.le_add_right _ _)
       exact ⟨0, _, .refl _, hregs, hend, TLits.of_err (top_define_bad h1 h2)⟩
   by_cases e2 : s = kw "begin"
   swap

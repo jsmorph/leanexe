@@ -1,5 +1,6 @@
 module
 
+public import Demos.Scheme.Refinement.Space
 public import Demos.Scheme.Refinement.TopR
 public import Demos.Scheme.Refinement.ReadLex
 

@@ -61,7 +61,8 @@ structure Slot where
 /-- The machine.  `heap` is the arena of `cap` slots, `out` the output buffer of `outCap` bytes
 with `outLen` written, `mode` the phase, `status` the outcome once it is decided, with `detail` its
 irritant, `pos` the reader's offset, `x`, `env`, `val`, `args`, `nargs`, and `k` the registers of
-the reader, the expander, and the evaluator, `forms` the program's remaining data, `syms` the list
+the reader, the expander, and the evaluator, `forms` the program's remaining data, which in mode 2
+the preparation replaces by their code from the first pair, which `args` holds, `syms` the list
 of interned symbols, `aux` a further register, and `runMode` the export's mode: 0 to read and
 write the data, 1 to expand and write the code, 2 to evaluate.
 
@@ -228,8 +229,8 @@ def PORT_COUT : UInt64 := 2
 
 /-! ## Outcomes -/
 
-/-- The phases.  `READ` reads the program, `TOP` starts the next top-level form, `EXPAND` and
-`EXPANDED` expand a datum and return its code, `EVAL`, `APPLY`, and `RETURN` evaluate, `PRINT`
+/-- The phases.  `READ` reads the program, `TOP` starts the next top-level form, or in mode 2 the
+preparation of the program's data, `EXPAND` and `EXPANDED` expand a datum and return its code, `EVAL`, `APPLY`, and `RETURN` evaluate, `PRINT`
 writes the value, `PRINTK` continues with the printer's frames, `LINE` writes a line feed
 between the data or the forms of the modes 0 and 1, and `DONE` ends the run.  A session also has
 `WAIT`, which waits for the reply to a request, `FORMDONE`, which an interactive session reaches

@@ -54,7 +54,7 @@ theorem ret_map (names : Array UInt64) (src : LeanExe.Bytes)
     unfold returnStep
     simp only [hne, hslot, hsub, locOf, show (E_MAP == E_FN) = false from rfl,
       show (E_MAP == E_ARG) = false from rfl, show (E_MAP == E_TOP) = false from rfl,
-      show (E_MAP == E_TOPC) = false from rfl, show (E_MAP == E_IF) = false from rfl,
+      show (E_MAP == E_IF) = false from rfl,
       show (E_MAP == E_SEQ) = false from rfl, show (E_MAP == E_LSET) = false from rfl,
       show (E_MAP == E_GSET) = false from rfl, show (E_MAP == E_GDEF) = false from rfl,
       beq_self_eq_true, Bool.or_false, Bool.false_eq_true, ite_false, ite_true]
@@ -127,7 +127,7 @@ theorem ret_forEach (names : Array UInt64) (src : LeanExe.Bytes)
     unfold returnStep
     simp only [hne, hslot, hsub, locOf, show (E_FOREACH == E_FN) = false from rfl,
       show (E_FOREACH == E_ARG) = false from rfl, show (E_FOREACH == E_TOP) = false from rfl,
-      show (E_FOREACH == E_TOPC) = false from rfl, show (E_FOREACH == E_IF) = false from rfl,
+      show (E_FOREACH == E_IF) = false from rfl,
       show (E_FOREACH == E_SEQ) = false from rfl, show (E_FOREACH == E_LSET) = false from rfl,
       show (E_FOREACH == E_GSET) = false from rfl, show (E_FOREACH == E_GDEF) = false from rfl,
       show (E_FOREACH == E_MAP) = false from rfl, beq_self_eq_true, Bool.or_false,

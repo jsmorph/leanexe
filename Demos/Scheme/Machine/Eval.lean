@@ -21,6 +21,11 @@ evaluated, then `E_FNV`, which holds the operator's value, below `E_ARG`, which 
 still to evaluate and the values so far.  A call in tail position, the last expression of a body,
 and an arm of `if` get the continuation of their context.
 
+In mode 2 the frame `E_TOP` lies at the bottom of the continuation, the reference's frame
+`.top pending rest`: field `b` holds the chain of the current datum's pending forms, field `c` the
+pairs of the prepared program that remain, each with the chain of a datum's forms or the node
+`C_SYNERR` of its syntax error, and the count the datum's source location.
+
 The register `loc` holds the source location of the innermost form under evaluation, which an
 error outcome of a session names.  A call, an `if`, an assignment, or a definition sets it from its
 code node, when the node has one, and a frame holds it in its count, `E_ARG` in the count of the
@@ -37,8 +42,6 @@ def E_LSET : UInt64 := 69
 def E_GSET : UInt64 := 70
 def E_GDEF : UInt64 := 71
 def E_TOP : UInt64 := 72
-def E_TOPX : UInt64 := 73
-def E_TOPC : UInt64 := 74
 def E_MAP : UInt64 := 75
 def E_FOREACH : UInt64 := 76
 
@@ -394,7 +397,7 @@ def returnStep (m : Machine) : Machine :=
     let sub := subOf s.kind
     let next := s.a
     -- the words of the frame's targets, read before the first write
-    let chained := sub == E_FN || sub == E_ARG || sub == E_TOP || sub == E_TOPC
+    let chained := sub == E_FN || sub == E_ARG || sub == E_TOP
     let first := if chained then fa m.heap s.b else 0
     let rest := if chained then fb m.heap s.b else 0
     let fnv := if sub == E_ARG then fb m.heap next else 0
@@ -404,7 +407,6 @@ def returnStep (m : Machine) : Machine :=
     let cell := if sub == E_LSET then cellAt m.heap s.c s.b else 0
     let global := if sub == E_GSET then fb m.heap s.b else 0
     let floc := if sub == E_ARG then countOf (slotAt m.heap next).kind else countOf s.kind
-    let dloc := if sub == E_TOP && isPair m.heap s.b then countOf (slotAt m.heap s.b).kind else 0
     let m := { m with k := next, loc := if floc != 0 then floc else m.loc }
     if sub == E_FN then
       if s.b == NONE then { m with args := NILV, nargs := 0, mode := APPLY }
@@ -428,34 +430,28 @@ def returnStep (m : Machine) : Machine :=
       if global == UNBOUND then runError m M_UNBOUND s.b else returnVal (setGlobal m s.b v) UNSPEC
     else if sub == E_GDEF then returnVal (setGlobal m s.b v) UNSPEC
     else if sub == E_TOP then
-      if isPair m.heap s.b then
-        let m := pushFrameN { m with loc := dloc } E_TOPX dloc rest v 0
-        topExpand m first
-      else returnVal m v
-    else if sub == E_TOPC then
-      if s.b == NONE then
-        let m := pushFrame m E_TOP s.c 0 0
-        returnVal m v
-      else
-        let m := pushFrameN m E_TOPC m.loc rest s.c 0
+      if s.b != NONE then
+        let m := pushFrameN m E_TOP m.loc rest s.c 0
         { m with x := first, env := NONE, mode := EVAL }
+      else if !isPair m.heap s.c then returnVal m v
+      else
+        let cell := s.c
+        let e := fa m.heap cell
+        let es := slotAt m.heap e
+        let l := countOf (slotAt m.heap cell).kind
+        let more := fb m.heap cell
+        if e != NONE && subOf es.kind == C_SYNERR then fail { m with loc := countOf es.kind } es.c es.d
+        else returnVal (pushFrameN m E_TOP l e more 0) v
     else if sub == E_MAP then
       let m := allocSlot m (mkKind K_PAIR 0 0) v s.d 0 0
       mapNext m s.b s.c m.val true
     else if sub == E_FOREACH then mapNext m s.b s.c NILV false
     else fail m S_ERROR 0
 
-/-- In mode 2, the chain of a datum's forms in `val` replaces the frame `E_TOPX` that holds the
-value of the earlier forms: the forms run in order. -/
-def topRun (m : Machine) : Machine :=
-  let s := slotAt m.heap m.k
-  let l := countOf s.kind
-  let m := pushFrameN { m with k := s.a, loc := l } E_TOPC l m.val s.b 0
-  returnVal m s.c
-
-/-- The start of the evaluation in mode 2: the program's data in a frame `E_TOP`. -/
+/-- The start of the evaluation in mode 2, after the preparation: the prepared list of the program
+from `args` in a frame `E_TOP` with no pending form. -/
 def startEval (m : Machine) : Machine :=
-  let m := pushFrame m E_TOP m.forms 0 0
+  let m := pushFrame m E_TOP NONE m.args 0
   returnVal m UNSPEC
 
 end Demos.Scheme.Machine

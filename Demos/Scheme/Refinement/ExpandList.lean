@@ -78,9 +78,8 @@ structure WEnd (t0 tc : Nat) (m0 W W' : Machine) (f c : Nat) (K : UInt64) (σ : 
       ChainRep W'.heap m0.top.toNat (NewIn m0 W') (ExpConst W'.heap tc) σ (ref c) es ∧
       (chainFoot W'.heap (ref c) es).Nodup ∧
       ∀ j ∈ chainFoot W'.heap (ref c) es, j ∈ footList W.heap W.x a ++ footList W.heap wrest rest) ∨
-    (∃ err, r = .error err ∧ W'.status ≠ 0 ∧
-      (∀ i, Used m0.heap m0.top.toNat i → W'.heap[i]! = m0.heap[i]!) ∧
-      SynErr W'.heap W'.top.toNat W'.status W'.detail err)
+    (∃ err, r = .error err ∧ room W ≤ room W' + cost ∧
+      (∀ i, Used m0.heap m0.top.toNat i → W'.heap[i]! = m0.heap[i]!) ∧ SynEnd W' err)
 
 /-! ## `listNext` -/
 
@@ -337,15 +336,16 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     hstart (modeResult_expand hw.mode a)
   have htle := he1.top_le
   rcases he1.out with ⟨hst, hlt⟩ | ⟨e, hea, hst, hmode, hk1, hroom1, hag1, hkinds1, hcode⟩ |
-      ⟨err, hea, hst, hag1, hsyn⟩
+      ⟨err, hea, hroom1, hag1, hsyn⟩
   · refine ⟨n1, W1, hr1, he1.inv, hx.regs.trans he1.regs, by omega, he1.noSyms,
       hx.plain_trans he1.plain, Or.inl ⟨hst, ?_⟩⟩
     unfold expCost at hlt; omega
   rotate_left
   · refine ⟨n1, W1, hr1, he1.inv, hx.regs.trans he1.regs, by omega, he1.noSyms,
       hx.plain_trans he1.plain,
-      Or.inr (Or.inr ⟨err, by simp [expandList, hea], hst, fun i hi => ?_, hsyn⟩)⟩
-    rw [hag1 i (hx.used hi), hx.agree i hi]
+      Or.inr (Or.inr ⟨err, by simp [expandList, hea], ?_, fun i hi => ?_, hsyn⟩)⟩
+    · unfold expCost at hroom1; omega
+    · rw [hag1 i (hx.used hi), hx.agree i hi]
   -- the code of `a` returns to the frame `X_LIST`
   have hx1W : XExt W W1 := ⟨he1.inv, hst, he1.top_le, hag1, hkinds1, he1.regs⟩
   have hx1 : XExt m0 W1 := hx.trans hx1W
@@ -514,7 +514,7 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
         hwe.plain, ?_⟩
       rcases hwe.out with ⟨hst', hlt'⟩ |
           ⟨es, p, hres, hx', hm', hk', hv', htop', hroom', hun', hch', hnd', hsub'⟩ |
-          ⟨err, hres, hst', hag', hsyn'⟩
+          ⟨err, hres, hroom', hag', hsyn'⟩
       · refine Or.inl ⟨hst', ?_⟩
         rw [hroom2] at hlt'; unfold expCost at hroom1; simp only [datumCost]; omega
       · have hU2 : ∀ i, Used W1.heap W1.top.toNat i → i ≠ c → i ≠ f →
@@ -561,7 +561,8 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
           · have := hsub' x hx
             rw [hfb, hfr] at this
             exact List.mem_append_right _ (List.mem_cons_of_mem _ this)
-      · exact Or.inr (Or.inr ⟨err, expandList_error hea hres, hst', hag', hsyn'⟩)
+      · refine Or.inr (Or.inr ⟨err, expandList_error hea hres, ?_, hag', hsyn'⟩)
+        rw [hroom2] at hroom'; unfold expCost at hroom1; simp only [datumCost]; omega
     · have hsp0 : Spent t0 m0 (node (cellSet W1 c) C_CHAIN 0 NONE 0) :=
         Spent.of_full hcx ht0 hs0.noSyms (by show room W1 = 0; omega) _ _ _ _ _
       have hspent : Spent t0 m0 (listNext W1) := by

@@ -1178,7 +1178,7 @@ theorem pair_tail {names : Array UInt64} {src : LeanExe.Bytes} {N : Nat} (QIH : 
       ∃ ly, codeFoot m''.heap m''.val e = codeFoot W.heap W.val x ++ ly ∧ ly.Nodup ∧
         ∀ j ∈ ly, QIn m.heap wr rest j)
     X3 he1 (by rw [hroom3]; omega) (fun err h => by rw [h]; rfl) (fun h _ _ h' => absurd h' h)
-    (fun y hy hst4 hmode4 hk4 X4 hag4 hroom4 hcode4 => by
+    (fun _ h _ he => nomatch h.symm.trans he) (fun y hy hst4 hmode4 hk4 X4 hag4 hroom4 hcode4 => by
       rw [hy]
       have hcx4 : CodeRep W4.heap m.top.toNat (NewIn m W4) (ExpConst W4.heap tc) σ S.c x := by
         rw [hS]
@@ -1415,10 +1415,10 @@ theorem xend_mono {t0 tc : Nat} {m m' : Machine} {σ : List Var} {c c' : Nat}
     {r : Except SyntaxError Expr} (he : XEnd t0 tc m m' σ c r) (hc : c ≤ c') :
     XEnd t0 tc m m' σ c' r := by
   refine ⟨he.inv, he.regs, he.top_le, he.noSyms, he.plain, ?_⟩
-  rcases he.out with ⟨h1, h2⟩ | ⟨e, h1, h2, h3, h4, h5, h6, h7, h8⟩ | h
+  rcases he.out with ⟨h1, h2⟩ | ⟨e, h1, h2, h3, h4, h5, h6, h7, h8⟩ | ⟨err, h1, h2, h3, h4⟩
   · exact Or.inl ⟨h1, by omega⟩
   · exact Or.inr (Or.inl ⟨e, h1, h2, h3, h4, by omega, h6, h7, h8⟩)
-  · exact Or.inr (Or.inr h)
+  · exact Or.inr (Or.inr ⟨err, h1, by omega, h3, h4⟩)
 
 /-- The end of a run from a machine that differs from `P` in `x`, `mode`, `nargs`, and `loc` only,
 as the end of a run from `P`. -/
@@ -1480,7 +1480,7 @@ theorem wrap_case {names : Array UInt64} {src : LeanExe.Bytes} {N : Nat} (IH : X
     (Q := fun W' => ∀ e', wrapRes s (qq D' e) = .ok e' → W'.status = 0 →
       LitsIn W'.heap W'.val e' (FootIn M0.heap ew e))
     X1' he1 (by omega) (fun err h => by rw [h]; rfl) (fun h _ _ h' => absurd h' h)
-    (fun x hx2 hst2 hmode2 hk2 X2 hag2 hroom2 hcode2 => by
+    (fun _ h _ he => nomatch h.symm.trans he) (fun x hx2 hst2 hmode2 hk2 X2 hag2 hroom2 hcode2 => by
       have hgU : Used P.heap P.top.toNat (Fresh M0 0) := N1.2
       have hg2 : W2.heap[Fresh M0 0]! = ⟨mkKind K_FRAME X_QQWRAP 0, M0.k, sw, 0, 0⟩ := by
         rw [hag2 _ hgU]; exact G1
@@ -1525,7 +1525,7 @@ theorem pair_after_push {names : Array UInt64} {src : LeanExe.Bytes} {N : Nat} (
       ∃ lx ly, codeFoot m'.heap m'.val e = lx ++ ly ∧ lx.Nodup ∧ (∀ j ∈ lx, Ucar j) ∧
         ly.Nodup ∧ ∀ j ∈ ly, QIn m.heap (fb m.heap m.x) rest j) hxP he1
     (by omega) (fun err h => by rw [h, pairRes_error]) (fun h _ _ h' => absurd h' h)
-    (fun x hx2 hst2 hmode2 hk2 X2 hag2 hroom2 hcode2 => by
+    (fun _ h _ he => nomatch h.symm.trans he) (fun x hx2 hst2 hmode2 hk2 X2 hag2 hroom2 hcode2 => by
       rw [hx2]
       obtain ⟨n, m'', hr, hxe, hq⟩ := pair_tail (cost := cost) QIH hs hpf X2 hmode2 (hk2.trans hkP)
         (by rw [hag2 f hfn.2, hfP]) (newIn_agree hfn hag2 he1.top_le) hrest hN htree hD1 hD hlen
@@ -1651,7 +1651,8 @@ theorem case_atom {names : Array UInt64} {src : LeanExe.Bytes} {d : Datum}
         simp [qkw, kwCode_quasiquote, kwCode_unquote, kwCode_splicing]
     rw [qq_sym, ite_eq_left hs3]
     exact first_step hs.live hm (expandQQ_sym_bad hP hV hk)
-      ⟨0, _, .refl _, XEnd.error hs.t0_pos hs.noSyms (XExt.refl hs.inv hs.live) _ _ (by decide) rfl,
+      ⟨0, _, .refl _, XEnd.error hs.t0_pos hs.noSyms (XExt.refl hs.inv hs.live) _ _ (by decide) rfl
+        (Nat.le_add_right _ _),
         LitsEnd.of_error⟩
   · have h3 : ∀ s, d = .sym s →
         s ≠ kw "quasiquote" ∧ s ≠ kw "unquote" ∧ s ≠ kw "unquote-splicing" := fun s e =>
@@ -1705,7 +1706,7 @@ theorem case_vec {names : Array UInt64} {src : LeanExe.Bytes} {N : Nat} (QIH : Q
   have hlen := hs.len
   simp only [datumSize] at hN hD hlen
   have hcost : es.length + 4 + expCost (Datum.list es) ≤ expCost (.vec (Datum.list es)) := by
-    unfold expCost; simp only [datumCost]; omega
+    unfold expCost; simp only [datumCost, listLen_list]; omega
   have hvf := hvs.footList
   have hEn : (elemFoot m.heap cs 0 (Datum.list es)).Nodup := by
     have := hs.tree
@@ -1752,6 +1753,7 @@ theorem case_vec {names : Array UInt64} {src : LeanExe.Bytes} {N : Nat} (QIH : Q
     (Q := fun W' => LitsEnd W' (vecRes (qq D (Datum.list es)))
       (QIn m.heap m.x (.vec (Datum.list es)))) X1' he1
     (by omega) (fun err h => by rw [h]; rfl) (fun h => LitsEnd.of_ne h)
+    (fun _ h _ he => nomatch h.symm.trans he)
     (fun x hx2 hst2 hmode2 hk2 X2 hag2 hroom2 hcode2 => by
       have hgU : Used P.heap P.top.toNat (Fresh L 0) := N1.2
       have hg2 : W2.heap[Fresh L 0]! = ⟨mkKind K_FRAME X_QQVEC 0, m.k, 0, 0, 0⟩ := by
@@ -1827,7 +1829,8 @@ theorem case_unquote {names : Array UInt64} {src : LeanExe.Bytes} {N : Nat} (IH 
       | _ => rfl
     rw [qq_bad (Or.inl rfl) (fun e he => hone ⟨e, he⟩)]
     exact first_step hs.live hm (expandQQ_template hP (Or.inl hkw) hone')
-      ⟨0, _, .refl _, XEnd.error hs.t0_pos hs.noSyms (XExt.refl hs.inv hs.live) _ _ (by decide) rfl,
+      ⟨0, _, .refl _, XEnd.error hs.t0_pos hs.noSyms (XExt.refl hs.inv hs.live) _ _ (by decide) rfl
+        (Nat.le_add_right _ _),
         LitsEnd.of_error⟩
 
 /-- A quasiquotation `(quasiquote e)` in a template: its template at the greater depth under a
@@ -1869,7 +1872,8 @@ theorem case_quasi {names : Array UInt64} {src : LeanExe.Bytes} {N : Nat} (IH : 
       | _ => rfl
     rw [qq_bad (Or.inr rfl) (fun e he => hone ⟨e, he⟩)]
     exact first_step hs.live hm (expandQQ_template hP (Or.inr hkw) hone')
-      ⟨0, _, .refl _, XEnd.error hs.t0_pos hs.noSyms (XExt.refl hs.inv hs.live) _ _ (by decide) rfl,
+      ⟨0, _, .refl _, XEnd.error hs.t0_pos hs.noSyms (XExt.refl hs.inv hs.live) _ _ (by decide) rfl
+        (Nat.le_add_right _ _),
         LitsEnd.of_error⟩
 
 /-- The symbol `unquote-splicing` as the car of a template: a syntax error. -/
@@ -1885,7 +1889,8 @@ theorem case_splicing_sym {names : Array UInt64} {src : LeanExe.Bytes} {rest : D
     rw [keywordOf_datum hA]; exact kwCode_splicing
   rw [qq_splicing_sym]
   exact first_step hs.live hm (expandQQ_splicing hP hkw)
-    ⟨0, _, .refl _, XEnd.error hs.t0_pos hs.noSyms (XExt.refl hs.inv hs.live) _ _ (by decide) rfl,
+    ⟨0, _, .refl _, XEnd.error hs.t0_pos hs.noSyms (XExt.refl hs.inv hs.live) _ _ (by decide) rfl
+        (Nat.le_add_right _ _),
       LitsEnd.of_error⟩
 
 /-- A splicing unquotation `(unquote-splicing e)` as the car of a template: `e` in mode `EXPAND`
@@ -2227,7 +2232,7 @@ theorem formSpec_quasiquote : FormSpec (kw "quasiquote") := by
       | _ => rfl
     rw [hex]
     exact ⟨1, _, h1, XEnd.error hs.t0_pos hs.noSyms X0 _ _ (by decide)
-      ⟨rfl, kwCode_quasiquote.symm⟩, LitsEnd.of_error⟩
+      ⟨rfl, kwCode_quasiquote.symm⟩ (Nat.le_add_right _ _), LitsEnd.of_error⟩
 
 open XQQ in
 /-- The mode `EXP_QQ` (§4.2.6, §7.1.4): the template `x` at the depth `nargs` against the

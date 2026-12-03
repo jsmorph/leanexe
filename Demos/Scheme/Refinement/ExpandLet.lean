@@ -695,8 +695,9 @@ structure BindAt (tc : Nat) (m0 W : Machine) (f c : Nat) (K wrest kwc : UInt64) 
 /-- The end of the walk of the bindings: out of space, the first error, or `LISTDONE` returned to
 the owner's frame `K` with the chain of the initializers' codes from the cell `c`, every other slot
 in use at the walk's start unchanged but the frame `f`, and the literals of the chain on disjoint
-slots of the representations of the initializer `a` and the bindings `rest` at `wrest`.  The walk
-allocates at most `cost` slots, less eight for each of the `nb` bindings. -/
+slots of the representations of the initializer `a` and the bindings `rest` at `wrest`.  At every
+end but out of space the walk has allocated at most `cost` slots, less eight for each of the `nb`
+bindings. -/
 structure BEnd (t0 tc : Nat) (m0 W W' : Machine) (f c : Nat) (K wrest : UInt64) (a rest : Datum)
     (σ : List Var) (cost nb : Nat) (r : Except SyntaxError (List Sym × List Expr)) : Prop where
   inv : Inv W'
@@ -711,9 +712,8 @@ structure BEnd (t0 tc : Nat) (m0 W W' : Machine) (f c : Nat) (K wrest : UInt64) 
       ChainRep W'.heap m0.top.toNat (NewIn m0 W') (ExpConst W'.heap tc) σ (ref c) es ∧
       (chainFoot W'.heap (ref c) es).Nodup ∧
       ∀ j ∈ chainFoot W'.heap (ref c) es, j ∈ footList W.heap W.x a ++ footList W.heap wrest rest) ∨
-    (∃ err, r = .error err ∧ W'.status ≠ 0 ∧
-      (∀ i, Used m0.heap m0.top.toNat i → W'.heap[i]! = m0.heap[i]!) ∧
-      SynErr W'.heap W'.top.toNat W'.status W'.detail err)
+    (∃ err, r = .error err ∧ room W + 8 * nb ≤ room W' + cost ∧
+      (∀ i, Used m0.heap m0.top.toNat i → W'.heap[i]! = m0.heap[i]!) ∧ SynEnd W' err)
 
 theorem bindNext_eq {M : Machine} {f c : Nat} {K wrest envw kwc : UInt64} (hk : M.k = ref f)
     (hf : M.heap[f]! = ⟨mkKind K_FRAME X_BIND kwc, K, wrest, ref c, envw⟩) (hfc : f ≠ c)
@@ -979,7 +979,7 @@ theorem datumSize_le_cost : ∀ d : Datum, datumSize d ≤ datumCost d
   | .pair a d => by
     have := datumSize_le_cost a; have := datumSize_le_cost d
     simp only [datumSize, datumCost]; omega
-  | .vec e => by simp only [datumSize, datumCost]; omega
+  | .vec e => by have := datumSize_le_cost e; simp only [datumSize, datumCost]; omega
   | .nil | .bool _ | .int _ | .char _ | .str _ | .sym _ => by simp [datumSize, datumCost]
 
 theorem bindVars_five : ∀ d : Datum, 5 * (bindVars d).length ≤ datumSize d
@@ -1026,14 +1026,14 @@ theorem bend_error {t0 tc : Nat} {m0 W M : Machine} {f c : Nat} {K wrest : UInt6
         t0)
     (hns : ∀ i, t0 ≤ i → i < m0.top.toNat → kindByte (m0.heap[i]!).kind ≠ K_SYMBOL)
     (hx : XExt m0 M) (entry detail : UInt64) (hne : S_SYNTAX + entry ≠ 0)
-    (he : SynErr M.heap M.top.toNat (S_SYNTAX + entry) detail err) (hr : r = .error err) :
+    (he : SynErr M.heap M.top.toNat (S_SYNTAX + entry) detail err) (hr : r = .error err)
+    (hroom : room W + 8 * nb ≤ room M + cost) :
     BEnd t0 tc m0 W (syntaxError M entry detail) f c K wrest a rest σ cost nb r := by
-  have e : syntaxError M entry detail =
-      { M with status := S_SYNTAX + entry, detail := detail, mode := DONE } := fail_eq hx.live _ _
-  rw [e]
+  obtain ⟨v, st, md, e, hend⟩ := syntaxError_end hx.live entry detail hne he
+  rw [e] at hend ⊢
   exact ⟨hx.inv.of_eq rfl rfl rfl rfl rfl rfl, hx.regs.trans rfl, hx.top,
-    fun i h1 h2 => hx.noSyms ht0 hns i h1 h2, hx.plain, Or.inr (Or.inr ⟨err, hr, hne, hx.agree,
-        he⟩)⟩
+    fun i h1 h2 => hx.noSyms ht0 hns i h1 h2, hx.plain,
+    Or.inr (Or.inr ⟨err, hr, hroom, hx.agree, hend⟩)⟩
 
 /-- One binding of the walk: the expansion of its initializer, then `bindNext`. -/
 theorem bind_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m0 : Machine}
@@ -1064,15 +1064,16 @@ theorem bind_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     W σ _ hstart (modeResult_expand hw.mode a)
   have htle := he1.top_le
   rcases he1.out with ⟨hst, hlt⟩ | ⟨e, hea, hst, hmode, hk1, hroom1, hag1, hkinds1, hcode⟩ |
-      ⟨err, hea, hst, hag1, hsyn⟩
+      ⟨err, hea, hroomE, hag1, hsyn⟩
   · refine ⟨n1, W1, hr1, he1.inv, hx.regs.trans he1.regs, by omega, he1.noSyms,
       hx.plain_trans he1.plain, Or.inl ⟨hst, ?_⟩⟩
     unfold expCost at hlt; omega
   rotate_left
   · refine ⟨n1, W1, hr1, he1.inv, hx.regs.trans he1.regs, by omega, he1.noSyms,
       hx.plain_trans he1.plain,
-      Or.inr (Or.inr ⟨err, bindings_err hv hea, hst, fun i hi => ?_, hsyn⟩)⟩
-    rw [hag1 i (hx.used hi), hx.agree i hi]
+      Or.inr (Or.inr ⟨err, bindings_err hv hea, ?_, fun i hi => ?_, hsyn⟩)⟩
+    · unfold expCost at hroomE; omega
+    · rw [hag1 i (hx.used hi), hx.agree i hi]
   -- the code of `a` returns to the frame `X_BIND`
   have hL1 := hlit1 e hea hst
   have hx1W : XExt W W1 := ⟨he1.inv, hst, he1.top_le, hag1, hkinds1, he1.regs⟩
@@ -1159,7 +1160,8 @@ theorem bind_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
         (32 * (datumCost a + datumCost rest)) ((bindVars rest).length + 1)
         (expandBindings k (.pair (.pair (.sym v) (.pair a .nil)) rest)) :=
     fun entry detail err hb hne hse hres =>
-      ⟨n1 + 1, _, hb ▸ hreach1, bend_error ht0 hs0.noSyms hcx entry detail hne hse hres⟩
+      ⟨n1 + 1, _, hb ▸ hreach1, bend_error ht0 hs0.noSyms hcx entry detail hne hse hres
+        (show room W + _ ≤ room W1 + _ by unfold expCost at hroom1; omega)⟩
   by_cases hnil : rest = .nil
   · subst hnil
     have hw0 : wrest = NILV := hw.rest.eq_nil.mpr rfl
@@ -1265,7 +1267,7 @@ theorem bind_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
         hwe.plain, ?_⟩
       rcases hwe.out with ⟨hst', hlt'⟩ |
           ⟨vs, es, hres, hx', hm', hk', hv', htop', hroom', hun', hch', hfN', hfS'⟩ |
-          ⟨err, hres, hst', hag', hsyn'⟩
+          ⟨err, hres, hroomE, hag', hsyn'⟩
       · refine Or.inl ⟨hst', ?_⟩
         rw [hroom2] at hlt'; unfold expCost at hroom1; rw [hdcs]; omega
       · have hU2 : ∀ i, Used W1.heap W1.top.toNat i → i ≠ c → i ≠ f →
@@ -1304,7 +1306,8 @@ theorem bind_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
           rcases hj with hj | hj
           · exact List.mem_append_left _ (hL1.2 j hj)
           · exact List.mem_append_right _ (s2 j hj)
-      · exact Or.inr (Or.inr ⟨err, bindings_err2 hv hea hres, hst', hag', hsyn'⟩)
+      · refine Or.inr (Or.inr ⟨err, bindings_err2 hv hea hres, ?_, hag', hsyn'⟩)
+        rw [hroom2] at hroomE; unfold expCost at hroom1; rw [hdcs, hbvs]; omega
     · have hsp0 : Spent t0 m0 (node (cellSet W1 c) C_CHAIN 0 NONE 0) :=
         Spent.of_full hcx ht0 hs0.noSyms (by show room W1 = 0; omega) _ _ _ _ _
       have hspent : Spent t0 m0 (bindNext W1) := by
@@ -1777,7 +1780,7 @@ theorem spent_startBody {t0 : Nat} {m0 M : Machine} (hs : Spent t0 m0 M) (lam bo
     Spent t0 m0 (startBody M lam body kw) := by
   unfold startBody; split
   · exact spent_startList ((hs.node _ _ _ _).setC _ _) _ _
-  · exact hs.fail _ _
+  · exact hs.syntaxError _ _
 
 theorem spent_startBindings {t0 : Nat} {m0 M : Machine} (hs : Spent t0 m0 M) (bs kw : UInt64) :
     Spent t0 m0 (startBindings M bs kw) := by
@@ -1786,9 +1789,9 @@ theorem spent_startBindings {t0 : Nat} {m0 M : Machine} (hs : Spent t0 m0 M) (bs
   · split
     · dsimp only
       split
-      · exact hs.fail _ _
+      · exact hs.syntaxError _ _
       · exact (((hs.node _ _ _ _).setC _ _).pushFrameN _ _ _ _ _).upd _ _ _ _ _ _
-    · exact hs.fail _ _
+    · exact hs.syntaxError _ _
 
 /-! ## The start of a body -/
 
@@ -2143,7 +2146,8 @@ theorem lam_body {t0 tc : Nat} {m0 M1 : Machine} {f : Nat}
     (htree : (footList M1.heap wbody body).Nodup) :
     (Spent t0 m0 (startBody { M3 with env := e' } (ref (Fresh M1 0)) wbody kwc) ∧ room M1 < 3) ∨
     (∃ Mx, startBody { M3 with env := e' } (ref (Fresh M1 0)) wbody kwc =
-      syntaxError Mx M_BADFORM kwc ∧ XExt m0 Mx ∧ (∀ a d, body ≠ .pair a d)) ∨
+      syntaxError Mx M_BADFORM kwc ∧ XExt m0 Mx ∧ (∀ a d, body ≠ .pair a d) ∧
+      room Mx + 1 = room M1) ∨
     (∃ e more W g C, body = .pair e more ∧
       startBody { M3 with env := e' } (ref (Fresh M1 0)) wbody kwc = W ∧
       WalkAt tc m0 W g C (ref f) (fb M1.heap wbody) e more σ' ∧
@@ -2312,7 +2316,7 @@ theorem lam_body {t0 tc : Nat} {m0 M1 : Machine} {f : Nat}
         rw [hagW i hi5 hiL, hagM5 i hi hif]
     · exact Or.inl ⟨startBody_full ht0 hns X5 hLn5 hL5 htc5 hwbody5 (by omega), by omega⟩
   · exact Or.inr (Or.inl ⟨M5, startBody_bad hwbody5 fun a d e => hbp ⟨a, d, e⟩, X5,
-      fun a d e => hbp ⟨a, d, e⟩⟩)
+      fun a d e => hbp ⟨a, d, e⟩, by omega⟩)
 
 /-! ## The frame `X_LET` after the bindings -/
 
@@ -2343,7 +2347,8 @@ theorem retLet_zero {t0 tc : Nat} {m0 M : Machine} {f : Nat} {link form cw env0 
     (hsc : ScopeRep M.heap M.top.toNat env0 σ)
     (htree : (footList M.heap form (.pair (.sym s) (.pair bs body))).Nodup) :
     (Spent t0 m0 (retLet M) ∧ room M < (bindVars bs).length + 3) ∨
-    (∃ Mx, retLet M = syntaxError Mx M_BADFORM KW_LET ∧ XExt m0 Mx ∧ (∀ a d, body ≠ .pair a d)) ∨
+    (∃ Mx, retLet M = syntaxError Mx M_BADFORM KW_LET ∧ XExt m0 Mx ∧ (∀ a d, body ≠ .pair a d) ∧
+      room Mx + (bindVars bs).length + 1 = room M) ∨
     (∃ e more W L g C wmore, body = .pair e more ∧ retLet M = W ∧
       WalkAt tc m0 W g C (ref f) wmore e more ((bindVars bs).map Var.id ++ σ) ∧
       (footList W.heap W.x e ++ footList W.heap wmore more).Sublist
@@ -2398,11 +2403,11 @@ theorem retLet_zero {t0 tc : Nat} {m0 M : Machine} {f : Nat} {link form cw env0 
   have hf1' : M1.heap[f]! = ⟨mkKind K_FRAME X_LET 0, link, form, cw, env0⟩ := by rw [hf1]; exact hf
   rcases lam_body (kwc := KW_LET) ht0 hns X1 hM1k hfn1 hf1' (by decide) (by decide)
       (by have := hag1.2; omega) hwbody1 hsc1 hsp1 _ rfl (by rw [hfoot1]; exact htreeB) with
-      ⟨hsp5, hlt⟩ | ⟨Mx, hMx, hxx, hnp⟩ |
+      ⟨hsp5, hlt⟩ | ⟨Mx, hMx, hxx, hnp, hrx⟩ |
       ⟨e, more, W, g, C, rfl, hW, hwalk, hsubW, hWf, hWL, hLn, hLC, hLg, hLf, hagW, hfrW, htopW,
         hroomW, -⟩
   · exact Or.inl ⟨hsp5, by omega⟩
-  · exact Or.inr (Or.inl ⟨Mx, hMx, hxx, hnp⟩)
+  · exact Or.inr (Or.inl ⟨Mx, hMx, hxx, hnp, by omega⟩)
   refine Or.inr (Or.inr ⟨e, more, W, _, g, C, _, rfl, hW, hwalk, by rw [← hfoot1]; exact hsubW,
     hWf, hWL, hLn, hLC, hLg, hLf, fun i hi hif => ?_, fun i hi => hfrW i (hag1.used hi),
     le_trans hag1.2 htopW, by omega⟩)
@@ -2556,11 +2561,11 @@ theorem xend_of_wend_error {t0 tc : Nat} {m W W' : Machine} {f c : Nat} {K wr : 
     {a0 r0 : Datum} {σ σ' : List Var} {cost cost' : Nat} {r : Except SyntaxError (List Expr × Bool)}
     {R : Except SyntaxError Expr} (hwe : WEnd t0 tc m W W' f c K σ' cost' r wr a0 r0)
     {err : SyntaxError}
-    (hR : R = .error err) (hst : W'.status ≠ 0)
-    (hag : ∀ i, Used m.heap m.top.toNat i → W'.heap[i]! = m.heap[i]!)
-    (hsyn : SynErr W'.heap W'.top.toNat W'.status W'.detail err) :
+    (hR : R = .error err) (hroom : room m ≤ room W' + cost)
+    (hag : ∀ i, Used m.heap m.top.toNat i → W'.heap[i]! = m.heap[i]!) (hsyn : SynEnd W' err) :
     XEnd t0 tc m W' σ cost R :=
-  ⟨hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms, hwe.plain, Or.inr (Or.inr ⟨err, hR, hst, hag, hsyn⟩)⟩
+  ⟨hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms, hwe.plain,
+    Or.inr (Or.inr ⟨err, hR, hroom, hag, hsyn⟩)⟩
 
 /-- `let` after its bindings: the frame `X_LET` at slot `f` receives `LISTDONE`, with the chain of
 the initializers' codes `cw` in its field `c`, whose literals take disjoint slots of the
@@ -2629,15 +2634,15 @@ theorem let_tail {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
   rcases retLet_zero ht0 hns hxb' hWb'k (hfn.mono (by rw [hWb't]) (by rw [hWb'h]))
       (by rw [hWb'h]; exact hf)
       (by have := hxb'.top; omega) hdat' hpl hn24 hsc0 (by rw [hs.footList_ext hxb']; exact hs.tree)
-      with ⟨hsp, hlt⟩ | ⟨Mx, hMx, hxx, hnp⟩ |
+      with ⟨hsp, hlt⟩ | ⟨Mx, hMx, hxx, hnp, hrx⟩ |
       ⟨e, more, W, L, g, C, wmore, rfl, hW, hwalk, hsubW, hWf, hWL, hLn, hLC, hLg, hLf, hagW, hfrW,
         htopW, hroomW⟩
   · refine ⟨n0 + 1, _, hreach1, hsp.xend ?_, spent_lits hsp⟩
     unfold expCost at hcost ⊢; omega
   · refine ⟨n0 + 1, _, hreach1, ?_⟩
     rw [hMx, expandBody_bad hnp]
-    exact ⟨XEnd.error ht0 hns hxx M_BADFORM KW_LET (by decide) ⟨rfl, by rw [kwCode_let]⟩,
-      lits_error⟩
+    exact ⟨XEnd.error ht0 hns hxx M_BADFORM KW_LET (by decide) ⟨rfl, by rw [kwCode_let]⟩
+      (by unfold expCost at hcost ⊢; omega), lits_error⟩
   -- the walk of the body
   rw [hW] at hreach1
   have hdcb : datumCost (.pair e more) = datumCost e + datumCost more + 1 := rfl
@@ -2646,13 +2651,14 @@ theorem let_tail {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     (by simp only [List.length_append, List.length_map]; omega) hwalk
   rcases hwe.out with ⟨hst, hlt⟩ |
       ⟨es, p, hres, hx3, hm3, hk3, hv3, ht3, hroom3, hun3, hch3, hfN3, hfS3⟩ |
-      ⟨err, hres, hst, hag3, hsyn⟩
+      ⟨err, hres, hroomE, hag3, hsyn⟩
   · refine ⟨_, W3, hreach1.trans hr2, ⟨hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms, hwe.plain,
       Or.inl ⟨hst, ?_⟩⟩, lits_fail (by rw [hst]; decide)⟩
     unfold expCost at hcost ⊢; omega
   rotate_left
   · exact ⟨_, W3, hreach1.trans hr2, xend_of_wend_error hwe
-      (by rw [expandBody_of_list.1 err hres]; rfl) hst hag3 hsyn, lits_fail hst⟩
+      (by rw [expandBody_of_list.1 err hres]; rfl) (by unfold expCost at hcost ⊢; omega) hag3 hsyn,
+      fun _ h => by rw [expandBody_of_list.1 err hres] at h; cases h⟩
   -- the frame and the lambda node after the body
   have hfWb' : Used Wb'.heap Wb'.top.toNat f := by rw [hWb'h, hWb't]; exact hfn.2
   obtain ⟨hfC, hfg, -⟩ := hfrW f hfWb'
@@ -2688,8 +2694,8 @@ theorem let_tail {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     simp only [ite_true] at hreach4
     refine ⟨_, _, hreach4, ?_⟩
     rw [expandBody_of_list.2.1 es hres]
-    exact ⟨XEnd.error ht0 hns hx4 M_BADFORM KW_LET (by decide) ⟨rfl, by rw [kwCode_let]⟩,
-      lits_error⟩
+    exact ⟨XEnd.error ht0 hns hx4 M_BADFORM KW_LET (by decide) ⟨rfl, by rw [kwCode_let]⟩
+      (by unfold expCost at hcost ⊢; omega), lits_error⟩
   | true =>
     have hb : (W4.val == LISTIMPROPER) = false := by rw [hW4v, hv3]; rfl
     obtain ⟨cs, l, hes, hbody⟩ := expandBody_of_list.2.2 es hres
@@ -2708,7 +2714,8 @@ theorem let_tail {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
         simp [letCase, hfd]
       rw [hres']
       exact ⟨XEnd.error ht0 hns hx4 M_DUPLICATE _ (by decide)
-        ⟨rfl, sym_lift (by have := hx4.top; omega) hsv⟩, lits_error⟩
+        ⟨rfl, sym_lift (by have := hx4.top; omega) hsv⟩ (by unfold expCost at hcost ⊢; omega),
+        lits_error⟩
     have hnd : (firstDuplicate W4.heap (fa W4.heap (fb W4.heap m.x))
         (UInt64.ofNat (bindVars bs).length) != NONE) = false := by rw [d1 hfd]; rfl
     rw [hb, hnd] at hreach4
@@ -3295,9 +3302,8 @@ theorem xend_of_wend {t0 tc : Nat} {m P W W' : Machine} {g C : Nat} {K wr : UInt
     {R : Except SyntaxError Expr} (hxP : XExt m P)
     (hwe : WEnd t0 tc P W W' g C K σ' cost' r wr a0 r0)
     (hout : (W'.status = S_SPACE ∧ room m < cost) ∨
-      (∃ err, R = .error err ∧ W'.status ≠ 0 ∧
-        (∀ i, Used P.heap P.top.toNat i → W'.heap[i]! = P.heap[i]!) ∧
-        SynErr W'.heap W'.top.toNat W'.status W'.detail err)) :
+      (∃ err, R = .error err ∧ room m ≤ room W' + cost ∧
+        (∀ i, Used P.heap P.top.toNat i → W'.heap[i]! = P.heap[i]!) ∧ SynEnd W' err)) :
     XEnd t0 tc m W' σ cost R := by
   refine ⟨hwe.inv, hxP.regs.trans hwe.regs, le_trans hxP.top hwe.top_le, hwe.noSyms,
     hxP.plain_trans hwe.plain, ?_⟩
@@ -3372,12 +3378,12 @@ theorem letrec_body {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 cos
   obtain ⟨n2, W3, hr2, hwe⟩ := list_walk IH hsP more e W g C (ref f) wmore σ' hN' hlen' hwalk
   rcases hwe.out with ⟨hst, hlt⟩ |
       ⟨es, p, hres, hx3, hm3, hk3, hv3, ht3, hroom3, hun3, hch3, hfN3, hfS3⟩ |
-      ⟨err, hres, hst, hag3, hsyn⟩
+      ⟨err, hres, hroomE, hag3, hsyn⟩
   · exact ⟨_, W3, hreach.trans hr2, xend_of_wend hxP hwe (Or.inl ⟨hst, by omega⟩),
       lits_fail (by rw [hst]; decide)⟩
   rotate_left
-  · exact ⟨_, W3, hreach.trans hr2, xend_of_wend hxP hwe (Or.inr ⟨err, herr err hres, hst, hag3,
-      hsyn⟩), lits_fail hst⟩
+  · exact ⟨_, W3, hreach.trans hr2, xend_of_wend hxP hwe (Or.inr ⟨err, herr err hres, by omega,
+      hag3, hsyn⟩), fun _ h => nomatch (herr err hres).symm.trans h⟩
   have hf3 : W3.heap[f]! = Ff := by rw [hun3 f hfu hfC hfg, hfW]
   obtain ⟨W4, hret4, hW4⟩ := expandReturn_letrec hk3 hf61 hf3 hsubf
   have hx4P : XExt P W4 := by rw [hW4]; exact XExt.loc hx3 _
@@ -3458,14 +3464,15 @@ theorem letrec_nil {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : Na
     hf2] at hreach
   rcases lam_body (kwc := KW_LETREC) ht0 hns hx hk hfn hf (by decide) (by decide)
       (by have := hx.top; omega) hwbody hscope hsp _ rfl
-      (hs.tree.sublist (by rw [← hfootM]; exact hbsub)) with ⟨hsp5, hlt⟩ | ⟨Mx, hMx, hxx, hnp⟩ |
+      (hs.tree.sublist (by rw [← hfootM]; exact hbsub)) with ⟨hsp5, hlt⟩ |
+      ⟨Mx, hMx, hxx, hnp, hrx⟩ |
       ⟨e, more, W, g, C, rfl, hW, -, hsubB, hWf, hWL, hLn, hLC, hLg, hLf, hagW, hfrW, htopW,
         hroomW, hreb⟩
   · exact ⟨_, _, hreach, spent_xendL hsp5 (by unfold expCost at hcost ⊢; omega)⟩
   · refine ⟨_, _, hMx ▸ hreach, ?_⟩
     rw [expandBody_bad hnp]
-    exact ⟨XEnd.error ht0 hns hxx M_BADFORM KW_LETREC (by decide) ⟨rfl, by rw [kwCode_letrec]⟩,
-      lits_error⟩
+    exact ⟨XEnd.error ht0 hns hxx M_BADFORM KW_LETREC (by decide) ⟨rfl, by rw [kwCode_letrec]⟩
+      (by unfold expCost at hcost ⊢; omega), lits_error⟩
   rw [hW] at hreach
   obtain ⟨hxP, hwalkP⟩ := hreb m.x m.env
   have hfu : Used W.heap W.top.toNat f :=
@@ -3493,8 +3500,8 @@ theorem letrec_nil {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : Na
     simp only [hb, ite_true] at hreach4
     refine ⟨_, _, hreach4, ?_⟩
     rw [expandBody_of_list.2.1 es hres]
-    exact ⟨XEnd.error ht0 hns hx4 M_BADFORM KW_LETREC (by decide) ⟨rfl, by rw [kwCode_letrec]⟩,
-      lits_error⟩
+    exact ⟨XEnd.error ht0 hns hx4 M_BADFORM KW_LETREC (by decide) ⟨rfl, by rw [kwCode_letrec]⟩
+      (by unfold expCost at hcost ⊢; omega), lits_error⟩
   | true =>
     have hb : (W4.val == LISTIMPROPER) = false := by rw [hv4]; rfl
     obtain ⟨cs, l, hes, hbody⟩ := expandBody_of_list.2.2 es hres
@@ -3728,14 +3735,14 @@ theorem letrec_cons {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : N
   rcases lam_body (kwc := KW_LETREC) ht0 hns XO hkO hfnO hfO (by decide) (by decide)
       (by have := hx.top; have := hagMO.2; omega) hwbodyO hscO hspO _ rfl
       (by rw [hfootO]; exact hs.tree.sublist (by rw [← hfootM]; exact hbsub)) with ⟨hsp5, hlt⟩ |
-      ⟨Mx, hMx, hxx, hnp⟩ |
+      ⟨Mx, hMx, hxx, hnp, hrx⟩ |
       ⟨e, more, W, g, C, rfl, hW, -, hsubB, hWf, hWL, hLn, hLC, hLg, hLf, hagW, hfrW, htopW, hroomW,
         hreb⟩
   · exact ⟨_, _, hreach, spent_xendL hsp5 (by unfold expCost at hcost ⊢; omega)⟩
   · refine ⟨_, _, hMx ▸ hreach, ?_⟩
     rw [expandBody_bad hnp]
-    exact ⟨XEnd.error ht0 hns hxx M_BADFORM KW_LETREC (by decide) ⟨rfl, by rw [kwCode_letrec]⟩,
-      lits_error⟩
+    exact ⟨XEnd.error ht0 hns hxx M_BADFORM KW_LETREC (by decide) ⟨rfl, by rw [kwCode_letrec]⟩
+      (by unfold expCost at hcost ⊢; omega), lits_error⟩
   rw [hW] at hreach
   obtain ⟨hxP, hwalkP⟩ := hreb m.x m.env
   have hfu : Used W.heap W.top.toNat f :=
@@ -3788,8 +3795,8 @@ theorem letrec_cons {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : N
     simp only [hb, ite_true] at hreach4
     refine ⟨_, _, hreach4, ?_⟩
     rw [expandBody_of_list.2.1 es hres]
-    exact ⟨XEnd.error ht0 hns hx4 M_BADFORM KW_LETREC (by decide) ⟨rfl, by rw [kwCode_letrec]⟩,
-      lits_error⟩
+    exact ⟨XEnd.error ht0 hns hx4 M_BADFORM KW_LETREC (by decide) ⟨rfl, by rw [kwCode_letrec]⟩
+      (by unfold expCost at hcost ⊢; omega), lits_error⟩
   have hb : (W4.val == LISTIMPROPER) = false := by rw [hv4]; rfl
   obtain ⟨cs, l, hes, hbody⟩ := expandBody_of_list.2.2 es hres
   rw [hbody]
@@ -3805,7 +3812,8 @@ theorem letrec_cons {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : N
         .error (.duplicate v) := by simp [letCase, hfd]
     rw [hres']
     exact ⟨XEnd.error ht0 hns hx4 M_DUPLICATE _ (by decide)
-      ⟨rfl, sym_lift (by have := hx4.top; omega) hsv⟩, lits_error⟩
+      ⟨rfl, sym_lift (by have := hx4.top; omega) hsv⟩ (by unfold expCost at hcost ⊢; omega),
+      lits_error⟩
   have hnd : (firstDuplicate W4.heap (fa W4.heap (fb W4.heap m.x))
       (UInt64.ofNat (bindVars bs).length) != NONE) = false := by rw [d1 hfd]; rfl
   simp only [hb, hnd, hn0, Bool.false_eq_true, ite_false] at hreach4
@@ -4119,15 +4127,15 @@ theorem formSpec_let : FormSpec (kw "let") := by
     rw [expandLet_sym hrest] at hreach1
     refine ⟨1, _, hreach1, ?_⟩
     rw [expand_let_sym]
-    exact ⟨XEnd.error ht0 hns hx1 M_UNSUPPORTED KW_LET (by decide) ⟨rfl, by rw [kwCode_let]⟩,
-      lits_error⟩
+    exact ⟨XEnd.error ht0 hns hx1 M_UNSUPPORTED KW_LET (by decide) ⟨rfl, by rw [kwCode_let]⟩
+      (by omega), lits_error⟩
   by_cases hpr : ∃ b body, rest = .pair b body
   rotate_left
   · rw [expandLet_bad hrest fun a d e => hpr ⟨a, d, e⟩] at hreach1
     refine ⟨1, _, hreach1, ?_⟩
     rw [expand_let_bad fun a d e => hpr ⟨a, d, e⟩]
-    exact ⟨XEnd.error ht0 hns hx1 M_BADFORM KW_LET (by decide) ⟨rfl, by rw [kwCode_let]⟩,
-      lits_error⟩
+    exact ⟨XEnd.error ht0 hns hx1 M_BADFORM KW_LET (by decide) ⟨rfl, by rw [kwCode_let]⟩
+      (by omega), lits_error⟩
   obtain ⟨b, body, rfl⟩ := hpr
   have hb : ∀ v, b ≠ .sym v := fun v e => hsym ⟨v, body, by rw [e]⟩
   rw [expandLet_pair hrest hb] at hreach1
@@ -4172,14 +4180,15 @@ theorem formSpec_let : FormSpec (kw "let") := by
     rw [startBindings_bad hbs2 hbn hg'] at hreach1
     refine ⟨1, _, hreach1, ?_⟩
     rw [expandBindings_bad hbn fun v a more e => hg (isGood_iff.mpr ⟨v, a, more, e⟩)]
-    exact ⟨XEnd.error ht0 hns X2 M_BADFORM KW_LET (by decide) ⟨rfl, by rw [kwCode_let]⟩,
-      lits_error⟩
+    exact ⟨XEnd.error ht0 hns X2 M_BADFORM KW_LET (by decide) ⟨rfl, by rw [kwCode_let]⟩
+      (by unfold expCost; omega), lits_error⟩
   obtain ⟨v, a, more, rfl⟩ := isGood_iff.mp hg
   by_cases hv : isKeyword v = true
   · rw [startBindings_kw hbs2 hv] at hreach1
     refine ⟨1, _, hreach1, ?_⟩
     rw [bindings_kw hv]
-    exact ⟨XEnd.error ht0 hns X2 M_KEYWORD (kwCode v) (by decide) ⟨rfl, rfl⟩, lits_error⟩
+    exact ⟨XEnd.error ht0 hns X2 M_KEYWORD (kwCode v) (by decide) ⟨rfl, rfl⟩
+      (by unfold expCost; omega), lits_error⟩
   have hv' : isKeyword v = false := by simpa using hv
   have hdcb : datumCost (.pair (.pair (.sym v) (.pair a .nil)) more) =
       datumCost a + datumCost more + 5 := by simp only [datumCost]; omega
@@ -4199,7 +4208,7 @@ theorem formSpec_let : FormSpec (kw "let") := by
     (by simp only [datumSize] at hN ⊢; omega) (by omega) hbat
   rcases hbe.out with ⟨hst, hlt⟩ |
       ⟨vs, es, hres, hxb, hmb, hkb, hvb, htb, hroomb, hunb, hchb, hfNb, hfSb⟩ |
-      ⟨err, hres, hst, hagb, hsyn⟩
+      ⟨err, hres, hroomE, hagb, hsyn⟩
   · exact ⟨_, Wb, hreach1.trans hr2', ⟨hbe.inv, hbe.regs, hbe.top_le, hbe.noSyms, hbe.plain,
       Or.inl ⟨hst, by unfold expCost; omega⟩⟩, lits_fail (by rw [hst]; decide)⟩
   · have hfW : Used W.heap W.top.toNat f :=
@@ -4212,7 +4221,8 @@ theorem formSpec_let : FormSpec (kw "let") := by
       hres hchb hfNb (fun j hj => by have := hsubW.subset (hfSb j hj); rwa [hfootbs] at this)
       (by unfold expCost; omega)
   · refine ⟨_, Wb, hreach1.trans hr2', ⟨hbe.inv, hbe.regs, hbe.top_le, hbe.noSyms, hbe.plain,
-      Or.inr (Or.inr ⟨err, by rw [hres]; rfl, hst, hagb, hsyn⟩)⟩, lits_fail hst⟩
+      Or.inr (Or.inr ⟨err, by rw [hres]; rfl, by unfold expCost; omega, hagb, hsyn⟩)⟩,
+      fun _ h => by rw [hres] at h; cases h⟩
 
 
 open XLet in
@@ -4250,8 +4260,8 @@ theorem formSpec_letrec : FormSpec (kw "letrec") := by
   · rw [expandLetrec_bad hrest fun a d e => hpr ⟨a, d, e⟩] at hreach1
     refine ⟨1, _, hreach1, ?_⟩
     rw [expand_letrec_bad fun a d e => hpr ⟨a, d, e⟩]
-    exact ⟨XEnd.error ht0 hns hx1 M_BADFORM KW_LETREC (by decide) ⟨rfl, by rw [kwCode_letrec]⟩,
-      lits_error⟩
+    exact ⟨XEnd.error ht0 hns hx1 M_BADFORM KW_LETREC (by decide) ⟨rfl, by rw [kwCode_letrec]⟩
+      (by omega), lits_error⟩
   obtain ⟨b, body, rfl⟩ := hpr
   rw [expandLetrec_pair hrest] at hreach1
   rw [expand_letrec_pair]
@@ -4320,14 +4330,15 @@ theorem formSpec_letrec : FormSpec (kw "letrec") := by
     rw [startBindings_bad hbs2 hbn hg'] at hreach1
     refine ⟨1, _, hreach1, ?_⟩
     rw [expandBindings_bad hbn fun v a more e => hg (isGood_iff.mpr ⟨v, a, more, e⟩)]
-    exact ⟨XEnd.error ht0 hns X2 M_BADFORM KW_LETREC (by decide) ⟨rfl, by rw [kwCode_letrec]⟩,
-      lits_error⟩
+    exact ⟨XEnd.error ht0 hns X2 M_BADFORM KW_LETREC (by decide) ⟨rfl, by rw [kwCode_letrec]⟩
+      (by unfold expCost; omega), lits_error⟩
   obtain ⟨v, a, more, rfl⟩ := isGood_iff.mp hg
   by_cases hv : isKeyword v = true
   · rw [startBindings_kw hbs2 hv] at hreach1
     refine ⟨1, _, hreach1, ?_⟩
     rw [bindings_kw hv]
-    exact ⟨XEnd.error ht0 hns X2 M_KEYWORD (kwCode v) (by decide) ⟨rfl, rfl⟩, lits_error⟩
+    exact ⟨XEnd.error ht0 hns X2 M_KEYWORD (kwCode v) (by decide) ⟨rfl, rfl⟩
+      (by unfold expCost; omega), lits_error⟩
   have hv' : isKeyword v = false := by simpa using hv
   have hdcb : datumCost (.pair (.pair (.sym v) (.pair a .nil)) more) =
       datumCost a + datumCost more + 5 := by simp only [datumCost]; omega
@@ -4350,12 +4361,13 @@ theorem formSpec_letrec : FormSpec (kw "letrec") := by
     (by simp only [List.length_append, List.length_map]; omega) hbat
   rcases hbe.out with ⟨hst, hlt⟩ |
       ⟨vs, es, hres, hxb, hmb, hkb, hvb, htb, hroomb, hunb, hchb, hfNb, hfSb⟩ |
-      ⟨err, hres, hst, hagb, hsyn⟩
+      ⟨err, hres, hroomE, hagb, hsyn⟩
   · exact ⟨_, Wb, hreach1.trans hr2', ⟨hbe.inv, hbe.regs, hbe.top_le, hbe.noSyms, hbe.plain,
       Or.inl ⟨hst, by unfold expCost; omega⟩⟩, lits_fail (by rw [hst]; decide)⟩
   rotate_left
   · refine ⟨_, Wb, hreach1.trans hr2', ⟨hbe.inv, hbe.regs, hbe.top_le, hbe.noSyms, hbe.plain,
-      Or.inr (Or.inr ⟨err, by rw [hres]; rfl, hst, hagb, hsyn⟩)⟩, lits_fail hst⟩
+      Or.inr (Or.inr ⟨err, by rw [hres]; rfl, by unfold expCost; omega, hagb, hsyn⟩)⟩,
+      fun _ h => by rw [hres] at h; cases h⟩
   obtain ⟨hvs, hil, hpl⟩ := expandBindings_ok hres
   subst hvs
   have hfW : Used W.heap W.top.toNat f :=
