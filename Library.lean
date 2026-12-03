@@ -281,6 +281,7 @@ public import Library.Lists.Word.Compiled
 public import Library.Numerics.Reductions.Word.Compiled
 public import Library.Numerics.Filters.Cic.Compiled
 public import Library.Numerics.Reductions.Float64.Compiled
+public import Library.Numerics.ErrorFree.Master
 public import Library.Numerics.LinearAlgebra.Float64.Compiled
 public import Library.Numerics.LinearAlgebra.Binary32.Compiled
 public import Library.Numerics.Arithmetic.CeilSqrt.Compiled

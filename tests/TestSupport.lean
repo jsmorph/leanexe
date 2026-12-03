@@ -70,5 +70,6 @@ public import TestSupport.Bare.InputOn
 public import TestSupport.A64.Mss
 public import TestSupport.Bignum.Cases
 public import TestSupport.BignumCalc.Cases
+public import TestSupport.ErrorFree.Cases
 
 @[expose] public section
