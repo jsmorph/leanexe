@@ -303,6 +303,11 @@ public import Library.Numerics.Arithmetic.CeilSqrt.Proof
 public import Library.Numerics.Bounds.Proof
 public import Library.Numerics.Interval.Proof
 public import Library.Numerics.Interval.Enclose
+public import Library.Numerics.Interval.Elementary.SetProof
+public import Library.Numerics.Interval.Elementary.ExpLogProof
+public import Library.Numerics.Interval.Elementary.InverseTrigProof
+public import Library.Numerics.Interval.Elementary.HyperbolicProof
+public import Library.Numerics.Interval.Elementary.ErfProof
 public import Library.Masters
 public import Library.Numerics.Fourier.RoundTrip
 public import Library.Numerics.Limiters.Minmod.Proof
