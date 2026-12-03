@@ -277,6 +277,8 @@ public import Demos.Scheme.Refinement.GcRel
 public import Demos.Scheme.Refinement.GcStable
 public import Demos.Scheme.Refinement.Keep
 public import Demos.Scheme.Refinement.Lookup
+public import Demos.Scheme.Refinement.NumProof
+public import Demos.Scheme.Refinement.NumProofBase
 public import Demos.Scheme.Refinement.PortsSim
 public import Demos.Scheme.Refinement.PrintRef
 public import Demos.Scheme.Refinement.PrintSim
