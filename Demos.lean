@@ -276,6 +276,9 @@ public import Demos.Scheme.Refinement.Foot
 public import Demos.Scheme.Refinement.GcRel
 public import Demos.Scheme.Refinement.GcStable
 public import Demos.Scheme.Refinement.Keep
+public import Demos.Scheme.Refinement.LiveBase
+public import Demos.Scheme.Refinement.LiveMid
+public import Demos.Scheme.Refinement.LiveProof
 public import Demos.Scheme.Refinement.Lookup
 public import Demos.Scheme.Refinement.NumProof
 public import Demos.Scheme.Refinement.NumProofBase
@@ -309,9 +312,14 @@ public import Demos.Scheme.Refinement.RunSpec
 public import Demos.Scheme.Refinement.RunTop
 public import Demos.Scheme.Refinement.Space
 public import Demos.Scheme.Refinement.SpaceBound
+public import Demos.Scheme.Refinement.SpaceCost
+public import Demos.Scheme.Refinement.SpaceCostReach
+public import Demos.Scheme.Refinement.SpaceCostRep
+public import Demos.Scheme.Refinement.SpaceCostStep
 public import Demos.Scheme.Refinement.StartCode
 public import Demos.Scheme.Refinement.StartData
 public import Demos.Scheme.Refinement.StartProof
+public import Demos.Scheme.Refinement.StmtA
 public import Demos.Scheme.Refinement.Store
 public import Demos.Scheme.Refinement.StrBase
 public import Demos.Scheme.Refinement.StrBuilds

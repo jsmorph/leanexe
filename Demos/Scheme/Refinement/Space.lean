@@ -214,20 +214,16 @@ def escOf : Val → Option (Loc × List Frame)
   | .proc tag (.escape k) => some (tag, k)
   | _ => none
 
-/-- The entries of the list with the first entry of each identity that `seen` does not hold. -/
-def firstByTag (seen : List Loc) : List (Loc × List Frame) → List (Loc × List Frame)
-  | [] => []
-  | e :: es => if e.1 ∈ seen then firstByTag seen es else e :: firstByTag (e.1 :: seen) es
-
 /-- The space of a configuration: the size of its registers and continuation, 1 for each location
 in the store that it reaches, the length plus 1 of each distinct spelling of a symbol that it
-holds, and the size of the continuation of each distinct escape that it holds.  A string's or a
-vector's length counts through its elements' locations, and an object's identity location counts
-once however many values refer to it. -/
+holds, and the size of the continuation of each distinct escape that it holds, an escape being its
+identity with its continuation.  A string's or a vector's length counts through its elements'
+locations, and an object's identity location counts once however many values refer to it. -/
 noncomputable def space (c : Config) : Nat :=
+  open Classical in
   cfgSize c + (rlocs c).length +
     (((allVals c).filterMap symOf).eraseDups.map fun x => x.length + 1).sum +
-    ((firstByTag [] ((allVals c).filterMap escOf)).map fun e => kontSize e.2).sum
+    (((allVals c).filterMap escOf).eraseDups.map fun e => kontSize e.2).sum
 
 /-- The configuration of the reference's run of the program `src` with an empty console input
 after `k` rules. -/

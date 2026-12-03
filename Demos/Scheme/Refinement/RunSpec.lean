@@ -1,7 +1,7 @@
 module
 
 public import Demos.Scheme.Refinement.Space
-public import Demos.Scheme.Refinement.TopR
+public import Demos.Scheme.Refinement.TopStep
 public import Demos.Scheme.Refinement.ReadLex
 
 @[expose] public section
@@ -17,17 +17,19 @@ console input (`Console.outcome`).
 the reference semantics with linked environments (his Figure 8), at the constants `c1` and `c0`,
 which do not depend on the program: every program whose reference run ends with the bytes `bs`,
 whose configurations all have `space` at most `N`, and whose rules each write at most `W` bytes of
-output, with at most `W` bytes of the final value's text, gives `bs` in every arena of at least
-`c1 (N + |src| + W) + c0` slots, up to the largest arena, with enough steps and an output buffer
-that holds `bs`: the run of `runStep` from the initial machine stops after some number `n` of steps
-with the bytes `bs`, which the export gives for every fuel of at least `n`.  The constants are
-parameters, since an existential pair of constants would admit `c0` above the largest arena.  The
-term `W` counts the printer's frames: the printer allocates a frame for each list or vector it
-writes, and no collection runs while one rule writes, so a rule that writes a shared structure needs
-slots in proportion to its output even when the space is small.
+output, with at most `W` bytes of the final text, a value's or a fault's, gives `bs` in every arena
+of at least `c1 (N + |src| + W) + c0` slots, up to the largest arena, with enough steps and an
+output buffer that holds `bs`: the run of `runStep` from the initial machine stops after some
+number `n` of steps with the bytes `bs`, which the export gives for every fuel of at least `n`.
+The constants are parameters, since an existential pair of constants would admit `c0` above the
+largest arena.  The term `W` counts the printer's frames: the printer allocates a frame for each
+list or vector it writes, and no collection runs while one rule writes, so a rule that writes a
+shared structure needs slots in proportion to its output even when the space is small.
 
 `LemmaB c1 c0` (part G8): after every collection of such a run, the slots in use are at most
-`c1 (space c + |src|) + c0` for a configuration `c` of the reference's run.
+`c1 (space c + |src|) + c0` for a configuration `c` of the reference's run: the one that the
+machine represents, or the one that follows it when it lies between the two steps of a rule of
+the top level.
 
 All three take the numeric layer's hypothesis `NumSim` of part R5. -/
 
@@ -80,17 +82,16 @@ def StatementA (c1 c0 : Nat) : Prop :=
 
 /-- Part G8, lemma B: after each collection of a run in mode 2, at a machine `m` of the run where
 `runStep` collects, the slots in use are at most `c1 (space c + |src|) + c0` for the configuration
-`c` of the reference's run that `m` represents, or, at a machine that represents none (between
-the two steps of a top-level definition, or returning to no frame after the last form), that the
-next step's machine represents. -/
+`c` of the reference's run that `m` represents, or for the configuration that follows a machine
+between the two steps of a rule of the top level (`TopMid`: before the evaluation of a
+definition's expression, or returning to no frame after the last form). -/
 def LemmaB (c1 c0 : Nat) : Prop :=
   NumSim → ∀ (src : LeanExe.Bytes) (cap outCap : UInt64) (n : Nat) (m : Machine),
     src.data.size < 2 ^ 22 →
     RunReach names src n (initMachine H_RUN cap outCap 2) m → m.status = 0 →
     (m.mode = EVAL ∨ m.mode = RETURN ∨ m.mode = APPLY) → collectDue m = true →
     ∃ k φ, (ConfigRep φ TopR m (refConfig (srcBytes src) k) ∨
-        ((∀ k' φ', ¬ ConfigRep φ' TopR m (refConfig (srcBytes src) k')) ∧
-          ConfigRep φ TopR (step names src (collect m)) (refConfig (srcBytes src) k))) ∧
+        TopMid φ TopR m (refConfig (srcBytes src) k)) ∧
       inUse (collect m) ≤ c1 * (space (refConfig (srcBytes src) k) + src.data.size) + c0
 
 end Demos.Scheme.Refinement
