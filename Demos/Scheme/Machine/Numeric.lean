@@ -121,8 +121,10 @@ def sum (heap : Array Slot) (l : UInt64) : UInt64 × UInt64 :=
   else if hi == -1 && lo ≥ 1152921504606846976 then (0, mkFix (lo - 2305843009213693952))
   else (S_RESTRICTION + M_RANGE, 0)
 
-/-- The product of the arguments: 0 when one is 0, and otherwise exact or the restriction, since
-the magnitude of a product of nonzero integers never decreases. -/
+/-- The product of the arguments: 0 when one is 0, and otherwise exact or the restriction.  The
+walk stops once a partial product's magnitude exceeds `2^60`, since the magnitude of a product of
+nonzero integers never decreases, and the range is checked at the end, since a partial product of
+`2^60`, outside the range, ends at `-2^60`, inside it, after a factor of -1. -/
 def product (heap : Array Slot) (l : UInt64) : UInt64 × UInt64 :=
   let zero := LeanExe.repeatWhile 16777216 l (fun l => isPair heap l && fa heap l != mkFix 0)
     (fun l => fb heap l) != NILV
@@ -136,8 +138,8 @@ def product (heap : Array Slot) (l : UInt64) : UInt64 × UInt64 :=
         if mag p > 9223372036854775807 / mag x then (fb heap s.1, p, true)
         else
           let q := p * x
-          (fb heap s.1, q, !inRange q)
-    if st.2.2 then (S_RESTRICTION + M_RANGE, 0) else (0, mkFix st.2.1)
+          (fb heap s.1, q, mag q > LIMIT)
+    if st.2.2 then (S_RESTRICTION + M_RANGE, 0) else ofInt st.2.1
 
 /-- `n1 / n2` of exact integers: the quotient when it is an integer, a division by zero, or the
 restriction for a quotient that is no integer. -/

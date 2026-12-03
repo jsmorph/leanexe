@@ -79,6 +79,7 @@ def core : List Case := [
   ⟨"sum-overflow", "(+ 1152921504606846975 1)", 4, "number out of range"⟩,
   ⟨"product-zero", "(* 1152921504606846975 2 0)", 0, "0"⟩,
   ⟨"product-overflow", "(* 1152921504606846975 2)", 4, "number out of range"⟩,
+  ⟨"product-least", "(* -1 1073741824 1073741824)", 0, "-1152921504606846976"⟩,
   ⟨"divide-exact", "(/ 12 4)", 0, "3"⟩,
   ⟨"divide-rational", "(/ 1 2)", 4, "non-integer result"⟩,
   ⟨"divide-zero", "(/ 5 0)", 3, "division by zero"⟩,
