@@ -285,7 +285,8 @@ theorem rpow_corners {x0 x1 y0 y1 x y : ℝ} (h0 : 0 ≤ x0) (hx0 : x0 ≤ x) (h
 /-- The real power at a corner of a box that passes the test of `powI`. -/
 theorem pow_corner_within (e d : Float) (fe : Finite e.toBits) (fd : Finite d.toBits)
     (he : 0 ≤ value e.toBits) (hd : value e.toBits = 0 → 0 ≤ value d.toBits) :
-    F64SignedRounding.WithinSteps 1 (value e.toBits ^ value d.toBits) (Float64.Pow.pow e d).toBits := by
+    F64SignedRounding.WithinSteps 1 (value e.toBits ^ value d.toBits)
+      (Float64.Pow.pow e d).toBits := by
   refine Pow.PowTheorem.pow_within e d fe fd ?_
   rcases he.lt_or_eq with hp | hz
   · exact Or.inl hp

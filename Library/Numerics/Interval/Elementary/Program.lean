@@ -218,4 +218,52 @@ def tanIWith (inv half : Array UInt64) (a : Interval) : Interval :=
 
 def tanI (a : Interval) : Interval := tanIWith Trig.invPi Trig.halfPi a
 
+/-! ### Two arguments -/
+
+/-- `atan2 y x`, the angle of the point `(x, y)` in `(-π, π]`, on a box that meets neither the
+origin nor the negative x-axis, where the angle is undefined or jumps by `2π`.  Each case of the
+box's position fixes the corners at which the angle takes its least and greatest values: right of
+the y-axis the angle increases with `y` and, for fixed `y`, decreases with `x` above the x-axis and
+increases below it; above the x-axis it decreases with `x`; below it it increases with `x`.  The
+library's `atan2` at those corners is within two steps of the nearest-even rounding, so each moves
+three steps outward. -/
+def atan2I (y x : Interval) : Interval :=
+  if y.status == 0 && x.status == 0 then
+    if 0 < x.lo then
+      let xl := if 0 ≤ y.lo then x.hi else x.lo
+      let xh := if 0 ≤ y.hi then x.lo else x.hi
+      join true (outward3 false (Atan.atan2 y.lo xl)) (outward3 true (Atan.atan2 y.hi xh))
+    else if 0 < y.lo then
+      let yl := if 0 ≤ x.hi then y.lo else y.hi
+      join true (outward3 false (Atan.atan2 yl x.hi)) (outward3 true (Atan.atan2 y.lo x.lo))
+    else if y.hi < 0 then
+      let yh := if 0 ≤ x.hi then y.hi else y.lo
+      join true (outward3 false (Atan.atan2 y.hi x.lo)) (outward3 true (Atan.atan2 yh x.hi))
+    else rejected
+  else rejected
+
+/-- `√(x² + y²)` from the squares of the absolute values, clamped at 0 before the square root,
+since outward rounding moves a square of 0 below 0. -/
+def hypotCore (a b : Interval) : Interval :=
+  let q := add (sq a) (sq b)
+  sqrt (clamp q 0 q.hi)
+
+/-- The point interval of `2 ^ 600`. -/
+abbrev scaleUp : Interval := ⟨0, Float.ofBits 0x6570000000000000, Float.ofBits 0x6570000000000000⟩
+
+/-- The point interval of `2 ^ -600`. -/
+abbrev scaleDown : Interval :=
+  ⟨0, Float.ofBits 0x1A70000000000000, Float.ofBits 0x1A70000000000000⟩
+
+/-- `√(x² + y²)`.  When the larger magnitude of the operands exceeds `2 ^ 500`, the operands are
+scaled by `2 ^ -600` and the result by `2 ^ 600`, so that the squares do not overflow, and when it
+lies below `2 ^ -500`, the operands are scaled by `2 ^ 600` and the result by `2 ^ -600`, so that
+the squares do not underflow to 0. -/
+def hypotI (a b : Interval) : Interval :=
+  let m := fmax (abs a).hi (abs b).hi
+  if m ≤ Float.ofBits 0x5F30000000000000 then
+    if Float.ofBits 0x20B0000000000000 ≤ m then hypotCore a b
+    else mul (hypotCore (mul a scaleUp) (mul b scaleUp)) scaleDown
+  else mul (hypotCore (mul a scaleDown) (mul b scaleDown)) scaleUp
+
 end Library.Numerics.Interval

@@ -76,7 +76,8 @@ theorem hull_cases (a b : Interval) :
 of both. -/
 theorem hull_sound {a b : Interval} (h : (hull a b).status = 0) :
     (a.status = 0 ∨ a.status = 2) ∧ (b.status = 0 ∨ b.status = 2) ∧
-      (∀ x, Contains a x → Contains (hull a b) x) ∧ (∀ x, Contains b x → Contains (hull a b) x) := by
+      (∀ x, Contains a x → Contains (hull a b) x) ∧
+      (∀ x, Contains b x → Contains (hull a b) x) := by
   rw [hull_cases] at h ⊢
   by_cases h1 : a.status = 0 ∧ b.status = 0
   · rw [ite_eq_left h1] at h ⊢

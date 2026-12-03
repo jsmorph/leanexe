@@ -226,8 +226,8 @@ theorem tanI_sound {a : Interval} (h : (tanI a).status = 0) :
         have pl := wl f1
         have ph := wh f2
         refine near_no_pole (lo := (outward2 false tl).value.toBits)
-          (hi := (outward2 true th).value.toBits) (by linarith) (by rw [kv]; exact k2) ?_ ?_ ((le_iff_value (by rw [gv]; exact g2)
-            (by rw [kv]; exact k2)).mp t1.2) nolo nohi
+          (hi := (outward2 true th).value.toBits) (by linarith) (by rw [kv]; exact k2) ?_ ?_
+          ((le_iff_value (by rw [gv]; exact g2) (by rw [kv]; exact k2)).mp t1.2) nolo nohi
         · rw [gv, position_neighbor false g1, position_neighbor false g0]
           have := abs_le.mp pl.2
           simp only [Bool.false_eq_true, ite_false]
