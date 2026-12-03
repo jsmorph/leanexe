@@ -3,8 +3,8 @@
 # dependencies = []
 # ///
 """Compares the exports of floatKeys.wasm with a model of IEEE 754-2019's totalOrder predicate,
-section 5.10, written here from the standard's text with Python's struct module and no other
-dependency.
+section 5.10, written here from the clause as the development reads it, without a copy of the
+standard, with Python's struct module and no other dependency.
 
 The model decodes each 64-bit word with struct, compares the values of two operands that are not
 NaNs with Python's float comparison, puts -0 before +0, puts a NaN with the sign bit 1 below every
@@ -57,14 +57,16 @@ def total_order(x, y):
     """totalOrder(x, y) of IEEE 754-2019, section 5.10, on binary64 encodings."""
     sx, sy = x >> 63, y >> 63
     if is_nan(x) and is_nan(y):
-        # d) 3): sign, then signaling below quiet, then lesser payload, reversed for -NaN.
+        # d) 3): by sign, the sign bit 1 first, then by the quiet bit and then by the payload,
+        # increasing for the sign bit 0 and decreasing for the sign bit 1.
         if sx != sy:
             return sx == 1
         qx, qy = (x >> 51) & 1, (y >> 51) & 1
         px, py = x & (2 ** 51 - 1), y & (2 ** 51 - 1)
         return (qx, px) <= (qy, py) if sx == 0 else (qy, py) <= (qx, px)
     if is_nan(x):
-        # d) 1): -NaN is below every floating-point number, and d) 2) puts +NaN above.
+        # d) 1) and d) 2): a NaN with the sign bit 1 comes before every number, and one with the
+        # sign bit 0 after every number.
         return sx == 1
     if is_nan(y):
         return sy == 0
@@ -73,7 +75,7 @@ def total_order(x, y):
         return True
     if vx > vy:
         return False
-    # c): equal values.  -0 before +0; otherwise the same datum, with equal exponents.
+    # c): equal values.  -0 comes before +0, and other equal values are the same encoding.
     if vx == 0 and sx != sy:
         return sx == 1
     return True

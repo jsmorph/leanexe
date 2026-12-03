@@ -24,7 +24,8 @@ The results are exact, and the README states the kind of the results.
   independent of the key: the numeric order of the values for non-NaN operands, -0 before +0, a NaN
   with negative sign below every non-NaN and a NaN with positive sign above, and among NaNs the
   order of sign, quiet bit, and payload that the clause states.  Record in the specification's
-  docstring the clause's text that each case follows.
+  docstring the clause that each case follows, with the clause's rule stated in the development's
+  own words: the repository quotes no text of the standard.
 - The key is a bijection of words, and for all words x and y, key x < key y exactly when
   totalOrder x y holds and x != y, and key x <= key y exactly when totalOrder x y holds.  On values
   other than NaN, value x < value y implies key x < key y (the key refines <= of the reals), with
@@ -49,13 +50,13 @@ and entries in the library's indexes.
 The cases cover arrays with NaNs of both signs, quiet and signaling, with several payloads, both
 zeros, both infinities, subnormals, the largest finite values, duplicates, already sorted and
 reversed arrays, and random bit patterns.  A check under uv run with a model of totalOrder written
-independently from the standard's text (Python's struct, no other dependency) compares the
+independently from the clause (Python's struct, no other dependency) compares the
 module's key order, sort, selection, and binary search with the model, the argsort's permutation
 and its stability on arrays with many equal keys, and the merge with 1 to 64 runs, empty runs among
 them.
 
 References: IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, IEEE, 2019, DOI
-10.1109/IEEESTD.2019.8766229, section 5.10, "Details of totalOrder predicate".  D. E. Knuth, The Art
+10.1109/IEEESTD.2019.8766229, section 5.10, on the totalOrder predicate.  D. E. Knuth, The Art
 of Computer Programming, Vol. 3: Sorting and Searching, 2nd ed., Addison-Wesley, 1998, section 5.4.1
 (the tree of losers, Algorithm R, pp. 257-258, and Fig. 62, p. 253), and sections 5.2 and 5.2.5 for
 the existing sorts.
