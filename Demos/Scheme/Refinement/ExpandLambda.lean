@@ -10,7 +10,8 @@ parses the formals (`parseFormals`), binds them in frames `X_SCOPE` before the s
 walk (`list_walk`) expands the body in the extended scope, and the frame `X_LAMBDA` then receives
 the walk's token: a tail that is no list is the error *bad form*, and `lambdaDone` searches the
 formals for a variable bound twice (`dupIdx`) before it returns the lambda node.  The checks follow
-the reference's order: the formals, the body, and the duplicate. -/
+the reference's order: the formals, the body, and the duplicate.  The literals of the lambda's code
+are those of the body's chain, which lie in the representation of the body. -/
 
 namespace Demos.Scheme.Refinement
 
@@ -661,6 +662,21 @@ theorem Spent.startBody {t0 : Nat} {m M : Machine} (hs : Spent t0 m M) (lam body
   unfold Demos.Scheme.Machine.startBody
   exact Spent.ite (fun _ => Spent.startList ((hs.node _ _ _ _).setC _ _) _ _) (fun _ => hs.fail _ _)
 
+/-- After a failed allocation, the outcome *out of space* is an end of the expansion, and the
+clause of the literals holds, since the status is not 0. -/
+theorem spent_end {t0 tc : Nat} {m M : Machine} {σ : List Var} {cost : Nat}
+    {r : Except SyntaxError Expr} {U : Nat → Prop} (hs : Spent t0 m M) (hroom : room m < cost) :
+    XEnd t0 tc m M σ cost r ∧ ∀ e, r = .ok e → M.status = 0 → LitsIn M.heap M.val e U :=
+  ⟨hs.xend hroom, fun _ _ h0 => absurd (hs.status.symm.trans h0) (by decide)⟩
+
+/-- A syntax error is an end of the expansion, and the clause of the literals holds. -/
+theorem error_end {t0 tc : Nat} {m M : Machine} {σ : List Var} {cost : Nat} {err : SyntaxError}
+    {U : Nat → Prop} (he : XEnd t0 tc m M σ cost (.error err)) :
+    XEnd t0 tc m M σ cost (.error err) ∧
+      ∀ e, (.error err : Except SyntaxError Expr) = .ok e → M.status = 0 →
+        LitsIn M.heap M.val e U :=
+  ⟨he, fun _ h => nomatch h⟩
+
 /-! ## The scope of the formals -/
 
 /-- One step of the loop of `expandLambda` that binds the formals: the frame `X_SCOPE` of the
@@ -784,12 +800,15 @@ theorem lamBuild_spec {t0 tc : Nat} {m S : Machine} {σ' : List Var} {env l n fl
     {F B : Datum} (ht0 : 1 ≤ t0)
     (hns : ∀ i, t0 ≤ i → i < m.top.toNat → kindByte (m.heap[i]!).kind ≠ K_SYMBOL)
     (htc : tc ≤ m.top.toNat) (hx : XExt m S) (hk : S.k = m.k)
-    (hsc : ScopeRep S.heap S.top.toNat env σ') (hR : DatumRep m.heap tc wR (.pair F B)) :
+    (hsc : ScopeRep S.heap S.top.toNat env σ') (hR : DatumRep m.heap tc wR (.pair F B))
+    (htree : (footList m.heap wR (.pair F B)).Nodup) :
     let W := lamBuild S env l n flag wF wR
     (Spent t0 m W ∧ room S < 4) ∨
     ((∀ a b, B ≠ .pair a b) ∧ ∃ M3, XExt m M3 ∧ W = syntaxError M3 M_BADFORM KW_LAMBDA) ∨
     (∃ a b wb iL fL c f, B = .pair a b ∧ WalkAt tc m W f c (ref fL) wb a b σ' ∧
-      LamAt m W wF n flag l iL fL c f ∧ room W + 4 = room S) := by
+      LamAt m W wF n flag l iL fL c f ∧ room W + 4 = room S ∧
+      List.Sublist (footList W.heap W.x a ++ footList W.heap wb b)
+        (footList m.heap wR (.pair F (.pair a b)))) := by
   dsimp only
   have hS := hx.inv
   have hSl := hx.live
@@ -932,13 +951,24 @@ theorem lamBuild_spec {t0 tc : Nat} {m S : Machine} {σ' : List Var} {env l n fl
   have hW_iB : A6.heap[iB]! = m.heap[iB]! := XmW.agree iB huB
   have hM5_iB : M5.heap[iB]! = m.heap[iB]! := (hx.trans X5).agree iB huB
   have hfbB : fb M5.heap (m.heap[i1]!).b = (m.heap[iB]!).b := by rw [hiB, fb_at _ hiB61, hM5_iB]
+  have hx6 : XExt m A6 := hx.trans X6
+  have hfbR : fb m.heap wR = (m.heap[i1]!).b := by rw [ho1.1, fb_at _ ho1.lt]
+  have hpart : footList A6.heap (fa A6.heap (m.heap[i1]!).b) a ++
+      footList A6.heap (fb M5.heap (m.heap[i1]!).b) b =
+      footList m.heap (m.heap[iB]!).a a ++ footList m.heap (m.heap[iB]!).b b := by
+    rw [hiB, fa_at _ hiB61, hW_iB, ← hiB, hfbB, haB.footList_ext hx6 htc, hbB.footList_ext hx6 htc]
+  have hsub : List.Sublist (footList m.heap (m.heap[iB]!).a a ++ footList m.heap (m.heap[iB]!).b b)
+      (footList m.heap wR (.pair F (.pair a b))) := by
+    have h1 := (footList_parts_sublist m.heap (fb m.heap wR) a b).trans
+      (footList_cdr_sublist m.heap wR F (.pair a b))
+    rwa [hfbR, hiB, fa_ref_eq _ hiB61, fb_ref_eq _ hiB61] at h1
   have hc6 : A6.heap[Fresh S 2]! = ⟨codeKind C_CHAIN, 0, NONE, 0, 0⟩ := by
     rw [ho6 _ hd23, hg5, ite_eq_right (Ne.symm hd02), hs4]
   have hcU : Used A6.heap A6.top.toNat (Fresh S 2) :=
     used_of hn4.2 (by rw [← ht5]; exact ht6) (by rw [hc6, hs4])
   refine Or.inr (Or.inr ⟨a, b, fb M5.heap (m.heap[i1]!).b, Fresh S 0, Fresh S 1, Fresh S 2,
-    Fresh S 3, rfl, ⟨XmW, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
-    ⟨?_, ?_, ?_, ?_, hlt2, hd02, hd03, hd12, hd13⟩, ?_⟩)
+    Fresh S 3, rfl, ⟨XmW, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
+    ⟨?_, ?_, ?_, ?_, hlt2, hd02, hd03, hd12, hd13⟩, ?_, ?_⟩)
   · show DatumRep A6.heap tc (fa A6.heap (m.heap[i1]!).b) a
     rw [hiB, fa_at _ hiB61, hW_iB]; exact haB.ext XmW htc
   · show DatumRep A6.heap tc _ b
@@ -953,6 +983,9 @@ theorem lamBuild_spec {t0 tc : Nat} {m S : Machine} {σ' : List Var} {env l n fl
   · exact NewIn.base hx ⟨fun hu => hn6.1 (X5.used hu), hn6.2⟩
   · exact NewIn.base hx ⟨fun hu => hn4.1 (X3'.used hu), hcU⟩
   · exact Ne.symm hd23
+  · show (footList A6.heap (fa A6.heap (m.heap[i1]!).b) a ++
+      footList A6.heap (fb M5.heap (m.heap[i1]!).b) b).Nodup
+    rw [hpart]; exact hsub.nodup htree
   · show A6.heap[Fresh S 1]! = _
     rw [ho6 _ hd13, hg5, ite_eq_right (Ne.symm hd01), ho4 _ hd12, hFr4, hk2', hv2]
   · show A6.heap[Fresh S 0]! = _
@@ -964,6 +997,9 @@ theorem lamBuild_spec {t0 tc : Nat} {m S : Machine} {σ' : List Var} {env l n fl
     · rw [ho6 _ hd13, hg5, ite_eq_right (Ne.symm hd01), ho4 _ hd12, hh3']
   · show room A6 + 4 = room S
     omega
+  · show List.Sublist (footList A6.heap (fa A6.heap (m.heap[i1]!).b) a ++
+      footList A6.heap (fb M5.heap (m.heap[i1]!).b) b) _
+    rw [hpart]; exact hsub
 
 /-! ## The step of `expandLambda` -/
 
@@ -1005,18 +1041,26 @@ theorem map_id_append (fs : List Sym) (r : Option Sym) :
   cases r <;> simp
 
 /-- The first step of a `lambda`: the end of the expansion, or the start of the body's walk with
-the frame `X_LAMBDA`, the lambda node, and the scope of the formals. -/
+the frame `X_LAMBDA`, the lambda node, and the scope of the formals, the representation of the
+body being part of the form's. -/
 theorem lam_one (names : Array UInt64) (src : LeanExe.Bytes) {t0 tc : Nat} {m : Machine}
     {R : Datum} {σ : List Var} (hs : XStart t0 tc m (.pair (.sym (kw "lambda")) R) σ)
     (hmode : m.mode = EXPAND) :
-    XEnd t0 tc m (step names src m) σ (expCost (.pair (.sym (kw "lambda")) R))
-      (Demos.Scheme.Semantics.expand (.pair (.sym (kw "lambda")) R)) ∨
+    (XEnd t0 tc m (step names src m) σ (expCost (.pair (.sym (kw "lambda")) R))
+      (Demos.Scheme.Semantics.expand (.pair (.sym (kw "lambda")) R)) ∧
+      ∀ e, Demos.Scheme.Semantics.expand (.pair (.sym (kw "lambda")) R) = .ok e →
+        (step names src m).status = 0 →
+        LitsIn (step names src m).heap (step names src m).val e
+          (FootIn m.heap m.x (.pair (.sym (kw "lambda")) R))) ∨
     ∃ F a b fs r wF wb iL fL c f l, R = .pair F (.pair a b) ∧ lambdaFormals F = .ok (fs, r) ∧
       DatumRep m.heap tc wF F ∧
       WalkAt tc m (step names src m) f c (ref fL) wb a b ((fs ++ r.toList).map Var.id ++ σ) ∧
       LamAt m (step names src m) wF (UInt64.ofNat fs.length) (if r.isSome then 1 else 0) l iL fL
         c f ∧
-      room (step names src m) + (fs.length + r.toList.length + 4) = room m := by
+      room (step names src m) + (fs.length + r.toList.length + 4) = room m ∧
+      List.Sublist (footList (step names src m).heap (step names src m).x a ++
+          footList (step names src m).heap wb b)
+        (footList m.heap m.x (.pair (.sym (kw "lambda")) (.pair F (.pair a b)))) := by
   obtain ⟨L, hstep⟩ := step_lam names src hs hmode
   rw [hstep]
   have X1 : XExt m { m with loc := L } := XExt.loc (XExt.refl hs.inv hs.live) L
@@ -1035,7 +1079,7 @@ theorem lam_one (names : Array UInt64) (src : LeanExe.Bytes) {t0 tc : Nat} {m : 
       | _ => rfl
     rw [expandLambda_bad (M := { m with loc := L }) hnp,
       expand_bad (fun F B e => hRp ⟨F, B, e⟩)]
-    exact XEnd.error hs.t0_pos hs.noSyms X1 _ _ (by decide) ⟨rfl, kwCode_lambda.symm⟩
+    exact error_end (XEnd.error hs.t0_pos hs.noSyms X1 _ _ (by decide) ⟨rfl, kwCode_lambda.symm⟩)
   obtain ⟨F, B, rfl⟩ := hRp
   obtain ⟨i1, n1, ho1, hk1, hFd, hBd⟩ := hRd.pair_inv
   have hp : isPair m.heap (fb m.heap m.x) = true := by rw [hfb0, isPair_datum hRd]; rfl
@@ -1050,6 +1094,7 @@ theorem lam_one (names : Array UInt64) (src : LeanExe.Bytes) {t0 tc : Nat} {m : 
     unfold PRes at hpar; rw [hl] at hpar
     obtain ⟨hne, hne', hsyn⟩ := hpar
     rw [expandLambda_err (M := { m with loc := L }) hp (by rw [hfa]; exact hne), expand_formals hl]
+    refine error_end ?_
     show XEnd t0 tc m (syntaxError { m with loc := L }
       (parseFormals m.heap (fa m.heap (fb m.heap m.x))).2.2.1
       (parseFormals m.heap (fa m.heap (fb m.heap m.x))).2.2.2) σ _ _
@@ -1071,22 +1116,25 @@ theorem lam_one (names : Array UInt64) (src : LeanExe.Bytes) {t0 tc : Nat} {m : 
     · rcases lamBuild_spec (l := countOf (slotAt m.heap m.x).kind) (n := UInt64.ofNat fs.length)
           (flag := if r.isSome then 1 else 0) (wF := (m.heap[i1]!).a)
           hs.t0_pos hs.noSyms htc hxS hkS hscS (show DatumRep m.heap tc (fb m.heap m.x) _ from
-            by rw [hfb0]; exact hRd) with ⟨hsp, hlt⟩ | ⟨hnp, M3, hx3, he3⟩ |
-            ⟨a, b, wb, iL, fL, c, f, rfl, hw, hlam, hroom⟩
+            by rw [hfb0]; exact hRd)
+          ((footList_cdr_sublist m.heap m.x (.sym (kw "lambda")) _).nodup hs.tree) with
+            ⟨hsp, hlt⟩ | ⟨hnp, M3, hx3, he3⟩ | ⟨a, b, wb, iL, fL, c, f, rfl, hw, hlam, hroom, hsub⟩
       · left
-        refine hsp.xend ?_
+        refine spent_end hsp ?_
         have : room { m with loc := L } = room m := rfl
         unfold expCost; simp only [datumCost]; omega
       · left
         rw [he3, expand_body hl (expandBody_bad _ hnp)]
-        exact XEnd.error hs.t0_pos hs.noSyms hx3 _ _ (by decide) ⟨rfl, kwCode_lambda.symm⟩
+        exact error_end
+          (XEnd.error hs.t0_pos hs.noSyms hx3 _ _ (by decide) ⟨rfl, kwCode_lambda.symm⟩)
       · right
         refine ⟨F, a, b, fs, r, (m.heap[i1]!).a, wb, iL, fL, c, f,
-          countOf (slotAt m.heap m.x).kind, rfl, hl, hFd, hw, hlam, ?_⟩
+          countOf (slotAt m.heap m.x).kind, rfl, hl, hFd, hw, hlam, ?_,
+          hsub.trans (footList_cdr_sublist m.heap m.x (.sym (kw "lambda")) _)⟩
         have : room { m with loc := L } = room m := rfl
         omega
     · left
-      refine Spent.xend ?_ ?_
+      refine spent_end ?_ ?_
       · unfold lamBuild
         exact Spent.startBody
           (((Spent.alloc hsp _ _ _ _ _).upd _ _ _ _ _ _).pushFrame _ _ _ _) _ _ _
@@ -1206,7 +1254,7 @@ theorem lambdaDone_eq {M : Machine} {fL iL : Nat} {K wF n flag : UInt64} (hk : M
 /-! ## The end of a `lambda` -/
 
 /-- The step after the body's walk: the token of a tail that is no list, the duplicate check, and
-the lambda node returned above the start's frames. -/
+the lambda node returned above the start's frames, whose literals are those of the body's chain. -/
 theorem lam_two (names : Array UInt64) (src : LeanExe.Bytes) {t0 tc : Nat} {m W W' : Machine}
     {σ : List Var} {F a b : Datum} {fs : List Sym} {r : Option Sym} {wF l : UInt64}
     {iL fL c f : Nat} {es : List Expr} {p : Bool}
@@ -1220,10 +1268,16 @@ theorem lam_two (names : Array UInt64) (src : LeanExe.Bytes) {t0 tc : Nat} {m W 
     (hroom' : room W ≤ room W' + 32 * (datumCost a + datumCost b))
     (hun : ∀ i, Used W.heap W.top.toNat i → i ≠ c → i ≠ f → W'.heap[i]! = W.heap[i]!)
     (hch : ChainRep W'.heap m.top.toNat (NewIn m W') (ExpConst W'.heap tc)
-      ((fs ++ r.toList).map Var.id ++ σ) (ref c) es) :
+      ((fs ++ r.toList).map Var.id ++ σ) (ref c) es)
+    (hnd : (chainFoot W'.heap (ref c) es).Nodup)
+    (hsub : ∀ j ∈ chainFoot W'.heap (ref c) es,
+      FootIn m.heap m.x (.pair (.sym (kw "lambda")) (.pair F (.pair a b))) j) :
     ∃ n m', ReachOff names src n W' m' ∧
       XEnd t0 tc m m' σ (expCost (.pair (.sym (kw "lambda")) (.pair F (.pair a b))))
-        (Demos.Scheme.Semantics.expand (.pair (.sym (kw "lambda")) (.pair F (.pair a b)))) := by
+        (Demos.Scheme.Semantics.expand (.pair (.sym (kw "lambda")) (.pair F (.pair a b)))) ∧
+      ∀ e, Demos.Scheme.Semantics.expand (.pair (.sym (kw "lambda")) (.pair F (.pair a b))) =
+        .ok e → m'.status = 0 → LitsIn m'.heap m'.val e
+          (FootIn m.heap m.x (.pair (.sym (kw "lambda")) (.pair F (.pair a b)))) := by
   have hlen := hs.len
   obtain ⟨hfs, hTc⟩ := lf_length hl
   have hT24 : fs.length + r.toList.length < 2 ^ 24 := by
@@ -1249,7 +1303,7 @@ theorem lam_two (names : Array UInt64) (src : LeanExe.Bytes) {t0 tc : Nat} {m W 
     have hc : (W'.val == LISTIMPROPER) = true := by rw [hv]; rfl
     simp only [hc, ↓reduceIte]
     rw [expand_body hl (b2 es hres)]
-    exact XEnd.error hs.t0_pos hs.noSyms X' _ _ (by decide) ⟨rfl, kwCode_lambda.symm⟩
+    exact error_end (XEnd.error hs.t0_pos hs.noSyms X' _ _ (by decide) ⟨rfl, kwCode_lambda.symm⟩)
   | true =>
     have hc : (W'.val == LISTIMPROPER) = false := by rw [hv]; decide
     simp only [hc, Bool.false_eq_true, ↓reduceIte]
@@ -1270,11 +1324,11 @@ theorem lam_two (names : Array UInt64) (src : LeanExe.Bytes) {t0 tc : Nat} {m W 
     · rw [ite_eq_left hlt]
       obtain ⟨v, hv1, hv2⟩ := d1 (by rwa [UInt64.lt_iff_toNat_lt, hTn] at hlt)
       rw [expand_dup hl hbody hv1]
-      exact XEnd.error hs.t0_pos hs.noSyms X' _ _ (by decide) ⟨rfl, hv2⟩
+      exact error_end (XEnd.error hs.t0_pos hs.noSyms X' _ _ (by decide) ⟨rfl, hv2⟩)
     · rw [ite_eq_right hlt]
       rw [expand_ok hl hbody (d2 (by rw [UInt64.lt_iff_toNat_lt, hTn] at hlt; omega))]
       have hU : Used W'.heap W'.top.toNat iL := used_of hlam.iL_new.2 htop (by rw [hiLW, hlam.node])
-      refine XEnd.ok hs.t0_pos hs.noSyms (X'.upd _ _ _ _ _ _) rfl rfl ?_ ?_
+      refine ⟨XEnd.ok hs.t0_pos hs.noSyms (X'.upd _ _ _ _ _ _) rfl rfl ?_ ?_, ?_⟩
       · show room m ≤ room W' + _
         unfold expCost; simp only [datumCost]; omega
       · refine .lam ⟨rfl, hlam.iL_new.2.1, ⟨hlam.iL_new.1, hU⟩, hlam.iL24, l, by
@@ -1283,6 +1337,14 @@ theorem lam_two (names : Array UInt64) (src : LeanExe.Bytes) {t0 tc : Nat} {m W 
         show ChainRep W'.heap m.top.toNat (NewIn m W') (ExpConst W'.heap tc) _ (W'.heap[iL]!).c _
         rw [hiLW, ← map_id_append, ← hes]
         exact hch
+      · intro e he _
+        cases he
+        show LitsIn W'.heap (ref iL) _ _
+        unfold LitsIn
+        rw [codeFoot_lam_ref _ hiL61, hiLW]
+        dsimp only
+        rw [← hes]
+        exact ⟨hnd, hsub⟩
 
 end XLam
 
@@ -1296,7 +1358,7 @@ theorem formSpec_lambda : FormSpec (kw "lambda") := by
   have hng : NoGc m := ⟨by rw [hmode]; decide, by rw [hmode]; decide, by rw [hmode]; decide⟩
   have hr1 := ReachOff.one (names := names) (src := src) hs.live (by rw [hmode]; decide) hng
   rcases XLam.lam_one names src hs hmode with hend |
-    ⟨F, a, b, fs, r, wF, wb, iL, fL, c, f, l, rfl, hl, hF, hw, hlam, hroom⟩
+    ⟨F, a, b, fs, r, wF, wb, iL, fL, c, f, l, rfl, hl, hF, hw, hlam, hroom, hsubL⟩
   · exact ⟨1, _, hr1, hend⟩
   obtain ⟨hfs, hTc⟩ := XLam.lf_length hl
   have hlen := hs.len
@@ -1308,16 +1370,20 @@ theorem formSpec_lambda : FormSpec (kw "lambda") := by
       simp only [datumSize, List.length_append, List.length_map] at hlen ⊢
       omega) hw
   rcases hwe.out with ⟨hst, hlt⟩ |
-      ⟨es, p, hres, hx', hm', hk', hv', htop', hroom', hun', hch'⟩ |
+      ⟨es, p, hres, hx', hm', hk', hv', htop', hroom', hun', hch', hnd', hsub'⟩ |
       ⟨err, hres, hst, hag, hsyn⟩
-  · refine ⟨1 + n2, W', hr1.trans hr2, hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms, hwe.plain,
-      Or.inl ⟨hst, ?_⟩⟩
+  · refine ⟨1 + n2, W', hr1.trans hr2, ⟨hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms, hwe.plain,
+      Or.inl ⟨hst, ?_⟩⟩, fun _ _ h0 => absurd (hst.symm.trans h0) (by decide)⟩
     unfold expCost; simp only [datumCost]; omega
   · obtain ⟨n3, m', hr3, hend⟩ :=
-      XLam.lam_two names src hs hl hF hlam hroom hres hx' hm' hk' hv' htop' hroom' hun' hch'
+      XLam.lam_two names src hs hl hF hlam hroom hres hx' hm' hk' hv' htop' hroom' hun' hch' hnd'
+        fun j hj => hsubL.subset (hsub' j hj)
     exact ⟨1 + n2 + n3, m', (hr1.trans hr2).trans hr3, hend⟩
-  · refine ⟨1 + n2, W', hr1.trans hr2, hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms, hwe.plain,
-      Or.inr (Or.inr ⟨err, ?_, hst, hag, hsyn⟩)⟩
-    exact XLam.expand_body hl ((XLam.body_of_list _ b a).1 err hres)
+  · have he : Demos.Scheme.Semantics.expand (.pair (.sym (kw "lambda")) (.pair F (.pair a b))) =
+        .error err := XLam.expand_body hl ((XLam.body_of_list _ b a).1 err hres)
+    refine ⟨1 + n2, W', hr1.trans hr2, ⟨hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms, hwe.plain,
+      Or.inr (Or.inr ⟨err, he, hst, hag, hsyn⟩)⟩, fun _ h => ?_⟩
+    rw [he] at h
+    cases h
 
 end Demos.Scheme.Refinement

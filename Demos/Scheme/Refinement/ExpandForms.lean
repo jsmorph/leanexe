@@ -22,7 +22,8 @@ def XSpecMode (mode : UInt64) (d : Datum) : Prop :=
   ∀ (names : Array UInt64) (src : LeanExe.Bytes) (t0 tc : Nat) (m : Machine) (σ : List Var)
     (r : Except SyntaxError Expr), m.mode = mode → XStart t0 tc m d σ →
     modeResult m.mode m.nargs d = some r →
-    ∃ n m', ReachOff names src n m m' ∧ XEnd t0 tc m m' σ (expCost d) r
+    ∃ n m', ReachOff names src n m m' ∧ XEnd t0 tc m m' σ (expCost d) r ∧
+      ∀ e, r = .ok e → m'.status = 0 → LitsIn m'.heap m'.val e (FootIn m.heap m.x d)
 
 /-- The special form of the keyword `s` in mode `EXPAND`, for every datum `(s . rest)` of the size
 `N` under the hypothesis of the induction. -/

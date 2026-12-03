@@ -13,7 +13,9 @@ receives the key's code and starts the walk of the clauses in mode `CASECL` unde
 cell in the chain, and walks its body with `list_walk`.  At the end of the walk `retCase` builds the
 `cond` of §7.3 with `memv` (`caseBody_spec`) and the call of the `lambda` of the temporaries on the
 key and the thunks (`case_final`).  `formSpec_case` states that the run reaches the end that the
-reference's `expand` gives. -/
+reference's `expand` gives.  The code's literals are the clauses' data, which the `cond` quotes
+(`dataFoot`), the key's literals, and the literals of the clauses' bodies in the thunks
+(`seqFoot`).  These take disjoint slots of the form's representation (`clauses_within`). -/
 
 namespace Demos.Scheme.Refinement
 
@@ -22,6 +24,8 @@ open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env
   SyntaxError Prim kw)
 
 namespace XCase
+
+open scoped List
 
 /-! ## The reference -/
 
@@ -856,7 +860,220 @@ theorem ok (h : Track t0 m0 M r j) (hr : j ≤ r) : XExt m0 M ∧ room M + j = r
 
 end Track
 
-/-! ## Steps -/
+/-! ## The literals of the code -/
+
+/-- The list `l` has no repeats and lies in `L`.  `LitsIn h w e (FootIn h0 w0 d)` is
+`Within (codeFoot h w e) (footList h0 w0 d)`. -/
+def Within (l L : List Nat) : Prop := l.Nodup ∧ ∀ j ∈ l, j ∈ L
+
+theorem Within.nil (L : List Nat) : Within [] L := ⟨List.nodup_nil, fun _ h => by cases h⟩
+
+theorem Within.self {L : List Nat} (h : L.Nodup) : Within L L := ⟨h, fun _ h => h⟩
+
+theorem Within.of_sublist {l L : List Nat} (hs : l <+ L) (hn : L.Nodup) : Within l L :=
+  ⟨hs.nodup hn, fun _ hj => hs.subset hj⟩
+
+theorem Within.mono {l L L' : List Nat} (h : Within l L) (hs : ∀ j ∈ L, j ∈ L') : Within l L' :=
+  ⟨h.1, fun j hj => hs j (h.2 j hj)⟩
+
+theorem Within.perm {l l' L : List Nat} (h : Within l L) (hp : l.Perm l') : Within l' L :=
+  ⟨hp.nodup_iff.mp h.1, fun j hj => h.2 j (hp.mem_iff.mpr hj)⟩
+
+theorem Within.append {A B P Q : List Nat} (hA : Within A P) (hB : Within B Q)
+    (hPQ : (P ++ Q).Nodup) : Within (A ++ B) (P ++ Q) := by
+  refine ⟨nodup_append_of_parts hA.1 hB.1 hA.2 hB.2 hPQ, fun j hj => ?_⟩
+  rcases List.mem_append.mp hj with h | h
+  · exact List.mem_append_left _ (hA.2 j h)
+  · exact List.mem_append_right _ (hB.2 j h)
+
+/-- After a failed allocation the status is not 0, so every clause for the status 0 holds. -/
+theorem Spent.lits {t0 : Nat} {m M : Machine} (hs : Spent t0 m M) {P : Prop} (h0 : M.status = 0) :
+    P := absurd (hs.status.symm.trans h0) (by decide)
+
+/-- The outcome *out of space* as an end of the expansion, with any clause on its code. -/
+theorem Spent.xendL {t0 tc cost : Nat} {m M : Machine} {σ : List Var}
+    {r : Except SyntaxError Expr} {P : Expr → Prop} (hs : Spent t0 m M) (hroom : room m < cost) :
+    XEnd t0 tc m M σ cost r ∧ ∀ e, r = .ok e → M.status = 0 → P e :=
+  ⟨hs.xend hroom, fun _ _ h0 => Spent.lits hs h0⟩
+
+theorem Spent.xendS {t0 tc cost : Nat} {m M : Machine} {σ : List Var}
+    {r : Except SyntaxError Expr} {P : Prop} (hs : Spent t0 m M) (hroom : room m < cost) :
+    XEnd t0 tc m M σ cost r ∧ (M.status = 0 → P) :=
+  ⟨hs.xend hroom, fun h0 => Spent.lits hs h0⟩
+
+/-- The literals' footprint of code in a later machine that extends the one where it was built. -/
+theorem Rep.foot_ext {m0 M M' : Machine} {tc : Nat} {σ : List Var} {w : UInt64} {e : Expr}
+    (htc : tc ≤ m0.top.toNat) (hx0 : XExt m0 M) (hx : XExt M M') (hc : Rep m0 tc M σ w e) :
+    codeFoot M'.heap w e = codeFoot M.heap w e :=
+  hc.codeFoot_ext hx (fun _ hi => hi.2) (le_trans htc hx0.top)
+
+theorem Chn.foot_ext {m0 M M' : Machine} {tc : Nat} {σ : List Var} {w : UInt64}
+    {es : List Expr} (htc : tc ≤ m0.top.toNat) (hx0 : XExt m0 M) (hx : XExt M M')
+    (hc : Chn m0 tc M σ w es) : chainFoot M'.heap w es = chainFoot M.heap w es :=
+  hc.chainFoot_ext hx (fun _ hi => hi.2) (le_trans htc hx0.top)
+
+namespace NodeOk
+
+variable {m0 M M' : Machine} {x : Nat} {tc : Nat} {σ : List Var}
+
+theorem lt61 {sub a b c : UInt64} (hn : NodeOk m0 M M' x sub a b c) : x < 2 ^ 61 := by
+  have := hn.code.2.2.2.1; omega
+
+theorem foot_app {wf wa c : UInt64} (htc : tc ≤ m0.top.toNat) (hx0 : XExt m0 M)
+    (hn : NodeOk m0 M M' x C_APP wf wa c) {f : Expr} {args : List Expr}
+    (hf : Rep m0 tc M σ wf f) (ha : Chn m0 tc M σ wa args) :
+    codeFoot M'.heap (ref x) (.app f args) = codeFoot M.heap wf f ++ chainFoot M.heap wa args := by
+  rw [codeFoot_app_ref _ hn.lt61, hn.slot]; dsimp only
+  rw [hf.foot_ext htc hx0 hn.ext, ha.foot_ext htc hx0 hn.ext]
+
+theorem foot_chain {we wn c : UInt64} (htc : tc ≤ m0.top.toNat) (hx0 : XExt m0 M)
+    (hn : NodeOk m0 M M' x C_CHAIN we wn c) {e : Expr} {es : List Expr}
+    (he : Rep m0 tc M σ we e) (hes : Chn m0 tc M σ wn es) :
+    chainFoot M'.heap (ref x) (e :: es) = codeFoot M.heap we e ++ chainFoot M.heap wn es := by
+  rw [chainFoot_cons_ref _ hn.lt61, hn.slot]; dsimp only
+  rw [he.foot_ext htc hx0 hn.ext, hes.foot_ext htc hx0 hn.ext]
+
+theorem foot_lam {a b wc : UInt64} (htc : tc ≤ m0.top.toNat) (hx0 : XExt m0 M)
+    (hn : NodeOk m0 M M' x C_LAMBDA a b wc) {fs : List Var} {r : Option Var} {body : List Expr}
+    {last : Expr} (hc : Chn m0 tc M (fs ++ r.toList ++ σ) wc (body ++ [last])) :
+    codeFoot M'.heap (ref x) (.lam fs r body last) = chainFoot M.heap wc (body ++ [last]) := by
+  rw [codeFoot_lam_ref _ hn.lt61, hn.slot]; dsimp only
+  rw [hc.foot_ext htc hx0 hn.ext]
+
+theorem foot_ite {wc b c : UInt64} (htc : tc ≤ m0.top.toNat) (hx0 : XExt m0 M)
+    (hn : NodeOk m0 M M' x C_IF wc b c) {e1 e2 e3 : Expr} (hc : Chn m0 tc M σ wc [e1, e2, e3]) :
+    codeFoot M'.heap (ref x) (.ite e1 e2 e3) = chainFoot M.heap wc [e1, e2, e3] := by
+  rw [codeFoot_ite_ref _ hn.lt61, hn.slot]; dsimp only
+  rw [hc.foot_ext htc hx0 hn.ext]
+
+theorem foot_const {a b c : UInt64} (hn : NodeOk m0 M M' x C_CONST a b c) (d : Datum) :
+    codeFoot M'.heap (ref x) (.const (.datum d)) =
+      if d.compound then footList M'.heap a d else [] := by
+  rw [codeFoot_const_ref _ hn.lt61, hn.slot]
+
+end NodeOk
+
+/-- The call of a thunk has no literals. -/
+theorem codeFoot_callThunk (h : Array Slot) (w : UInt64) (n : Nat) :
+    codeFoot h w (callThunk n) = [] := by
+  simp only [callThunk, Demos.Scheme.Semantics.beginCore, codeFoot_app, codeFoot_lam,
+    chainFoot_cons, chainFoot_nil, codeFoot_var, Demos.Scheme.Semantics.tempVar, List.nil_append,
+    List.append_nil]
+
+/-- The slots of the data of the clauses `R` at the word `w`, clause by clause. -/
+def dataFoot (h : Array Slot) : UInt64 → Datum → List Nat
+  | w, .pair (.pair d _) more => footList h (fa h (fa h w)) d ++ dataFoot h (fb h w) more
+  | _, _ => []
+
+/-- The slots of the sequences of the clauses `R` at the word `w`, clause by clause. -/
+def seqFoot (h : Array Slot) : UInt64 → Datum → List Nat
+  | w, .pair (.pair _ s) more => footList h (fb h (fa h w)) s ++ seqFoot h (fb h w) more
+  | _, _ => []
+
+/-- The data and the sequences of the clauses take disjoint slots of the clauses' representation
+when it has no repeats. -/
+theorem clauses_within (h : Array Slot) :
+    ∀ (R : Datum) (w : UInt64), (footList h w R).Nodup →
+      Within (dataFoot h w R ++ seqFoot h w R) (footList h w R) := by
+  intro R
+  induction R with
+  | pair c more _ ihm =>
+    intro w hn
+    cases c with
+    | pair d s =>
+      have hsub : footList h (fa h (fa h w)) d ++ (footList h (fb h (fa h w)) s ++
+          footList h (fb h w) more) <+ footList h w (.pair (.pair d s) more) := by
+        rw [← List.append_assoc]
+        exact ((footList_parts_sublist h (fa h w) d s).append (List.Sublist.refl _)).trans
+          (footList_parts_sublist h w _ more)
+      have hn3 := hsub.nodup hn
+      have hBC := (List.nodup_append.mp hn3).2.1
+      have ih := ihm (fb h w) (List.nodup_append.mp hBC).2.1
+      have w1 := (Within.self (List.nodup_append.mp hn3).1).append
+        ((Within.self (List.nodup_append.mp hBC).1).append ih hBC) hn3
+      have hp : (footList h (fa h (fa h w)) d ++ (footList h (fb h (fa h w)) s ++
+          (dataFoot h (fb h w) more ++ seqFoot h (fb h w) more))).Perm
+          (footList h (fa h (fa h w)) d ++ (dataFoot h (fb h w) more ++
+            (footList h (fb h (fa h w)) s ++ seqFoot h (fb h w) more))) :=
+        (List.perm_append_comm_assoc _ _ _).append_left _
+      have w2 := (w1.perm hp).mono fun j hj => hsub.subset hj
+      simp only [dataFoot, seqFoot]
+      rw [List.append_assoc]
+      exact w2
+    | _ => exact Within.nil _
+  | _ => intro w _; exact Within.nil _
+
+/-- The words of a pair's car and cdr in an arena that keeps the data below `t`. -/
+theorem pair_same {h h' : Array Slot} {t : Nat} (hd : DataSame h h' t) {w : UInt64} {a d : Datum}
+    (hp : DatumRep h t w (.pair a d)) : fa h' w = fa h w ∧ fb h' w = fb h w := by
+  obtain ⟨i, n, ho, hk, -, -⟩ := hp.pair_inv
+  have hkb : kindByte (h[i]!).kind = K_PAIR := by
+    rw [hk]; exact kindByte_mkKind (by decide) (by decide)
+  have e := hd.data (ho.used (by rw [hkb]; decide)) (by rw [hkb]; decide) (by rw [hkb]; decide)
+  rw [ho.1, fa_ref_eq _ ho.lt, fa_ref_eq _ ho.lt, fb_ref_eq _ ho.lt, fb_ref_eq _ ho.lt, e]
+  exact ⟨rfl, rfl⟩
+
+/-- The footprints of the clauses' data and sequences in an arena that keeps the data below
+`t`. -/
+theorem clausesFoot_same {h h' : Array Slot} {t : Nat} (hd : DataSame h h' t) :
+    ∀ (R : Datum) {w : UInt64}, DatumRep h t w R →
+      dataFoot h' w R = dataFoot h w R ∧ seqFoot h' w R = seqFoot h w R := by
+  intro R
+  induction R with
+  | pair c more _ ihm =>
+    intro w hR
+    obtain ⟨e1, e2⟩ := pair_same hd hR
+    obtain ⟨hc, hm⟩ := fa_pair hR
+    cases c with
+    | pair d s =>
+      obtain ⟨e3, e4⟩ := pair_same hd hc
+      obtain ⟨hdd, hss⟩ := fa_pair hc
+      obtain ⟨ih1, ih2⟩ := ihm hm
+      simp only [dataFoot, seqFoot]
+      rw [e1, e2, e3, e4, hdd.footList_same hd, hss.footList_same hd, ih1, ih2]
+      exact ⟨rfl, rfl⟩
+    | _ => exact ⟨rfl, rfl⟩
+  | _ => intro w _; exact ⟨rfl, rfl⟩
+
+/-- The word after `q` links through field `b` from `w`. -/
+abbrev goW (h : Array Slot) (q : Nat) (w : UInt64) : UInt64 :=
+  LeanExe.repeatWhile.go (fun _ => true) (fun l => fb h l) q w
+
+theorem goW_succ (h : Array Slot) : ∀ (q : Nat) (w : UInt64), goW h (q + 1) w = fb h (goW h q w)
+  | 0, _ => rfl
+  | q + 1, w => by
+    rw [show goW h (q + 1 + 1) w = goW h (q + 1) (fb h w) from rfl, goW_succ h q (fb h w)]
+    rfl
+
+theorem goW_same {h h' : Array Slot} {t : Nat} (hd : DataSame h h' t) :
+    ∀ (q : Nat) (X : Datum) (w : UInt64), DatumRep h t w X → q ≤ (cars X).length →
+      goW h' q w = goW h q w
+  | 0, _, _, _, _ => rfl
+  | q + 1, .pair a Y, w, hX, hq => by
+    rw [show goW h' (q + 1) w = goW h' q (fb h' w) from rfl,
+      show goW h (q + 1) w = goW h q (fb h w) from rfl, (pair_same hd hX).2]
+    exact goW_same hd q Y (fb h w) (fa_pair hX).2 (by simp [cars] at hq; omega)
+  | _ + 1, .nil, _, _, hq | _ + 1, .bool _, _, _, hq | _ + 1, .int _, _, _, hq
+  | _ + 1, .char _, _, _, hq | _ + 1, .str _, _, _, hq | _ + 1, .sym _, _, _, hq
+  | _ + 1, .vec _, _, _, hq => by simp [cars] at hq
+
+theorem listAt_eq (h : Array Slot) {q : Nat} (hq : q < 2 ^ 64) (w : UInt64) :
+    listAt h w (UInt64.ofNat q) = fa h (goW h q w) := by
+  unfold listAt LeanExe.repeatWhile
+  rw [UInt64.toNat_ofNat_of_lt' hq]
+
+theorem dropTail_zero (X : Datum) : dropTail X 0 = X := by cases X <;> rfl
+
+theorem dropTail_succ : ∀ (X : Datum) (q : Nat) {a d : Datum}, dropTail X q = .pair a d →
+    dropTail X (q + 1) = d
+  | .pair _ _, 0, _, _, h => by simp only [dropTail] at h ⊢; cases h; rfl
+  | .pair _ Y, q + 1, _, _, h => by simp only [dropTail] at h ⊢; exact dropTail_succ Y q h
+  | .nil, 0, _, _, h | .bool _, 0, _, _, h | .int _, 0, _, _, h | .char _, 0, _, _, h
+  | .str _, 0, _, _, h | .sym _, 0, _, _, h | .vec _, 0, _, _, h => by simp [dropTail] at h
+  | .nil, _ + 1, _, _, h | .bool _, _ + 1, _, _, h | .int _, _ + 1, _, _, h
+  | .char _, _ + 1, _, _, h | .str _, _ + 1, _, _, h | .sym _, _ + 1, _, _, h
+  | .vec _, _ + 1, _, _, h => by simp [dropTail] at h
+
 
 theorem expandForm_case (m : Machine) (d : UInt64) : expandForm m KW_CASE d = expandCase m d := by
   unfold expandForm; rfl
@@ -1043,7 +1260,12 @@ theorem testNodes_spec (ht0 : 1 ≤ t0)
         Shape M (testNodes M rest call data) ∧
         Rep m0 tc (testNodes M rest call data) σ (testNodes M rest call data).val
           (.ite (Demos.Scheme.Semantics.callPrim .memv [Demos.Scheme.Semantics.tempVar 0,
-            Demos.Scheme.Semantics.quoteCore d]) callE restE)) := by
+            Demos.Scheme.Semantics.quoteCore d]) callE restE) ∧
+        codeFoot (testNodes M rest call data).heap (testNodes M rest call data).val
+            (.ite (Demos.Scheme.Semantics.callPrim .memv [Demos.Scheme.Semantics.tempVar 0,
+              Demos.Scheme.Semantics.quoteCore d]) callE restE) =
+          (if d.compound then footList M.heap data d else []) ++
+            (codeFoot M.heap call callE ++ codeFoot M.heap rest restE)) := by
   intro k
   obtain ⟨M6, M7, M8, M9, M10, M11, M12, M13, M14, M15, e6, e7, e8, e9, e10, e11, e12, e13, e14,
     e15, hc⟩ := testNodes_eq M rest call data
@@ -1152,10 +1374,52 @@ theorem testNodes_spec (ht0 : 1 ≤ t0)
     rw [N15.val]
     exact N15.chain htc N14.ext0 (R12.ext htc N12.ext0 (N13.ext.trans N14.ext)) R14
   have R16 := N16.ite htc N15.ext0 R15
+  -- the literals: the data's, the call's, and the later clauses'
+  have f6 : codeFoot M6.heap M6.val restE = codeFoot M.heap rest restE := by
+    rcases hrest with ⟨h0, hE⟩ | ⟨h0, -⟩
+    · rw [hE, codeFoot_const_other _ _ (fun _ h => by cases h),
+        codeFoot_const_other _ _ (fun _ h => by cases h)]
+    · have : ¬ ((rest == 0) = true) := by simp [h0]
+      rw [e6, ite_eq_right this]
+  have X7_12 : XExt M7 M12 := N8.ext.trans (N9.ext.trans (N10.ext.trans (N11.ext.trans N12.ext)))
+  have F10 : chainFoot M10.heap M10.val [.const (.datum d)] =
+      if d.compound then footList M.heap data d else [] := by
+    rw [N10.val, N10.foot_chain htc N9.ext0 (R8.ext htc N8.ext0 N9.ext) .nil, chainFoot_nil,
+      List.append_nil, R8.foot_ext htc N8.ext0 N9.ext, N8.val, N8.foot_const,
+      hd.footList_ext (X6.trans (N7.ext.trans N8.ext)) (le_trans htc hx.top)]
+  have F11 : chainFoot M11.heap M11.val [.var (.temp 0), .const (.datum d)] =
+      if d.compound then footList M.heap data d else [] := by
+    rw [N11.val, N11.foot_chain htc N10.ext0
+      (R7.ext htc N7.ext0 (N8.ext.trans (N9.ext.trans N10.ext))) R10, codeFoot_var,
+      List.nil_append, F10]
+  have F12 : codeFoot M12.heap M12.val (Demos.Scheme.Semantics.callPrim .memv
+      [Demos.Scheme.Semantics.tempVar 0, Demos.Scheme.Semantics.quoteCore d]) =
+      if d.compound then footList M.heap data d else [] := by
+    show codeFoot M12.heap M12.val
+      (.app (.const (.prim .memv)) [.var (.temp 0), .const (.datum d)]) = _
+    rw [N12.val, N12.foot_app htc N11.ext0 (R9.ext htc N9.ext0 (N10.ext.trans N11.ext)) R11,
+      codeFoot_const_other _ _ (fun _ h => by cases h), List.nil_append, F11]
+  have F13 : chainFoot M13.heap M13.val [restE] = codeFoot M.heap rest restE := by
+    rw [N13.val, N13.foot_chain htc N12.ext0 (R6.ext htc hx6 (N7.ext.trans X7_12)) .nil,
+      chainFoot_nil, List.append_nil, R6.foot_ext htc hx6 (N7.ext.trans X7_12), f6]
+  have X6_13 : XExt M M13 := X6.trans (N7.ext.trans (X7_12.trans N13.ext))
+  have F14 : chainFoot M14.heap M14.val [callE, restE] =
+      codeFoot M.heap call callE ++ codeFoot M.heap rest restE := by
+    rw [N14.val, N14.foot_chain htc N13.ext0 (hcall.ext htc hx X6_13) R13,
+      hcall.foot_ext htc hx X6_13, F13]
+  have F16 : codeFoot M16.heap M16.val
+      (.ite (Demos.Scheme.Semantics.callPrim .memv [Demos.Scheme.Semantics.tempVar 0,
+        Demos.Scheme.Semantics.quoteCore d]) callE restE) =
+      (if d.compound then footList M.heap data d else []) ++
+        (codeFoot M.heap call callE ++ codeFoot M.heap rest restE) := by
+    rw [N16.val, N16.foot_ite htc N15.ext0 R15, N15.val,
+      N15.foot_chain htc N14.ext0 (R12.ext htc N12.ext0 (N13.ext.trans N14.ext)) R14,
+      R12.foot_ext htc N12.ext0 (N13.ext.trans N14.ext), F12, F14]
   refine ⟨X6.trans (N7.ext.trans (N8.ext.trans (N9.ext.trans (N10.ext.trans (N11.ext.trans
     (N12.ext.trans (N13.ext.trans (N14.ext.trans (N15.ext.trans N16.ext))))))))),
     S6.trans (N7.shape.trans (N8.shape.trans (N9.shape.trans (N10.shape.trans (N11.shape.trans
-      (N12.shape.trans (N13.shape.trans (N14.shape.trans (N15.shape.trans N16.shape))))))))), ?_⟩
+      (N12.shape.trans (N13.shape.trans (N14.shape.trans (N15.shape.trans N16.shape))))))))),
+    ?_, F16⟩
   rw [N16.val]; exact R16
 
 end Builders
@@ -1195,12 +1459,15 @@ theorem caseCond_drop {cls : List Datum} {q : Nat} (hq : q < cls.length) (i : Na
         (caseCond (i + 1) (cls.drop (q + 1))) := by
   rw [List.drop_eq_getElem_cons hq, caseCond]
 
-/-- The invariant of the loop of `caseBody` after `j` clauses from the last. -/
-def caseInv (t0 tc : Nat) (m0 ME : Machine) (σ : List Var) (N : Nat) (C : Datum) (j : Nat)
-    (st : Machine × UInt64) : Prop :=
+/-- The invariant of the loop of `caseBody` after `j` clauses from the last, with the literals of
+the code among the data of those clauses. -/
+def caseInv (t0 tc : Nat) (m0 ME : Machine) (σ : List Var) (N : Nat) (C : Datum) (cw : UInt64)
+    (j : Nat) (st : Machine × UInt64) : Prop :=
   (Spent t0 m0 st.1 ∧ room ME < 16 * j) ∨
     (XExt ME st.1 ∧ Shape ME st.1 ∧ room ME ≤ room st.1 + 16 * j ∧ (j = 0 → st.2 = 0) ∧
-      (0 < j → st.2 ≠ 0 ∧ Rep m0 tc st.1 σ st.2 (caseCond (N - j + 1) ((cars C).drop (N - j)))))
+      (0 < j → st.2 ≠ 0 ∧ Rep m0 tc st.1 σ st.2 (caseCond (N - j + 1) ((cars C).drop (N - j))) ∧
+        codeFoot st.1.heap st.2 (caseCond (N - j + 1) ((cars C).drop (N - j))) <+
+          dataFoot ME.heap (goW ME.heap (N - j) cw) (dropTail C (N - j))))
 
 /-- The loop of `caseBody` over `N` clauses: out of space, or the code of the `cond`, after at most
 16 allocations for each clause. -/
@@ -1214,9 +1481,11 @@ theorem caseBody_spec {t0 tc : Nat} {m0 : Machine} (ht0 : 1 ≤ t0)
       (XExt ME (caseBody ME cw (UInt64.ofNat N)) ∧ Shape ME (caseBody ME cw (UInt64.ofNat N)) ∧
         room ME ≤ room (caseBody ME cw (UInt64.ofNat N)) + 16 * N ∧
         Rep m0 tc (caseBody ME cw (UInt64.ofNat N)) σ (caseBody ME cw (UInt64.ofNat N)).val
-          (caseCond 1 (cars C))) := by
+          (caseCond 1 (cars C)) ∧
+        codeFoot (caseBody ME cw (UInt64.ofNat N)).heap (caseBody ME cw (UInt64.ofNat N)).val
+          (caseCond 1 (cars C)) <+ dataFoot ME.heap cw C) := by
   have htcE : tc ≤ ME.top.toNat := le_trans htc hx.top
-  let P := caseInv t0 tc m0 ME σ N C
+  let P := caseInv t0 tc m0 ME σ N C cw
   have h0 : P 0 (ME, 0) := Or.inr ⟨XExt.refl hx.inv hx.live, Shape.refl ME,
     by show room ME ≤ room ME + 16 * 0; omega, fun _ => rfl, fun h => absurd h (by omega)⟩
   have hNN : (UInt64.ofNat N).toNat = N :=
@@ -1263,10 +1532,27 @@ theorem caseBody_spec {t0 tc : Nat} {m0 : Machine} (ht0 : 1 ≤ t0)
     have hcc := caseCond_drop hqN (q + 1)
     rw [hcq] at hcc
     simp only [clauseData] at hcc
+    -- the clause's words in `ME`, and the data of the clauses from `q`
+    have hdsME : DataSame ME.heap m.heap tc :=
+      DataSame.of_agree fun i hi => hxm.agree i (hi.mono htcE)
+    have hgo : DatumRep ME.heap tc (goW ME.heap q cw) (dropTail C q) :=
+      dropTail_go C cw q hC (by omega)
+    obtain ⟨rest', hdt⟩ := dropTail_pair C q hqN
+    rw [hdt, hcq] at hgo
+    have hW : fa m.heap (listAt m.heap cw (UInt64.ofNat q)) =
+        fa ME.heap (fa ME.heap (goW ME.heap q cw)) := by
+      rw [listAt_eq m.heap (q := q) (by omega) cw, goW_same hdsME q C cw hC (by omega),
+        (pair_same hdsME hgo).1, (pair_same hdsME (fa_pair hgo).1).1]
+    have hdME := (fa_pair (fa_pair hgo).1).1
+    have hDF : dataFoot ME.heap (goW ME.heap q cw) (dropTail C q) =
+        footList ME.heap (fa ME.heap (fa ME.heap (goW ME.heap q cw))) d ++
+          dataFoot ME.heap (goW ME.heap (q + 1) cw) (dropTail C (q + 1)) := by
+      rw [dropTail_succ C q hdt, goW_succ, hdt, hcq]; rfl
     obtain ⟨T5, hS5⟩ := callNodes_spec (t0 := t0) (tc := tc) ht0 hns htc (hx.trans hxm) (σ := σ)
       (n := q + 1) (by omega) (hσ (q + 1) (by omega))
     generalize callNodes m (UInt64.ofNat (q + 1)) = M5 at T5 hS5 ⊢
-    generalize fa m.heap (listAt m.heap cw (UInt64.ofNat q)) = dataW at hdw ⊢
+    generalize hgw : fa m.heap (listAt m.heap cw (UInt64.ofNat q)) = dataW at hdw ⊢
+    have hdW : dataW = fa ME.heap (fa ME.heap (goW ME.heap q cw)) := hgw.symm.trans hW
     by_cases h5 : 5 ≤ room m
     · obtain ⟨X5, S5, R5⟩ := hS5 h5
       have Y5 := (T5.ok h5).2
@@ -1277,12 +1563,15 @@ theorem caseBody_spec {t0 tc : Nat} {m0 : Machine} (ht0 : 1 ≤ t0)
       · have hc1 : (keywordOf M5.heap dataW == KW_ELSE) = true := by rw [hkw]; simp [he]
         rw [ite_eq_left hc1]
         simp only [P, caseInv]
-        refine Or.inr ⟨hxm.trans X5, hsh.trans S5, by omega, fun h => absurd h (by omega),
-          fun _ => ⟨codeRep_ne_zero R5, ?_⟩⟩
         have hbe : (d == Datum.sym (kw "else")) = true := by simp [he]
-        rw [hdrop, hcc]
-        simp only [hbe, ↓reduceIte]
-        exact R5
+        have hce :
+            caseCond (N - (j + 1) + 1) ((cars C).drop (N - (j + 1))) = callThunk (q + 1) := by
+          rw [hdrop, hcc]
+          simp only [hbe, ↓reduceIte]
+        refine Or.inr ⟨hxm.trans X5, hsh.trans S5, by omega, fun h => absurd h (by omega),
+          fun _ => ⟨codeRep_ne_zero R5, by rw [hce]; exact R5, ?_⟩⟩
+        rw [hce, codeFoot_callThunk]
+        exact List.nil_sublist _
       · have hc1 : ¬ ((keywordOf M5.heap dataW == KW_ELSE) = true) := by rw [hkw]; simp [he]
         rw [ite_eq_right hc1]
         have hrest : (v = 0 ∧ caseCond (q + 1 + 1) ((cars C).drop (q + 1)) = .const .unspecified) ∨
@@ -1291,24 +1580,45 @@ theorem caseBody_spec {t0 tc : Nat} {m0 : Machine} (ht0 : 1 ≤ t0)
           · subst hj0
             refine Or.inl ⟨hv0 rfl, ?_⟩
             rw [List.drop_eq_nil_of_le (by omega), caseCond]
-          · obtain ⟨hv, hR⟩ := hvr (by omega)
+          · obtain ⟨hv, hR, -⟩ := hvr (by omega)
             refine Or.inr ⟨hv, ?_⟩
             rw [show q + 1 + 1 = N - j + 1 by omega, show q + 1 = N - j by omega]
             exact hR.ext htc (hx.trans hxm) X5
+        have hrestF : codeFoot M5.heap v (caseCond (q + 1 + 1) ((cars C).drop (q + 1))) <+
+            dataFoot ME.heap (goW ME.heap (q + 1) cw) (dropTail C (q + 1)) := by
+          by_cases hj0 : j = 0
+          · subst hj0
+            rw [hv0 rfl, List.drop_eq_nil_of_le (by omega), caseCond,
+              codeFoot_const_other _ _ (fun _ h => by cases h)]
+            exact List.nil_sublist _
+          · obtain ⟨hv, hR, hS⟩ := hvr (by omega)
+            rw [show q + 1 + 1 = N - j + 1 by omega, show q + 1 = N - j by omega,
+              hR.foot_ext htc (hx.trans hxm) X5]
+            exact hS
         obtain ⟨T16, hS16⟩ := testNodes_spec (t0 := t0) ht0 hns htc hx5 (hσ 0 (by omega)) hrest R5
           hd5
         generalize testNodes M5 v M5.val dataW = M16 at T16 hS16 ⊢
         have hk11 : (if v = 0 then 11 else 10) ≤ 11 := by split <;> omega
         by_cases hk : (if v = 0 then 11 else 10) ≤ room M5
-        · obtain ⟨X16, S16, R16⟩ := hS16 hk
+        · obtain ⟨X16, S16, R16, F16⟩ := hS16 hk
           have Y16 := (T16.ok hk).2
+          have hbe : (d == Datum.sym (kw "else")) = false := by simp [he]
+          have hce : caseCond (N - (j + 1) + 1) ((cars C).drop (N - (j + 1))) =
+              .ite (Demos.Scheme.Semantics.callPrim .memv [Demos.Scheme.Semantics.tempVar 0,
+                Demos.Scheme.Semantics.quoteCore d]) (callThunk (q + 1))
+                (caseCond (q + 1 + 1) ((cars C).drop (q + 1))) := by
+            rw [hdrop, hcc]
+            simp only [hbe, Bool.false_eq_true, ↓reduceIte]
           simp only [P, caseInv]
           refine Or.inr ⟨hxm.trans (X5.trans X16), hsh.trans (S5.trans S16), by omega,
-            fun h => absurd h (by omega), fun _ => ⟨codeRep_ne_zero R16, ?_⟩⟩
-          have hbe : (d == Datum.sym (kw "else")) = false := by simp [he]
-          rw [hdrop, hcc]
-          simp only [hbe, Bool.false_eq_true, ↓reduceIte]
-          exact R16
+            fun h => absurd h (by omega),
+            fun _ => ⟨codeRep_ne_zero R16, by rw [hce]; exact R16, ?_⟩⟩
+          rw [hce, F16, codeFoot_callThunk, List.nil_append, hdrop, hDF, hdW,
+            hdME.footList_ext (hxm.trans X5) htcE]
+          refine List.Sublist.append ?_ hrestF
+          split
+          · exact List.Sublist.refl _
+          · exact List.nil_sublist _
         · simp only [P, caseInv]
           exact Or.inl ⟨T16.spent (by omega), by omega⟩
     · have hs5 := T5.spent (by omega)
@@ -1330,13 +1640,16 @@ theorem caseBody_spec {t0 tc : Nat} {m0 : Machine} (ht0 : 1 ≤ t0)
     split
     · exact hs.node _ _ _ _
     · exact spentVal hs _
-  · obtain ⟨hv, hR⟩ := hvr (by omega)
+  · obtain ⟨hv, hR, hS⟩ := hvr (by omega)
     have hv' : ¬ ((st.2 == 0) = true) := by simp [hv]
     rw [ite_eq_right hv']
     refine Or.inr ⟨hxm.upd st.1.x st.1.env st.2 st.1.nargs st.1.mode st.1.k,
-      hsh.trans (Shape.val _ _), hrm, ?_⟩
-    rw [show N - N + 1 = 1 by omega, show N - N = 0 by omega, List.drop_zero] at hR
-    exact hR
+      hsh.trans (Shape.val _ _), hrm, ?_, ?_⟩
+    · rw [show N - N + 1 = 1 by omega, show N - N = 0 by omega, List.drop_zero] at hR
+      exact hR
+    · rw [show N - N + 1 = 1 by omega, show N - N = 0 by omega, List.drop_zero, dropTail_zero,
+        show goW ME.heap 0 cw = cw from rfl] at hS
+      exact hS
 
 /-! ## The walk of the clauses -/
 
@@ -1379,12 +1692,14 @@ structure ClauseAt (tc : Nat) (m0 W : Machine) (g L f : Nat) (wl scope : UInt64)
   g_new : NewIn m0 W g
   L_new : NewIn m0 W L
   gL : g ≠ L
+  tree : (seqFoot W.heap wl R).Nodup
 
 /-- The end of the walk: out of space, the first error, or the token `LISTDONE` returned to the
-frame `X_CASE` with the chain of the thunks from field `b` of the cell `L`, every other slot in use
-at the walk's start unchanged but the frame `g`. -/
+frame `X_CASE` with the chain of the thunks from field `b` of the cell `L`, its literals on
+disjoint slots of `S`, and every other slot in use at the walk's start unchanged but the frame
+`g`. -/
 structure CEnd (t0 tc : Nat) (m0 W W' : Machine) (g L f : Nat) (σ : List Var) (cost : Nat)
-    (r : Except SyntaxError (List Expr × Expr)) : Prop where
+    (S : List Nat) (r : Except SyntaxError (List Expr × Expr)) : Prop where
   inv : Inv W'
   regs : ExpRegs m0 W'
   top_le : m0.top.toNat ≤ W'.top.toNat
@@ -1395,22 +1710,22 @@ structure CEnd (t0 tc : Nat) (m0 W W' : Machine) (g L f : Nat) (σ : List Var) (
       W'.val = LISTDONE ∧ W.top.toNat ≤ W'.top.toNat ∧ room W ≤ room W' + cost ∧
       (∀ i, Used W.heap W.top.toNat i → i ≠ L → i ≠ g → W'.heap[i]! = W.heap[i]!) ∧
       (W'.heap[L]!).kind = (W.heap[L]!).kind ∧ (W'.heap[L]!).a = (W.heap[L]!).a ∧
-      Chn m0 tc W' σ (W'.heap[L]!).b ts) ∨
+      Chn m0 tc W' σ (W'.heap[L]!).b ts ∧ Within (chainFoot W'.heap (W'.heap[L]!).b ts) S) ∨
     (∃ err, r = .error err ∧ W'.status ≠ 0 ∧
       (∀ i, Used m0.heap m0.top.toNat i → W'.heap[i]! = m0.heap[i]!) ∧
       SynErr W'.heap W'.top.toNat W'.status W'.detail err)
 
 theorem CEnd.spent {t0 tc : Nat} {m0 W M : Machine} {g L f : Nat} {σ : List Var} {cost : Nat}
-    {r : Except SyntaxError (List Expr × Expr)} (hs : Spent t0 m0 M) (hr : room W < cost) :
-    CEnd t0 tc m0 W M g L f σ cost r :=
+    {S : List Nat} {r : Except SyntaxError (List Expr × Expr)} (hs : Spent t0 m0 M)
+    (hr : room W < cost) : CEnd t0 tc m0 W M g L f σ cost S r :=
   ⟨hs.inv, hs.regs, hs.top_le, hs.noSyms, hs.plain, Or.inl ⟨hs.status, hr⟩⟩
 
 theorem CEnd.error {t0 tc : Nat} {m0 W M : Machine} {g L f : Nat} {σ : List Var} {cost : Nat}
-    {err : SyntaxError} (ht0 : 1 ≤ t0)
+    {S : List Nat} {err : SyntaxError} (ht0 : 1 ≤ t0)
     (hns : ∀ i, t0 ≤ i → i < m0.top.toNat → kindByte (m0.heap[i]!).kind ≠ K_SYMBOL)
     (hx : XExt m0 M) (entry detail : UInt64) (hne : S_SYNTAX + entry ≠ 0)
     (he : SynErr M.heap M.top.toNat (S_SYNTAX + entry) detail err) :
-    CEnd t0 tc m0 W (syntaxError M entry detail) g L f σ cost (.error err) := by
+    CEnd t0 tc m0 W (syntaxError M entry detail) g L f σ cost S (.error err) := by
   have e : syntaxError M entry detail =
       { M with status := S_SYNTAX + entry, detail := detail, mode := DONE } := fail_eq hx.live _ _
   rw [e]
@@ -1594,9 +1909,11 @@ theorem clause_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} 
     (hrec : ∀ (W' : Machine) (L' : Nat) (wl' : UInt64),
       ClauseAt tc m0 W' g L' f wl' scope more σ →
       ∃ n W'', ReachOff names src n W' W'' ∧
-        CEnd t0 tc m0 W' W'' g L' f σ (wcost more) (Demos.Scheme.Semantics.expandCase (i + 1) more)) :
+        CEnd t0 tc m0 W' W'' g L' f σ (wcost more) (seqFoot W'.heap wl' more)
+          (Demos.Scheme.Semantics.expandCase (i + 1) more)) :
     ∃ n W', ReachOff names src n W W' ∧
       CEnd t0 tc m0 W W' g L f σ (wcost (.pair (.pair data seq) more))
+        (seqFoot W.heap wl (.pair (.pair data seq) more))
         (Demos.Scheme.Semantics.expandCase i (.pair (.pair data seq) more)) := by
   have hx := hc.ext
   have hW := hx.inv
@@ -2053,12 +2370,13 @@ theorem clause_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} 
   have hYmode : Y.mode = m0.mode := by rw [eY]
   have hYnargs : Y.nargs = m0.nargs := by rw [eY]
   have hsY : XStart t0 tc Y d0 σ0 := by
-    refine XStart.sub hs0 hYx ?_ ?_ ?_ ?_ ?_
+    refine XStart.sub hs0 hYx ?_ ?_ ?_ ?_ ?_ ?_
     · rw [hYxx]; exact hs0.data.ext hYx htc
     · rw [hYxx, hYmode]; exact fun hm => (hs0.datum hm).ext hYx htc
     · rw [hYenv]; exact hs0.scope.ext hYx
     · exact hs0.len
     · rw [hYmode, hYnargs]; exact hs0.depth
+    · rw [hYxx, hs0.footList_ext hYx]
   have hbcY : ¬ Used Y.heap Y.top.toNat bc := fun hu => by
     rcases hU5 bc (hUY bc hu) with h | h | h
     · exact hnW bc 2 h (by rw [hbcF])
@@ -2104,10 +2422,25 @@ theorem clause_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} 
       rw [g7, ite_eq_right (Ne.symm hd02)]; exact this.2.2⟩)
   have hflU9 : Used W9.heap W9.top.toNat fl := by
     have := hflU8.2; exact ⟨this.1, by rw [e9]; exact this.2.1, by rw [g9]; exact this.2.2⟩
+  -- the representation of the body inside the clauses' sequences
+  have hds9t : DataSame W.heap W9.heap tc := hds9.mono htcW
+  have hds7t : DataSame W.heap W7.heap tc := hds7.mono htcW
+  have hfe9 : footList W9.heap W9.x a ++
+        footList W9.heap (fb W7.heap (fb W.heap (fa W.heap wl))) rest =
+      footList W.heap (fa W.heap (fb W.heap (fa W.heap wl))) a ++
+        footList W.heap (fb W.heap (fb W.heap (fa W.heap wl))) rest := by
+    rw [hx9, (pair_same hds9t hseqw).1, (pair_same hds7t hseqw).2,
+      (fa_pair hseqw).1.footList_same hds9t, (fa_pair hseqw).2.footList_same hds9t]
+  have htreeW : seqFoot W.heap wl (.pair (.pair data (.pair a rest)) more) =
+      footList W.heap (fb W.heap (fa W.heap wl)) (.pair a rest) ++
+        seqFoot W.heap (fb W.heap wl) more := by
+    simp only [seqFoot]
+  have htr0 := hc.tree
+  rw [htreeW] at htr0
   have hwalk : WalkAt tc Y W9 fl bc (ref g) (fb W7.heap (fb W.heap (fa W.heap wl))) a rest σ :=
     ⟨hYW9, by rw [e9], by rw [hx9]; exact (fa_pair hseq8).1, hrest9, hsc9, hk9,
       by rw [hW9fl, henv9], by rw [hW9bc], by rw [hW9bc], ⟨hflY, hflU9⟩, ⟨hbcY, hbcU9⟩,
-      Ne.symm hd23⟩
+      Ne.symm hd23, by rw [hfe9]; exact footList_parts_nodup (List.nodup_append.mp htr0).1⟩
   have hsz1 : datumSize (.pair a rest) < N := by simp only [datumSize] at hN ⊢; omega
   have hsz2 : σ.length + datumSize (.pair a rest) < 2 ^ 24 := by
     simp only [datumSize] at hlen ⊢; omega
@@ -2127,7 +2460,7 @@ theorem clause_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} 
       32 * datumCost (.pair a rest) + wcost more := rfl
   have hEm0 : XExt m0 Y := hYx
   rcases hwe.out with ⟨hst, hlt⟩ |
-      ⟨es, p, hres, hxW', hmode', hk', hv', htop', hroom', hag', hch'⟩ |
+      ⟨es, p, hres, hxW', hmode', hk', hv', htop', hroom', hag', hch', hnd', hsub'⟩ |
       ⟨err, hres, hst', hag', hsyn'⟩
   · exact ⟨1 + n1, W', hreach9.trans hr1, hwe.inv, hYx.regs.trans hwe.regs,
       le_trans hYx.top hwe.top_le, hwe.noSyms, hYx.plain_trans hwe.plain,
@@ -2190,13 +2523,17 @@ theorem clause_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} 
       by rw [eX']; exact hmorew.same (hdsW'.mono htcW),
       by rw [eX']; exact (hc.scope.same hdsW').keep (Keep.refl (fun _ => none) _ _) htopW',
       by rw [eX', hW'cell], by rw [eX', hW'cell], ⟨hc.g_new.1, ?_⟩, ⟨N2.code.2.2.1.1, ?_⟩,
-      fun e => hcellg e.symm⟩
+      fun e => hcellg e.symm, ?_⟩
     · rw [eX']
       exact ⟨hgW.1, show g < W'.top.toNat by have := hgW.2.1; omega,
         by rw [hW'g]; exact (NewKind.frame _ _).ne_zero⟩
     · rw [eX']
       exact ⟨hcellU9.1, show cell < W'.top.toNat by have := hcellU9.2.1; omega, by
         rw [hW'cell, kindByte_codeKind _ (by decide)]; decide⟩
+    · rw [eX']
+      show (seqFoot W'.heap (fb W.heap wl) more).Nodup
+      rw [(clausesFoot_same (hdsW'.mono htcW) more hmorew).2]
+      exact (List.nodup_append.mp htr0).2.1
   obtain ⟨n2, W'', hr2, hce⟩ := hrec X' cell (fb W.heap wl) hclause
   have hreachAll : ReachOff names src (1 + n1 + 1 + n2) W W'' :=
     ((hreach9.trans hr1).trans hreachW').trans hr2
@@ -2207,7 +2544,7 @@ theorem clause_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} 
   have htopW'' := hce.top_le
   rcases hce.out with ⟨hst2, hlt2⟩ |
       ⟨ts', body', hres2, hx'', hm'', hk'', hv'', htop'', hroom'', hag'',
-      hkL'', haL'', hch''⟩ | ⟨err, hres2, hst2, hag2, hsyn2⟩
+      hkL'', haL'', hch'', hw''⟩ | ⟨err, hres2, hst2, hag2, hsyn2⟩
   · exact Or.inl ⟨hst2, by rw [hroom9, hwc, hdcs]; rw [hroomX'] at hlt2; omega⟩
   rotate_left
   · exact Or.inr (Or.inr ⟨err, hrE2 cs l hbody err hres2, hst2, hag2, hsyn2⟩)
@@ -2261,22 +2598,25 @@ theorem clause_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} 
     show ChainRep _ _ _ _ ([] ++ [] ++ σ) (ref bc) (cs ++ [l])
     rw [List.nil_append, List.nil_append, hcsl]
     exact hch'.widen (fun j hj => Or.inl hj) hsymW'
+  have hcodeS : CodeSame W'.heap W''.heap NT := fun j _ hj _ => by
+    obtain ⟨hu, hc1, hc2⟩ := hNT j hj
+    exact hagX j hu hc1 hc2
+  have hdatS : DataSame W'.heap W''.heap tc := by
+    refine dataSame_of (L := cell) (g := g) (by rw [hW'cell]; exact kindByte_codeKind _ (by decide))
+      (by rw [hW'g]) fun j hj h1 h2 => hagX j ?_ h1 h2
+    exact ⟨hj.1, by have := hj.2.1; have := htopW'; omega, hj.2.2⟩
   have hthunk : Rep m0 tc W'' σ (ref lam) (.lam [] none cs l) := by
-    refine hthunk'.move (fun j hj => ?_) (fun j _ hj _ => ?_) (fun w s hs => ?_) ?_
+    refine hthunk'.move (fun j hj => ?_) hcodeS (fun w s hs => ?_) hdatS
     · obtain ⟨hu, hc1, hc2⟩ := hNT j hj
       have hut := hu.2.1
       refine ⟨fun hm => ?_, ⟨hu.1, by omega, by rw [hagX j hu hc1 hc2]; exact hu.2.2⟩⟩
       rcases hj with hj | rfl
       · exact hj.1 (hYx.used hm)
       · exact hlamm0 hm
-    · obtain ⟨hu, hc1, hc2⟩ := hNT j hj
-      exact hagX j hu hc1 hc2
     · exact ((symLift hs (le_trans hYx.top (le_trans hYW9.top htop'))).back hxW0).ext hx'' le_rfl
-    · refine dataSame_of (L := cell) (g := g) (by rw [hW'cell]; exact kindByte_codeKind _ (by decide))
-        (by rw [hW'g]) fun j hj h1 h2 => hagX j ?_ h1 h2
-      exact ⟨hj.1, by have := hj.2.1; have := htopW'; omega, hj.2.2⟩
   refine Or.inr (Or.inl ⟨_, body, hres3, hx'', hm'', hk'', hv'', by omega,
-    by rw [hroom9, hwc, hdcs]; rw [hroomX'] at hroom''; omega, fun j hj hjL hjg => ?_, ?_, ?_, ?_⟩)
+    by rw [hroom9, hwc, hdcs]; rw [hroomX'] at hroom''; omega, fun j hj hjL hjg => ?_, ?_, ?_, ?_,
+    ?_⟩)
   · have hjU : Used W'.heap W'.top.toNat j :=
       ⟨hj.1, by have := hj.2.1; omega, by rw [hagW' j hj hjL hjg]; exact hj.2.2⟩
     rw [hagX j hjU (by rw [hcellF]; exact hnW j 1 hj) hjg, hagW' j hj hjL hjg]
@@ -2290,6 +2630,21 @@ theorem clause_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} 
       hcellk⟩ (by rw [hcella]; exact hthunk) hch''
     · have := hcellU9.2.1; omega
     · rw [hcellk, kindByte_codeKind _ (by decide)]; decide
+  · -- the literals of the thunks: the body's, then the later clauses'
+    rw [hW''L]; dsimp only
+    have hca : (W''.heap[cell]!).a = ref lam := by rw [haL'', eX', hW'cell]
+    rw [chainFoot_cons_ref _ hcell61, hca, hthunk'.codeFoot_same hcodeS hdatS,
+      codeFoot_lam_ref _ hlam61, hW'lam]
+    dsimp only
+    rw [hcsl, htreeW]
+    refine Within.append ⟨hnd', fun j hj => ?_⟩ ?_ htr0
+    · have h1 := hsub' j hj
+      rw [hfe9] at h1
+      exact (footList_parts_sublist W.heap _ a rest).subset h1
+    · have hX'h : X'.heap = W'.heap := by rw [eX']
+      have h2 := hw''
+      rw [hX'h, (clausesFoot_same (hdsW'.mono htcW) more hmorew).2] at h2
+      exact h2
 
 /-- The walk of the clauses: from mode `CASECL` at the clauses `R` from the clause `i`, the run ends
 out of space, with the reference's first error, or with the thunks of the clauses. -/
@@ -2299,7 +2654,8 @@ theorem clause_walk {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat}
     ∀ (R : Datum) (i : Nat) (W : Machine) (L : Nat) (wl : UInt64), datumSize R < N →
       σ.length + datumSize R < 2 ^ 24 → ClauseAt tc m0 W g L f wl scope R σ →
       ∃ n W', ReachOff names src n W W' ∧
-        CEnd t0 tc m0 W W' g L f σ (wcost R) (Demos.Scheme.Semantics.expandCase i R) := by
+        CEnd t0 tc m0 W W' g L f σ (wcost R) (seqFoot W.heap wl R)
+          (Demos.Scheme.Semantics.expandCase i R) := by
   intro R
   induction R with
   | pair c more _ ihm =>
@@ -2337,7 +2693,7 @@ theorem clause_walk {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat}
       hx.upd W.x W.env LISTDONE W.nargs EXPANDED (ref f)
     refine ⟨1, _, ?_, hX.inv, hX.regs, hX.top, hX.noSyms hs0.t0_pos hs0.noSyms, hX.plain,
       Or.inr (Or.inl ⟨[], _, expandCase_nil i, hX, rfl, rfl, rfl, le_rfl, le_rfl,
-        fun _ _ _ _ => rfl, rfl, rfl, ?_⟩)⟩
+        fun _ _ _ _ => rfl, rfl, rfl, ?_, by rw [chainFoot_nil]; exact Within.nil _⟩)⟩
     · rw [← hcc, ← step_CASECL names src hc.mode]
       exact ReachOff.one hx.live (by rw [hc.mode]; decide)
         (noGc_of hc.mode (by decide) (by decide) (by decide))
@@ -2431,7 +2787,11 @@ theorem case_final {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc : Nat} {m
     (hcost : c + 16 * (cars clauses).length + 4 ≤ cost) :
     ∃ n m', ReachOff names src n MW m' ∧ XEnd t0 tc m1 m' σ cost
       (.ok (Demos.Scheme.Semantics.letCore
-        (.temp 0 :: (List.range ts.length).map (fun i => .temp (i + 1))) (ek :: ts) [] body)) := by
+        (.temp 0 :: (List.range ts.length).map (fun i => .temp (i + 1))) (ek :: ts) [] body)) ∧
+      (m'.status = 0 → ∃ B, B <+ dataFoot MW.heap (fb MW.heap (fb MW.heap m1.x)) clauses ∧
+        codeFoot m'.heap m'.val (Demos.Scheme.Semantics.letCore
+          (.temp 0 :: (List.range ts.length).map (fun i => .temp (i + 1))) (ek :: ts) [] body) =
+          B ++ (codeFoot MW.heap kc ek ++ chainFoot MW.heap (MW.heap[h0]!).b ts)) := by
   have ht0 := hs1.t0_pos
   have hns := hs1.noSyms
   have htc := hs1.tc_le
@@ -2477,12 +2837,12 @@ theorem case_final {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc : Nat} {m
   rw [← eB] at hcb
   have hNN : (UInt64.ofNat Ncl + 1) = UInt64.ofNat (Ncl + 1) := ofNat_succ (by omega)
   rw [hNN] at eI
-  rcases hcb with ⟨hsB, hrB⟩ | ⟨hxB, hshB, hrB, hRB⟩
+  rcases hcb with ⟨hsB, hrB⟩ | ⟨hxB, hshB, hrB, hRB, hFB⟩
   · have hsK : Spent t0 m1
         (expanded (node MJ C_APP MI.val MJ.val 0) (node MJ C_APP MI.val MJ.val 0).val) := by
       rw [eJ, eI, eH]
       exact ((((hsB.node _ _ _ _).node _ _ _ _).node _ _ _ _).node _ _ _ _).upd _ _ _ _ _ _
-    exact ⟨1, _, hreach, hsK.xend (by omega)⟩
+    exact ⟨1, _, hreach, Spent.xendS hsK (by omega)⟩
   have hx1B : XExt m1 MB := hxE.trans hxB
   have TH : Track t0 m1 MH (room MB) 1 := eH ▸ (Track.start hx1B).node ht0 hns _ _ _ _
   have TI : Track t0 m1 MI (room MB) 2 := eI ▸ TH.node ht0 hns _ _ _ _
@@ -2490,7 +2850,7 @@ theorem case_final {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc : Nat} {m
   have TK := TJ.node ht0 hns C_APP MI.val MJ.val 0
   by_cases h4 : 4 ≤ room MB
   swap
-  · exact ⟨1, _, hreach, ((TK.spent (by omega)).upd _ _ _ _ _ _).xend (by omega)⟩
+  · exact ⟨1, _, hreach, Spent.xendS ((TK.spent (by omega)).upd _ _ _ _ _ _) (by omega)⟩
   have rK := (TK.ok h4).2
   have rJ := (TJ.ok (by omega)).2
   have rI := (TI.ok (by omega)).2
@@ -2518,11 +2878,23 @@ theorem case_final {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc : Nat} {m
   have hxK : XExt m1 (node MJ C_APP MI.val MJ.val 0) := NK.ext0
   have hkK : (node MJ C_APP MI.val MJ.val 0).k = m1.k := by
     rw [NK.shape.k, NJ.shape.k, NI.shape.k, NH.shape.k, hshB.k, eME]
-  refine ⟨1, _, hreach, XEnd.ok ht0 hns (hxK.upd _ _ _ _ _ _) rfl hkK ?_ ?_⟩
+  refine ⟨1, _, hreach, XEnd.ok ht0 hns (hxK.upd _ _ _ _ _ _) rfl hkK ?_ ?_, fun _ => ?_⟩
   · show room m1 ≤ room (node MJ C_APP MI.val MJ.val 0) + cost
     have := NH.room; have := NI.room; have := NJ.room; have := NK.room; omega
   · show Rep m1 tc (node MJ C_APP MI.val MJ.val 0) σ (node MJ C_APP MI.val MJ.val 0).val _
     rw [NK.val]; exact RK
+  · -- the literals: the `cond`'s, the key's, and the thunks'
+    refine ⟨codeFoot MB.heap MB.val body, by rw [hbody]; rw [eME] at hFB; exact hFB, ?_⟩
+    show codeFoot (node MJ C_APP MI.val MJ.val 0).heap (node MJ C_APP MI.val MJ.val 0).val
+      (.app (.lam vars none [] body) (ek :: ts)) = _
+    have hRB' : Rep m1 tc MB (vars ++ σ) MB.val body := by rw [hbody]; exact hRB
+    rw [NK.val, NK.foot_app htc NJ.ext0 (RI.ext htc NI.ext0 NJ.ext) RJ,
+      RI.foot_ext htc NI.ext0 NJ.ext, NI.val,
+      NI.foot_lam (fs := vars) (r := none) (body := []) (last := body) htc NH.ext0
+        (by simpa using RH), List.nil_append, NH.val,
+      NH.foot_chain htc hx1B hRB' .nil, chainFoot_nil, List.append_nil,
+      NJ.val, NJ.foot_chain htc NI.ext0 (hkc.ext htc hxW hxWJ) (hthW.ext htc hxW hxWJ),
+      hkc.foot_ext htc hxW hxWJ, hthW.foot_ext htc hxW hxWJ, fb_ref_eq _ hh0]
 
 theorem caseRef_main {key clauses : Datum} (h1 : clauses ≠ .nil)
     (h2 : Demos.Scheme.Semantics.hasDupAtom (Demos.Scheme.Semantics.atomsOf
@@ -2577,10 +2949,15 @@ theorem case_key {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     (hk' : M'.k = MC.k) (hx' : XExt m1 M') (htop' : MC.top.toNat ≤ M'.top.toNat)
     (hag' : ∀ i, Used MC.heap MC.top.toNat i → M'.heap[i]! = MC.heap[i]!)
     (hroom' : room MC ≤ room M' + expCost key)
-    (hcode : CodeRep M'.heap MC.top.toNat (NewIn MC M') (ExpConst M'.heap tc) σ M'.val e) :
+    (hcode : CodeRep M'.heap MC.top.toNat (NewIn MC M') (ExpConst M'.heap tc) σ M'.val e)
+    (hlk : Within (codeFoot M'.heap M'.val e)
+      (footList m1.heap (fa m1.heap (fb m1.heap m1.x)) key)) :
     ∃ n m'', ReachOff names src n M' m'' ∧
       XEnd t0 tc m1 m'' σ (expCost (.pair (.sym (kw "case")) (.pair key clauses)))
-        (caseRef (.pair key clauses)) := by
+        (caseRef (.pair key clauses)) ∧
+      ∀ e', caseRef (.pair key clauses) = .ok e' → m''.status = 0 →
+        LitsIn m''.heap m''.val e'
+          (FootIn m1.heap m1.x (.pair (.sym (kw "case")) (.pair key clauses))) := by
   have ht0 := hs1.t0_pos
   have hns := hs1.noSyms
   have htc := hs1.tc_le
@@ -2659,7 +3036,7 @@ theorem case_key {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
   · have hs : Spent t0 m1
         (pushFrameN MD X_CASEWALK 1 (fb m1.heap (fb m1.heap m1.x)) (ref h0) m1.env) :=
       (Spent.of_full XMD ht0 hns (by omega) _ _ _ _ _).upd _ _ _ _ _ _
-    exact ⟨1, _, hreach1, (hs.upd _ _ _ _ _ _).xend (by
+    exact ⟨1, _, hreach1, Spent.xendL (hs.upd _ _ _ _ _ _) (by
       rw [hcostF]; unfold expCost at hroom'; omega)⟩
   obtain ⟨g, hg⟩ : ∃ x, x = Fresh MD 0 := ⟨_, rfl⟩
   have hE := pushFrameN_ok XMD.inv hr X_CASEWALK 1 (fb m1.heap (fb m1.heap m1.x)) (ref h0) m1.env
@@ -2673,6 +3050,16 @@ theorem case_key {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     exact (XMD.alloc hr (NewKind.frame X_CASEWALK 1) _ _ _ _).upd _ _ _ _ _ _
   have XMF : XExt m1 MF := by rw [eMF]; exact XME.upd _ _ _ _ CASECL _
   have hgsz : g < MD.heap.size := by rw [XMD.inv.size, hg]; exact fresh_lt_cap XMD.inv hr
+  -- the footprints of the form's parts
+  have hsubR : footList m1.heap (fb m1.heap m1.x) (.pair key clauses) <+
+      footList m1.heap m1.x (.pair (.sym (kw "case")) (.pair key clauses)) :=
+    footList_cdr_sublist m1.heap m1.x _ _
+  have hndR := hsubR.nodup hs1.tree
+  have hndKC := footList_parts_nodup hndR
+  have hcw := clauses_within m1.heap clauses (fb m1.heap (fb m1.heap m1.x))
+    (List.nodup_append.mp hndKC).2.1
+  have hds1 : ∀ M : Machine, XExt m1 M → DataSame m1.heap M.heap tc := fun M hM =>
+    DataSame.of_agree fun i hi => hM.agree i (hi.mono htc)
   have gF : ∀ j, MF.heap[j]! = if j = g then ⟨mkKind K_FRAME X_CASEWALK 1, ref f,
       fb m1.heap (fb m1.heap m1.x), ref h0, m1.env⟩ else MD.heap[j]! := by
     intro j; rw [eMF, hE]; show (MD.heap.set! g _)[j]! = _; rw [set_get hgsz, hkD]
@@ -2695,7 +3082,7 @@ theorem case_key {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
       ref h0, m1.env⟩ := by rw [gF, ite_eq_left rfl]
   have hca : ClauseAt tc m1 MF g h0 f (fb m1.heap (fb m1.heap m1.x)) m1.env clauses σ := by
     refine ⟨XMF, by rw [eMF], by rw [eMF, hE], hgF, ?_, hs1.scope.ext XMF, by rw [hhF], by rw [hhF],
-      ⟨fun hu => hgD (XMD.used hu), ?_⟩, ⟨hhn.1, ?_⟩, hgh⟩
+      ⟨fun hu => hgD (XMD.used hu), ?_⟩, ⟨hhn.1, ?_⟩, hgh, ?_⟩
     · have := (fa_pair (fa_pair (hd.ext XMF htc)).2).2
       rw [hwcl MF XMF] at this; exact this
     · refine ⟨hg ▸ fresh_pos XMD.inv 0, ?_, by rw [hgF]; exact (NewKind.frame _ _).ne_zero⟩
@@ -2706,18 +3093,22 @@ theorem case_key {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
       rw [eMF, hE]; rw [allocSlot_ok XMD.inv hr] at h2; exact h2
     · exact ⟨hhU'.1, by have := hhU'.2.1; omega, by
         rw [hhF, kindByte_codeKind _ (by decide)]; decide⟩
+    · rw [(clausesFoot_same (hds1 MF XMF) clauses hclw).2]
+      exact (List.nodup_append.mp hcw.1).2.1
   obtain ⟨n2, MW, hr2, hce⟩ := clause_walk (names := names) (src := src) IH hs1 clauses 1 MF h0
     (fb m1.heap (fb m1.heap m1.x)) (by have := hsizes.1; omega) (by omega) hca
   have hreach : ReachOff names src (1 + n2) M' MW := hreach1.trans hr2
   rcases hce.out with ⟨hst, hlt⟩ |
       ⟨ts, body, hres, hxW, hmW, hkW, hvW, htopW, hroomW, hagW, -, -,
-      hth⟩ | ⟨err, hres, hst, hagE, hsyn⟩
-  · exact ⟨1 + n2, MW, hreach, hce.inv, hce.regs, hce.top_le, hce.noSyms, hce.plain,
-      Or.inl ⟨hst, by rw [hcostF]; unfold expCost at hroom'; omega⟩⟩
+      hth, hwT⟩ | ⟨err, hres, hst, hagE, hsyn⟩
+  · exact ⟨1 + n2, MW, hreach, ⟨hce.inv, hce.regs, hce.top_le, hce.noSyms, hce.plain,
+      Or.inl ⟨hst, by rw [hcostF]; unfold expCost at hroom'; omega⟩⟩,
+      fun _ _ h0 => absurd (hst.symm.trans h0) (by decide)⟩
   rotate_left
-  · refine ⟨1 + n2, MW, hreach, hce.inv, hce.regs, hce.top_le, hce.noSyms, hce.plain,
-      Or.inr (Or.inr ⟨err, ?_, hst, hagE, hsyn⟩)⟩
-    rw [caseRef_main hne hdup, hkey, hres]
+  · refine ⟨1 + n2, MW, hreach, ⟨hce.inv, hce.regs, hce.top_le, hce.noSyms, hce.plain,
+      Or.inr (Or.inr ⟨err, ?_, hst, hagE, hsyn⟩)⟩, fun _ he _ => ?_⟩
+    · rw [caseRef_main hne hdup, hkey, hres]
+    · rw [caseRef_main hne hdup, hkey, hres] at he; cases he
   -- the end of the form
   have hfF : Used MF.heap MF.top.toNat f := by
     have := hUD f hfU'
@@ -2733,30 +3124,51 @@ theorem case_key {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     have hjF : Used MF.heap MF.top.toNat j :=
       ⟨hjD.1, by have := hjD.2.1; omega, by rw [gF, ite_eq_right hjg]; exact hjD.2.2⟩
     rw [hagW j hjF hjh hjg, gF, ite_eq_right hjg, gD, ite_eq_right hjf]
+  have hcodeK : CodeSame M'.heap MW.heap (NewIn MC M') := fun j _ hj _ =>
+    hagMW j hj.2 (fun e => hj.1 (e ▸ hhU)) (fun e => hj.1 (e ▸ hfU))
+  have hdatK : DataSame M'.heap MW.heap tc := by
+    refine dataSame_gen (L := h0) (g := f) (by rw [hh']; exact kindByte_codeKind _ (by decide))
+      (by rw [hf']; exact kindByte_frame _ _ (by decide))
+      (by rw [hf']; exact (by decide : mkKind K_FRAME X_CASE 0 ≠ mkKind K_FRAME X_SCOPE 0))
+      fun j hj h1 h2 => ?_
+    exact hagMW j ⟨hj.1, by have := hj.2.1; have := le_trans htc (le_trans hxC.top htop'); omega,
+      hj.2.2⟩ h1 h2
   have hkc : Rep m1 tc MW σ M'.val e := by
-    refine hcode.move (fun j hj => ?_) (fun j _ hj _ => ?_) (fun w s hs => ?_) ?_
+    refine hcode.move (fun j hj => ?_) hcodeK (fun w s hs => ?_) hdatK
     · have hjf : j ≠ f := fun e => hj.1 (e ▸ hfU)
       have hjh : j ≠ h0 := fun e => hj.1 (e ▸ hhU)
       refine ⟨fun hu => hj.1 (hxC.used hu), ⟨hj.2.1, ?_, ?_⟩⟩
       · have := hj.2.2.1; have := htopW; have := hMFtop; omega
       · rw [hagMW j hj.2 hjh hjf]; exact hj.2.2.2
-    · exact hagMW j hj.2 (fun e => hj.1 (e ▸ hhU)) (fun e => hj.1 (e ▸ hfU))
     · exact ((symLift hs htop').back hx').ext hxW le_rfl
-    · refine dataSame_gen (L := h0) (g := f) (by rw [hh']; exact kindByte_codeKind _ (by decide))
-        (by rw [hf']; exact kindByte_frame _ _ (by decide))
-        (by rw [hf']; exact (by decide : mkKind K_FRAME X_CASE 0 ≠ mkKind K_FRAME X_SCOPE 0))
-        fun j hj h1 h2 => ?_
-      exact hagMW j ⟨hj.1, by have := hj.2.1; have := le_trans htc (le_trans hxC.top htop'); omega,
-        hj.2.2⟩ h1 h2
   have hclW := (fa_pair (fa_pair (hd.ext hxW htc)).2).2
-  obtain ⟨n3, m', hr3, hend⟩ := case_final (names := names) (src := src) hs1 hxW hkW hvW hmW hfW
-    hh61 hclW (by have := hsizes.1; omega) (by omega) hres hne hth hkc
+  obtain ⟨n3, m', hr3, hend, hfoot⟩ := case_final (names := names) (src := src) hs1 hxW hkW hvW
+    hmW hfW hh61 hclW (by have := hsizes.1; omega) (by omega) hres hne hth hkc
     (c := 3 + expCost key + wcost clauses)
     (cost := expCost (.pair (.sym (kw "case")) (.pair key clauses)))
     (by omega) (by rw [hcostF]; unfold expCost; omega)
   refine ⟨1 + n2 + n3, m', hreach.trans hr3, ?_⟩
   rw [caseRef_main hne hdup, hkey, hres]
-  exact hend
+  refine ⟨hend, fun e' he' h0' => ?_⟩
+  simp only [Except.ok.injEq] at he'
+  subst he'
+  obtain ⟨B, hB, hBe⟩ := hfoot h0'
+  -- the parts in the start's arena
+  rw [hwcl MW hxW, (clausesFoot_same (hds1 MW hxW) clauses hclw).1] at hB
+  have hT := hwT
+  rw [(clausesFoot_same (hds1 MF XMF) clauses hclw).2] at hT
+  have hK : Within (codeFoot MW.heap M'.val e)
+      (footList m1.heap (fa m1.heap (fb m1.heap m1.x)) key) := by
+    rw [hcode.codeFoot_same hcodeK hdatK]; exact hlk
+  have hkc0 := (Within.self (List.nodup_append.mp hndKC).1).append hcw hndKC
+  have hkc1 := hkc0.perm (List.perm_append_comm_assoc _ _ _)
+  have hn2 := hkc1.1
+  have hW := (Within.of_sublist hB (List.nodup_append.mp hn2).1).append
+    (hK.append hT (List.nodup_append.mp hn2).2.1) hn2
+  show Within (codeFoot m'.heap m'.val _) (footList m1.heap m1.x _)
+  rw [hBe]
+  exact hW.mono fun j hj => hsubR.subset ((footList_parts_sublist m1.heap _ key clauses).subset
+    (hkc1.2 j hj))
 
 /-- An end from the machine with the source location `L` is an end from the machine before. -/
 theorem xend_loc {t0 tc : Nat} {m M : Machine} {σ : List Var} {cost : Nat}
@@ -2788,7 +3200,10 @@ theorem case_run {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     (hd : DatumRep m1.heap tc m1.x (.pair (.sym (kw "case")) (.pair key clauses))) :
     ∃ n m', ReachOff names src n (expandCase m1 m1.x) m' ∧
       XEnd t0 tc m1 m' σ (expCost (.pair (.sym (kw "case")) (.pair key clauses)))
-        (caseRef (.pair key clauses)) := by
+        (caseRef (.pair key clauses)) ∧
+      ∀ e', caseRef (.pair key clauses) = .ok e' → m'.status = 0 →
+        LitsIn m'.heap m'.val e'
+          (FootIn m1.heap m1.x (.pair (.sym (kw "case")) (.pair key clauses))) := by
   have ht0 := hs1.t0_pos
   have hns := hs1.noSyms
   have htc := hs1.tc_le
@@ -2810,7 +3225,8 @@ theorem case_run {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     have hr : caseRef (.pair key clauses) = .error (.badForm (kw "case")) := by
       unfold caseRef; dsimp only; rw [ite_eq_left (by simp [hne])]
     rw [hr]
-    exact ⟨0, _, .refl _, XEnd.error ht0 hns hx1 _ _ (by decide) synErr_badForm⟩
+    exact ⟨0, _, .refl _, XEnd.error ht0 hns hx1 _ _ (by decide) synErr_badForm,
+      fun _ he _ => by cases he⟩
   have h1 : ¬ ((fb m1.heap (fb m1.heap m1.x) == NILV) = true) := by
     rw [beq_iff_eq]; intro h; exact hne (hclw.eq_nil.mp h)
   rw [ite_eq_right h1]
@@ -2823,7 +3239,7 @@ theorem case_run {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     have hr : caseRef (.pair key clauses) = .error .duplicateDatum := by
       unfold caseRef; dsimp only; rw [ite_eq_right (by simp [hne]), ite_eq_left hdup]
     rw [hr]
-    exact ⟨0, _, .refl _, XEnd.error ht0 hns hx1 _ _ (by decide) rfl⟩
+    exact ⟨0, _, .refl _, XEnd.error ht0 hns hx1 _ _ (by decide) rfl, fun _ he _ => by cases he⟩
   have hdup' : Demos.Scheme.Semantics.hasDupAtom (Demos.Scheme.Semantics.atomsOf
       (Demos.Scheme.Semantics.caseData clauses)) = false := by simpa using hdup
   rw [hdupE, ite_eq_right hdup]
@@ -2832,7 +3248,7 @@ theorem case_run {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
   by_cases hr1 : 0 < room m1
   swap
   · have hsA : Spent t0 m1 MA := hMA ▸ Spent.of_full hx1 ht0 hns (by omega) _ _ _ _ _
-    exact ⟨0, _, .refl _, ((hsA.pushFrameN _ _ _ _ _).upd _ _ _ _ _ _).xend (by omega)⟩
+    exact ⟨0, _, .refl _, Spent.xendL ((hsA.pushFrameN _ _ _ _ _).upd _ _ _ _ _ _) (by omega)⟩
   have NA := node_ok hx1 hr1 C_CHAIN 0 NONE m1.env
   rw [hMA] at NA
   obtain ⟨h0, hh0⟩ : ∃ x, x = Fresh m1 0 := ⟨_, rfl⟩
@@ -2841,7 +3257,7 @@ theorem case_run {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
   swap
   · have hsB : Spent t0 m1 (pushFrameN MA X_CASE 0 m1.x 0 MA.val) := by
       unfold pushFrameN; exact (Spent.of_full NA.ext0 ht0 hns (by omega) _ _ _ _ _).upd _ _ _ _ _ _
-    exact ⟨0, _, .refl _, (hsB.upd _ _ _ _ _ _).xend (by have := NA.room; omega)⟩
+    exact ⟨0, _, .refl _, Spent.xendL (hsB.upd _ _ _ _ _ _) (by have := NA.room; omega)⟩
   obtain ⟨f, hf⟩ : ∃ x, x = Fresh MA 0 := ⟨_, rfl⟩
   have hB := pushFrameN_ok NA.ext0.inv hr2 X_CASE 0 m1.x 0 MA.val
   rw [← hf, NA.val] at hB
@@ -2889,35 +3305,48 @@ theorem case_run {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
   have hkC : MC.k = ref f := by rw [eMC, hB]
   -- the key
   have hmC : MC.mode = EXPAND := by rw [eMC]
-  have hkey : DatumRep MC.heap tc MC.x key := by
+  have hMCx : MC.x = fa m1.heap (fb m1.heap m1.x) := by
     have : MC.x = fa MB.heap (fb m1.heap m1.x) := by rw [eMC]
     rw [this]
     obtain ⟨i, n, ho, hk, _, _⟩ := hrw.pair_inv
     have hu : Used m1.heap m1.top.toNat i :=
       (ho.used (by rw [hk, kindByte_mkKind (by decide) (by decide)]; decide)).mono htc
-    have e1 : fa MB.heap (fb m1.heap m1.x) = fa m1.heap (fb m1.heap m1.x) := by
-      rw [ho.1, fa_at _ ho.lt, fa_at _ ho.lt, XB.agree i hu]
-    rw [e1]; exact hkw.ext XC htc
+    rw [ho.1, fa_at _ ho.lt, fa_at _ ho.lt, XB.agree i hu]
+  have hkey : DatumRep MC.heap tc MC.x key := by
+    rw [hMCx]; exact hkw.ext XC htc
+  have hfk : footList MC.heap MC.x key = footList m1.heap (fa m1.heap (fb m1.heap m1.x)) key := by
+    rw [hMCx]; exact hkw.footList_ext XC htc
   have hsC : XStart t0 tc MC key σ := by
     refine XStart.sub hs1 XC (.dat hkey) (fun _ => hkey) ?_ (by omega)
-      (fun h => absurd (hmC.symm.trans h) (by decide))
+      (fun h => absurd (hmC.symm.trans h) (by decide)) ?_
+    swap
+    · rw [hfk]
+      exact (footList_car_sublist m1.heap (fb m1.heap m1.x) key clauses).trans
+        (footList_cdr_sublist m1.heap m1.x _ _)
     have : MC.env = m1.env := by
       rw [eMC, hB]; obtain ⟨H, T, V, F, Nf, he⟩ := NA.shape; rw [he]
     rw [this]; exact hs1.scope.ext XC
   have hksz : datumSize key < N := by rw [← hN]; simp only [datumSize]; omega
-  obtain ⟨n1, M', hr1, he⟩ := IH key hksz names src t0 tc MC σ _ hsC (modeResult_expand hmC key)
+  obtain ⟨n1, M', hr1, he, hl⟩ := IH key hksz names src t0 tc MC σ _ hsC
+    (modeResult_expand hmC key)
   rcases he.out with ⟨hst, hlt⟩ | ⟨e, hres, hst, hmode', hk', hroom', hag', hkinds', hcode'⟩ |
       ⟨err, hres, hst, hag', hsyn⟩
-  · exact ⟨n1, M', hr1, he.inv, XC.regs.trans he.regs, le_trans XC.top he.top_le, he.noSyms,
-      XC.plain_trans he.plain, Or.inl ⟨hst, by rw [hcostF]; unfold expCost at hlt; omega⟩⟩
+  · exact ⟨n1, M', hr1, ⟨he.inv, XC.regs.trans he.regs, le_trans XC.top he.top_le, he.noSyms,
+      XC.plain_trans he.plain, Or.inl ⟨hst, by rw [hcostF]; unfold expCost at hlt; omega⟩⟩,
+      fun _ _ h0 => absurd (hst.symm.trans h0) (by decide)⟩
   · have hx' : XExt m1 M' := XC.trans ⟨he.inv, hst, he.top_le, hag', hkinds', he.regs⟩
-    obtain ⟨n2, m'', hr2, hend⟩ := case_key (names := names) (src := src) IH hN hs1 hd hne hdup' XC
-      hkC hfC hhC hfC' hhC' hroomC hres hmode' hk' hx' he.top_le hag' hroom' hcode'
-    exact ⟨n1 + n2, m'', hr1.trans hr2, hend⟩
-  · refine ⟨n1, M', hr1, he.inv, XC.regs.trans he.regs, le_trans XC.top he.top_le, he.noSyms,
-      XC.plain_trans he.plain, Or.inr (Or.inr ⟨err, ?_, hst, fun i hi => ?_, hsyn⟩)⟩
+    have hlk : Within (codeFoot M'.heap M'.val e)
+        (footList m1.heap (fa m1.heap (fb m1.heap m1.x)) key) := by
+      rw [← hfk]; exact hl e hres hst
+    obtain ⟨n2, m'', hr2, hend, hlit⟩ := case_key (names := names) (src := src) IH hN hs1 hd hne
+      hdup' XC hkC hfC hhC hfC' hhC' hroomC hres hmode' hk' hx' he.top_le hag' hroom' hcode' hlk
+    exact ⟨n1 + n2, m'', hr1.trans hr2, hend, hlit⟩
+  · refine ⟨n1, M', hr1, ⟨he.inv, XC.regs.trans he.regs, le_trans XC.top he.top_le, he.noSyms,
+      XC.plain_trans he.plain, Or.inr (Or.inr ⟨err, ?_, hst, fun i hi => ?_, hsyn⟩)⟩,
+      fun _ he' _ => ?_⟩
     · rw [caseRef_main hne hdup', hres]
     · rw [hag' i (XC.used hi), XC.agree i hi]
+    · rw [caseRef_main hne hdup', hres] at he'; cases he'
 
 end XCase
 
@@ -2941,11 +3370,14 @@ theorem formSpec_case : FormSpec (kw "case") := by
     ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl, hs.live, le_rfl, fun _ _ => rfl,
       fun _ hi => absurd hi.2 hi.1, rfl⟩
   have hs1 : XStart t0 tc { m with loc := Lc } (.pair (.sym (kw "case")) rest) σ :=
-    XStart.sub hs hx01 hs.data hs.datum hs.scope hs.len hs.depth
+    XStart.sub hs hx01 hs.data hs.datum hs.scope hs.len hs.depth (List.Sublist.refl _)
   suffices H : ∃ n m', ReachOff names src n (expandCase { m with loc := Lc } m.x) m' ∧
-      XEnd t0 tc { m with loc := Lc } m' σ (expCost (.pair (.sym (kw "case")) rest)) (caseRef rest) by
-    obtain ⟨n, m', hr, he⟩ := H
-    exact ⟨1 + n, m', hreach0.trans hr, xend_loc he⟩
+      XEnd t0 tc { m with loc := Lc } m' σ (expCost (.pair (.sym (kw "case")) rest))
+        (caseRef rest) ∧
+      ∀ e, caseRef rest = .ok e → m'.status = 0 →
+        LitsIn m'.heap m'.val e (FootIn m.heap m.x (.pair (.sym (kw "case")) rest)) by
+    obtain ⟨n, m', hr, he, hl⟩ := H
+    exact ⟨1 + n, m', hreach0.trans hr, xend_loc he, hl⟩
   by_cases hrp : ∃ key clauses, rest = .pair key clauses
   · obtain ⟨key, clauses, rfl⟩ := hrp
     exact case_run IH hsize hs1 hd
@@ -2958,6 +3390,6 @@ theorem formSpec_case : FormSpec (kw "case") := by
       | _ => rfl
     rw [expandCase_eq, ite_eq_right hnp, hr]
     exact ⟨0, _, .refl _, XEnd.error hs1.t0_pos hs1.noSyms (XExt.refl hs1.inv hs1.live) _ _
-      (by decide) synErr_badForm⟩
+      (by decide) synErr_badForm, fun _ he _ => by cases he⟩
 
 end Demos.Scheme.Refinement

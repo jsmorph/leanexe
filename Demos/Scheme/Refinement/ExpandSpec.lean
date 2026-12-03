@@ -1,6 +1,7 @@
 module
 
 public import Demos.Scheme.Refinement.Lookup
+public import Demos.Scheme.Refinement.CodeFoot
 
 @[expose] public section
 
@@ -59,7 +60,8 @@ def SynErr (h : Array Slot) (t : Nat) (status detail : UInt64) : SyntaxError →
   | .template => status = S_SYNTAX + M_TEMPLATE
 
 /-- The start of an expansion of the datum `d` in the scope `σ`.  Below `t0`, the end of the
-program's text, lie the program's symbols; from `t0` to `top` the arena holds no symbol. -/
+program's text, lie the program's symbols; from `t0` to `top` the arena holds no symbol.  The
+representation of `d` is a tree: no slot serves two of its parts. -/
 structure ExpStart (t0 : Nat) (m : Machine) (d : Datum) (σ : List Var) : Prop where
   inv : Inv m
   live : m.status = 0
@@ -71,6 +73,7 @@ structure ExpStart (t0 : Nat) (m : Machine) (d : Datum) (σ : List Var) : Prop w
   scope : ScopeRep m.heap m.top.toNat m.env σ
   len : σ.length + datumSize d < 2 ^ 24
   depth : m.mode = EXP_QQ → m.nargs.toNat + datumSize d < 2 ^ 32
+  tree : (footList m.heap m.x d).Nodup
 
 /-- The registers that an expansion uses, the source location `loc` of the form under expansion
 and the free list among them: all others keep their values. -/
@@ -114,12 +117,14 @@ def modeResult (mode depth : UInt64) (d : Datum) : Option (Except SyntaxError Ex
 
 /-- The main statement of part R2 for expressions: from every start, the run reaches the end
 that the reference function of the mode gives, through steps from the expander's modes, which are
-steps of `runStep` too (`ReachOff`). -/
+steps of `runStep` too (`ReachOff`).  The literals of the code take disjoint slots of the datum's
+representation (`LitsIn`), so that no two literals of the reference share a slot. -/
 def ExpanderSpec : Prop :=
   ∀ (names : Array UInt64) (src : LeanExe.Bytes) (t0 : Nat) (d : Datum) (m : Machine)
     (σ : List Var) (r : Except SyntaxError Expr), ExpStart t0 m d σ →
     modeResult m.mode m.nargs d = some r →
-    ∃ n m', ReachOff names src n m m' ∧ ExpEnd t0 m m' σ (expCost d) r
+    ∃ n m', ReachOff names src n m m' ∧ ExpEnd t0 m m' σ (expCost d) r ∧
+      ∀ e, r = .ok e → m'.status = 0 → LitsIn m'.heap m'.val e (FootIn m.heap m.x d)
 
 /-- The end of the expansion of a top-level datum: out of space, a syntax error, or the mode
 `TOPCODE` above the same frame chain with the chain of the datum's top-level forms in `val`.  The
@@ -152,15 +157,16 @@ def topCost (d : Datum) : Nat := expCost d + datumSize d + 2
 `returnStep` makes at a frame `E_TOP` and `topExpandNext` makes in mode 1, reaches the end that
 `expandTop` gives, through steps of `ReachOff`.  The registers other than those of the expander
 keep their values.  The frame on top is `NONE` or a slot in use that is no walk of a `begin` of
-definitions, as in every run, and the datum's size is at most the arena's, which bounds the walk
-of `allDefinitions` over a datum whose parts are shared. -/
+definitions, as in every run.  The literals of the forms' code take disjoint slots of the datum's
+representation (`TopLitsIn`). -/
 def TopSpec : Prop :=
   ∀ (names : Array UInt64) (src : LeanExe.Bytes) (t0 : Nat) (d : Datum) (m : Machine) (w : UInt64),
     ExpStart t0 { m with x := w, env := NONE } d [] →
     (m.k = NONE ∨ ∃ j, m.k = ref j ∧ Used m.heap m.top.toNat j ∧ subAt m.heap m.k ≠ X_TOPWALK) →
-    datumSize d ≤ m.cap.toNat →
     ∃ n m', ReachOff names src n (topExpand m w) m' ∧ ExpRegs m m' ∧
-      TopEnd t0 m m' (topCost d) (Demos.Scheme.Semantics.expandTop d)
+      TopEnd t0 m m' (topCost d) (Demos.Scheme.Semantics.expandTop d) ∧
+      ∀ fs, Demos.Scheme.Semantics.expandTop d = .ok fs → m'.status = 0 →
+        TopLitsIn m'.heap m'.val fs (FootIn m.heap w d)
 
 /-! ## The first step of an expansion -/
 

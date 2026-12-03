@@ -234,13 +234,15 @@ public import Demos.Scheme.Machine.Strings
 public import Demos.Scheme.Machine.Text
 public import Demos.Scheme.MachineResults
 public import Demos.Scheme.Refinement.Arena
+public import Demos.Scheme.Refinement.CodeFoot
+public import Demos.Scheme.Refinement.CodeFootLemmas
 public import Demos.Scheme.Refinement.Collect
 public import Demos.Scheme.Refinement.EvalAppend
 public import Demos.Scheme.Refinement.EvalApply
 public import Demos.Scheme.Refinement.EvalArg
 public import Demos.Scheme.Refinement.EvalAssign
-public import Demos.Scheme.Refinement.EvalBind
 public import Demos.Scheme.Refinement.EvalBase
+public import Demos.Scheme.Refinement.EvalBind
 public import Demos.Scheme.Refinement.EvalCall
 public import Demos.Scheme.Refinement.EvalClosure
 public import Demos.Scheme.Refinement.EvalCons
@@ -270,6 +272,7 @@ public import Demos.Scheme.Refinement.ExpandQQ
 public import Demos.Scheme.Refinement.ExpandSpec
 public import Demos.Scheme.Refinement.ExpandTop
 public import Demos.Scheme.Refinement.Families
+public import Demos.Scheme.Refinement.Foot
 public import Demos.Scheme.Refinement.GcRel
 public import Demos.Scheme.Refinement.GcStable
 public import Demos.Scheme.Refinement.Keep

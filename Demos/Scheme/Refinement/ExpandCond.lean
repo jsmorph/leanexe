@@ -16,7 +16,10 @@ under a frame `X_CONDIF`, walks the sequence, and expands the remaining clauses 
 (`condIf_run`).  Later steps rewrite the frame and the cells, so the code of each part moves to the
 last machine through the slots that the steps keep (`Keeps`, `Moves`).  The walk of the sequence
 starts from the machine with the node that holds the sequence cleared (`blank`), so that the nodes
-of the walk's code, those allocated since its start, exclude the frame and the cells. -/
+of the walk's code, those allocated since its start, exclude the frame and the cells.  The literals
+of each rule's code are those of its parts, which lie in disjoint parts of the datum's
+representation (`Within`), and the moves of the parts' code keep their footprints
+(`Moves.foot`). -/
 
 namespace Demos.Scheme.Refinement
 
@@ -25,6 +28,8 @@ open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env
   SyntaxError Prim kw expand expandOr expandAnd expandCond expandBody isKeyword)
 
 namespace XCond
+
+open scoped List
 
 /-! ## The reference -/
 
@@ -239,10 +244,11 @@ theorem xext_loc {m M : Machine} (hx : XExt m M) (l : UInt64) : XExt m { M with 
 /-- The start of an expansion from a machine that differs from the start `m` in registers only. -/
 theorem xstart_regs {t0 tc : Nat} {m : Machine} {d d' : Datum} {σ : List Var}
     (hs : XStart t0 tc m d σ) (x mode loc : UInt64) (hd : DatumRep m.heap tc x d')
-    (hq : mode ≠ EXP_QQ) (hlen : σ.length + datumSize d' < 2 ^ 24) :
+    (hq : mode ≠ EXP_QQ) (hlen : σ.length + datumSize d' < 2 ^ 24)
+    (htr : footList m.heap x d' <+ footList m.heap m.x d) :
     XStart t0 tc { m with x := x, mode := mode, loc := loc } d' σ :=
   ⟨hs.inv.of_eq rfl rfl rfl rfl rfl rfl, hs.live, hs.t0_pos, hs.t0_le, hs.tc_le, hs.noSyms,
-    hs.syms, .dat hd, fun _ => hd, hs.scope, hlen, fun h => absurd h hq⟩
+    hs.syms, .dat hd, fun _ => hd, hs.scope, hlen, fun h => absurd h hq, htr.nodup hs.tree⟩
 
 /-- An end from a machine that differs from the start `m` in registers only is an end from `m`. -/
 theorem xend_pre {t0 tc : Nat} {m M' : Machine} {σ : List Var} {c cost : Nat}
@@ -304,6 +310,21 @@ theorem node_step {m M M' : Machine} (hx : XExt m M) (h : 0 < room M) {sub a b c
 theorem NodeStep.at {m M M' : Machine} {sub a b c : UInt64} (ns : NodeStep m M M' sub a b c) :
     CodeAt M'.heap (NewIn m M') M'.val (Fresh M 0) sub :=
   ⟨ns.val, ns.pos, ns.new, ns.lt, 0, by rw [ns.slot]; rfl⟩
+
+theorem NodeStep.foot_app {m M M' : Machine} {sub a b c : UInt64} (ns : NodeStep m M M' sub a b c)
+    (f : Expr) (args : List Expr) :
+    codeFoot M'.heap M'.val (.app f args) = codeFoot M'.heap a f ++ chainFoot M'.heap b args := by
+  rw [ns.val, codeFoot_app_ref _ (by have := ns.lt; omega), ns.slot]
+
+theorem NodeStep.foot_lam {m M M' : Machine} {sub a b c : UInt64} (ns : NodeStep m M M' sub a b c)
+    (fs : List Var) (r : Option Var) (body : List Expr) (last : Expr) :
+    codeFoot M'.heap M'.val (.lam fs r body last) = chainFoot M'.heap c (body ++ [last]) := by
+  rw [ns.val, codeFoot_lam_ref _ (by have := ns.lt; omega), ns.slot]
+
+theorem NodeStep.foot_chain {m M M' : Machine} {sub a b c : UInt64}
+    (ns : NodeStep m M M' sub a b c) (e : Expr) (es : List Expr) :
+    chainFoot M'.heap M'.val (e :: es) = codeFoot M'.heap a e ++ chainFoot M'.heap b es := by
+  rw [ns.val, chainFoot_cons_ref _ (by have := ns.lt; omega), ns.slot]
 
 /-- `M'` is `M` with a new frame of subkind `sub` at the slot of the next allocation on top of the
 frame chain `M.k`, and both extend the start `m`. -/
@@ -440,6 +461,77 @@ theorem xchain_up {tc : Nat} {m M M' : Machine} (hx : XExt m M) (h1 : XExt M M')
     (htc : tc ≤ m.top.toNat) {σ : List Var} {w : UInt64} {es : List Expr}
     (hc : XChain tc m M σ w es) : XChain tc m M' σ w es := (Moves.ext hx h1).chain htc hc
 
+/-! ## The literals of the code -/
+
+/-- The list `l` has no repeats and lies in `L`.  `LitsIn h w e (FootIn h0 w0 d)` is
+`Within (codeFoot h w e) (footList h0 w0 d)`. -/
+def Within (l L : List Nat) : Prop := l.Nodup ∧ ∀ j ∈ l, j ∈ L
+
+theorem Within.nil (L : List Nat) : Within [] L := ⟨List.nodup_nil, fun _ h => by cases h⟩
+
+theorem Within.mono {l L L' : List Nat} (h : Within l L) (hs : ∀ j ∈ L, j ∈ L') : Within l L' :=
+  ⟨h.1, fun j hj => hs j (h.2 j hj)⟩
+
+theorem Within.append {A B P Q : List Nat} (hA : Within A P) (hB : Within B Q)
+    (hPQ : (P ++ Q).Nodup) : Within (A ++ B) (P ++ Q) := by
+  refine ⟨nodup_append_of_parts hA.1 hB.1 hA.2 hB.2 hPQ, fun j hj => ?_⟩
+  rcases List.mem_append.mp hj with h | h
+  · exact List.mem_append_left _ (hA.2 j h)
+  · exact List.mem_append_right _ (hB.2 j h)
+
+theorem LitsIn.within {h h0 : Array Slot} {w w0 : UInt64} {e : Expr} {d : Datum}
+    (hl : LitsIn h w e (FootIn h0 w0 d)) : Within (codeFoot h w e) (footList h0 w0 d) := hl
+
+theorem Within.litsIn {h h0 : Array Slot} {w w0 : UInt64} {e : Expr} {d : Datum}
+    (hl : Within (codeFoot h w e) (footList h0 w0 d)) : LitsIn h w e (FootIn h0 w0 d) := hl
+
+/-- After a failed allocation the status is not 0, so every clause for the status 0 holds. -/
+theorem Spent.lits {t0 : Nat} {m M : Machine} (hs : Spent t0 m M) {P : Prop} (h0 : M.status = 0) :
+    P := absurd (hs.status.symm.trans h0) (by decide)
+
+/-- The outcome *out of space* as an end of the expansion, with any clause on its code. -/
+theorem Spent.xendL {t0 tc cost : Nat} {m M : Machine} {σ : List Var}
+    {r : Except SyntaxError Expr} {P : Expr → Prop} (hs : Spent t0 m M) (hroom : room m < cost) :
+    XEnd t0 tc m M σ cost r ∧ ∀ e, r = .ok e → M.status = 0 → P e :=
+  ⟨hs.xend hroom, fun _ _ h0 => Spent.lits hs h0⟩
+
+theorem Moves.foot {tc T : Nat} {m M1 M' : Machine} {N S : Nat → Prop}
+    (hv : Moves m M1 M' T N S) (htc : tc ≤ m.top.toNat) {σ : List Var} {w : UInt64} {e : Expr}
+    (hc : CodeRep M1.heap T N (ExpConst M1.heap tc) σ w e) :
+    codeFoot M'.heap w e = codeFoot M1.heap w e := by
+  obtain ⟨-, h2, -, h4⟩ := hv.parts htc
+  exact hc.codeFoot_same h2 h4
+
+theorem Moves.chainFoot {tc T : Nat} {m M1 M' : Machine} {N S : Nat → Prop}
+    (hv : Moves m M1 M' T N S) (htc : tc ≤ m.top.toNat) {σ : List Var} {w : UInt64}
+    {es : List Expr} (hc : ChainRep M1.heap T N (ExpConst M1.heap tc) σ w es) :
+    chainFoot M'.heap w es = chainFoot M1.heap w es := by
+  obtain ⟨-, h2, -, h4⟩ := hv.parts htc
+  exact hc.chainFoot_same h2 h4
+
+theorem xfoot_up {tc : Nat} {m M M' : Machine} (hx : XExt m M) (h1 : XExt M M')
+    (htc : tc ≤ m.top.toNat) {σ : List Var} {w : UInt64} {e : Expr} (hc : XCode tc m M σ w e) :
+    codeFoot M'.heap w e = codeFoot M.heap w e := (Moves.ext hx h1).foot htc hc
+
+theorem xchainFoot_up {tc : Nat} {m M M' : Machine} (hx : XExt m M) (h1 : XExt M M')
+    (htc : tc ≤ m.top.toNat) {σ : List Var} {w : UInt64} {es : List Expr}
+    (hc : XChain tc m M σ w es) : chainFoot M'.heap w es = chainFoot M.heap w es :=
+  (Moves.ext hx h1).chainFoot htc hc
+
+/-- The code `(if x x (thunk))` and `(if x (thunk) x)` of the rules of `or` and `and` has no
+literals. -/
+theorem codeFoot_orBody (h : Array Slot) (w : UInt64) :
+    codeFoot h w (.ite (Semantics.tempVar 0) (Semantics.tempVar 0)
+      (.app (Semantics.tempVar 1) [])) = [] := by
+  simp only [codeFoot_ite, chainFoot_cons, chainFoot_nil, Semantics.tempVar, codeFoot_var,
+    codeFoot_app, List.append_nil]
+
+theorem codeFoot_andBody (h : Array Slot) (w : UInt64) :
+    codeFoot h w (.ite (Semantics.tempVar 0) (.app (Semantics.tempVar 1) [])
+      (Semantics.tempVar 0)) = [] := by
+  simp only [codeFoot_ite, chainFoot_cons, chainFoot_nil, Semantics.tempVar, codeFoot_var,
+    codeFoot_app, List.append_nil]
+
 
 /-! ## The codes of the rules -/
 
@@ -454,7 +546,10 @@ theorem twoTempLet_ok {tc : Nat} {m M M' : Machine} (hx : XExt m M) (htc : tc �
     (e : twoTempLet M wa wb wi = M') :
     XExt m M' ∧ XExt M M' ∧ room M' + 7 = room M ∧ M'.k = M.k ∧
       XCode tc m M' σ M'.val
-        (Semantics.letCore [.temp 0, .temp 1] [x, Semantics.thunkCore y] [] body) := by
+        (Semantics.letCore [.temp 0, .temp 1] [x, Semantics.thunkCore y] [] body) ∧
+      codeFoot M'.heap M'.val
+          (Semantics.letCore [.temp 0, .temp 1] [x, Semantics.thunkCore y] [] body) =
+        codeFoot M.heap wi body ++ (codeFoot M.heap wa x ++ codeFoot M.heap wb y) := by
   dsimp only [twoTempLet, chain2] at e
   generalize e1 : node M C_CHAIN wb NONE 0 = M1 at e
   have n1 := node_step hx (by omega) (by decide) e1
@@ -494,11 +589,27 @@ theorem twoTempLet_ok {tc : Nat} {m M M' : Machine} (hx : XExt m M) (htc : tc �
   have c6 : XCode tc m M6 σ M6.val (.lam [.temp 0, .temp 1] none [] body) :=
     .lam n6.at (by rw [n6.slot]; rfl) (by decide) (by rw [n6.slot]; rfl)
       (by rw [n6.slot]; exact xchain_up n5.ext n6.ext1 htc c5)
+  have f1 : chainFoot M1.heap M1.val [y] = codeFoot M.heap wb y := by
+    rw [n1.foot_chain, xfoot_up hx n1.ext1 htc hb, chainFoot_nil, List.append_nil]
+  have f2 : codeFoot M2.heap M2.val (Semantics.thunkCore y) = codeFoot M.heap wb y := by
+    rw [Semantics.thunkCore, n2.foot_lam, List.nil_append, xchainFoot_up n1.ext n2.ext1 htc c1, f1]
+  have f3 : chainFoot M3.heap M3.val [Semantics.thunkCore y] = codeFoot M.heap wb y := by
+    rw [n3.foot_chain, xfoot_up n2.ext n3.ext1 htc c2, f2, chainFoot_nil, List.append_nil]
+  have f4 : chainFoot M4.heap M4.val [x, Semantics.thunkCore y] =
+      codeFoot M.heap wa x ++ codeFoot M.heap wb y := by
+    rw [n4.foot_chain, xfoot_up hx X4 htc ha, xchainFoot_up n3.ext n4.ext1 htc c3, f3]
+  have f5 : chainFoot M5.heap M5.val [body] = codeFoot M.heap wi body := by
+    rw [n5.foot_chain, xfoot_up hx (X4.trans n5.ext1) htc hi, chainFoot_nil, List.append_nil]
+  have f6 : codeFoot M6.heap M6.val (.lam [.temp 0, .temp 1] none [] body) =
+      codeFoot M.heap wi body := by
+    rw [n6.foot_lam, List.nil_append, xchainFoot_up n5.ext n6.ext1 htc c5, f5]
   refine ⟨n7.ext, n1.ext1.trans (n2.ext1.trans (n3.ext1.trans (n4.ext1.trans (n5.ext1.trans
-    (n6.ext1.trans n7.ext1))))), by omega, by rw [n7.k, n6.k, n5.k, n4.k, n3.k, n2.k, n1.k], ?_⟩
-  exact .app n7.at (by rw [n7.slot]; exact xcode_up n6.ext n7.ext1 htc c6)
-    (by rw [n7.slot]; exact xchain_up n4.ext (n5.ext1.trans (n6.ext1.trans n7.ext1)) htc c4)
-    (by simp)
+    (n6.ext1.trans n7.ext1))))), by omega, by rw [n7.k, n6.k, n5.k, n4.k, n3.k, n2.k, n1.k], ?_, ?_⟩
+  · exact .app n7.at (by rw [n7.slot]; exact xcode_up n6.ext n7.ext1 htc c6)
+      (by rw [n7.slot]; exact xchain_up n4.ext (n5.ext1.trans (n6.ext1.trans n7.ext1)) htc c4)
+      (by simp)
+  · rw [Semantics.letCore, n7.foot_app, xfoot_up n6.ext n7.ext1 htc c6, f6,
+      xchainFoot_up n4.ext (n5.ext1.trans (n6.ext1.trans n7.ext1)) htc c4, f4]
 
 theorem lref_code {tc : Nat} {m M M' : Machine} {σ : List Var} {n : Nat}
     (ns : NodeStep m M M' C_LREF (UInt64.ofNat n) 0 0) (hn : n < 2 ^ 24)
@@ -510,7 +621,9 @@ theorem orCore_ok {tc : Nat} {m M M' : Machine} (hx : XExt m M) (htc : tc ≤ m.
     (h : 15 ≤ room M) {σ : List Var} {wa wb : UInt64} {x y : Expr}
     (ha : XCode tc m M σ wa x) (hb : XCode tc m M σ wb y) (e : Machine.orCore M wa wb = M') :
     XExt m M' ∧ XExt M M' ∧ room M' + 15 = room M ∧ M'.k = M.k ∧
-      XCode tc m M' σ M'.val (Semantics.orCore x y) := by
+      XCode tc m M' σ M'.val (Semantics.orCore x y) ∧
+      codeFoot M'.heap M'.val (Semantics.orCore x y) =
+        codeFoot M.heap wa x ++ codeFoot M.heap wb y := by
   dsimp only [Machine.orCore] at e
   generalize e1 : node M C_LREF 1 0 0 = M1 at e
   have n1 := node_step hx (by omega) (by decide) e1
@@ -565,16 +678,20 @@ theorem orCore_ok {tc : Nat} {m M M' : Machine} (hx : XExt m M) (htc : tc ≤ m.
     .ite n8.at (by rw [n8.slot]; exact xchain_up n7.ext n8.ext1 htc c7)
   have X8 : XExt M M8 := n1.ext1.trans (n2.ext1.trans (n3.ext1.trans (n4.ext1.trans
     (n5.ext1.trans (n6.ext1.trans (n7.ext1.trans n8.ext1))))))
-  obtain ⟨Xe, Xe1, re, ke, ce⟩ := twoTempLet_ok n8.ext htc (by omega) (xcode_up hx X8 htc ha)
-    (xcode_up hx X8 htc hb) c8 e
-  exact ⟨Xe, X8.trans Xe1, by omega,
-    by rw [ke, n8.k, n7.k, n6.k, n5.k, n4.k, n3.k, n2.k, n1.k], ce⟩
+  obtain ⟨Xe, Xe1, re, ke, ce, fe⟩ := twoTempLet_ok n8.ext htc (by omega)
+    (xcode_up hx X8 htc ha) (xcode_up hx X8 htc hb) c8 e
+  refine ⟨Xe, X8.trans Xe1, by omega,
+    by rw [ke, n8.k, n7.k, n6.k, n5.k, n4.k, n3.k, n2.k, n1.k], ce, ?_⟩
+  rw [Semantics.orCore, fe, codeFoot_orBody, xfoot_up hx X8 htc ha, xfoot_up hx X8 htc hb,
+    List.nil_append]
 
 theorem andCore_ok {tc : Nat} {m M M' : Machine} (hx : XExt m M) (htc : tc ≤ m.top.toNat)
     (h : 15 ≤ room M) {σ : List Var} {wa wb : UInt64} {x y : Expr}
     (ha : XCode tc m M σ wa x) (hb : XCode tc m M σ wb y) (e : Machine.andCore M wa wb = M') :
     XExt m M' ∧ XExt M M' ∧ room M' + 15 = room M ∧ M'.k = M.k ∧
-      XCode tc m M' σ M'.val (Semantics.andCore x y) := by
+      XCode tc m M' σ M'.val (Semantics.andCore x y) ∧
+      codeFoot M'.heap M'.val (Semantics.andCore x y) =
+        codeFoot M.heap wa x ++ codeFoot M.heap wb y := by
   dsimp only [Machine.andCore] at e
   generalize e1 : node M C_LREF 1 0 0 = M1 at e
   have n1 := node_step hx (by omega) (by decide) e1
@@ -631,17 +748,20 @@ theorem andCore_ok {tc : Nat} {m M M' : Machine} (hx : XExt m M) (htc : tc ≤ m
     .ite n8.at (by rw [n8.slot]; exact xchain_up n7.ext n8.ext1 htc c7)
   have X8 : XExt M M8 := n1.ext1.trans (n2.ext1.trans (n3.ext1.trans (n4.ext1.trans
     (n5.ext1.trans (n6.ext1.trans (n7.ext1.trans n8.ext1))))))
-  obtain ⟨Xe, Xe1, re, ke, ce⟩ := twoTempLet_ok n8.ext htc (by omega) (xcode_up hx X8 htc ha)
-    (xcode_up hx X8 htc hb) c8 e
-  exact ⟨Xe, X8.trans Xe1, by omega,
-    by rw [ke, n8.k, n7.k, n6.k, n5.k, n4.k, n3.k, n2.k, n1.k], ce⟩
+  obtain ⟨Xe, Xe1, re, ke, ce, fe⟩ := twoTempLet_ok n8.ext htc (by omega)
+    (xcode_up hx X8 htc ha) (xcode_up hx X8 htc hb) c8 e
+  refine ⟨Xe, X8.trans Xe1, by omega,
+    by rw [ke, n8.k, n7.k, n6.k, n5.k, n4.k, n3.k, n2.k, n1.k], ce, ?_⟩
+  rw [Semantics.andCore, fe, codeFoot_andBody, xfoot_up hx X8 htc ha, xfoot_up hx X8 htc hb,
+    List.nil_append]
 
 theorem coreM_ok {tc : Nat} {m M M' : Machine} (hx : XExt m M) (htc : tc ≤ m.top.toNat)
     (h : 15 ≤ room M) {σ : List Var} {wa wb : UInt64} {x y : Expr}
     (ha : XCode tc m M σ wa x) (hb : XCode tc m M σ wb y) (flag : UInt64)
     (e : coreM flag M wa wb = M') :
     XExt m M' ∧ XExt M M' ∧ room M' + 15 = room M ∧ M'.k = M.k ∧
-      XCode tc m M' σ M'.val (coreE flag x y) := by
+      XCode tc m M' σ M'.val (coreE flag x y) ∧
+      codeFoot M'.heap M'.val (coreE flag x y) = codeFoot M.heap wa x ++ codeFoot M.heap wb y := by
   unfold coreM at e; unfold coreE
   by_cases hf : (flag == F_AND) = true
   · rw [ite_eq_left hf] at e; rw [ite_eq_left hf]; exact andCore_ok hx htc h ha hb e
@@ -666,7 +786,8 @@ theorem begin_ok {tc : Nat} {m M M' : Machine} (hx : XExt m M) (htc : tc ≤ m.t
     (h : 2 ≤ room M) {σ : List Var} {wb : UInt64} {cs : List Expr} {l : Expr}
     (hb : XChain tc m M σ wb (cs ++ [l])) (e : Machine.beginCore M wb = M') :
     XExt m M' ∧ XExt M M' ∧ room M' + 2 = room M ∧ M'.k = M.k ∧ M'.env = M.env ∧
-      XCode tc m M' σ M'.val (Semantics.beginCore cs l) := by
+      XCode tc m M' σ M'.val (Semantics.beginCore cs l) ∧
+      codeFoot M'.heap M'.val (Semantics.beginCore cs l) = chainFoot M.heap wb (cs ++ [l]) := by
   dsimp only [Machine.beginCore] at e
   generalize e1 : node M C_LAMBDA 0 0 wb = M1 at e
   have n1 := node_step hx (by omega) (by decide) e1
@@ -676,9 +797,11 @@ theorem begin_ok {tc : Nat} {m M M' : Machine} (hx : XExt m M) (htc : tc ≤ m.t
   have c1 : XCode tc m M1 σ M1.val (.lam [] none cs l) :=
     .lam n1.at (by rw [n1.slot]; rfl) (by decide) (by rw [n1.slot]; rfl)
       (by rw [n1.slot, nscope]; exact xchain_up hx n1.ext1 htc hb)
-  exact ⟨n2.ext, n1.ext1.trans n2.ext1, by omega, by rw [n2.k, n1.k], by rw [n2.env, n1.env],
+  refine ⟨n2.ext, n1.ext1.trans n2.ext1, by omega, by rw [n2.k, n1.k], by rw [n2.env, n1.env],
     .app n2.at (by rw [n2.slot]; exact xcode_up n1.ext n2.ext1 htc c1) (by rw [n2.slot]; exact .nil)
-      (by decide)⟩
+      (by decide), ?_⟩
+  rw [Semantics.beginCore, n2.foot_app, xfoot_up n1.ext n2.ext1 htc c1, chainFoot_nil,
+    List.append_nil, n1.foot_lam, xchainFoot_up hx n1.ext1 htc hb]
 
 theorem begin_spent {t0 : Nat} {m M : Machine} (hx : XExt m M) (ht0 : 1 ≤ t0)
     (hns : ∀ i, t0 ≤ i → i < m.top.toNat → kindByte (m.heap[i]!).kind ≠ K_SYMBOL)
@@ -875,9 +998,13 @@ theorem startBody_ok {tc : Nat} {m0 M : Machine} (hx : XExt m0 M) (h : 2 ≤ roo
     (htc : tc ≤ M.top.toNat) {lam : Nat} (hlam : NewIn m0 M lam)
     (hlk : kindByte (M.heap[lam]!).kind = K_CODE) {wseq : UInt64} {a rest : Datum}
     {σ : List Var} (hseq : DatumRep M.heap tc wseq (.pair a rest))
-    (hsc : ScopeRep M.heap M.top.toNat M.env σ) (kwc : UInt64) :
+    (hsc : ScopeRep M.heap M.top.toNat M.env σ) (kwc : UInt64)
+    (htr : (footList M.heap (fa M.heap wseq) a ++ footList M.heap (fb M.heap wseq) rest).Nodup) :
     ∃ W f c, startBody M (ref lam) wseq kwc = W ∧
-      WalkAt tc m0 W f c M.k (fb M.heap wseq) a rest σ ∧ room W + 2 = room M ∧
+      WalkAt tc m0 W f c M.k (fb M.heap wseq) a rest σ ∧
+      footList W.heap W.x a ++ footList W.heap (fb M.heap wseq) rest =
+        footList M.heap (fa M.heap wseq) a ++ footList M.heap (fb M.heap wseq) rest ∧
+      room W + 2 = room M ∧
       M.top.toNat ≤ W.top.toNat ∧ ¬ Used M.heap M.top.toNat c ∧ ¬ Used M.heap M.top.toNat f ∧
       (∀ i, Used M.heap M.top.toNat i → i ≠ lam → W.heap[i]! = M.heap[i]!) ∧
       W.heap[lam]! = ⟨(M.heap[lam]!).kind, (M.heap[lam]!).a, (M.heap[lam]!).b, ref c,
@@ -952,9 +1079,13 @@ theorem startBody_ok {tc : Nat} {m0 M : Machine} (hx : XExt m0 M) (h : 2 ≤ roo
   have henv : M3.env = M.env := by rw [n3.env, hS2]; exact n1.env
   have htop3 : M.top.toNat ≤ M3.top.toNat := by
     have := n1.ext1.top; have := n3.ext1.top; rw [htop2] at this; omega
+  have hfe : footList M3.heap (fa M3.heap wseq) a ++ footList M3.heap (fb M.heap wseq) rest =
+      footList M.heap (fa M.heap wseq) a ++ footList M.heap (fb M.heap wseq) rest := by
+    rw [hfa3, hda.footList_same (hds tc htc), hdr.footList_same (hds tc htc)]
   refine ⟨{ M3 with x := fa M3.heap wseq, mode := EXPAND }, Fresh M2 0, Fresh M 0, ?_,
-    ⟨n3.ext.upd _ _ _ _ _ _, rfl, ?_, ?_, ?_, n3.k, ?_, ?_, ?_, n3.new, ?_, hfc⟩, ?_, htop3,
-    n1.fresh, fun hU => n3.fresh (hU2 _ hU), hag3, hl3⟩
+    ⟨n3.ext.upd _ _ _ _ _ _, rfl, ?_, ?_, ?_, n3.k, ?_, ?_, ?_, n3.new, ?_, hfc,
+      by show (footList M3.heap (fa M3.heap wseq) a ++ _).Nodup; rw [hfe]; exact htr⟩, hfe, ?_,
+    htop3, n1.fresh, fun hU => n3.fresh (hU2 _ hU), hag3, hl3⟩
   · unfold startBody
     rw [ite_eq_left hp]
     dsimp only
@@ -1029,9 +1160,10 @@ theorem startBody_spent {t0 tc : Nat} {m0 M : Machine} {d0 : Datum} {σ0 : List 
 
 /-- The end of the walk of a body from `M` under the start `m0`: out of space, the first error, or
 the token of the list's end returned to the frame `M.k`, with the chain of the codes in field `c`
-of the code node `lam` and every other slot in use at `M` unchanged. -/
+of the code node `lam`, its literals on disjoint slots of `L`, and every other slot in use at `M`
+unchanged. -/
 structure BodyEnd (t0 tc : Nat) (m0 M W' : Machine) (lam : Nat) (σ : List Var) (cost : Nat)
-    (r : Except SyntaxError (List Expr × Bool)) : Prop where
+    (L : List Nat) (r : Except SyntaxError (List Expr × Bool)) : Prop where
   inv : Inv W'
   regs : ExpRegs m0 W'
   top_le : m0.top.toNat ≤ W'.top.toNat
@@ -1044,7 +1176,8 @@ structure BodyEnd (t0 tc : Nat) (m0 M W' : Machine) (lam : Nat) (σ : List Var) 
       (∀ i, Used M.heap M.top.toNat i → i ≠ lam → W'.heap[i]! = M.heap[i]!) ∧
       W'.heap[lam]! = ⟨(M.heap[lam]!).kind, (M.heap[lam]!).a, (M.heap[lam]!).b, cw,
         (M.heap[lam]!).d⟩ ∧
-      ChainRep W'.heap m0.top.toNat (NewIn m0 W') (ExpConst W'.heap tc) σ cw es) ∨
+      ChainRep W'.heap m0.top.toNat (NewIn m0 W') (ExpConst W'.heap tc) σ cw es ∧
+      Within (chainFoot W'.heap cw es) L) ∨
     (∃ err, r = .error err ∧ W'.status ≠ 0 ∧
       (∀ i, Used m0.heap m0.top.toNat i → W'.heap[i]! = m0.heap[i]!) ∧
       SynErr W'.heap W'.top.toNat W'.status W'.detail err)
@@ -1055,19 +1188,22 @@ theorem body_walk {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} {
     {lam : Nat} (hlam : NewIn m0 M lam) (hlk : kindByte (M.heap[lam]!).kind = K_CODE)
     {wseq : UInt64} {a rest : Datum} {σ : List Var} (hseq : DatumRep M.heap tc wseq (.pair a rest))
     (hsc : ScopeRep M.heap M.top.toNat M.env σ) (hN : datumSize (.pair a rest) < N)
-    (hlen : σ.length + datumSize (.pair a rest) < 2 ^ 24) (kwc : UInt64) :
+    (hlen : σ.length + datumSize (.pair a rest) < 2 ^ 24) (kwc : UInt64)
+    (htr : (footList M.heap (fa M.heap wseq) a ++ footList M.heap (fb M.heap wseq) rest).Nodup) :
     ∃ n W', ReachOff names src n (startBody M (ref lam) wseq kwc) W' ∧
       BodyEnd t0 tc m0 M W' lam σ (2 + 32 * (datumCost a + datumCost rest))
+        (footList M.heap (fa M.heap wseq) a ++ footList M.heap (fb M.heap wseq) rest)
         (expandList (.pair a rest)) := by
   have htc : tc ≤ M.top.toNat := le_trans hs0.tc_le hx.top
   by_cases h : 2 ≤ room M
-  · obtain ⟨W, f, c, eW, hw, hroom, htop, hcM, hfM, hag, hl⟩ :=
-      startBody_ok hx h htc hlam hlk hseq hsc kwc
+  · obtain ⟨W, f, c, eW, hw, hfe, hroom, htop, hcM, hfM, hag, hl⟩ :=
+      startBody_ok hx h htc hlam hlk hseq hsc kwc htr
     rw [eW]
     obtain ⟨n, W', hr, he⟩ := list_walk (names := names) (src := src) IH hs0 rest a W f c M.k
       (fb M.heap wseq) σ hN hlen hw
     refine ⟨n, W', hr, he.inv, he.regs, he.top_le, he.noSyms, he.plain, ?_⟩
-    rcases he.out with ⟨h1, h2⟩ | ⟨es, p, hres, hx', hm', hk', hv', htop', hroom', hun', hch'⟩ | h
+    rcases he.out with ⟨h1, h2⟩ |
+        ⟨es, p, hres, hx', hm', hk', hv', htop', hroom', hun', hch', hnd', hsub'⟩ | h
     · exact Or.inl ⟨h1, by omega⟩
     · have hUW : ∀ i, Used M.heap M.top.toNat i → Used W.heap W.top.toNat i := fun i hi => by
         by_cases e : i = lam
@@ -1076,9 +1212,10 @@ theorem body_walk {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} {
         · exact ⟨hi.1, by have := hi.2.1; omega, by rw [hag i hi e]; exact hi.2.2⟩
       have hlU : Used M.heap M.top.toNat lam := hlam.2
       refine Or.inr (Or.inl ⟨es, p, ref c, hres, hx', hm', hk', hv', by omega, by omega,
-        fun i hi hil => ?_, ?_, hch'⟩)
+        fun i hi hil => ?_, ?_, hch', hnd', fun j hj => ?_⟩)
       · rw [hun' i (hUW i hi) (fun e => hcM (e ▸ hi)) (fun e => hfM (e ▸ hi)), hag i hi hil]
       · rw [hun' lam (hUW lam hlU) (fun e => hcM (e ▸ hlU)) (fun e => hfM (e ▸ hlU)), hl]
+      · rw [← hfe]; exact hsub' j hj
     · exact Or.inr (Or.inr h)
   · have hS := startBody_spent hs0 hx (by omega) htc hlam hlk hseq kwc
     exact ⟨0, _, .refl _, hS.inv, hS.regs, hS.top_le, hS.noSyms, hS.plain,
@@ -1142,10 +1279,14 @@ theorem or_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} {m :
     (ht : DatumRep m.heap tc wt test) (hm : DatumRep m.heap tc wm more)
     (hNt : datumSize test < N) (hNm : datumSize more < N)
     (hlt : σ.length + datumSize test < 2 ^ 24) (hlm : σ.length + datumSize more < 2 ^ 24)
-    (hcost : 16 + 32 * (datumCost test + datumCost more) ≤ expCost d) :
+    (hcost : 16 + 32 * (datumCost test + datumCost more) ≤ expCost d)
+    (htr : (footList m.heap wt test ++ footList m.heap wm more).Nodup) :
     ∃ n m', ReachOff names src n
       { pushFrameN m X_OR flag wm 0 m.env with x := wt, mode := EXPAND } m' ∧
-      XEnd t0 tc m m' σ (expCost d) (pairRes flag (expand test) (flagRes flag more)) := by
+      XEnd t0 tc m m' σ (expCost d) (pairRes flag (expand test) (flagRes flag more)) ∧
+      ∀ e, pairRes flag (expand test) (flagRes flag more) = .ok e → m'.status = 0 →
+        Within (codeFoot m'.heap m'.val e)
+          (footList m.heap wt test ++ footList m.heap wm more) := by
   have ht0 := hs.t0_pos
   have htc := hs.tc_le
   have X0 : XExt m m := XExt.refl hs.inv hs.live
@@ -1153,25 +1294,34 @@ theorem or_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} {m :
   swap
   · have hS : Spent t0 m (pushFrameN m X_OR flag wm 0 m.env) :=
       (Spent.of_full X0 ht0 hs.noSyms (by omega) _ _ _ _ _).upd _ _ _ _ _ _
-    exact ⟨0, _, .refl _, (hS.upd wt _ _ _ EXPAND _).xend (by unfold expCost at hcost ⊢; omega)⟩
+    exact ⟨0, _, .refl _, Spent.xendL (hS.upd wt _ _ _ EXPAND _)
+      (by unfold expCost at hcost ⊢; omega)⟩
   generalize eP : pushFrameN m X_OR flag wm 0 m.env = P
   have nP := push_step X0 hsp (by decide) eP
   have rP := nP.room
   have hf61 : Fresh m 0 < 2 ^ 61 := by have := nP.lt; omega
   have X2 : XExt m { P with x := wt, mode := EXPAND } :=
     nP.ext.upd wt P.env P.val P.nargs EXPAND P.k
+  have hft : footList P.heap wt test = footList m.heap wt test := ht.footList_ext nP.ext htc
+  have hfm : ∀ M : Machine, XExt m M → footList M.heap wm more = footList m.heap wm more :=
+    fun M hM => hm.footList_ext hM htc
   have hst2 : XStart t0 tc { P with x := wt, mode := EXPAND } test σ :=
-    hs.sub X2 (.dat (ht.ext X2 htc)) (fun _ => ht.ext X2 htc)
+    hs.subNodup X2 (.dat (ht.ext X2 htc)) (fun _ => ht.ext X2 htc)
       (by show ScopeRep P.heap P.top.toNat P.env σ; rw [nP.env]; exact hs.scope.ext nP.ext)
       hlt (fun h => absurd (show EXPAND = EXP_QQ from h) (by decide))
-  obtain ⟨n1, M3, hr1, he1⟩ := IH test hNt names src t0 tc _ σ _ hst2 (modeResult_expand rfl test)
+      (by show (footList P.heap wt test).Nodup; rw [hft]; exact (List.nodup_append.mp htr).1)
+  obtain ⟨n1, M3, hr1, he1, hl1⟩ := IH test hNt names src t0 tc _ σ _ hst2
+    (modeResult_expand rfl test)
   have hc1 : room m + expCost test ≤ room { P with x := wt, mode := EXPAND } + expCost d := by
     show room m + _ ≤ room P + _; unfold expCost at *; omega
   suffices hcont : ∃ n mf, ReachOff names src n M3 mf ∧
-      XEnd t0 tc m mf σ (expCost d) (pairRes flag (expand test) (flagRes flag more)) by
-    obtain ⟨n', mf, hr', he'⟩ := hcont
-    exact ⟨n1 + n', mf, hr1.trans hr', he'⟩
-  refine XEnd.bind X2 he1 hc1 (fun err h => by simp [pairRes, h]) ?_
+      XEnd t0 tc m mf σ (expCost d) (pairRes flag (expand test) (flagRes flag more)) ∧
+      ∀ e, pairRes flag (expand test) (flagRes flag more) = .ok e → mf.status = 0 →
+        Within (codeFoot mf.heap mf.val e) (footList m.heap wt test ++ footList m.heap wm more) by
+    obtain ⟨n', mf, hr', he', hl'⟩ := hcont
+    exact ⟨n1 + n', mf, hr1.trans hr', he', hl'⟩
+  refine XEnd.bindWith X2 he1 hc1 (fun err h => by simp [pairRes, h])
+    (fun h0 _ _ h0' => absurd h0' h0) ?_
   intro x hx1 hst3 hmode3 hk3 X3 hag3 hroom3 hcode3
   have hk3' : M3.k = ref (Fresh m 0) := by rw [hk3]; exact nP.k
   have hfU2 : Used P.heap P.top.toNat (Fresh m 0) := nP.new.2
@@ -1201,22 +1351,27 @@ theorem or_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} {m :
   have htop4 : M4.top = M3.top := by rw [← eM4, hS4]
   have hroom4 : room M4 = room M3 := by rw [← eM4, hS4]; rfl
   have hst4 : XStart t0 tc M4 more σ :=
-    hs.sub X4 (.dat (by rw [hx4]; exact hm.ext X4 htc)) (fun _ => by rw [hx4]; exact hm.ext X4 htc)
+    hs.subNodup X4 (.dat (by rw [hx4]; exact hm.ext X4 htc))
+      (fun _ => by rw [hx4]; exact hm.ext X4 htc)
       (by rw [henv4]; exact hs.scope.ext X4) hlm
       (fun h => absurd (hmode4.symm.trans h) flagMode_ne.1)
-  obtain ⟨n2, M5, hr2, he2⟩ := IH more hNm names src t0 tc M4 σ _ hst4
+      (by rw [hx4, hfm M4 X4]; exact (List.nodup_append.mp htr).2.1)
+  obtain ⟨n2, M5, hr2, he2, hl2⟩ := IH more hNm names src t0 tc M4 σ _ hst4
     (by rw [hmode4]; exact modeResult_flag flag _ more)
   have hc2 : room m + expCost more ≤ room M4 + expCost d := by
     rw [hroom4]; unfold expCost at *
     have : room { P with x := wt, mode := EXPAND } = room P := rfl
     omega
   suffices hcont : ∃ n mg, ReachOff names src n M5 mg ∧
-      XEnd t0 tc m mg σ (expCost d) (pairRes flag (expand test) (flagRes flag more)) by
-    obtain ⟨n'', mg, hr'', he''⟩ := hcont
+      XEnd t0 tc m mg σ (expCost d) (pairRes flag (expand test) (flagRes flag more)) ∧
+      ∀ e, pairRes flag (expand test) (flagRes flag more) = .ok e → mg.status = 0 →
+        Within (codeFoot mg.heap mg.val e) (footList m.heap wt test ++ footList m.heap wm more) by
+    obtain ⟨n'', mg, hr'', he'', hl''⟩ := hcont
     have hng : NoGc M3 := ⟨by rw [hmode3]; decide, by rw [hmode3]; decide, by rw [hmode3]; decide⟩
-    refine ⟨1 + n2 + n'', mg, ?_, he''⟩
+    refine ⟨1 + n2 + n'', mg, ?_, he'', hl''⟩
     exact ((hstep3 ▸ ReachOff.one hst3 (by rw [hmode3]; decide) hng).trans hr2).trans hr''
-  refine XEnd.bind X4 he2 hc2 (fun err h => by simp [pairRes, hx1, h]) ?_
+  refine XEnd.bindWith X4 he2 hc2 (fun err h => by simp [pairRes, hx1, h])
+    (fun h0 _ _ h0' => absurd h0' h0) ?_
   intro y hy hst5 hmode5 hk5 X5 hag5 hroom5 hcode5
   have hfU4 : Used M4.heap M4.top.toNat (Fresh m 0) := by
     refine ⟨hfn3.2.1, by rw [htop4]; exact hfn3.2.2.1, ?_⟩
@@ -1228,11 +1383,12 @@ theorem or_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} {m :
   have hv3 := code_ne_zero hcode3
   have hstep5 := (step_EXPANDED names src hmode5).trans (expandReturn_or1 hk5' hf61 hf5 hflag hv3)
   have X5k : XExt m { M5 with k := m.k } := X5.upd M5.x M5.env M5.val M5.nargs M5.mode m.k
-  have cx : XCode tc m { M5 with k := m.k } σ M3.val x := by
-    refine Moves.code (T := ({ P with x := wt, mode := EXPAND } : Machine).top.toNat)
-      (S := fun i => i = Fresh m 0) ⟨X3, X5k, ?_, he1.top_le,
+  have mvx : Moves m M3 { M5 with k := m.k }
+      ({ P with x := wt, mode := EXPAND } : Machine).top.toNat
+      (NewIn { P with x := wt, mode := EXPAND } M3) (fun i => i = Fresh m 0) := by
+    refine ⟨X3, X5k, ?_, he1.top_le,
         fun i hi => ⟨⟨fun hu => hi.1 (X2.used hu), hi.2⟩, fun e => hi.1 (e ▸ hfU2)⟩,
-        fun i e _ => ?_, fun i hi hS => ?_⟩ htc hcode3
+        fun i e _ => ?_, fun i hi hS => ?_⟩
     · show M3.top.toNat ≤ M5.top.toNat; rw [← htop4]; exact he2.top_le
     · subst e; rw [hf3]
       exact Or.inr ⟨kindByte_frame X_OR flag (by decide),
@@ -1241,6 +1397,8 @@ theorem or_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} {m :
         ⟨hi.1, by rw [htop4]; exact hi.2.1, by rw [hg4, ite_eq_right hS]; exact hi.2.2⟩
       show M5.heap[i]! = _
       rw [hag5 i hU4, hg4, ite_eq_right hS]
+  have cx : XCode tc m { M5 with k := m.k } σ M3.val x := mvx.code htc hcode3
+  have fx : codeFoot M5.heap M3.val x = codeFoot M3.heap M3.val x := mvx.foot htc hcode3
   have cy : XCode tc m { M5 with k := m.k } σ M5.val y :=
     Moves.code (S := fun _ => False) ⟨X5, X5k, le_rfl, he2.top_le,
       fun i hi => ⟨⟨fun hu => hi.1 (X4.used hu), hi.2⟩, id⟩, fun _ h => absurd h id,
@@ -1250,16 +1408,29 @@ theorem or_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} {m :
   rw [hstep5] at hone
   have hroom3' : room P ≤ room M3 + expCost test := hroom3
   by_cases h15 : 15 ≤ room M5
-  · obtain ⟨Xc, -, rc, kc, cc⟩ := coreM_ok X5k htc h15 cx cy flag rfl
+  · obtain ⟨Xc, -, rc, kc, cc, fcr⟩ := coreM_ok X5k htc h15 cx cy flag rfl
     have hres : pairRes flag (expand test) (flagRes flag more) = .ok (coreE flag x y) := by
       rw [hx1, hy]; rfl
     rw [hres]
-    refine ⟨1, _, hone, XEnd.ok ht0 hs.noSyms (Xc.upd _ _ _ _ EXPANDED _) rfl kc ?_ cc⟩
-    show room m ≤ room (coreM flag { M5 with k := m.k } M3.val M5.val) + expCost d
-    have : room { M5 with k := m.k } = room M5 := rfl
-    unfold expCost at *; omega
-  · refine ⟨1, _, hone, ((coreM_spent X5k ht0 hs.noSyms (by show room M5 < 15; omega) flag _
-      _).upd _ _ _ _ EXPANDED _).xend ?_⟩
+    refine ⟨1, _, hone, XEnd.ok ht0 hs.noSyms (Xc.upd _ _ _ _ EXPANDED _) rfl kc ?_ cc, ?_⟩
+    · show room m ≤ room (coreM flag { M5 with k := m.k } M3.val M5.val) + expCost d
+      have : room { M5 with k := m.k } = room M5 := rfl
+      unfold expCost at *; omega
+    · intro e he _
+      simp only [Except.ok.injEq] at he
+      subst he
+      show Within (codeFoot (coreM flag { M5 with k := m.k } M3.val M5.val).heap
+        (coreM flag { M5 with k := m.k } M3.val M5.val).val _) _
+      rw [fcr]
+      show Within (codeFoot M5.heap M3.val x ++ codeFoot M5.heap M5.val y) _
+      rw [fx]
+      have l1 : Within (codeFoot M3.heap M3.val x) (footList m.heap wt test) := by
+        rw [← hft]; exact LitsIn.within (hl1 x hx1 hst3)
+      have l2 : Within (codeFoot M5.heap M5.val y) (footList m.heap wm more) := by
+        rw [← hfm M4 X4, ← hx4]; exact LitsIn.within (hl2 y hy hst5)
+      exact l1.append l2 htr
+  · refine ⟨1, _, hone, Spent.xendL ((coreM_spent X5k ht0 hs.noSyms (by show room M5 < 15; omega)
+      flag _ _).upd _ _ _ _ EXPANDED _) ?_⟩
     unfold expCost at *; omega
 
 /-! ## The modes `EXP_OR` and `EXP_AND` -/
@@ -1317,7 +1488,11 @@ theorem orAnd_spec (flag : UInt64) (hf : flag = F_OR ∨ flag = F_AND) {N : Nat}
     rw [e] at hone
     refine ⟨1, _, hone, ?_⟩
     rw [flagRes_nil hf]
-    exact xend_const hs _ (by simp only [expCost, datumCost]; omega) (fun H i => DatumRep.bool _)
+    refine ⟨xend_const hs _ (by simp only [expCost, datumCost]; omega) (fun H i => DatumRep.bool _),
+      fun e he _ => ?_⟩
+    simp only [Except.ok.injEq] at he
+    subst he
+    exact LitsIn.of_nil (by rw [codeFoot_const]; simp [Datum.compound])
   by_cases hp : ∃ t more, d = .pair t more
   · obtain ⟨t, more, rfl⟩ := hp
     obtain ⟨ht, hmore, hpw⟩ := pair_words hd
@@ -1329,30 +1504,35 @@ theorem orAnd_spec (flag : UInt64) (hf : flag = F_OR ∨ flag = F_AND) {N : Nat}
         simp only [expandOrAnd, nil_false hd h0, hpw, nil_true hmore, ↓reduceIte,
           Bool.false_eq_true]
       rw [e] at hone
-      obtain ⟨n1, M', hr1, he1⟩ := IH t (by omega) names src t0 tc
+      obtain ⟨n1, M', hr1, he1, hl1⟩ := IH t (by omega) names src t0 tc
         { m with x := fa m.heap m.x, mode := EXPAND, loc := m.loc } σ _
-        (xstart_regs hs _ EXPAND m.loc ht (by decide) (by omega)) (modeResult_expand rfl t)
+        (xstart_regs hs _ EXPAND m.loc ht (by decide) (by omega)
+          (footList_car_sublist m.heap m.x t .nil)) (modeResult_expand rfl t)
       refine ⟨1 + n1, M', hone.trans hr1, ?_⟩
       rw [flagRes_one hf]
-      exact xend_pre _ _ _ (by simp only [expCost, datumCost]; omega) he1
+      exact ⟨xend_pre _ _ _ (by simp only [expCost, datumCost]; omega) he1,
+        fun e he h0 => (hl1 e he h0).mono fun j hj =>
+          (footList_car_sublist m.heap m.x t .nil).subset hj⟩
     · have e : expandOrAnd m flag = { pushFrameN m X_OR flag (fb m.heap m.x) 0 m.env with
           x := fa m.heap m.x, mode := EXPAND } := by
         simp only [expandOrAnd, nil_false hd h0, hpw, nil_false hmore hmn, ↓reduceIte,
           Bool.false_eq_true]
       rw [e] at hone
-      obtain ⟨n1, M', hr1, he1⟩ := or_run (names := names) (src := src) IH hs flag hflag ht hmore
-        (by omega) (by omega) (by omega) (by omega)
-        (by simp only [expCost, datumCost]; omega)
+      obtain ⟨n1, M', hr1, he1, hl1⟩ := or_run (names := names) (src := src) IH hs flag hflag ht
+        hmore (by omega) (by omega) (by omega) (by omega)
+        (by simp only [expCost, datumCost]; omega) (footList_parts_nodup hs.tree)
       refine ⟨1 + n1, M', hone.trans hr1, ?_⟩
       rw [flagRes_more hf hmn]
-      exact he1
+      exact ⟨he1, fun e he h0 => ((hl1 e he h0).mono fun j hj =>
+        (footList_parts_sublist m.heap m.x t more).subset hj).litsIn⟩
   · have hp' : ∀ a b, d ≠ .pair a b := fun a b e => hp ⟨a, b, e⟩
     have e : expandOrAnd m flag = syntaxError m M_IMPROPER 0 := by
       simp only [expandOrAnd, nil_false hd h0, isPair_not hd hp', ↓reduceIte, Bool.false_eq_true]
     rw [e] at hone
     refine ⟨1, _, hone, ?_⟩
     rw [flagRes_other hf h0 hp']
-    exact XEnd.error hs.t0_pos hs.noSyms (XExt.refl hs.inv hs.live) M_IMPROPER 0 (by decide) rfl
+    exact ⟨XEnd.error hs.t0_pos hs.noSyms (XExt.refl hs.inv hs.live) M_IMPROPER 0 (by decide) rfl,
+      fun _ he _ => by cases he⟩
 
 theorem flagMode_or : flagMode F_OR = EXP_OR := by decide
 
@@ -1366,7 +1546,9 @@ theorem form_mode {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} {
     (hm : m.mode = EXPAND) (mode l : UInt64) (hq : mode ≠ EXP_QQ)
     (hstep : step names src m = { { m with loc := l } with x := fb m.heap m.x, mode := mode })
     (hres : modeResult mode m.nargs rest = some r) :
-    ∃ n m', ReachOff names src n m m' ∧ XEnd t0 tc m m' σ (expCost (.pair (.sym s) rest)) r := by
+    ∃ n m', ReachOff names src n m m' ∧ XEnd t0 tc m m' σ (expCost (.pair (.sym s) rest)) r ∧
+      ∀ e, r = .ok e → m'.status = 0 →
+        LitsIn m'.heap m'.val e (FootIn m.heap m.x (.pair (.sym s) rest)) := by
   have hd := hs.datum (by rw [hm]; decide)
   obtain ⟨-, hrest, -⟩ := pair_words hd
   have hlen := hs.len
@@ -1374,10 +1556,13 @@ theorem form_mode {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} {
   have hng : NoGc m := ⟨by rw [hm]; decide, by rw [hm]; decide, by rw [hm]; decide⟩
   have hone := ReachOff.one (names := names) (src := src) hs.live (by rw [hm]; decide) hng
   rw [hstep] at hone
-  obtain ⟨n1, M', hr1, he1⟩ := IH rest (by omega) names src t0 tc
+  obtain ⟨n1, M', hr1, he1, hl1⟩ := IH rest (by omega) names src t0 tc
     { m with x := fb m.heap m.x, mode := mode, loc := l } σ r
-    (xstart_regs hs _ mode l hrest hq (by omega)) hres
-  exact ⟨1 + n1, M', hone.trans hr1, xend_pre _ _ _ (by simp only [expCost, datumCost]; omega) he1⟩
+    (xstart_regs hs _ mode l hrest hq (by omega) (footList_cdr_sublist m.heap m.x (.sym s) rest))
+    hres
+  exact ⟨1 + n1, M', hone.trans hr1, xend_pre _ _ _ (by simp only [expCost, datumCost]; omega) he1,
+    fun e he h0 => (hl1 e he h0).mono fun j hj =>
+      (footList_cdr_sublist m.heap m.x (.sym s) rest).subset hj⟩
 
 
 /-! ## Tools for `cond` -/
@@ -1421,7 +1606,8 @@ def blank (M : Machine) (lam : Nat) (x : UInt64) : Machine :=
 theorem blank_start {t0 tc : Nat} {m M : Machine} {d d' : Datum} {σ : List Var}
     (hs : XStart t0 tc m d σ) (hx : XExt m M) {lam : Nat} (hlam : NewIn m M lam)
     (hlk : kindByte (M.heap[lam]!).kind = K_CODE) {w : UInt64} (hd : DatumRep M.heap tc w d')
-    (hsc : ScopeRep M.heap M.top.toNat M.env σ) (hlen : σ.length + datumSize d' < 2 ^ 24) :
+    (hsc : ScopeRep M.heap M.top.toNat M.env σ) (hlen : σ.length + datumSize d' < 2 ^ 24)
+    (htr : (footList M.heap w d').Nodup) :
     XStart t0 tc (blank M lam w) d' σ ∧ XExt (blank M lam w) M ∧ XExt m (blank M lam w) ∧
       NewIn (blank M lam w) M lam ∧
       ∀ i, Used M.heap M.top.toNat i → i ≠ lam → Used (blank M lam w).heap M.top.toNat i := by
@@ -1467,7 +1653,10 @@ theorem blank_start {t0 tc : Nat} {m M : Machine} {d d' : Datum} {σ : List Var}
   have htc : tc ≤ M.top.toNat := le_trans hs.tc_le hx.top
   have hd' : DatumRep (blank M lam w).heap tc w d' := hd.same (hds tc htc)
   refine ⟨⟨hinv, hx.live, hs.t0_pos, hs.t0_le, htc, fun i h1 h2 => ?_, ?_, .dat hd', fun _ => hd',
-    (hsc.same (hds _ le_rfl)), hlen, fun h => absurd (show EXPAND = EXP_QQ from h) (by decide)⟩,
+    (hsc.same (hds _ le_rfl)), hlen, fun h => absurd (show EXPAND = EXP_QQ from h) (by decide),
+    by
+      show (footList (blank M lam w).heap w d').Nodup
+      rw [hd.footList_same (hds tc htc)]; exact htr⟩,
     X1, X0, ⟨hlamb, hlam.2⟩, fun i hi hne => (hU i).mpr ⟨hi, hne⟩⟩
   · by_cases e : i = lam
     · rw [hg, ite_eq_left e]; decide
@@ -1612,6 +1801,16 @@ theorem arrow_test {h : Array Slot} {t : Nat} {w : UInt64} {seq : Datum} (hd : D
     rw [isPair_not hd (by simp)]
     simp
 
+/-- The words of a pair of the program's text stay in an extension. -/
+theorem pair_ext {tc : Nat} {m M : Machine} (hx : XExt m M) (htc : tc ≤ m.top.toNat) {w : UInt64}
+    {a d : Datum} (hd : DatumRep m.heap tc w (.pair a d)) :
+    fa M.heap w = fa m.heap w ∧ fb M.heap w = fb m.heap w := by
+  obtain ⟨j, nj, hoj, hkj, -, -⟩ := hd.pair_inv
+  have hjU : Used m.heap m.top.toNat j :=
+    (hoj.used (by rw [hkj, kindByte_mkKind (by decide) (by decide)]; decide)).mono htc
+  rw [hoj.1, fa_at _ hoj.lt, fa_at _ hoj.lt, fb_at _ hoj.lt, fb_at _ hoj.lt, hx.agree j hjU]
+  exact ⟨rfl, rfl⟩
+
 /-! ## The `else` clause -/
 
 /-- From the machine of the first step at the start `m` of a last clause `(else . seq)`, which
@@ -1620,11 +1819,14 @@ sequence, the run reaches the end of the result of `begin` with the sequence. -/
 theorem else_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} {m : Machine}
     {d seq : Datum} {σ : List Var} (IH : XBelow N) (hs : XStart t0 tc m d σ) {wseq : UInt64}
     (hseq : DatumRep m.heap tc wseq seq) (hN : datumSize seq < N)
-    (hlen : σ.length + datumSize seq < 2 ^ 24) (hcost : 6 + 32 * datumCost seq ≤ expCost d) :
+    (hlen : σ.length + datumSize seq < 2 ^ 24) (hcost : 6 + 32 * datumCost seq ≤ expCost d)
+    (htr : (footList m.heap wseq seq).Nodup) :
     ∃ n m', ReachOff names src n
       (startBody (pushFrame (node m C_LAMBDA 0 0 NONE) X_BEGIN (node m C_LAMBDA 0 0 NONE).val
         KW_COND 0) (node m C_LAMBDA 0 0 NONE).val wseq KW_COND) m' ∧
-      XEnd t0 tc m m' σ (expCost d) (beginRes (expandBody (kw "cond") seq)) := by
+      XEnd t0 tc m m' σ (expCost d) (beginRes (expandBody (kw "cond") seq)) ∧
+      ∀ e, beginRes (expandBody (kw "cond") seq) = .ok e → m'.status = 0 →
+        Within (codeFoot m'.heap m'.val e) (footList m.heap wseq seq) := by
   have ht0 := hs.t0_pos
   have htc := hs.tc_le
   have X0 : XExt m m := XExt.refl hs.inv hs.live
@@ -1638,7 +1840,8 @@ theorem else_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} {m
     have hS : Spent t0 m (pushFrame (node m C_LAMBDA 0 0 NONE) X_BEGIN
         (node m C_LAMBDA 0 0 NONE).val KW_COND 0) := by
       rw [pushFrame_n]; exact hA.spent (by omega)
-    exact ⟨0, _, .refl _, (Spent.startBody hS _ _ _).xend (by unfold expCost at hcost ⊢; omega)⟩
+    exact ⟨0, _, .refl _, Spent.xendL (Spent.startBody hS _ _ _)
+      (by unfold expCost at hcost ⊢; omega)⟩
   generalize e1 : node m C_LAMBDA 0 0 NONE = M1
   have n1 := node_step X0 (by omega) (by decide) e1
   have r1 := n1.room
@@ -1665,14 +1868,20 @@ theorem else_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} {m
       unfold startBody; rw [isPair_not hseq2 hp']; rfl
     rw [e, expandBody_bad hp']
     exact ⟨0, _, .refl _, XEnd.error ht0 hs.noSyms n2.ext M_BADFORM KW_COND (by decide)
-      ⟨rfl, kwCode_cond.symm⟩⟩
+      ⟨rfl, kwCode_cond.symm⟩, fun _ he _ => by simp [beginRes] at he⟩
   obtain ⟨a, r, rfl⟩ := hp
+  obtain ⟨hda, hdr, -⟩ := pair_words hseq
+  have hfe : footList M2.heap (fa M2.heap wseq) a ++ footList M2.heap (fb M2.heap wseq) r =
+      footList m.heap (fa m.heap wseq) a ++ footList m.heap (fb m.heap wseq) r := by
+    rw [(pair_ext n2.ext htc hseq).1, (pair_ext n2.ext htc hseq).2, hda.footList_ext n2.ext htc,
+      hdr.footList_ext n2.ext htc]
   obtain ⟨nb, W', hrb, hb⟩ := body_walk (names := names) (src := src) IH hs n2.ext hlam hlk hseq2
-    hsc2 hN hlen KW_COND
+    hsc2 hN hlen KW_COND (by rw [hfe]; exact footList_parts_nodup htr)
   rcases hb.out with ⟨hst, hlt⟩ | ⟨es, p, cw, hres, hxW, hmW, hkW, hvW, htopW, hroomW, hagW, hlW,
-      hchW⟩ | ⟨err, hres, hst, hag, hsyn⟩
-  · exact ⟨nb, W', hrb, hb.inv, hb.regs, hb.top_le, hb.noSyms, hb.plain,
-      Or.inl ⟨hst, by unfold expCost at hcost ⊢; simp only [datumCost] at hcost; omega⟩⟩
+      hchW, hfW⟩ | ⟨err, hres, hst, hag, hsyn⟩
+  · exact ⟨nb, W', hrb, ⟨hb.inv, hb.regs, hb.top_le, hb.noSyms, hb.plain,
+      Or.inl ⟨hst, by unfold expCost at hcost ⊢; simp only [datumCost] at hcost; omega⟩⟩,
+      fun _ _ h0 => absurd (hst.symm.trans h0) (by decide)⟩
   · have hfr : M2.k = ref (Fresh M1 0) := n2.k
     have hfU : Used M2.heap M2.top.toNat (Fresh M1 0) := n2.new.2
     have hlf : Fresh M1 0 ≠ Fresh m 0 := fun e => n2.fresh (by
@@ -1698,7 +1907,8 @@ theorem else_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} {m
       simp only [hv, ↓reduceIte] at hrall
       refine ⟨_, _, hrall, ?_⟩
       rw [(expandBody_of_list (k := kw "cond")).2.1 es hres]
-      exact XEnd.error ht0 hs.noSyms hxW M_BADFORM KW_COND (by decide) ⟨rfl, kwCode_cond.symm⟩
+      exact ⟨XEnd.error ht0 hs.noSyms hxW M_BADFORM KW_COND (by decide) ⟨rfl, kwCode_cond.symm⟩,
+        fun _ he _ => by simp [beginRes] at he⟩
     · have hv : (W'.val == LISTIMPROPER) = false := by rw [hvW]; rfl
       simp only [hv, Bool.false_eq_true, ↓reduceIte] at hrall
       refine ⟨_, _, hrall, ?_⟩
@@ -1706,16 +1916,27 @@ theorem else_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} {m
       rw [hbody]
       have Xk : XExt m { W' with k := m.k } := hxW.upd W'.x W'.env W'.val W'.nargs W'.mode m.k
       by_cases hr2 : 2 ≤ room W'
-      · obtain ⟨Xb, -, rb, kb, -, cb⟩ := begin_ok Xk htc hr2 hchW rfl
-        refine XEnd.ok ht0 hs.noSyms (Xb.upd _ _ _ _ EXPANDED _) rfl kb ?_ cb
-        show room m ≤ room (Machine.beginCore { W' with k := m.k } cw) + _
-        have : room { W' with k := m.k } = room W' := rfl
-        unfold expCost at hcost ⊢; omega
-      · exact ((begin_spent Xk ht0 hs.noSyms (show room W' < 2 by omega) cw).upd _ _ _ _ EXPANDED
-          _).xend (by unfold expCost at hcost ⊢; omega)
-  · refine ⟨nb, W', hrb, hb.inv, hb.regs, hb.top_le, hb.noSyms, hb.plain,
-      Or.inr (Or.inr ⟨err, ?_, hst, hag, hsyn⟩)⟩
-    rw [(expandBody_of_list (k := kw "cond")).1 err hres]; rfl
+      · obtain ⟨Xb, -, rb, kb, -, cb, fB⟩ := begin_ok Xk htc hr2 hchW rfl
+        refine ⟨XEnd.ok ht0 hs.noSyms (Xb.upd _ _ _ _ EXPANDED _) rfl kb ?_ cb, ?_⟩
+        · show room m ≤ room (Machine.beginCore { W' with k := m.k } cw) + _
+          have : room { W' with k := m.k } = room W' := rfl
+          unfold expCost at hcost ⊢; omega
+        · intro e he _
+          simp only [beginRes, Except.ok.injEq] at he
+          subst he
+          show Within (codeFoot (Machine.beginCore { W' with k := m.k } cw).heap
+            (Machine.beginCore { W' with k := m.k } cw).val _) _
+          rw [fB]
+          have hfW' : Within (chainFoot W'.heap cw (cs ++ [l]))
+              (footList m.heap (fa m.heap wseq) a ++ footList m.heap (fb m.heap wseq) r) := by
+            rw [← hfe]; exact hfW
+          exact hfW'.mono fun j hj => (footList_parts_sublist _ _ _ _).subset hj
+      · exact Spent.xendL ((begin_spent Xk ht0 hs.noSyms (show room W' < 2 by omega) cw).upd _ _ _ _
+          EXPANDED _) (by unfold expCost at hcost ⊢; omega)
+  · refine ⟨nb, W', hrb, ⟨hb.inv, hb.regs, hb.top_le, hb.noSyms, hb.plain,
+      Or.inr (Or.inr ⟨err, ?_, hst, hag, hsyn⟩)⟩, fun _ he _ => ?_⟩
+    · rw [(expandBody_of_list (k := kw "cond")).1 err hres]; rfl
+    · rw [(expandBody_of_list (k := kw "cond")).1 err hres] at he; simp [beginRes] at he
 
 /-! ## A clause with a sequence -/
 
@@ -1732,16 +1953,6 @@ theorem Keeps.of_sub {S : Nat → Prop} {M M' : Machine} (ht : M.top.toNat ≤ M
     (hag : ∀ i, Used M.heap M.top.toNat i → M'.heap[i]! = M.heap[i]!) : Keeps S M M' :=
   ⟨ht, fun i hi => ⟨hi.1, by have := hi.2.1; omega, by rw [hag i hi]; exact hi.2.2⟩,
     fun i hi _ => hag i hi⟩
-
-/-- The words of a pair of the program's text stay in an extension. -/
-theorem pair_ext {tc : Nat} {m M : Machine} (hx : XExt m M) (htc : tc ≤ m.top.toNat) {w : UInt64}
-    {a d : Datum} (hd : DatumRep m.heap tc w (.pair a d)) :
-    fa M.heap w = fa m.heap w ∧ fb M.heap w = fb m.heap w := by
-  obtain ⟨j, nj, hoj, hkj, -, -⟩ := hd.pair_inv
-  have hjU : Used m.heap m.top.toNat j :=
-    (hoj.used (by rw [hkj, kindByte_mkKind (by decide) (by decide)]; decide)).mono htc
-  rw [hoj.1, fa_at _ hoj.lt, fa_at _ hoj.lt, fb_at _ hoj.lt, fb_at _ hoj.lt, hx.agree j hjU]
-  exact ⟨rfl, rfl⟩
 
 /-- The machine after the first step of a clause `(test . seq)` with a sequence: three chain cells,
 the node `C_IF`, and the frame `X_CONDIF` over the clauses, with the test to expand. -/
@@ -1763,7 +1974,10 @@ theorem condIf_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} 
     (hN : datumSize (.pair (.pair test seq) more) = N) (hseq0 : seq ≠ .nil) :
     ∃ n m', ReachOff names src n (condIfStart m) m' ∧
       XEnd t0 tc m m' σ (expCost (.pair (.pair test seq) more))
-        (ifRes (expand test) (expandBody (kw "cond") seq) (expandCond more)) := by
+        (ifRes (expand test) (expandBody (kw "cond") seq) (expandCond more)) ∧
+      ∀ e, ifRes (expand test) (expandBody (kw "cond") seq) (expandCond more) = .ok e →
+        m'.status = 0 →
+          LitsIn m'.heap m'.val e (FootIn m.heap m.x (.pair (.pair test seq) more)) := by
   have ht0 := hs.t0_pos
   have htc := hs.tc_le
   have X0 : XExt m m := XExt.refl hs.inv hs.live
@@ -1791,7 +2005,7 @@ theorem condIf_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} 
       exact (((((AllocsTo.refl X0).node ht0 hs.noSyms C_CHAIN _ _ _ (by decide)).node ht0
         hs.noSyms C_CHAIN _ _ _ (by decide)).node ht0 hs.noSyms C_CHAIN _ _ _ (by decide)).node
         ht0 hs.noSyms C_IF _ _ _ (by decide)).push ht0 hs.noSyms X_CONDIF _ _ _ _ (by decide)
-    exact ⟨0, _, .refl _, ((hA.spent (by omega)).upd _ _ _ _ EXPAND _).xend (by omega)⟩
+    exact ⟨0, _, .refl _, Spent.xendL ((hA.spent (by omega)).upd _ _ _ _ EXPAND _) (by omega)⟩
   have n1 := node_step X0 (by omega) (by decide) e1
   have r1 := n1.room
   have n2 := node_step n1.ext (by omega) (by decide) e2
@@ -1861,7 +2075,12 @@ theorem condIf_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} 
         show ScopeRep M5.heap M5.top.toNat M5.env σ
         rw [n5.env, henv4]; exact hs.scope.ext n5.ext)
       (by omega) (fun h => absurd (show EXPAND = EXP_QQ from h) (by decide))
-  obtain ⟨n1', M7, hr1, he1⟩ := IH test (by omega) names src t0 tc _ σ _ hst6
+      (by
+        show footList M5.heap (fa m.heap (fa m.heap m.x)) test <+ _
+        rw [htest.footList_ext n5.ext htc]
+        exact (footList_car_sublist m.heap (fa m.heap m.x) test seq).trans
+          (footList_car_sublist m.heap m.x _ more))
+  obtain ⟨n1', M7, hr1, he1, hl1⟩ := IH test (by omega) names src t0 tc _ σ _ hst6
     (modeResult_expand rfl test)
   have hc1 : room m + expCost test ≤
       room { M5 with x := fa m.heap (fa m.heap m.x), mode := EXPAND } +
@@ -1869,10 +2088,13 @@ theorem condIf_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} 
     show room m + _ ≤ room M5 + _; unfold expCost; omega
   suffices hcont : ∃ n mf, ReachOff names src n M7 mf ∧
       XEnd t0 tc m mf σ (32 * (datumCost test + datumCost seq + datumCost more + 2))
-        (ifRes (expand test) (expandBody (kw "cond") seq) (expandCond more)) by
-    obtain ⟨n', mf, hr', he'⟩ := hcont
-    exact ⟨n1' + n', mf, hr1.trans hr', he'⟩
-  refine XEnd.bind X6 he1 hc1 (fun err h => by simp [ifRes, h]) ?_
+        (ifRes (expand test) (expandBody (kw "cond") seq) (expandCond more)) ∧
+      ∀ e, ifRes (expand test) (expandBody (kw "cond") seq) (expandCond more) = .ok e →
+        mf.status = 0 → LitsIn mf.heap mf.val e (FootIn m.heap m.x (.pair (.pair test seq) more)) by
+    obtain ⟨n', mf, hr', he', hl'⟩ := hcont
+    exact ⟨n1' + n', mf, hr1.trans hr', he', hl'⟩
+  refine XEnd.bindWith X6 he1 hc1 (fun err h => by simp [ifRes, h])
+    (fun h0 _ _ h0' => absurd h0' h0) ?_
   intro x hx1 hst7 hmode7 hk7 X7 hag7 hroom7 hcode7
   have hk7' : M7.k = ref f := hk7.trans hk5
   have hU5 : ∀ i, Used M5.heap M5.top.toNat i → M7.heap[i]! = M5.heap[i]! := hag7
@@ -1913,7 +2135,7 @@ theorem condIf_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} 
         (node Q1 C_LAMBDA 0 0 NONE).val) (ref f) X_CONDIF 1) :=
       ((Spent.of_full XQ1 ht0 hs.noSyms (by omega) _ _ _ _ _).setA _ _).setCount _ _ _
     rw [← eQ4, ← eQ3, ← eQ2] at hone
-    refine ⟨1, _, hone, (Spent.startBody (h3.upd _ m.env _ _ _ _) _ _ _).xend ?_⟩
+    refine ⟨1, _, hone, Spent.xendL (Spent.startBody (h3.upd _ m.env _ _ _ _) _ _ _) ?_⟩
     unfold expCost at hroom7; omega
   have n6 := node_step XQ1 hq (by decide) eQ2
   have r6 := n6.room
@@ -2011,24 +2233,43 @@ theorem condIf_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} 
     have hres : ifRes (expand test) (expandBody (kw "cond") seq) (expandCond more) =
         .error (.badForm (kw "cond")) := by rw [hx1, expandBody_bad hp']; rfl
     rw [hres]
-    exact XEnd.error ht0 hs.noSyms XQ5 M_BADFORM KW_COND (by decide) ⟨rfl, kwCode_cond.symm⟩
+    exact ⟨XEnd.error ht0 hs.noSyms XQ5 M_BADFORM KW_COND (by decide) ⟨rfl, kwCode_cond.symm⟩,
+      fun _ he _ => by cases he⟩
   obtain ⟨sa, sr, rfl⟩ := hp
+  have hsubS : footList m.heap (fb m.heap (fa m.heap m.x)) (.pair sa sr) <+
+      footList m.heap m.x (.pair (.pair test (.pair sa sr)) more) :=
+    (footList_cdr_sublist m.heap (fa m.heap m.x) test _).trans
+      (footList_car_sublist m.heap m.x _ more)
+  obtain ⟨hda, hdr, -⟩ := pair_words hseqw
+  have hfe : footList ({ Q4 with env := m.env } : Machine).heap
+        (fa ({ Q4 with env := m.env } : Machine).heap (fb m.heap (fa m.heap m.x))) sa ++
+      footList ({ Q4 with env := m.env } : Machine).heap
+        (fb ({ Q4 with env := m.env } : Machine).heap (fb m.heap (fa m.heap m.x))) sr =
+      footList m.heap (fa m.heap (fb m.heap (fa m.heap m.x))) sa ++
+        footList m.heap (fb m.heap (fb m.heap (fa m.heap m.x))) sr := by
+    rw [(pair_ext XQ5 htc hseqw).1, (pair_ext XQ5 htc hseqw).2, hda.footList_ext XQ5 htc,
+      hdr.footList_ext XQ5 htc]
   obtain ⟨hb0, XbQ, Xmb, hlamb, hUb⟩ := blank_start hs XQ5 vl5 hlk5 hseq5 hsc5 (by omega)
+    (by rw [hseqw.footList_ext XQ5 htc]; exact hsubS.nodup hs.tree)
   obtain ⟨nb, W', hrb, hb⟩ := body_walk (names := names) (src := src) IH hb0 XbQ hlamb hlk5 hseq5
     hsc5 (by omega) (by omega) KW_COND
+    (by rw [hfe]; exact footList_parts_nodup (hsubS.nodup hs.tree))
   have hrW := hone.trans hrb
   have hroomQ5 : room ({ Q4 with env := m.env } : Machine) = room Q2 := hQ4r
   simp only [datumCost] at hds ⊢
   rcases hb.out with ⟨hst, hlt⟩ | ⟨es, p, cw, hres, hxW, hmW, hkW, hvW, htopW, hroomW, hagW, hlW,
-      hchW⟩ | ⟨err, hres, hst, hag, hsyn⟩
-  · refine ⟨1 + nb, W', hrW, hb.inv, Xmb.regs.trans hb.regs, le_trans Xmb.top hb.top_le,
-      hb.noSyms, Xmb.plain_trans hb.plain, Or.inl ⟨hst, ?_⟩⟩
+      hchW, hfW⟩ | ⟨err, hres, hst, hag, hsyn⟩
+  · refine ⟨1 + nb, W', hrW, ⟨hb.inv, Xmb.regs.trans hb.regs, le_trans Xmb.top hb.top_le,
+      hb.noSyms, Xmb.plain_trans hb.plain, Or.inl ⟨hst, ?_⟩⟩,
+      fun _ _ h0 => absurd (hst.symm.trans h0) (by decide)⟩
     unfold expCost at hroom7; omega
   rotate_left
-  · refine ⟨1 + nb, W', hrW, hb.inv, Xmb.regs.trans hb.regs, le_trans Xmb.top hb.top_le,
-      hb.noSyms, Xmb.plain_trans hb.plain, Or.inr (Or.inr ⟨err, ?_, hst, fun i hi => ?_, hsyn⟩)⟩
+  · refine ⟨1 + nb, W', hrW, ⟨hb.inv, Xmb.regs.trans hb.regs, le_trans Xmb.top hb.top_le,
+      hb.noSyms, Xmb.plain_trans hb.plain, Or.inr (Or.inr ⟨err, ?_, hst, fun i hi => ?_, hsyn⟩)⟩,
+      fun _ he _ => ?_⟩
     · rw [hx1, (expandBody_of_list (k := kw "cond")).1 err hres]; rfl
     · rw [hag i (Xmb.used hi), Xmb.agree i hi]
+    · rw [hx1, (expandBody_of_list (k := kw "cond")).1 err hres] at he; simp [ifRes] at he
   have XW : XExt m W' := Xmb.trans hxW
   have hkW' : W'.k = ref f := hkW.trans hQ4k
   have htopQ4W : Q4.top.toNat ≤ W'.top.toNat := htopW
@@ -2090,7 +2331,8 @@ theorem condIf_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} 
         .error (.badForm (kw "cond")) := by
       rw [hx1, (expandBody_of_list (k := kw "cond")).2.1 es hres]; rfl
     rw [hres']
-    exact XEnd.error ht0 hs.noSyms XW M_BADFORM KW_COND (by decide) ⟨rfl, kwCode_cond.symm⟩
+    exact ⟨XEnd.error ht0 hs.noSyms XW M_BADFORM KW_COND (by decide) ⟨rfl, kwCode_cond.symm⟩,
+      fun _ he _ => by cases he⟩
   have hv : (W'.val == LISTIMPROPER) = false := by rw [hvW]; rfl
   simp only [hv, Bool.false_eq_true, ↓reduceIte] at hr2
   obtain ⟨cs, l, rfl, hbody⟩ := (expandBody_of_list (k := kw "cond")).2.2 es hres
@@ -2099,12 +2341,12 @@ theorem condIf_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} 
   · have hS : Spent t0 m (setCount (setA (Machine.beginCore W' cw) (ref c2)
         (Machine.beginCore W' cw).val) (ref f) X_CONDIF 2) :=
       ((begin_spent XW ht0 hs.noSyms (by omega) cw).setA _ _).setCount _ _ _
-    refine ⟨_, _, hr2, (hS.upd (fb m.heap m.x) m.env _ _ EXP_COND _).xend ?_⟩
+    refine ⟨_, _, hr2, Spent.xendL (hS.upd (fb m.heap m.x) m.env _ _ EXP_COND _) ?_⟩
     unfold expCost at hroom7'; omega
   have htc0 : tc ≤ (blank { Q4 with env := m.env } lam (fb m.heap (fa m.heap m.x))).top.toNat := by
     show tc ≤ Q4.top.toNat; have := htop57; have := htop7Q4; have := n5.ext.top; omega
   generalize eB : Machine.beginCore W' cw = B at hr2
-  obtain ⟨XbB, XWB, rB, kB, envB, cB⟩ := begin_ok hxW htc0 hrW2 hchW eB
+  obtain ⟨XbB, XWB, rB, kB, envB, cB, fBg⟩ := begin_ok hxW htc0 hrW2 hchW eB
   have XB : XExt m B := Xmb.trans XbB
   have uW : ∀ {i : Nat}, NewIn m M5 i → kindByte (W'.heap[i]!).kind ≠ 0 →
       Used W'.heap W'.top.toNat i := fun hi hk =>
@@ -2158,7 +2400,11 @@ theorem condIf_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} 
   have hst8 : XStart t0 tc { R2 with x := fb m.heap m.x, env := m.env, mode := EXP_COND } more σ :=
     hs.sub XR3 (.dat (hmore.ext XR3 htc)) (fun _ => hmore.ext XR3 htc) (hs.scope.ext XR3)
       (by omega) (fun h => absurd (show EXP_COND = EXP_QQ from h) (by decide))
-  obtain ⟨nm, R4, hrm, he2⟩ := IH more (by omega) names src t0 tc _ σ _ hst8 rfl
+      (by
+        show footList R2.heap (fb m.heap m.x) more <+ _
+        rw [hmore.footList_ext XR2 htc]
+        exact footList_cdr_sublist m.heap m.x _ more)
+  obtain ⟨nm, R4, hrm, he2, hl2⟩ := IH more (by omega) names src t0 tc _ σ _ hst8 rfl
   have hroomB : room B + 2 = room W' := rB
   have hc2 : room m + expCost more ≤
       room { R2 with x := fb m.heap m.x, env := m.env, mode := EXP_COND } +
@@ -2168,10 +2414,14 @@ theorem condIf_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} 
   suffices hcont : ∃ n mf, ReachOff names src n R4 mf ∧
       XEnd t0 tc m mf σ (32 * (datumCost test + (datumCost sa + datumCost sr + 1) +
         datumCost more + 2))
-        (ifRes (expand test) (expandBody (kw "cond") (.pair sa sr)) (expandCond more)) by
-    obtain ⟨n', mf, hr', he'⟩ := hcont
-    exact ⟨_, mf, (hr2.trans hrm).trans hr', he'⟩
-  refine XEnd.bind XR3 he2 hc2 (fun err h => by rw [hx1, hbody, h]; rfl) ?_
+        (ifRes (expand test) (expandBody (kw "cond") (.pair sa sr)) (expandCond more)) ∧
+      ∀ e, ifRes (expand test) (expandBody (kw "cond") (.pair sa sr)) (expandCond more) = .ok e →
+        mf.status = 0 →
+          LitsIn mf.heap mf.val e (FootIn m.heap m.x (.pair (.pair test (.pair sa sr)) more)) by
+    obtain ⟨n', mf, hr', he', hl'⟩ := hcont
+    exact ⟨_, mf, (hr2.trans hrm).trans hr', he', hl'⟩
+  refine XEnd.bindWith XR3 he2 hc2 (fun err h => by rw [hx1, hbody, h]; rfl)
+    (fun h0 _ _ h0' => absurd h0' h0) ?_
   intro y hy hst9 hmode9 hk9 X9 hag9 hroom9 hcode9
   have hk9' : R4.k = ref f := hk9.trans hR2k
   have htop24 : R2.top.toNat ≤ R4.top.toNat := he2.top_le
@@ -2281,10 +2531,11 @@ theorem condIf_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} 
     exact (((K1 _ s1 s2 sf sl).comp (K2 _ sl)).comp (Keeps.of_ext XWB)).comp (KB _ s2 sf s3)
   -- the codes in the last machine
   have hU5 : ∀ {i : Nat}, NewIn m M5 i → Used M5.heap M5.top.toNat i := fun hi => hi.2
-  have cx : XCode tc m Fin σ M7.val x := by
-    refine Moves.code (S := fun i => i = c1 ∨ i = c2 ∨ i = c3 ∨ i = f ∨ i = lam)
-      ⟨X7, XFin, KM7.top, he1.top_le, fun i hi => ⟨⟨fun hu => hi.1 (X6.used hu), hi.2⟩, ?_⟩,
-        fun i hS hU => ?_, fun i hi hn => KM7.agree i hi hn⟩ htc hcode7
+  have mvx : Moves m M7 Fin ({ M5 with x := fa m.heap (fa m.heap m.x), mode := EXPAND } :
+      Machine).top.toNat (NewIn { M5 with x := fa m.heap (fa m.heap m.x), mode := EXPAND } M7)
+      (fun i => i = c1 ∨ i = c2 ∨ i = c3 ∨ i = f ∨ i = lam) := by
+    refine ⟨X7, XFin, KM7.top, he1.top_le, fun i hi => ⟨⟨fun hu => hi.1 (X6.used hu), hi.2⟩, ?_⟩,
+        fun i hS hU => ?_, fun i hi hn => KM7.agree i hi hn⟩
     · rintro (rfl | rfl | rfl | rfl | rfl)
       · exact hi.1 v1.2
       · exact hi.1 v2.2
@@ -2298,6 +2549,7 @@ theorem condIf_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} 
       · rw [h7_f]; exact Or.inr ⟨kindByte_frame _ _ (by decide),
           frame_ne_scope X_CONDIF 0 (by decide) (by decide)⟩
       · exact absurd rfl (dl hU)
+  have cx : XCode tc m Fin σ M7.val x := mvx.code htc hcode7
   have um0 : ∀ {i : Nat}, Used Q4.heap Q4.top.toNat i → i ≠ lam →
       Used (blank { Q4 with env := m.env } lam (fb m.heap (fa m.heap m.x))).heap
         (blank { Q4 with env := m.env } lam (fb m.heap (fa m.heap m.x))).top.toNat i :=
@@ -2305,10 +2557,12 @@ theorem condIf_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} 
   have KBs : Keeps (fun i => i = c2 ∨ i = f ∨ i = c3) B Fin :=
     KB _ (Or.inl rfl) (Or.inr (Or.inl rfl)) (Or.inr (Or.inr rfl))
   have K7s : Keeps (fun i => i = c3) R4 Fin := K7 _ rfl
-  have cb : XCode tc m Fin σ B.val (Semantics.beginCore cs l) := by
-    refine Moves.code (S := fun i => i = c2 ∨ i = f ∨ i = c3)
-      ⟨XB, XFin, KBs.top, XbB.top, fun i hi => ⟨⟨fun hu => hi.1 (Xmb.used hu), hi.2⟩, ?_⟩,
-        fun i hS hU => ?_, fun i hi hn => KBs.agree i hi hn⟩ htc cB
+  have mvb : Moves m B Fin
+      (blank { Q4 with env := m.env } lam (fb m.heap (fa m.heap m.x))).top.toNat
+      (NewIn (blank { Q4 with env := m.env } lam (fb m.heap (fa m.heap m.x))) B)
+      (fun i => i = c2 ∨ i = f ∨ i = c3) := by
+    refine ⟨XB, XFin, KBs.top, XbB.top, fun i hi => ⟨⟨fun hu => hi.1 (Xmb.used hu), hi.2⟩, ?_⟩,
+        fun i hS hU => ?_, fun i hi hn => KBs.agree i hi hn⟩
     · rintro (rfl | rfl | rfl)
       · exact hi.1 (um0 uq2 dl2)
       · exact hi.1 (um0 uqf dlf)
@@ -2318,12 +2572,16 @@ theorem condIf_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} 
       · rw [hBf]; exact Or.inr ⟨kindByte_frame _ _ (by decide),
           frame_ne_scope X_CONDIF 1 (by decide) (by decide)⟩
       · rw [hB3]; exact Or.inl (kindByte_codeKind _ (by decide))
-  have cy : XCode tc m Fin σ R4.val y := by
-    refine Moves.code (S := fun i => i = c3)
-      ⟨X9, XFin, K7s.top, he2.top_le, fun i hi => ⟨⟨fun hu => hi.1 (XR3.used hu), hi.2⟩,
+  have cb : XCode tc m Fin σ B.val (Semantics.beginCore cs l) := mvb.code htc cB
+  have mvy : Moves m R4 Fin
+      ({ R2 with x := fb m.heap m.x, env := m.env, mode := EXP_COND } : Machine).top.toNat
+      (NewIn { R2 with x := fb m.heap m.x, env := m.env, mode := EXP_COND } R4)
+      (fun i => i = c3) := by
+    refine ⟨X9, XFin, K7s.top, he2.top_le, fun i hi => ⟨⟨fun hu => hi.1 (XR3.used hu), hi.2⟩,
         fun e => hi.1 (by rw [e]; exact ur3)⟩, fun i hS hU => ?_,
-        fun i hi hn => K7s.agree i hi hn⟩ htc hcode9
+        fun i hi hn => K7s.agree i hi hn⟩
     subst hS; rw [hR4_3]; exact Or.inl (kindByte_codeKind _ (by decide))
+  have cy : XCode tc m Fin σ R4.val y := mvy.code htc hcode9
   have hF1 : Fin.heap[c1]! = ⟨codeKind C_CHAIN, M7.val, ref c2, 0, 0⟩ := by
     rw [hgF, ite_eq_right d31.symm, hR4_1]
   have hF2 : Fin.heap[c2]! = ⟨codeKind C_CHAIN, B.val, ref c3, 0, 0⟩ := by
@@ -2361,9 +2619,43 @@ theorem condIf_run {names : Array UInt64} {src : LeanExe.Bytes} {N t0 tc : Nat} 
   have hFm : Fin.mode = EXPANDED := by rw [← eFin]; rfl
   have hFk : Fin.k = m.k := by rw [← eFin]; rfl
   have hFr : room Fin = room R4 := by rw [← eFin]; rfl
-  refine ⟨1, Fin, hone3, XEnd.ok ht0 hs.noSyms XFin hFm hFk ?_ (by rw [hFv]; exact code)⟩
-  have hroom9' : room R2 ≤ room R4 + expCost more := hroom9
-  unfold expCost at hroom7' hroom9'; omega
+  refine ⟨1, Fin, hone3, XEnd.ok ht0 hs.noSyms XFin hFm hFk ?_ (by rw [hFv]; exact code), ?_⟩
+  · have hroom9' : room R2 ≤ room R4 + expCost more := hroom9
+    unfold expCost at hroom7' hroom9'; omega
+  -- the literals: those of the test, of the sequence, and of the later clauses
+  intro e he _
+  simp only [Except.ok.injEq] at he
+  subst he
+  have hfoot : codeFoot Fin.heap Fin.val (.ite x (Semantics.beginCore cs l) y) =
+      codeFoot M7.heap M7.val x ++ chainFoot W'.heap cw (cs ++ [l]) ++
+        codeFoot R4.heap R4.val y := by
+    rw [hFv, codeFoot_ite_ref _ li, hFi]; dsimp only
+    rw [chainFoot_cons_ref _ l1, hF1]; dsimp only
+    rw [chainFoot_cons_ref _ l2, hF2]; dsimp only
+    rw [chainFoot_cons_ref _ l3, hF3]; dsimp only
+    rw [chainFoot_nil, List.append_nil, mvx.foot htc hcode7, mvb.foot htc cB, fBg,
+      mvy.foot htc hcode9, List.append_assoc]
+  have w1 : Within (codeFoot M7.heap M7.val x)
+      (footList m.heap (fa m.heap (fa m.heap m.x)) test) := by
+    rw [← htest.footList_ext n5.ext htc]; exact LitsIn.within (hl1 x hx1 hst7)
+  have w3 : Within (codeFoot R4.heap R4.val y) (footList m.heap (fb m.heap m.x) more) := by
+    rw [← hmore.footList_ext XR2 htc]; exact LitsIn.within (hl2 y hy hst9)
+  have w2 : Within (chainFoot W'.heap cw (cs ++ [l]))
+      (footList m.heap (fa m.heap (fb m.heap (fa m.heap m.x))) sa ++
+        footList m.heap (fb m.heap (fb m.heap (fa m.heap m.x))) sr) := by
+    rw [← hfe]; exact hfW
+  have w2' := w2.mono fun j hj => (footList_parts_sublist m.heap _ sa sr).subset hj
+  have hsubAll : footList m.heap (fa m.heap (fa m.heap m.x)) test ++
+      footList m.heap (fb m.heap (fa m.heap m.x)) (.pair sa sr) ++
+      footList m.heap (fb m.heap m.x) more <+
+      footList m.heap m.x (.pair (.pair test (.pair sa sr)) more) :=
+    ((footList_parts_sublist m.heap (fa m.heap m.x) test _).append (List.Sublist.refl _)).trans
+      (footList_parts_sublist m.heap m.x _ more)
+  have hnd := hsubAll.nodup hs.tree
+  refine Within.litsIn ?_
+  rw [hfoot]
+  exact ((w1.append w2' (List.nodup_append.mp hnd).1).append w3 hnd).mono
+    fun j hj => hsubAll.subset hj
 
 /-! ## The mode `EXP_COND` -/
 
@@ -2387,8 +2679,11 @@ theorem cond_spec {N : Nat} {d : Datum} (IH : XBelow N) (hN : datumSize d = N) :
       simp only [expandCondStep, nil_true hd, ↓reduceIte]
     rw [e] at hone
     rw [expandCond_nil]
-    exact ⟨1, _, hone, xend_const hs UNSPEC (by simp only [expCost, datumCost]; omega)
-      (fun _ _ => rfl)⟩
+    refine ⟨1, _, hone, xend_const hs UNSPEC (by simp only [expCost, datumCost]; omega)
+      (fun _ _ => rfl), fun e he _ => ?_⟩
+    simp only [Except.ok.injEq] at he
+    subst he
+    exact LitsIn.of_nil (codeFoot_const_other _ _ (fun _ h => by cases h))
   by_cases hp : ∃ test seq more, d = .pair (.pair test seq) more
   swap
   · have hp' : ∀ test seq more, d ≠ .pair (.pair test seq) more :=
@@ -2404,7 +2699,7 @@ theorem cond_spec {N : Nat} {d : Datum} (IH : XBelow N) (hN : datumSize d = N) :
     rw [e] at hone
     rw [expandCond_bad h0 hp']
     exact ⟨1, _, hone, XEnd.error hs.t0_pos hs.noSyms X0 M_BADFORM KW_COND (by decide)
-      ⟨rfl, kwCode_cond.symm⟩⟩
+      ⟨rfl, kwCode_cond.symm⟩, fun _ he _ => by cases he⟩
   obtain ⟨test, seq, more, rfl⟩ := hp
   obtain ⟨hcl, hmore, hpl⟩ := pair_words hd
   obtain ⟨htest, hseqw, hpc⟩ := pair_words hcl
@@ -2423,9 +2718,14 @@ theorem cond_spec {N : Nat} {d : Datum} (IH : XBelow N) (hN : datumSize d = N) :
           Bool.false_eq_true, ↓reduceIte]
       rw [e] at hone
       rw [expandCond_else_one]
-      obtain ⟨n, m', hr, he⟩ := else_run (names := names) (src := src) IH hs hseqw (by omega)
-        (by omega) (by simp only [expCost, datumCost]; omega)
-      exact ⟨1 + n, m', hone.trans hr, he⟩
+      have hsub : footList m.heap (fb m.heap (fa m.heap m.x)) seq <+
+          footList m.heap m.x (.pair (.pair (.sym (kw "else")) seq) .nil) :=
+        (footList_cdr_sublist m.heap (fa m.heap m.x) (.sym (kw "else")) seq).trans
+          (footList_car_sublist m.heap m.x _ .nil)
+      obtain ⟨n, m', hr, he, hl⟩ := else_run (names := names) (src := src) IH hs hseqw (by omega)
+        (by omega) (by simp only [expCost, datumCost]; omega) (hsub.nodup hs.tree)
+      exact ⟨1 + n, m', hone.trans hr, he, fun e he' h0 =>
+        ((hl e he' h0).mono fun j hj => hsub.subset hj).litsIn⟩
     · subst hte
       have e : expandCondStep m = syntaxError m M_BADFORM KW_COND := by
         simp only [expandCondStep, hnil, hpl, hpc, Bool.and_self, hke, nil_false hmore hmn,
@@ -2433,7 +2733,7 @@ theorem cond_spec {N : Nat} {d : Datum} (IH : XBelow N) (hN : datumSize d = N) :
       rw [e] at hone
       rw [expandCond_else_more hmn]
       exact ⟨1, _, hone, XEnd.error hs.t0_pos hs.noSyms X0 M_BADFORM KW_COND (by decide)
-        ⟨rfl, kwCode_cond.symm⟩⟩
+        ⟨rfl, kwCode_cond.symm⟩, fun _ he _ => by cases he⟩
   have hke : (keywordOf m.heap (fa m.heap (fa m.heap m.x)) == KW_ELSE) = false := by
     rw [hkt, datumKw_else]; simpa using hte
   by_cases hsn : seq = .nil
@@ -2443,12 +2743,18 @@ theorem cond_spec {N : Nat} {d : Datum} (IH : XBelow N) (hN : datumSize d = N) :
       simp only [expandCondStep, hnil, hpl, hpc, Bool.and_self, hke, nil_true hseqw,
         Bool.false_eq_true, ↓reduceIte]
     rw [e] at hone
-    obtain ⟨n, m', hr, he⟩ := or_run (names := names) (src := src) IH hs F_COND (by decide) htest
-      hmore (by omega) (by omega) (by omega) (by omega) (by simp only [expCost, datumCost]; omega)
+    have hsub : footList m.heap (fa m.heap (fa m.heap m.x)) test ++
+        footList m.heap (fb m.heap m.x) more <+
+          footList m.heap m.x (.pair (.pair test .nil) more) :=
+      ((footList_car_sublist m.heap (fa m.heap m.x) test .nil).append (List.Sublist.refl _)).trans
+        (footList_parts_sublist m.heap m.x _ more)
+    obtain ⟨n, m', hr, he, hl⟩ := or_run (names := names) (src := src) IH hs F_COND (by decide)
+      htest hmore (by omega) (by omega) (by omega) (by omega)
+      (by simp only [expCost, datumCost]; omega) (hsub.nodup hs.tree)
     refine ⟨1 + n, m', hone.trans hr, ?_⟩
     have hf : flagRes F_COND more = expandCond more := by simp [flagRes, F_COND, F_AND]
     rw [expandCond_test_nil hte, ← hf]
-    exact he
+    exact ⟨he, fun e he' h0 => ((hl e he' h0).mono fun j hj => hsub.subset hj).litsIn⟩
   by_cases ha : ∃ r, seq = .pair (.sym (kw "=>")) r
   · have hat : (isPair m.heap (fb m.heap (fa m.heap m.x)) &&
         keywordOf m.heap (fa m.heap (fb m.heap (fa m.heap m.x))) == KW_ARROW) = true :=
@@ -2460,7 +2766,7 @@ theorem cond_spec {N : Nat} {d : Datum} (IH : XBelow N) (hN : datumSize d = N) :
     obtain ⟨r, rfl⟩ := ha
     rw [expandCond_arrow hte]
     exact ⟨1, _, hone, XEnd.error hs.t0_pos hs.noSyms X0 M_UNSUPPORTED KW_ARROW (by decide)
-      ⟨rfl, kwCode_arrow.symm⟩⟩
+      ⟨rfl, kwCode_arrow.symm⟩, fun _ he _ => by cases he⟩
   have hat : (isPair m.heap (fb m.heap (fa m.heap m.x)) &&
       keywordOf m.heap (fa m.heap (fb m.heap (fa m.heap m.x))) == KW_ARROW) = false := by
     rw [Bool.eq_false_iff]; exact fun h => ha ((arrow_test hseqw).mp h)
@@ -2469,9 +2775,9 @@ theorem cond_spec {N : Nat} {d : Datum} (IH : XBelow N) (hN : datumSize d = N) :
       nil_false hseqw hsn, hat, Bool.false_eq_true, ↓reduceIte]
   rw [e] at hone
   rw [expandCond_if hte hsn (fun r e => ha ⟨r, e⟩)]
-  obtain ⟨n, m', hr, he⟩ := condIf_run (names := names) (src := src) IH hs hd
+  obtain ⟨n, m', hr, he, hl⟩ := condIf_run (names := names) (src := src) IH hs hd
     (by simp only [datumSize]; omega) hsn
-  exact ⟨1 + n, m', hone.trans hr, he⟩
+  exact ⟨1 + n, m', hone.trans hr, he, hl⟩
 
 end XCond
 
@@ -2529,7 +2835,7 @@ theorem formSpec_cond : FormSpec (kw "cond") := by
       | _ => exact (Option.some.inj hr).symm
     subst hres
     exact ⟨1, _, hone, XEnd.error hs.t0_pos hs.noSyms (xext_loc (XExt.refl hs.inv hs.live) l)
-      M_BADFORM KW_COND (by decide) ⟨rfl, kwCode_cond.symm⟩⟩
+      M_BADFORM KW_COND (by decide) ⟨rfl, kwCode_cond.symm⟩, fun _ he _ => by cases he⟩
 
 
 end Demos.Scheme.Refinement

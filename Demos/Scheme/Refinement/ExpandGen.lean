@@ -1,6 +1,6 @@
 module
 
-public import Demos.Scheme.Refinement.ExpandBase
+public import Demos.Scheme.Refinement.CodeFootLemmas
 
 @[expose] public section
 
@@ -56,6 +56,7 @@ structure XStart (t0 tc : Nat) (m : Machine) (d : Datum) (σ : List Var) : Prop 
   scope : ScopeRep m.heap m.top.toNat m.env σ
   len : σ.length + datumSize d < 2 ^ 24
   depth : m.mode = EXP_QQ → m.nargs.toNat + datumSize d < 2 ^ 32
+  tree : (footList m.heap m.x d).Nodup
 
 /-- The slots in use in `m'` that are not slots in use in `m` with the same kind word are plain:
 those that the steps from `m` to `m'` allocated or whose kind they changed. -/
@@ -82,11 +83,13 @@ structure XEnd (t0 tc : Nat) (m m' : Machine) (σ : List Var) (cost : Nat)
       (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
       SynErr m'.heap m'.top.toNat m'.status m'.detail err)
 
-/-- The generalized statement for one datum. -/
+/-- The generalized statement for one datum, with the literals of the code on disjoint slots of the
+datum's representation. -/
 def XSpec (d : Datum) : Prop :=
   ∀ (names : Array UInt64) (src : LeanExe.Bytes) (t0 tc : Nat) (m : Machine) (σ : List Var)
     (r : Except SyntaxError Expr), XStart t0 tc m d σ → modeResult m.mode m.nargs d = some r →
-    ∃ n m', ReachOff names src n m m' ∧ XEnd t0 tc m m' σ (expCost d) r
+    ∃ n m', ReachOff names src n m m' ∧ XEnd t0 tc m m' σ (expCost d) r ∧
+      ∀ e, r = .ok e → m'.status = 0 → LitsIn m'.heap m'.val e (FootIn m.heap m.x d)
 
 /-- The statement for every datum smaller than `N`, the hypothesis of the induction. -/
 def XBelow (N : Nat) : Prop := ∀ d, datumSize d < N → XSpec d
@@ -106,7 +109,7 @@ theorem xspec_all (hstep : ∀ N d, XBelow N → datumSize d = N → XSpec d) : 
 theorem XStart.of_expStart {t0 : Nat} {m : Machine} {d : Datum} {σ : List Var}
     (hs : ExpStart t0 m d σ) : XStart t0 m.top.toNat m d σ :=
   ⟨hs.inv, hs.live, hs.t0_pos, hs.t0_le, le_rfl, hs.noSyms, hs.syms, .dat hs.data,
-    fun _ => hs.data, hs.scope, hs.len, hs.depth⟩
+    fun _ => hs.data, hs.scope, hs.len, hs.depth, hs.tree⟩
 
 theorem XEnd.toExpEnd {t0 : Nat} {m m' : Machine} {σ : List Var} {cost : Nat}
     {r : Except SyntaxError Expr} (he : XEnd t0 m.top.toNat m m' σ cost r) :
@@ -119,8 +122,8 @@ theorem XEnd.toExpEnd {t0 : Nat} {m m' : Machine} {σ : List Var} {cost : Nat}
 
 theorem expanderSpec_of (h : ∀ d, XSpec d) : ExpanderSpec := by
   intro names src t0 d m σ r hs hr
-  obtain ⟨n, m', hrun, he⟩ := h d names src t0 m.top.toNat m σ r (XStart.of_expStart hs) hr
-  exact ⟨n, m', hrun, he.toExpEnd⟩
+  obtain ⟨n, m', hrun, he, hl⟩ := h d names src t0 m.top.toNat m σ r (XStart.of_expStart hs) hr
+  exact ⟨n, m', hrun, he.toExpEnd, hl⟩
 
 /-! ## Registers -/
 
@@ -343,14 +346,91 @@ theorem SymsUnique.ext {m M : Machine} (hu : SymsUnique m.heap m.top.toNat) (hx 
     SymsUnique M.heap M.top.toNat :=
   fun i j s hi hj => hu i j s (hi.back hx) (hj.back hx)
 
-/-- The start of a subexpansion from a machine that extends the owner's start. -/
+/-- The start of a subexpansion from a machine that extends the owner's start, for a datum whose
+representation has no repeats. -/
+theorem XStart.subNodup {t0 tc : Nat} {m M : Machine} {d d' : Datum} {σ σ' : List Var}
+    (hs : XStart t0 tc m d σ) (hx : XExt m M) (hdat : MixRep M.heap tc M.top.toNat M.x d')
+    (hdatum : M.mode ≠ EXP_QQ → DatumRep M.heap tc M.x d')
+    (hsc : ScopeRep M.heap M.top.toNat M.env σ') (hlen : σ'.length + datumSize d' < 2 ^ 24)
+    (hdepth : M.mode = EXP_QQ → M.nargs.toNat + datumSize d' < 2 ^ 32)
+    (htree : (footList M.heap M.x d').Nodup) : XStart t0 tc M d' σ' :=
+  ⟨hx.inv, hx.live, hs.t0_pos, hs.t0_le, le_trans hs.tc_le hx.top, hx.noSyms hs.t0_pos hs.noSyms,
+    hs.syms.ext hx, hdat, hdatum, hsc, hlen, hdepth, htree⟩
+
+/-- The start of a subexpansion from a machine that extends the owner's start, for a datum whose
+representation is a sublist of the owner's datum's. -/
 theorem XStart.sub {t0 tc : Nat} {m M : Machine} {d d' : Datum} {σ σ' : List Var}
     (hs : XStart t0 tc m d σ) (hx : XExt m M) (hdat : MixRep M.heap tc M.top.toNat M.x d')
     (hdatum : M.mode ≠ EXP_QQ → DatumRep M.heap tc M.x d')
     (hsc : ScopeRep M.heap M.top.toNat M.env σ') (hlen : σ'.length + datumSize d' < 2 ^ 24)
-    (hdepth : M.mode = EXP_QQ → M.nargs.toNat + datumSize d' < 2 ^ 32) : XStart t0 tc M d' σ' :=
-  ⟨hx.inv, hx.live, hs.t0_pos, hs.t0_le, le_trans hs.tc_le hx.top, hx.noSyms hs.t0_pos hs.noSyms,
-    hs.syms.ext hx, hdat, hdatum, hsc, hlen, hdepth⟩
+    (hdepth : M.mode = EXP_QQ → M.nargs.toNat + datumSize d' < 2 ^ 32)
+    (htree : List.Sublist (footList M.heap M.x d') (footList m.heap m.x d)) : XStart t0 tc M d' σ' :=
+  hs.subNodup hx hdat hdatum hsc hlen hdepth (htree.nodup hs.tree)
+
+/-! ## Footprints after later steps -/
+
+/-- The slots of the representation of a datum or of a list of pairs are slots in use below `t`. -/
+theorem MixRep.foot_used {h : Array Slot} {tc t : Nat} (htc : tc ≤ t) {w : UInt64} {d : Datum}
+    (hd : MixRep h tc t w d) : ∀ j ∈ footList h w d, Used h t j := by
+  induction hd with
+  | dat hd => exact fun j hj => (hd.foot_used j hj).1.mono htc
+  | @pair w i n a d ho hk ha _ ih =>
+    intro j hj
+    obtain ⟨hw, h1, h2, hi⟩ := ho
+    subst hw
+    rw [footList_pair_ref _ (by omega)] at hj
+    rcases List.mem_cons.mp hj with e | hj
+    · rw [e]; exact ⟨h1, h2, by rw [hk, kindByte_mkKind (by decide) (by decide)]; decide⟩
+    · rcases List.mem_append.mp hj with hj | hj
+      · exact (ha.foot_used j hj).1.mono htc
+      · exact ih j hj
+
+/-- The footprint of a datum or of a list of pairs in an arena that keeps the footprint's slots. -/
+theorem MixRep.footList_congr {h h' : Array Slot} {tc t : Nat} {w : UInt64} {d : Datum}
+    (hd : MixRep h tc t w d) (hag : ∀ j ∈ footList h w d, h'[j]! = h[j]!) :
+    footList h' w d = footList h w d := by
+  induction hd with
+  | dat hd => exact hd.footList_congr hag
+  | @pair w i n a d ho hk ha _ ih =>
+    obtain ⟨hw, _, _, hi⟩ := ho
+    subst hw
+    rw [footList_pair_ref _ (by omega)] at hag
+    rw [footList_pair_ref _ (by omega), footList_pair_ref _ (by omega), hag i List.mem_cons_self,
+      ha.footList_congr fun j hj => hag j (List.mem_cons_of_mem _ (List.mem_append_left _ hj)),
+      ih fun j hj => hag j (List.mem_cons_of_mem _ (List.mem_append_right _ hj))]
+
+/-- The footprint of a datum below `tc` after steps that extend `m`. -/
+theorem DatumRep.footList_ext {tc : Nat} {m M : Machine} (hx : XExt m M) (htc : tc ≤ m.top.toNat)
+    {w : UInt64} {d : Datum} (hd : DatumRep m.heap tc w d) : footList M.heap w d = footList m.heap w d :=
+  hd.footList_congr fun j hj => hx.agree j (((hd.foot_used j hj).1).mono htc)
+
+/-- The footprint of a datum or of a list of pairs after steps that extend `m`. -/
+theorem MixRep.footList_ext {tc : Nat} {m M : Machine} (hx : XExt m M) (htc : tc ≤ m.top.toNat)
+    {w : UInt64} {d : Datum} (hd : MixRep m.heap tc m.top.toNat w d) :
+    footList M.heap w d = footList m.heap w d :=
+  hd.footList_congr fun j hj => hx.agree j (hd.foot_used htc j hj)
+
+/-- The footprint of the datum of a start after steps that extend it. -/
+theorem XStart.footList_ext {t0 tc : Nat} {m M : Machine} {d : Datum} {σ : List Var}
+    (hs : XStart t0 tc m d σ) (hx : XExt m M) : footList M.heap m.x d = footList m.heap m.x d :=
+  hs.data.footList_ext hx hs.tc_le
+
+/-- The literals' footprint of code whose nodes are in use, after steps that extend the arena. -/
+theorem CodeRep.codeFoot_ext {tc t : Nat} {m M : Machine} {N : Nat → Prop} (hx : XExt m M)
+    (hN : ∀ i, N i → Used m.heap m.top.toNat i) (htc : tc ≤ m.top.toNat) {σ : List Var}
+    {w : UInt64} {e : Expr} (hc : CodeRep m.heap t N (ExpConst m.heap tc) σ w e) :
+    codeFoot M.heap w e = codeFoot m.heap w e :=
+  hc.codeFoot_same (fun i _ hi _ => hx.agree i (hN i hi))
+    (DataSame.of_agree fun i hi => hx.agree i (hi.mono htc))
+
+/-- The literals' footprint of a chain whose nodes are in use, after steps that extend the
+arena. -/
+theorem ChainRep.chainFoot_ext {tc t : Nat} {m M : Machine} {N : Nat → Prop} (hx : XExt m M)
+    (hN : ∀ i, N i → Used m.heap m.top.toNat i) (htc : tc ≤ m.top.toNat) {σ : List Var}
+    {w : UInt64} {es : List Expr} (hc : ChainRep m.heap t N (ExpConst m.heap tc) σ w es) :
+    chainFoot M.heap w es = chainFoot m.heap w es :=
+  hc.chainFoot_same (fun i _ hi _ => hx.agree i (hN i hi))
+    (DataSame.of_agree fun i hi => hx.agree i (hi.mono htc))
 
 /-! ## Constants and code after later writes -/
 
@@ -515,6 +595,30 @@ theorem XEnd.bind {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc : Nat} {m 
   · refine ⟨0, M', .refl _, he.inv, hx.regs.trans he.regs, le_trans hx.top he.top_le,
       he.noSyms, hx.plain_trans he.plain, Or.inr (Or.inr ⟨err, herr err hr, hst, fun i hi => ?_,
         hsyn⟩)⟩
+    rw [hag i (hx.used hi), hx.agree i hi]
+
+/-- `XEnd.bind` with a clause `Q` of the owner's end that holds of every end whose status is not
+0, such as the literals' clause of `XSpec`. -/
+theorem XEnd.bindWith {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc : Nat}
+    {m M M' : Machine} {σ σ' : List Var} {c cost : Nat} {r R : Except SyntaxError Expr}
+    {Q : Machine → Prop} (hx : XExt m M) (he : XEnd t0 tc M M' σ' c r)
+    (hc : room m + c ≤ room M + cost) (herr : ∀ err, r = .error err → R = .error err)
+    (hQ : M'.status ≠ 0 → Q M')
+    (hok : ∀ e, r = .ok e → M'.status = 0 → M'.mode = EXPANDED → M'.k = M.k → XExt m M' →
+      (∀ i, Used M.heap M.top.toNat i → M'.heap[i]! = M.heap[i]!) → room M ≤ room M' + c →
+      CodeRep M'.heap M.top.toNat (NewIn M M') (ExpConst M'.heap tc) σ' M'.val e →
+      ∃ n m'', ReachOff names src n M' m'' ∧ XEnd t0 tc m m'' σ cost R ∧ Q m'') :
+    ∃ n m'', ReachOff names src n M' m'' ∧ XEnd t0 tc m m'' σ cost R ∧ Q m'' := by
+  rcases he.out with ⟨hst, hlt⟩ | ⟨e, hr, hst, hmode, hk, hroom, hag, hkinds, hcode⟩ |
+      ⟨err, hr, hst, hag, hsyn⟩
+  · exact ⟨0, M', .refl _, ⟨he.inv, hx.regs.trans he.regs, le_trans hx.top he.top_le,
+      he.noSyms, hx.plain_trans he.plain, Or.inl ⟨hst, by omega⟩⟩,
+      hQ (by rw [hst]; decide)⟩
+  · exact hok e hr hst hmode hk
+      (hx.trans ⟨he.inv, hst, he.top_le, hag, hkinds, he.regs⟩) hag hroom hcode
+  · refine ⟨0, M', .refl _, ⟨he.inv, hx.regs.trans he.regs, le_trans hx.top he.top_le,
+      he.noSyms, hx.plain_trans he.plain, Or.inr (Or.inr ⟨err, herr err hr, hst, fun i hi => ?_,
+        hsyn⟩)⟩, hQ hst⟩
     rw [hag i (hx.used hi), hx.agree i hi]
 
 /-- The end of an expansion whose last step returns the code `v` above the start's frames. -/

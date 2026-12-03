@@ -42,12 +42,12 @@ theorem countOf_frame (sub n : UInt64) (hs : sub < 65536 := by decide)
 /-- The walk at the expansion of an element `a` before the elements `rest`: the frame `X_LIST`
 at slot `f` with the owner's frame `K` below it, and the current cell `c`, both allocated since the
 owner's start. -/
-structure WalkAt (tc : Nat) (m0 W : Machine) (f c : Nat) (K wrest : UInt64) (a rest : Datum)
+structure WalkAt (tc : Nat) (m0 W : Machine) (f c : Nat) (K wrest : UInt64) (a r : Datum)
     (σ : List Var) : Prop where
   ext : XExt m0 W
   mode : W.mode = EXPAND
   x : DatumRep W.heap tc W.x a
-  rest : DatumRep W.heap tc wrest rest
+  rest : DatumRep W.heap tc wrest r
   scope : ScopeRep W.heap W.top.toNat W.env σ
   k : W.k = ref f
   frame : W.heap[f]! = ⟨mkKind K_FRAME X_LIST 0, K, wrest, ref c, W.env⟩
@@ -56,12 +56,15 @@ structure WalkAt (tc : Nat) (m0 W : Machine) (f c : Nat) (K wrest : UInt64) (a r
   f_new : NewIn m0 W f
   c_new : NewIn m0 W c
   fc : f ≠ c
+  tree : (footList W.heap W.x a ++ footList W.heap wrest r).Nodup
 
 /-- The end of a walk: out of space, the first error, or the token of the list's end returned to
 the owner's frame `K` with the chain of the codes from the cell `c`, every other slot in use at the
-walk's start unchanged but the frame `f`. -/
+walk's start unchanged but the frame `f`, and the literals of the chain on disjoint slots of the
+representations of the walk's elements, the element `a` at `W.x` and the rest `rest` at `wrest`. -/
 structure WEnd (t0 tc : Nat) (m0 W W' : Machine) (f c : Nat) (K : UInt64) (σ : List Var)
-    (cost : Nat) (r : Except SyntaxError (List Expr × Bool)) : Prop where
+    (cost : Nat) (r : Except SyntaxError (List Expr × Bool)) (wrest : UInt64) (a rest : Datum) :
+    Prop where
   inv : Inv W'
   regs : ExpRegs m0 W'
   top_le : m0.top.toNat ≤ W'.top.toNat
@@ -72,7 +75,9 @@ structure WEnd (t0 tc : Nat) (m0 W W' : Machine) (f c : Nat) (K : UInt64) (σ : 
       W'.val = (if p then LISTDONE else LISTIMPROPER) ∧ W.top.toNat ≤ W'.top.toNat ∧
       room W ≤ room W' + cost ∧
       (∀ i, Used W.heap W.top.toNat i → i ≠ c → i ≠ f → W'.heap[i]! = W.heap[i]!) ∧
-      ChainRep W'.heap m0.top.toNat (NewIn m0 W') (ExpConst W'.heap tc) σ (ref c) es) ∨
+      ChainRep W'.heap m0.top.toNat (NewIn m0 W') (ExpConst W'.heap tc) σ (ref c) es ∧
+      (chainFoot W'.heap (ref c) es).Nodup ∧
+      ∀ j ∈ chainFoot W'.heap (ref c) es, j ∈ footList W.heap W.x a ++ footList W.heap wrest rest) ∨
     (∃ err, r = .error err ∧ W'.status ≠ 0 ∧
       (∀ i, Used m0.heap m0.top.toNat i → W'.heap[i]! = m0.heap[i]!) ∧
       SynErr W'.heap W'.top.toNat W'.status W'.detail err)
@@ -285,6 +290,7 @@ def WalkSpec (names : Array UInt64) (src : LeanExe.Bytes) (t0 tc N : Nat) (m0 : 
     WalkAt tc m0 W f c K wrest a rest σ →
     ∃ n W', ReachOff names src n W W' ∧
       WEnd t0 tc m0 W W' f c K σ (32 * (datumCost a + datumCost rest)) (expandList (.pair a rest))
+        wrest a rest
 
 theorem modeResult_expand {m : Machine} (hm : m.mode = EXPAND) (d : Datum) :
     modeResult m.mode m.nargs d = some (Demos.Scheme.Semantics.expand d) := by
@@ -316,16 +322,18 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     (hw : WalkAt tc m0 W f c K wrest a rest σ)
     (hrec : ∀ b r, rest = .pair b r → WalkSpec names src t0 tc N m0 r) :
     ∃ n W', ReachOff names src n W W' ∧
-      WEnd t0 tc m0 W W' f c K σ (32 * (datumCost a + datumCost rest)) (expandList (.pair a rest)) := by
+      WEnd t0 tc m0 W W' f c K σ (32 * (datumCost a + datumCost rest)) (expandList (.pair a rest))
+        wrest a rest := by
   have hx := hw.ext
   have hW := hx.inv
   have ht0 := hs0.t0_pos
   have htc := hs0.tc_le
   have hdc := datumCost_pos rest
   have hxt := hx.top
-  have hstart : XStart t0 tc W a σ := hs0.sub hx (.dat hw.x) (fun _ => hw.x) hw.scope
+  have hstart : XStart t0 tc W a σ := hs0.subNodup hx (.dat hw.x) (fun _ => hw.x) hw.scope
     (by simp only [datumSize] at hlen; omega) (fun h => absurd (hw.mode.symm.trans h) (by decide))
-  obtain ⟨n1, W1, hr1, he1⟩ := IH a (by simp only [datumSize] at hN; omega) names src t0 tc W σ _
+    (List.nodup_append.mp hw.tree).1
+  obtain ⟨n1, W1, hr1, he1, hl1⟩ := IH a (by simp only [datumSize] at hN; omega) names src t0 tc W σ _
     hstart (modeResult_expand hw.mode a)
   have htle := he1.top_le
   rcases he1.out with ⟨hst, hlt⟩ | ⟨e, hea, hst, hmode, hk1, hroom1, hag1, hkinds1, hcode⟩ |
@@ -395,6 +403,18 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
       rw [hag' i hi.2 (hnew i hi).1 (hnew i hi).2]; exact hi.2.2.2
     · have hcf := hdata (H := W1.heap) (i := i) rfl rfl hk
       exact hag' i (hi.mono (by omega)) hcf.1 hcf.2
+  -- the literals of the code of `a` in a later arena
+  have hl : LitsIn W1.heap W1.val e (FootIn W.heap W.x a) := hl1 e hea hst
+  have hfoot' : ∀ W' : Machine,
+      (∀ i, Used W1.heap W1.top.toNat i → i ≠ c → i ≠ f → W'.heap[i]! = W1.heap[i]!) →
+      codeFoot W'.heap W1.val e = codeFoot W1.heap W1.val e := by
+    intro W' hag'
+    have hnew : ∀ i, NewIn W W1 i → i ≠ c ∧ i ≠ f := fun i hi =>
+      ⟨fun e => hi.1 (e ▸ hcW), fun e => hi.1 (e ▸ hfW)⟩
+    refine hcode.codeFoot_same (fun i _ hi _ => hag' i hi.2 (hnew i hi).1 (hnew i hi).2)
+      (fun i hi hk => ?_)
+    have hcf := hdata (H := W1.heap) (i := i) rfl rfl hk
+    exact hag' i (hi.mono (by omega)) hcf.1 hcf.2
   have hcx : XExt m0 (cellSet W1 c) :=
     hx1.cellSet hcn1 (by rw [hc1, hw.cell]; exact NewKind.code _)
   have hS : (cellSet W1 c).heap[c]! = ⟨(W.heap[c]!).kind, W1.val, NONE, (W.heap[c]!).c,
@@ -406,7 +426,7 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
   have hend : ∀ (p : Bool), expandList (.pair a rest) = .ok ([e], p) →
       listNext W1 = listEnd (cellSet W1 c) K (if p then LISTDONE else LISTIMPROPER) →
       ∃ n W', ReachOff names src n W W' ∧ WEnd t0 tc m0 W W' f c K σ
-        (32 * (datumCost a + datumCost rest)) (expandList (.pair a rest)) := by
+        (32 * (datumCost a + datumCost rest)) (expandList (.pair a rest)) wrest a rest := by
     intro p hres hln
     rw [hln] at hreach1
     have X' : XExt m0 (listEnd (cellSet W1 c) K (if p then LISTDONE else LISTIMPROPER)) :=
@@ -416,7 +436,7 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
         show kindByte ((cellSet W1 c).heap[c]!).kind = _
         rw [hS, hc1])
     refine ⟨n1 + 1, _, hreach1, X'.inv, X'.regs, X'.top, X'.noSyms ht0 hs0.noSyms, X'.plain,
-      Or.inr (Or.inl ⟨[e], p, hres, X', rfl, rfl, rfl, htle, ?_, ?_, ?_⟩)⟩
+      Or.inr (Or.inl ⟨[e], p, hres, X', rfl, rfl, rfl, htle, ?_, ?_, ?_, ?_, ?_⟩)⟩
     · show room W ≤ room (cellSet W1 c) + _
       have : room (cellSet W1 c) = room W1 := rfl
       unfold expCost at hroom1; omega
@@ -429,6 +449,14 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
       show CodeRep _ _ _ _ _ ((cellSet W1 c).heap[c]!).a _
       rw [hS]
       exact hcode' _ X' (fun i _ hic _ => hS' i hic) le_rfl
+    · show (chainFoot (cellSet W1 c).heap (ref c) [e]).Nodup
+      simp only [chainFoot_cons_ref _ hc61, hS, chainFoot_nil, List.append_nil]
+      rw [hfoot' _ fun i _ hic _ => hS' i hic]
+      exact hl.1
+    · show ∀ x ∈ chainFoot (cellSet W1 c).heap (ref c) [e], _
+      simp only [chainFoot_cons_ref _ hc61, hS, chainFoot_nil, List.append_nil]
+      rw [hfoot' _ fun i _ hic _ => hS' i hic]
+      exact fun x hx => List.mem_append_left _ (hl.2 x hx)
   by_cases hnil : rest = .nil
   · subst hnil
     have hw0 : wrest = NILV := hw.rest.eq_nil.mpr rfl
@@ -465,16 +493,28 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
         exact (hw.scope.same (hds _ le_rfl)).keep (Keep.refl (fun _ => none) _ _) (by omega)
       have hfT : f ≠ Fresh W1 0 := fun e => hTn (e ▸ hfn1.2)
       have hcT : c ≠ Fresh W1 0 := fun e => hTn (e ▸ hcn1.2)
+      have hfb : footList W2.heap W2.x b = footList W.heap (W.heap[j]!).a b := by
+        rw [hx2x, hj1]; exact hdb.footList_same (hds _ (by omega))
+      have hfr : footList W2.heap (W1.heap[j]!).b r = footList W.heap (W.heap[j]!).b r := by
+        rw [hj1]; exact hdr.footList_same (hds _ (by omega))
+      have hpair : footList W.heap wrest (.pair b r) =
+          j :: (footList W.heap (W.heap[j]!).a b ++ footList W.heap (W.heap[j]!).b r) := by
+        rw [hoj.1, footList_pair_ref _ (by have := hoj.2.2.2; omega)]
+      have htree := hw.tree
+      rw [hpair] at htree
       have hw2 : WalkAt tc m0 W2 f (Fresh W1 0) K (W1.heap[j]!).b b r σ :=
         ⟨hx2, hmode2, by rw [hx2x, hj1]; exact hdb.same (hds _ (by omega)),
           by rw [hj1]; exact hdr.same (hds _ (by omega)), hsc2, hk2, by rw [hf2, henv2],
-          by rw [hT2h], by rw [hT2h], hfn1.mono htop2 (by rw [hf2, hf1]), hT2, hfT⟩
+          by rw [hT2h], by rw [hT2h], hfn1.mono htop2 (by rw [hf2, hf1]), hT2, hfT, by
+            rw [hfb, hfr]
+            exact ((List.sublist_cons_self _ _).trans (List.sublist_append_right _ _)).nodup htree⟩
       obtain ⟨n2, W', hr2, hwe⟩ := hrec b r rfl b W2 f (Fresh W1 0) K (W1.heap[j]!).b σ
         (by simp only [datumSize] at hN ⊢; omega) (by simp only [datumSize] at hlen ⊢; omega) hw2
       refine ⟨n1 + 1 + n2, W', hreach1.trans hr2, hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms,
         hwe.plain, ?_⟩
       rcases hwe.out with ⟨hst', hlt'⟩ |
-          ⟨es, p, hres, hx', hm', hk', hv', htop', hroom', hun', hch'⟩ | ⟨err, hres, hst', hag', hsyn'⟩
+          ⟨es, p, hres, hx', hm', hk', hv', htop', hroom', hun', hch', hnd', hsub'⟩ |
+          ⟨err, hres, hst', hag', hsyn'⟩
       · refine Or.inl ⟨hst', ?_⟩
         rw [hroom2] at hlt'; unfold expCost at hroom1; simp only [datumCost]; omega
       · have hU2 : ∀ i, Used W1.heap W1.top.toNat i → i ≠ c → i ≠ f →
@@ -487,7 +527,8 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
           obtain ⟨hu2, hiT⟩ := hU2 i hi hic hif
           rw [hun' i hu2 hiT hif, hoth2 i hif hic hiT]
         refine Or.inr (Or.inl ⟨e :: es, p, expandList_cons hea hres, hx', hm', hk', hv',
-          by omega, ?_, fun i hi hic hif => by rw [hun1 i (hx1W.used hi) hic hif, hag1 i hi], ?_⟩)
+          by omega, ?_, fun i hi hic hif => by rw [hun1 i (hx1W.used hi) hic hif, hag1 i hi], ?_,
+          ?_, ?_⟩)
         · rw [hroom2] at hroom'; unfold expCost at hroom1; simp only [datumCost]; omega
         · have hcU2 : Used W2.heap W2.top.toNat c :=
             ⟨hcn1.2.1, by have := hcn1.2.2.1; omega, by
@@ -499,6 +540,27 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
             (by rw [hWc, hc2]; exact hch')
           rw [hWc, hc2]
           exact hcode' W' hx' hun1 (by omega)
+        · have hcU2 : Used W2.heap W2.top.toNat c :=
+            ⟨hcn1.2.1, by have := hcn1.2.2.1; omega, by
+              rw [hc2]; exact (NewKind.code C_CHAIN).ne_zero⟩
+          have hWc : W'.heap[c]! = W2.heap[c]! := hun' c hcU2 hcT (Ne.symm hw.fc)
+          simp only [chainFoot_cons_ref _ hc61, hWc, hc2]
+          rw [hfoot' W' hun1]
+          exact nodup_append_of_parts hl.1 hnd' (fun x hx => hl.2 x hx)
+            (fun x hx => by have := hsub' x hx; rwa [hfb, hfr] at this)
+            ((List.Sublist.append (List.Sublist.refl _) (List.sublist_cons_self _ _)).nodup htree)
+        · have hcU2 : Used W2.heap W2.top.toNat c :=
+            ⟨hcn1.2.1, by have := hcn1.2.2.1; omega, by
+              rw [hc2]; exact (NewKind.code C_CHAIN).ne_zero⟩
+          have hWc : W'.heap[c]! = W2.heap[c]! := hun' c hcU2 hcT (Ne.symm hw.fc)
+          simp only [chainFoot_cons_ref _ hc61, hWc, hc2]
+          rw [hfoot' W' hun1, hpair]
+          intro x hx
+          rcases List.mem_append.mp hx with hx | hx
+          · exact List.mem_append_left _ (hl.2 x hx)
+          · have := hsub' x hx
+            rw [hfb, hfr] at this
+            exact List.mem_append_right _ (List.mem_cons_of_mem _ this)
       · exact Or.inr (Or.inr ⟨err, expandList_error hea hres, hst', hag', hsyn'⟩)
     · have hsp0 : Spent t0 m0 (node (cellSet W1 c) C_CHAIN 0 NONE 0) :=
         Spent.of_full hcx ht0 hs0.noSyms (by show room W1 = 0; omega) _ _ _ _ _
@@ -513,10 +575,16 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
       rw [beq_eq_false_iff_ne]; intro h; exact hnil (hw.rest.eq_nil.mp h)
     have hnp : isPair (cellSet W1 c).heap wrest = false := by
       rw [isPair_datum hrest1]
-      cases rest <;> simp_all [datumKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR]
+      cases rest with
+      | nil => exact absurd rfl hnil
+      | pair b r => exact absurd ⟨b, r, rfl⟩ hpr
+      | _ => simp [datumKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR]
     have hres : expandList (.pair a rest) = .ok ([e], false) := by
       refine expandList_cons hea ?_
-      cases rest <;> simp_all [expandList]
+      cases rest with
+      | nil => exact absurd rfl hnil
+      | pair b r => exact absurd ⟨b, r, rfl⟩ hpr
+      | _ => rfl
     refine hend false hres ?_
     rw [listNext_eq hk1' hf1 hw.fc hf61 hc61 hcsz, hne, hnp]; rfl
 
