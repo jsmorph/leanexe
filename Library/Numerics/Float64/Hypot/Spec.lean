@@ -6,8 +6,8 @@ public import LeanExe.ProofKit.F64SignedRounding
 
 /-!
 The specification of `hypot` against Mathlib's reals and the value of a binary64 word,
-independent of the program.  C17 7.12.7.3 defines `hypot x y` as `√(x² + y²)` without undue
-overflow or underflow, and Annex F (F.10.4.3) gives `+∞` for an infinite operand, even with a NaN
+independent of the program.  C17 7.12.7.3 defines `hypot x y` as `√(x² + y²)` free of spurious
+overflow and underflow, and Annex F (F.10.4.3) gives `+∞` for an infinite operand, even with a NaN
 other operand, and makes `hypot x (±0)` equal to `fabs x`.  The accuracy is one representable step
 from the nearest-even rounding of `Real.sqrt (x² + y²)`, `F64SignedRounding.WithinSteps 1`, for
 all finite `x` and `y`.  The result is positive whenever that rounding is nonzero and finite
