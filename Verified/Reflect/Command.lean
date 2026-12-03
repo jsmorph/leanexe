@@ -493,7 +493,6 @@ meta def reflectProgramFunction (base name : Name) (state : ProgramReflection) :
 
 structure MaterializedProgram where
   base : Name
-  pureHasLiterals : Bool
 
 meta def materializeProgram (base : Name) (state : ProgramReflection)
     (poolOverride? : Option Lean.Expr := none) (minPages : Nat := 16)
@@ -545,9 +544,7 @@ meta def materializeProgram (base : Name) (state : ProgramReflection)
   addDefinition (base ++ `module) (Lean.mkConst ``Wasm.Module) <| match exports? with
     | none => compiled
     | some names => mkApp2 (Lean.mkConst ``selectExports) names compiled
-  let literals ← mkAppM ``Prog.literals #[prog]
-  let empty := listExpr (mkApp (mkConst ``List [.zero]) (mkConst ``UInt8)) []
-  return { base, pureHasLiterals := !(← isDefEq literals empty) }
+  return { base }
 
 /-- The names under which `Verified.compileWith` exports the runtime's functions, globals, and
 memory, which no exported definition may take. -/
@@ -661,13 +658,18 @@ meta def elabVerifiedCompile : CommandElab
     let mut state : ProgramReflection := {}
     for name in names do
       state ← liftTermElabM (reflectProgramFunction base name state)
-    let materialized ← liftTermElabM
+    discard <| liftTermElabM
       (materializeProgram base state (minPages := minPages) (exports? := names?))
     let reflected := state.out
     let wraps := state.wraps
     let tableNames := state.tableNames
     let funsVal := state.funs
-    let hasLiterals := materialized.pureHasLiterals
+    let pool ← try liftTermElabM (evalPool (base ++ `literalPool)) catch e =>
+      throwError "verified_compile: cannot evaluate the literal pool: {e.toMessageData}"
+    -- The pool's values are the program's nonempty byte literals without repetitions, so compiled
+    -- code decides whether the program has any, where Meta's test that `Prog.literals` of the
+    -- program is `[]` walked every body (1.8 s for the 44 functions of the pump step).
+    let hasLiterals := !pool.values.isEmpty
     let noLiteralsName := base ++ `noLiterals
     unless hasLiterals do
       liftTermElabM do
@@ -685,8 +687,6 @@ meta def elabVerifiedCompile : CommandElab
     -- body (`Verified.CompileStated`).
     let poolEqId := mkIdent (base ++ `literalPool_eq)
     let moduleEqId := mkIdent (base ++ `module_eq_stated)
-    let pool ← try liftTermElabM (evalPool (base ++ `literalPool)) catch e =>
-      throwError "verified_compile: cannot evaluate the literal pool: {e.toMessageData}"
     let poolOptions := maxRecDepth.set (← getOptions) 100000
     liftCoreM <| withReader (fun ctx => { ctx.setOptions poolOptions with maxRecDepth := 100000 }) do
       addLiteral (base ++ `literalPoolStated) (Lean.mkConst ``Bytes.LiteralPool)
