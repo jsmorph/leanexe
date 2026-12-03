@@ -10,7 +10,7 @@
     "the run of an RV32IM image of a program with linear memory from its first instruction, on the ESP32-C3 or in the model"
   ],
   "modules": [
-    "LeanExe.RV32.Proof.Boot",
+    "LeanExe.RV32.Proof.SetupBoot",
     "LeanExe.Proof.AreaHeap",
     "TestSupport.RV32.Windows"
   ],
@@ -20,7 +20,7 @@
     "LeanExe.RV32.Boot.setup",
     "LeanExe.RV32.bootFileOk",
     "LeanExe.RV32.FileAt",
-    "LeanExe.RV32.Start",
+    "LeanExe.RV32.Reset",
     "LeanExe.RV32.InitRuns",
     "LeanExe.RV32.boot_image",
     "LeanExe.RV32.boot_program",
@@ -41,6 +41,6 @@
     "TestSupport.RV32.Windows.crc_covered",
     "TestSupport.RV32.Windows.crc_setupOk",
     "TestSupport.RV32.Windows.crcProg",
-    "TestSupport.RV32.Windows.Prog.layout"
+    "TestSupport.RV32.Windows.Prog.boot"
   ]
 }
