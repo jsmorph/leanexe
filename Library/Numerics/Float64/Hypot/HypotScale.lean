@@ -112,8 +112,9 @@ theorem hypotCore_cases (a b : Float) :
     (¬ a > Float.ofBits 0x5F20000000000000 → ¬ b < Float.ofBits 0x20B0000000000000 →
       hypotCore a b = corr (a * 1.0) (b * 1.0) * 1.0) := by
   refine ⟨fun h => ?_, fun h1 h2 => ?_, fun h1 h2 => ?_⟩
-  · simp only [hypotCore, corr, h, ite_true]
-  · simp only [hypotCore, corr, h1, h2, ite_true, ite_false]
-  · simp only [hypotCore, corr, h1, h2, ite_false]
+  · simp only [hypotCore, corr, h, decide_true, ite_true]
+  · simp only [hypotCore, corr, h1, h2, decide_true, decide_false, Bool.false_eq_true, ite_true,
+      ite_false]
+  · simp only [hypotCore, corr, h1, h2, decide_false, Bool.false_eq_true, ite_false]
 
 end Library.Numerics.Float64.Hypot.HypotScale

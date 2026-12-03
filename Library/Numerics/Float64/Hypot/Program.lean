@@ -25,8 +25,8 @@ open Library.Numerics.Arithmetic
 /-- Borges's corrected `√(a² + b²)` for `0 < b ≤ a < 2 ^ 27 b`: the scaling by `2 ^ ∓600` of a
 large or a small pair, `h` and its residual, the Newton step, and the scaling back. -/
 def hypotCore (a b : Float) : Float :=
-  let big := a > Float.ofBits 0x5F20000000000000  -- 2 ^ 499
-  let small := b < Float.ofBits 0x20B0000000000000  -- 2 ^ -500
+  let big : Bool := a > Float.ofBits 0x5F20000000000000  -- 2 ^ 499
+  let small : Bool := b < Float.ofBits 0x20B0000000000000  -- 2 ^ -500
   let s := if big then Float.ofBits 0x1A70000000000000  -- 2 ^ -600
     else if small then Float.ofBits 0x6570000000000000  -- 2 ^ 600
     else 1.0
