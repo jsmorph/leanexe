@@ -47,19 +47,18 @@ theorem EvalOk.write {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT : 
   refine ⟨inv_set hm (not_free_of_kind hm hju.2.2)
       (fun _ => by rw [Slot.set_kind]; exact hm.unmarked j hju.2.1),
     he.live, he.map.mono hk le_rfl, he.store.write hT he.map hl hf hw,
-    he.globals.write hl hf, ?_, ?_, ?_, ?_, ?_, ?_, by rw [hkind 0]; exact he.zero⟩
+    he.globals.write hl hf, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro a b x ha hb
     exact he.syms a b x (hsym _ _ ha) (hsym _ _ hb)
-  · intro i hi hkb
+  · intro i h1 hi hkb
     rw [hkind i] at hkb
-    obtain ⟨x, hx, hb⟩ := he.symsWf i hi hkb
+    obtain ⟨x, hx, hb⟩ := he.symsWf i h1 hi hkb
     exact ⟨x, hx.keep hk le_rfl, hb⟩
   · exact he.chain.keep hk le_rfl hback
   · refine he.fresh.step hk le_rfl (fun _ _ => rfl) fun l' _ hn => ⟨hn, ?_⟩
     have hne : l' ≠ l := by rintro rfl; rw [hl] at hn; cases hn
     rw [State.read_write s (he.store l _ hl).1, if_neg hne]
-  · refine he.links.keep hk le_rfl hm.top_pos
-      (by rw [hget 0, if_neg (show (0 : Nat) ≠ j by have := hju.1; omega)]) ?_
+  · refine he.links.keep hk le_rfl ?_
     intro i c h1 hi hu hli
     have hij : i ≠ j := fun e => hu (e ▸ hju)
     have he' : (m.heap.set! j ((m.heap[j]!).set f w))[i]! = m.heap[i]! := by
@@ -115,19 +114,18 @@ theorem EvalOk.assign {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT :
       show ((m.heap[j]!).kind ||| ASSIGNED) &&& MARKED = 0
       rw [or_assigned_and_marked]; exact hm.unmarked j hju.2.1),
     he.live, he.map.mono hk le_rfl, he.store.assign hT he.map hl hkb hw,
-    he.globals.assign hx hl, ?_, ?_, ?_, ?_, ?_, ?_, by rw [hkbs 0]; exact he.zero⟩
+    he.globals.assign hx hl, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro a b y ha hb
     exact he.syms a b y (hsym _ _ ha) (hsym _ _ hb)
-  · intro i hi hkb'
+  · intro i h1 hi hkb'
     rw [hkbs i] at hkb'
-    obtain ⟨y, hy, hb⟩ := he.symsWf i hi hkb'
+    obtain ⟨y, hy, hb⟩ := he.symsWf i h1 hi hkb'
     exact ⟨y, hy.keep hk le_rfl, hb⟩
   · exact he.chain.keep hk le_rfl hback
   · refine he.fresh.step hk le_rfl (fun _ _ => rfl) fun l' _ hn => ⟨hn, ?_⟩
     have hne : l' ≠ l := by rintro rfl; rw [hl] at hn; cases hn
     rw [State.read_write s (he.store l _ hl).1, if_neg hne]
-  · refine he.links.keep hk le_rfl hm.top_pos
-      (by rw [hget 0, if_neg (show (0 : Nat) ≠ j by have := hju.1; omega)]) ?_
+  · refine he.links.keep hk le_rfl ?_
     intro i c h1 hi hu hli
     have hij : i ≠ j := fun e => hu (e ▸ hju)
     have he' : (m.heap.set! j ((m.heap[j]!).assign w))[i]! = m.heap[i]! := by
@@ -199,20 +197,19 @@ theorem EvalOk.define {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT :
   refine ⟨⟨inv_set hm (not_free_of_kind hm hju.2.2) (fun _ => by
       show ((m.heap[j]!).kind ||| ASSIGNED) &&& MARKED = 0
       rw [or_assigned_and_marked]; exact hm.unmarked j hju.2.1),
-    he.live, hφ', hs', hgl', ?_, ?_, ?_, ?_, ?_, ?_, by rw [hkbs 0]; exact he.zero⟩, hk, hg⟩
+    he.live, hφ', hs', hgl', ?_, ?_, ?_, ?_, ?_, ?_⟩, hk, hg⟩
   · intro a b y ha hb
     exact he.syms a b y (hsym _ _ ha) (hsym _ _ hb)
-  · intro i hi hkb'
+  · intro i h1 hi hkb'
     rw [hkbs i] at hkb'
-    obtain ⟨y, hy, hb⟩ := he.symsWf i hi hkb'
+    obtain ⟨y, hy, hb⟩ := he.symsWf i h1 hi hkb'
     exact ⟨y, hy.keep hk le_rfl, hb⟩
   · exact he.chain.keep hk le_rfl hback
   · refine he.fresh.step hk le_rfl (fun y hy => ?_) fun l hl hn => ⟨?_, hread l hl⟩
     · exact hglob y fun hyx => hy j (hyx ▸ hx)
     · show φ.set s.store.length (.field j 1) l = none
       unfold LocMap.set; rw [if_neg (show l ≠ s.store.length by omega)]; exact hn
-  · refine he.links.keep hk le_rfl hm.top_pos
-      (by rw [hget 0, if_neg (show (0 : Nat) ≠ j by have := hju.1; omega)]) ?_
+  · refine he.links.keep hk le_rfl ?_
     intro i c h1 hi hu hli
     have hij : i ≠ j := fun e => hu (e ▸ hju)
     have he' : (m.heap.set! j ((m.heap[j]!).assign w))[i]! = m.heap[i]! := by

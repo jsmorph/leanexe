@@ -2602,6 +2602,14 @@ theorem chain_pred_lt {ok : UInt64 → Prop} {i : Nat} (hi : i < t) {cs : List N
   · exact hi
   · exact (chunkList_obj hcl (q - 1) (by omega)).1.2.2.1
 
+theorem chain_pred_pos {ok : UInt64 → Prop} {i : Nat} (hi : 1 ≤ i) {cs : List Nat}
+    (hcl : ChunkList h t ok (h[i]!).b cs) : ∀ q < cs.length, 1 ≤ chainPred i cs q := by
+  intro q hq
+  unfold chainPred
+  split
+  · exact hi
+  · exact (chunkList_obj hcl (q - 1) (by omega)).1.2.1
+
 theorem chain_pred_kind {ok : UInt64 → Prop} {i : Nat} (hk : kindByte (h[i]!).kind = K_VECTOR)
     {cs : List Nat} (hcl : ChunkList h t ok (h[i]!).b cs) : ∀ q < cs.length,
       kindByte (h[chainPred i cs q]!).kind = if q = 0 then K_VECTOR else K_CHUNK := by
@@ -2613,8 +2621,8 @@ theorem chain_pred_kind {ok : UInt64 → Prop} {i : Nat} (hk : kindByte (h[i]!).
 
 /-- Two chains of chunks from vectors that meet are one chain from one vector: no chunk has two
 predecessors. -/
-theorem chain_back (hl : ChunkLinks h t) {ok ok' : UInt64 → Prop} {i i' : Nat} (hi : i < t)
-    (hi' : i' < t) (hk : kindByte (h[i]!).kind = K_VECTOR)
+theorem chain_back (hl : ChunkLinks h t) {ok ok' : UInt64 → Prop} {i i' : Nat} (hi1 : 1 ≤ i)
+    (hi1' : 1 ≤ i') (hi : i < t) (hi' : i' < t) (hk : kindByte (h[i]!).kind = K_VECTOR)
     (hk' : kindByte (h[i']!).kind = K_VECTOR) {cs cs' : List Nat}
     (hcl : ChunkList h t ok (h[i]!).b cs) (hcl' : ChunkList h t ok' (h[i']!).b cs') :
     ∀ p p', p < cs.length → p' < cs'.length → cs[p]! = cs'[p']! → p = p' ∧ i = i' := by
@@ -2626,8 +2634,8 @@ theorem chain_back (hl : ChunkLinks h t) {ok ok' : UInt64 → Prop} {i i' : Nat}
     have hl2 := chain_links hk' hcl' p' hp'
     have hc := (chunkList_obj hcl 0 hp).1
     rw [e] at hl1 hc
-    have heq := hl.2 _ _ _ (chain_pred_lt hi hcl 0 hp) (chain_pred_lt hi' hcl' p' hp') hc.2.1
-      hc.lt hl1 hl2
+    have heq := hl.2 _ _ _ (chain_pred_pos hi1 hcl 0 hp) (chain_pred_pos hi1' hcl' p' hp')
+      (chain_pred_lt hi hcl 0 hp) (chain_pred_lt hi' hcl' p' hp') hc.2.1 hc.lt hl1 hl2
     have hk2 := chain_pred_kind hk' hcl' p' hp'
     rw [← heq] at hk2
     have hk1 := chain_pred_kind hk hcl 0 hp
@@ -2644,8 +2652,8 @@ theorem chain_back (hl : ChunkLinks h t) {ok ok' : UInt64 → Prop} {i i' : Nat}
     have hl2 := chain_links hk' hcl' p' hp'
     have hc := (chunkList_obj hcl (q + 1) hp).1
     rw [e] at hl1 hc
-    have heq := hl.2 _ _ _ (chain_pred_lt hi hcl (q + 1) hp) (chain_pred_lt hi' hcl' p' hp')
-      hc.2.1 hc.lt hl1 hl2
+    have heq := hl.2 _ _ _ (chain_pred_pos hi1 hcl (q + 1) hp) (chain_pred_pos hi1' hcl' p' hp')
+      (chain_pred_lt hi hcl (q + 1) hp) (chain_pred_lt hi' hcl' p' hp') hc.2.1 hc.lt hl1 hl2
     have hk1 := chain_pred_kind hk hcl (q + 1) hp
     have hk2 := chain_pred_kind hk' hcl' p' hp'
     rw [heq] at hk1
@@ -2687,7 +2695,8 @@ theorem owned_of (hmap : MapOk φ h t) (hst : StoreRep φ h t T s) (hl : ChunkLi
     rw [List.nodup_iff_injective_get]
     intro a b e
     have e' : cs[a.val]! = cs[b.val]! := by simpa [List.getElem!_eq_getElem?_getD] using e
-    exact Fin.ext (chain_back hl ho.2.2.1 ho.2.2.1 hkb hkb hcl hcl a.val b.val a.isLt b.isLt e').1
+    exact Fin.ext (chain_back hl ho.2.1 ho.2.1 ho.2.2.1 ho.2.2.1 hkb hkb hcl hcl a.val b.val a.isLt
+      b.isLt e').1
   have gb : ∀ {ls : List Loc} {j : Nat} (hj : j < ls.length), ls[j]! = ls[j] := fun hj => by
     simp [hj]
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
@@ -2819,8 +2828,8 @@ theorem owned_of (hmap : MapOk φ h t) (hst : StoreRep φ h t T s) (hl : ChunkLi
           rw [hk]; exact kindByte_flagged _ _ (by decide)
         have hkb' : kindByte (h[i']!).kind = K_VECTOR := by
           rw [hk']; exact kindByte_flagged _ _ (by decide)
-        obtain ⟨_, hii⟩ := chain_back hl ho.2.2.1 ho'.2.2.1 hkb hkb' hcl hcl' (j / 3) (j' / 3)
-          hjc hjc' hc
+        obtain ⟨_, hii⟩ := chain_back hl ho.2.1 ho'.2.1 ho.2.2.1 ho'.2.2.1 hkb hkb' hcl hcl'
+          (j / 3) (j' / 3) hjc hjc' hc
         subst hii
         have etag : tag = tag' := hmap.inj _ _ _ htag htag'
         have em : m = m' := flagged_inj rfl (hk.symm.trans hk')

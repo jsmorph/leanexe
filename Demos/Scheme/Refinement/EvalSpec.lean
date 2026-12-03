@@ -45,15 +45,17 @@ def LinksTo (h : Array Slot) (i c : Nat) : Prop :=
   ((kindByte (h[i]!).kind = K_STRING ∨ kindByte (h[i]!).kind = K_VECTOR) ∧ (h[i]!).b = ref c) ∨
     (kindByte (h[i]!).kind = K_CHUNK ∧ (h[i]!).a = ref c)
 
-/-- The links of the slots below `t` end at slot 0 or at a slot in use below `t`, and no two slots
-below `t` link to one slot other than slot 0: every chunk is the first chunk of one string or vector
-or the next chunk of one chunk, so that the chunks of a string or a vector are distinct and belong
-to it alone, and the element locations of distinct vectors are distinct.  A link to a free slot,
-which a later allocation takes, would let two objects share that slot.  The bound `2 ^ 61` keeps
+/-- The links of the slots from 1 below `t` end at slot 0 or at a slot in use below `t`, and no two
+slots from 1 below `t` link to one slot other than slot 0: every chunk is the first chunk of one
+string or vector or the next chunk of one chunk, so that the chunks of a string or a vector are
+distinct and belong to it alone, and the element locations of distinct vectors are distinct.  A
+link to a free slot, which a later allocation takes, would let two objects share that slot.  Slot
+0, which `NONE` names, is no object, and no relation reads its links.  The bound `2 ^ 61` keeps
 `ref c` injective. -/
 def ChunkLinks (h : Array Slot) (t : Nat) : Prop :=
-  (∀ i c, i < t → c < 2 ^ 61 → LinksTo h i c → c = 0 ∨ Used h t c) ∧
-    ∀ i j c, i < t → j < t → 1 ≤ c → c < 2 ^ 61 → LinksTo h i c → LinksTo h j c → i = j
+  (∀ i c, 1 ≤ i → i < t → c < 2 ^ 61 → LinksTo h i c → c = 0 ∨ Used h t c) ∧
+    ∀ i j c, 1 ≤ i → 1 ≤ j → i < t → j < t → 1 ≤ c → c < 2 ^ 61 → LinksTo h i c → LinksTo h j c →
+      i = j
 
 /-- A spelling that no symbol below `t` has keeps its initial top-level location, which no place
 holds and whose content is the initial one. -/
@@ -63,13 +65,12 @@ def FreshGlobals (φ : LocMap) (h : Array Slot) (t : Nat) (s : State) : Prop :=
     ∀ l, s.global x = some l → φ l = none ∧ s.read l = Demos.Scheme.Semantics.initState.read l
 
 /-- The invariants of evaluation: the shape of the record, no decided outcome, the map, the
-store, the top-level environment, interned symbols, every symbol slot a symbol with a spelling of
-ASCII bytes, the chain of interned symbols from `syms`, the initial top-level locations of the
-spellings without symbols, the links of chunks, for a symbol without the flag `ASSIGNED`, the
-initial top-level location of its spelling with its initial content, so that a collection may drop
-such a symbol from the table and a later `intern` of the spelling builds an equal one, and slot 0,
-which no allocation takes and which `NONE` names, with the kind byte 0, so that it links to no
-chunk that a collection may free. -/
+store, the top-level environment, interned symbols, every symbol slot from 1 below `top` a symbol
+with a spelling of ASCII bytes, the chain of interned symbols from `syms`, the initial top-level
+locations of the spellings without symbols, the links of chunks, and for a symbol without the flag
+`ASSIGNED`, the initial top-level location of its spelling with its initial content, so that a
+collection may drop such a symbol from the table and a later `intern` of the spelling builds an
+equal one.  No clause reads slot 0, which `NONE` names and which is no object. -/
 structure EvalOk (φ : LocMap) (T : TopRel) (m : Machine) (s : State) : Prop where
   inv : Inv m
   live : m.status = 0
@@ -77,7 +78,7 @@ structure EvalOk (φ : LocMap) (T : TopRel) (m : Machine) (s : State) : Prop whe
   store : StoreRep φ m.heap m.top.toNat T s
   globals : GlobalsRep φ m.heap m.top.toNat s
   syms : SymsUnique m.heap m.top.toNat
-  symsWf : ∀ i < m.top.toNat, kindByte (m.heap[i]!).kind = K_SYMBOL →
+  symsWf : ∀ i, 1 ≤ i → i < m.top.toNat → kindByte (m.heap[i]!).kind = K_SYMBOL →
     ∃ x, SymAt m.heap m.top.toNat (ref i) i x ∧ ∀ b ∈ x, b < 128
   chain : SymChain m.heap m.top.toNat m.syms
   fresh : FreshGlobals φ m.heap m.top.toNat s
@@ -85,7 +86,6 @@ structure EvalOk (φ : LocMap) (T : TopRel) (m : Machine) (s : State) : Prop whe
   unassigned : ∀ i x, SymAt m.heap m.top.toNat (ref i) i x → (m.heap[i]!).kind &&& ASSIGNED = 0 →
     s.global x = Demos.Scheme.Semantics.initState.global x ∧
     ∀ l, s.global x = some l → s.read l = Demos.Scheme.Semantics.initState.read l
-  zero : kindByte (m.heap[0]!).kind = 0
 
 /-- The entry of the text of a run-time error. -/
 def errEntry : RunError → UInt64

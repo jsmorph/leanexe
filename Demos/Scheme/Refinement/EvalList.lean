@@ -34,7 +34,7 @@ theorem EvalOk.grow {φ φ' : LocMap} {T : TopRel} {m m' : Machine} {s s' : Stat
       ∀ i, p.slot = some i → ¬ Used m.heap m.top.toNat i)
     (hold : ∀ l : Nat, l < s.store.length → φ l = none → φ' l = none) :
     EvalOk φ' T m' s' :=
-  EvalOk.ext_core hT he hx.inv hx.live hx.top hx.agree hx.zero hx.noSym hx.syms (hx.links he.links)
+  EvalOk.ext_core hT he hx.inv hx.live hx.top hx.agree hx.noSym hx.syms (hx.links he.links)
     hg hmap hpre hglob hnew hold
 
 /-- The kind word of a fresh mutable pair. -/
@@ -370,7 +370,7 @@ theorem ext {m M : Machine} {n : Nat} (ha : Allocs m M n) (hm : Inv m) (hinv : I
   regs := hregs
   syms := hsy
   links hlk := hlk.back (fun c hc => ⟨hc.1, by have := ha.top; have := hc.2.1; omega,
-      by rw [ha.used hm hc]; exact hc.2.2⟩) fun i c hi hli => by
+      by rw [ha.used hm hc]; exact hc.2.2⟩) fun i c _ hi hli => by
     by_cases hf : ∃ q, q < n ∧ i = Fresh m q
     · obtain ⟨q, hq, e⟩ := hf
       rw [e] at hli

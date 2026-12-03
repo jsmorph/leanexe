@@ -565,9 +565,9 @@ theorem Ext.write {m M : Machine} (hx : Ext m M) {cs : List Nat} {H : Array Slot
   links hl := by
     have hlM := hx.links hl
     have hiff := linksTo_write hka hout fun x hx' => (hcs x hx').2.2
-    refine ⟨fun i c hi hc hli => ?_, fun i j c hi hj hc1 hc hli hlj =>
-      hlM.2 i j c hi hj hc1 hc ((hiff i c).mp hli) ((hiff j c).mp hlj)⟩
-    rcases hlM.1 i c hi hc ((hiff i c).mp hli) with h0 | hu
+    refine ⟨fun i c hi1 hi hc hli => ?_, fun i j c hi1 hj1 hi hj hc1 hc hli hlj =>
+      hlM.2 i j c hi1 hj1 hi hj hc1 hc ((hiff i c).mp hli) ((hiff j c).mp hlj)⟩
+    rcases hlM.1 i c hi1 hi hc ((hiff i c).mp hli) with h0 | hu
     · exact Or.inl h0
     · exact Or.inr ⟨hu.1, hu.2.1, by show kindByte (H[c]!).kind ≠ 0; rw [(hka c).1]; exact hu.2.2⟩
 
@@ -591,19 +591,19 @@ theorem Allocs.chunkLinks {m M : Machine} {n : Nat} (hm : Inv m) (ha : Allocs m 
       by_contra hge
       obtain ⟨q, hq, e⟩ := ha.above i (by omega) hi
       exact hne q hq e
-  have hold : ∀ i c, i < m.top.toNat → 1 ≤ c → c < 2 ^ 61 → LinksTo m.heap i c →
-      Used m.heap m.top.toNat c := fun i c hi h1 hc hli => by
-    rcases hlk.1 i c hi hc hli with h0 | hu
+  have hold : ∀ i c, 1 ≤ i → i < m.top.toNat → 1 ≤ c → c < 2 ^ 61 → LinksTo m.heap i c →
+      Used m.heap m.top.toNat c := fun i c hi1 hi h1 hc hli => by
+    rcases hlk.1 i c hi1 hi hc hli with h0 | hu
     · omega
     · exact hu
   have hfu : ∀ q < n, Used M.heap M.top.toNat (Fresh m q) := fun q hq =>
     ⟨fresh_pos hm q, ha.lt q hq, hkind q hq⟩
-  refine ⟨fun i c hi hc hli => ?_, fun i j c hi hj h1 hc hli hlj => ?_⟩
+  refine ⟨fun i c hi1 hi hc hli => ?_, fun i j c hi1 hj1 hi hj h1 hc hli hlj => ?_⟩
   · rcases hcases i hi with ⟨q, hq, rfl⟩ | ⟨hit, he⟩
     · rcases hnew q hq c hc hli with h0 | ⟨hq1, rfl⟩
       · exact Or.inl h0
       · exact Or.inr (hfu (q - 1) (by omega))
-    · rcases hlk.1 i c hit hc ((LinksTo.congr he).mp hli) with h0 | hu
+    · rcases hlk.1 i c hi1 hit hc ((LinksTo.congr he).mp hli) with h0 | hu
       · exact Or.inl h0
       · exact Or.inr ⟨hu.1, by have := hu.2.1; have := ha.top; omega,
           by rw [ha.used hm hu]; exact hu.2.2⟩
@@ -616,11 +616,12 @@ theorem Allocs.chunkLinks {m M : Machine} {n : Nat} (hm : Inv m) (ha : Allocs m 
         · have := fresh_inj hm e; rw [show q = q' by omega]
     · rcases hnew q hq c hc hli with h0 | ⟨hq1, rfl⟩
       · omega
-      · exact absurd (hold j _ hjt h1 hc ((LinksTo.congr he').mp hlj)) (fresh_not_used hm _)
+      · exact absurd (hold j _ hj1 hjt h1 hc ((LinksTo.congr he').mp hlj)) (fresh_not_used hm _)
     · rcases hnew q' hq' c hc hlj with h0 | ⟨hq1, rfl⟩
       · omega
-      · exact absurd (hold i _ hit h1 hc ((LinksTo.congr he).mp hli)) (fresh_not_used hm _)
-    · exact hlk.2 i j c hit hjt h1 hc ((LinksTo.congr he).mp hli) ((LinksTo.congr he').mp hlj)
+      · exact absurd (hold i _ hi1 hit h1 hc ((LinksTo.congr he).mp hli)) (fresh_not_used hm _)
+    · exact hlk.2 i j c hi1 hj1 hit hjt h1 hc ((LinksTo.congr he).mp hli)
+        ((LinksTo.congr he').mp hlj)
 
 /-! ## The interface of the procedures -/
 

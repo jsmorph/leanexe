@@ -1680,9 +1680,9 @@ theorem EvalOk.writeByte {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (h
     rw [e]; exact hm.of_kind_a hsz' hka
   refine ⟨hinv, he.live, he.map.mono hk le_rfl,
     he.store.writeByte hT he.map h24 hl hmut hc, ?_, ?_, ?_, ?_, ?_,
-    ⟨fun a b ha hb hli => ?_,
-      fun a b x ha hb h1 h2 hla hlb => he.links.2 a b x ha hb h1 h2 ((hlinks a x).mp hla)
-        ((hlinks b x).mp hlb)⟩, ?_, by rw [(hka 0).1]; exact he.zero⟩
+    ⟨fun a b ha1 ha hb hli => ?_,
+      fun a b x ha1 hb1 ha hb h1 h2 hla hlb => he.links.2 a b x ha1 hb1 ha hb h1 h2
+        ((hlinks a x).mp hla) ((hlinks b x).mp hlb)⟩, ?_⟩
   · intro j x hx
     have hx' : SymAt m.heap m.top.toNat (ref j) j x := hsym hx
     have hj := hsame j (by rw [hx'.2.1.kindByte]; decide)
@@ -1691,15 +1691,15 @@ theorem EvalOk.writeByte {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (h
     exact he.globals j x hx'
   · intro a b x ha hb
     exact he.syms a b x (hsym ha) (hsym hb)
-  · intro j hj hkj
+  · intro j hj1 hj hkj
     rw [(hka j).1] at hkj
-    obtain ⟨x, hx, hasc⟩ := he.symsWf j hj hkj
+    obtain ⟨x, hx, hasc⟩ := he.symsWf j hj1 hj hkj
     exact ⟨x, hx.keep hk le_rfl, hasc⟩
   · exact he.chain.keep hk le_rfl fun j hu _ => ⟨hu.1, hu.2.1, by rw [← (hka j).1]; exact hu.2.2⟩
   · refine he.fresh.step hk le_rfl (fun _ _ => rfl) fun l' _ hn => ⟨hn, ?_⟩
     have hne : l' ≠ l := by rintro rfl; rw [hl] at hn; cases hn
     rw [State.read_write s hlt, ite_eq_right hne]
-  · rcases he.links.1 a b ha hb ((hlinks a b).mp hli) with h0 | hu
+  · rcases he.links.1 a b ha1 ha hb ((hlinks a b).mp hli) with h0 | hu
     · exact Or.inl h0
     · exact Or.inr ⟨hu.1, hu.2.1, by rw [(hka b).1]; exact hu.2.2⟩
   · intro j x hx ha
@@ -1736,7 +1736,7 @@ theorem EvalOk.sym_ascii {φ : LocMap} {T : TopRel} {m : Machine} {s : State}
     ∀ b ∈ x, b < 128 := by
   obtain ⟨i, hi⟩ := hx
   have hkb : kindByte (m.heap[i]!).kind = K_SYMBOL := hi.2.1.kindByte
-  obtain ⟨x', hx', hasc⟩ := he.symsWf i hi.1.2.2.1 hkb
+  obtain ⟨x', hx', hasc⟩ := he.symsWf i hi.1.2.1 hi.1.2.2.1 hkb
   have hw : w = ref i := hi.1.1
   subst hw
   rw [SymObj.unique ⟨i, hi⟩ ⟨i, hx'⟩]

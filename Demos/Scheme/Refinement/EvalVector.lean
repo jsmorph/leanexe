@@ -261,13 +261,13 @@ abbrev VECM : UInt64 := mkKind K_VECTOR 0 0 ||| MUTABLE
 /-- The links of chunks after the allocation of a string or a vector at the slots `F q`, `q ≤ C`:
 the chunk at `F q`, `q < C`, links to the chunk at `F (q - 1)`, the first to `NONE`, and the
 header at `F C` to the last chunk.  Every other slot below the new bound is an old slot,
-unchanged, and no old slot links to a new one, so that every new link names a new slot and no
-other slot links to it. -/
+unchanged, and no old slot other than slot 0 links to a new one, so that every new link names a new
+slot and no other slot from 1 links to it. -/
 theorem ChunkLinks.vector {h h' : Array Slot} {t t' C : Nat} {F : Nat → Nat} (hl : ChunkLinks h t)
     (ht : t ≤ t') (hinj : ∀ q q', q ≤ C → q' ≤ C → F q = F q' → q = q')
     (hF : ∀ q ≤ C, 1 ≤ F q ∧ F q < t' ∧ F q < 2 ^ 61)
     (hold : ∀ x, x < t' → (∀ q ≤ C, x ≠ F q) → x < t ∧ h'[x]! = h[x]!)
-    (hfree : ∀ x c, x < t → c < 2 ^ 61 → LinksTo h x c → ∀ q ≤ C, c ≠ F q)
+    (hfree : ∀ x c, 1 ≤ x → x < t → c < 2 ^ 61 → LinksTo h x c → ∀ q ≤ C, c ≠ F q)
     (hchunk : ∀ q < C, kindByte (h'[F q]!).kind = K_CHUNK ∧
       (h'[F q]!).a = (if q = 0 then NONE else ref (F (q - 1))))
     (hhead : (kindByte (h'[F C]!).kind = K_STRING ∨ kindByte (h'[F C]!).kind = K_VECTOR) ∧
@@ -306,17 +306,17 @@ theorem ChunkLinks.vector {h h' : Array Slot} {t t' C : Nat} {F : Nat → Nat} (
     · rw [(hchunk q hqC).1]; decide
     · obtain rfl : q = C := by omega
       rcases hhead.1 with e | e <;> rw [e] <;> decide⟩
-  refine ⟨fun i c hi hc hli => ?_, fun i j c hi hj h1 hc hli hlj => ?_⟩
+  refine ⟨fun i c hi1 hi hc hli => ?_, fun i j c hi1 hj1 hi hj h1 hc hli hlj => ?_⟩
   · rcases hcls i hi with ⟨q, hq, rfl⟩ | ⟨hit, he⟩
     · rcases hnew q c hq hc hli with ⟨_, rfl⟩ | ⟨hq0, rfl⟩
       · exact Or.inl rfl
       · exact Or.inr (hnewU (q - 1) (by omega))
     · have hli' := (LinksTo.congr he).mp hli
-      rcases hl.1 i c hit hc hli' with h0 | hu
+      rcases hl.1 i c hi1 hit hc hli' with h0 | hu
       · exact Or.inl h0
       · have hct := hu.2.1
         refine Or.inr ⟨hu.1, by omega, ?_⟩
-        rw [(hold c (by omega) fun q hq e => hfree i c hit hc hli' q hq e).2]
+        rw [(hold c (by omega) fun q hq e => hfree i c hi1 hit hc hli' q hq e).2]
         exact hu.2.2
   · rcases hcls i hi with ⟨q, hq, rfl⟩ | ⟨hit, he⟩ <;>
       rcases hcls j hj with ⟨q', hq', rfl⟩ | ⟨hjt, he'⟩
@@ -327,15 +327,16 @@ theorem ChunkLinks.vector {h h' : Array Slot} {t t' C : Nat} {F : Nat → Nat} (
         · have := hinj _ _ (by omega) (by omega) e; rw [show q = q' by omega]
     · rcases hnew q c hq hc hli with ⟨_, rfl⟩ | ⟨hq0, rfl⟩
       · omega
-      · exact absurd rfl (hfree j _ hjt hc ((LinksTo.congr he').mp hlj) (q - 1) (by omega))
+      · exact absurd rfl (hfree j _ hj1 hjt hc ((LinksTo.congr he').mp hlj) (q - 1) (by omega))
     · rcases hnew q' c hq' hc hlj with ⟨_, rfl⟩ | ⟨hq0, rfl⟩
       · omega
-      · exact absurd rfl (hfree i _ hit hc ((LinksTo.congr he).mp hli) (q' - 1) (by omega))
-    · exact hl.2 i j c hit hjt h1 hc ((LinksTo.congr he).mp hli) ((LinksTo.congr he').mp hlj)
+      · exact absurd rfl (hfree i _ hi1 hit hc ((LinksTo.congr he).mp hli) (q' - 1) (by omega))
+    · exact hl.2 i j c hi1 hj1 hit hjt h1 hc ((LinksTo.congr he).mp hli)
+        ((LinksTo.congr he').mp hlj)
 
-/-- Every link of a slot below `t` names slot 0 or a slot in use. -/
+/-- Every link of a slot from 1 below `t` names slot 0 or a slot in use. -/
 def LinksUsed (h : Array Slot) (t : Nat) : Prop :=
-  ∀ x c, x < t → c < 2 ^ 61 → LinksTo h x c → c = 0 ∨ Used h t c
+  ∀ x c, 1 ≤ x → x < t → c < 2 ^ 61 → LinksTo h x c → c = 0 ∨ Used h t c
 
 /-- `listToVector` on a chain of `N` pairs allocates `C` chunks and the header at the slots of the
 next `C + 1` allocations, or runs out of space. -/
@@ -417,12 +418,12 @@ theorem listToVector_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {lst : 
               (fun q q' _ _ e => fresh_inj hm e)
               (fun q hq' => ⟨fresh_pos hm q, hA'.lt q (by omega),
                 by have := fresh_lt_cap hm (q := q) (by omega); have := hm.cap_le; omega⟩)
-              (fun x hx hne => ?_) (fun x c hx hc hli q _ e => ?_) (fun q hq' => ?_) ?_
+              (fun x hx hne => ?_) (fun x c hx1 hx hc hli q _ e => ?_) (fun q hq' => ?_) ?_
             · refine ⟨?_, hA'.same x fun q hq' => hne q (by omega)⟩
               by_contra hge
               obtain ⟨q, hq', e⟩ := hA'.above x (by omega) hx
               exact hne q (by omega) e
-            · rcases hlu x c hx hc hli with h0 | hu
+            · rcases hlu x c hx1 hx hc hli with h0 | hu
               · have := fresh_pos hm q; omega
               · rw [e] at hu; exact fresh_not_used hm q hu
             · rw [hch q hq']
@@ -484,7 +485,7 @@ theorem vec_index_inj {L C N l l' : Nat} (hC : C = (N + 2) / 3) (h1 : L + 1 ≤ 
     (e2 : (l - L - 1) % 3 = (l' - L - 1) % 3) : l = l' := by
   omega
 
-/-- The links of the slots below `top` name slot 0 or a slot in use. -/
+/-- The links of the slots from 1 below `top` name slot 0 or a slot in use. -/
 theorem EvalOk.linksUsed {φ : LocMap} {T : TopRel} {m : Machine} {s : State}
     (he : EvalOk φ T m s) : LinksUsed m.heap m.top.toNat :=
   he.links.1

@@ -95,18 +95,17 @@ theorem apply_escape (names : Array UInt64) (src : LeanExe.Bytes)
         (.apply (.proc tag (.escape k')) [] k s) = .fault (.error .arity) from rfl]
       exact stepEnd_error he .arity 0 (fun _ h => nomatch h)
 
-/-- A machine whose arena agrees with that of `m` on the slots in use at the start and on slot 0,
-whose new slots are no symbols, and whose chain of symbols starts where that of `m` does keeps the
-invariants of evaluation with the same map. -/
+/-- A machine whose arena agrees with that of `m` on the slots in use at the start, whose new slots
+are no symbols, and whose chain of symbols starts where that of `m` does keeps the invariants of
+evaluation with the same map. -/
 theorem EvalOk.extend {φ : LocMap} {T : TopRel} {m m' : Machine} {s : State} (hT : T.Stable)
     (he : EvalOk φ T m s) (hinv : Inv m') (hlive : m'.status = 0)
     (ht : m.top.toNat ≤ m'.top.toNat)
     (hag : ∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!)
-    (h0 : m'.heap[0]! = m.heap[0]!)
     (hns : ∀ i, NewIn m m' i → kindByte (m'.heap[i]!).kind ≠ K_SYMBOL)
     (hsy : m'.syms = m.syms)
     (hlk : ChunkLinks m.heap m.top.toNat → ChunkLinks m'.heap m'.top.toNat) : EvalOk φ T m' s :=
-  EvalOk.ext_core hT he hinv hlive ht hag h0 hns hsy (hlk he.links) (Grows.refl φ m.heap _)
+  EvalOk.ext_core hT he hinv hlive ht hag hns hsy (hlk he.links) (Grows.refl φ m.heap _)
     (he.map.mono (keep_of_agree φ hag) ht) (List.prefix_refl _) rfl
     (fun l q e e' => by rw [e] at e'; cases e') (fun _ _ hn => hn)
 

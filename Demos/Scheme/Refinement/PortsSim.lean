@@ -232,16 +232,15 @@ theorem WorldRep.append {m m' : Machine} {b : List UInt8} (hw : WorldRep src m w
       simp [List.getElem!_eq_getElem?_getD,
         List.getElem?_append_right (show w.out.length ≤ i by omega)]
 
-/-- The invariants of evaluation after the printer's or the reader's frames: the slots in use and
-slot 0 unchanged, and a frame in every slot in use that was not in use. -/
+/-- The invariants of evaluation after the printer's or the reader's frames: the slots in use
+unchanged, and a frame in every slot in use that was not in use. -/
 theorem EvalOk.frames {m' : Machine} (hT : T.Stable) (he : EvalOk φ T m s) (hinv : Inv m')
     (hlive : m'.status = 0) (ht : m.top.toNat ≤ m'.top.toNat)
     (hag : ∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!)
-    (h0 : m'.heap[0]! = m.heap[0]!)
     (hfr : ∀ i, NewIn m m' i → kindByte (m'.heap[i]!).kind = K_FRAME)
     (hsy : m'.syms = m.syms) : EvalOk φ T m' s :=
-  he.extend hT hinv hlive ht hag h0 (fun i hi => by rw [hfr i hi]; decide) hsy
-    (fun hl => hl.keep (keep_of_agree φ hag) ht he.inv.top_pos h0 fun i c h1 h2 hu hli => by
+  he.extend hT hinv hlive ht hag (fun i hi => by rw [hfr i hi]; decide) hsy
+    (fun hl => hl.keep (keep_of_agree φ hag) ht fun i c h1 h2 hu hli => by
       have hk : kindByte (m'.heap[i]!).kind = K_FRAME ∨ kindByte (m'.heap[i]!).kind = 0 := by
         by_cases hu' : Used m'.heap m'.top.toNat i
         · exact Or.inl (hfr i ⟨hu, hu'⟩)
@@ -298,7 +297,7 @@ theorem ports_byte {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Worl
     refine ⟨⟨e16, e17, e14, e15⟩, Or.inr (Or.inr ⟨φ, Grows.refl φ m.heap _,
       keep_of_agree φ (fun i _ => by rw [e1]), ⟨e4, by rw [e5]; exact .unspecified,
         by rw [e1, e2, e3]; exact hk,
-        he.frames hT hinv2 e6 (by rw [e2]) (fun i _ => by rw [e1]) (by rw [e1])
+        he.frames hT hinv2 e6 (by rw [e2]) (fun i _ => by rw [e1])
           (fun i hi => absurd (show Used m.heap m.top.toNat i by rw [← e1, ← e2]; exact hi.2)
             hi.1) e7⟩,
       WorldRep.append (b := [b]) hw e8 e9 e10 e11 hem2,
@@ -418,7 +417,6 @@ theorem ports_read {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Worl
       rw [hok, hstep2, hstep]; rfl
     have hag : ∀ i, Used m.heap m.top.toNat i → m3.heap[i]! = m.heap[i]! := fun i hi => by
       rw [← hA]; exact allocSlot_get_used hm _ _ _ _ _ hi
-    have h0 : m3.heap[0]! = m.heap[0]! := by rw [← hA]; exact allocSlot_zero hm _ _ _ _ _
     have hle : m.top.toNat ≤ m3.top.toNat := by rw [← hAt]; exact allocSlot_top_le hm _ _ _ _ _
     have hinv3 : Inv m3 := by
       have := allocSlot_inv hm (mkKind_and_marked (k := K_FRAME) (s := R_BASE) (n := 0) (by decide)
@@ -446,7 +444,7 @@ theorem ports_read {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Worl
       by rw [hstep2, hstep]⟩, Or.inr (Or.inr ⟨φ, Grows.refl φ m.heap _, hkeep,
       ⟨by rw [hstep2], by rw [hv3]; exact .eof,
         by rw [hk3]; exact hk.keep hTr hkeep (Grows.refl φ m.heap _) hle,
-        he.frames hT hinv3 (by rw [hstep2, hstep]; exact he.live) hle hag h0 hfr
+        he.frames hT hinv3 (by rw [hstep2, hstep]; exact he.live) hle hag hfr
           (by rw [hstep2, hstep])⟩, ?_, by omega⟩)⟩
     have hc3 : consoleRegs m3 = consoleRegs m := by
       rw [hstep2, hstep]
@@ -571,7 +569,6 @@ theorem ports_print {d : Bool} {v : Val} {c : Config}
         f_len (by rw [f_ocap, hpre.regs.outCap, e_ocap]) (by rw [hs4, hs3]) (by rw [hs4, hs3])
       have hagm : ∀ i, Used m.heap m.top.toNat i → m4.heap[i]! = m.heap[i]! := fun i hi => by
         rw [f_heap]; exact hpre.inv.agree i hi
-      have h04 : m4.heap[0]! = m.heap[0]! := by rw [f_heap]; exact hpre.inv.zero
       have htop4 : m.top.toNat ≤ m4.top.toNat := by rw [f_top]; exact hpre.inv.top
       have hfr4 : ∀ i, NewIn m m4 i → kindByte (m4.heap[i]!).kind = K_FRAME :=
         fun i hi => by
@@ -591,7 +588,7 @@ theorem ports_print {d : Bool} {v : Val} {c : Config}
         ⟨f_forms, f_rm, f_cap, f_ocap⟩, Or.inr (Or.inr ⟨φ, Grows.refl φ m.heap _, hkeep,
         ⟨by rw [hs4], by rw [show m4.val = UNSPEC by rw [hs4]]; exact .unspecified,
           by rw [f_k]; exact hk.keep hTr hkeep (Grows.refl φ m.heap _) htop4,
-          he.frames hT hinv4 f_status htop4 hagm h04 hfr4 f_syms⟩,
+          he.frames hT hinv4 f_status htop4 hagm hfr4 f_syms⟩,
         WorldRep.append hw f_host f_flags f_pos f_mark hem, by omega⟩)⟩
     · refine ⟨_, m2, r1 hr2, ⟨hf2.forms.trans e_forms,
         hf2.runMode.trans e_rm, hf2.cap.trans e_cap, hf2.outCap.trans e_ocap⟩,

@@ -900,6 +900,14 @@ The reviews and the proofs of G6 and G7 named what the later parts need beyond t
 25. Slot 0.  `EvalOk.zero` makes `collect_configRep` true, and the first review found it true of every run, but no statement of R2 or R4 says that an expansion or a reading keeps slot 0, so R7 cannot establish it, nor `symsWf` and `ChunkLinks` at slot 0, which already ranged over it.  Either `ExpEnd`, `TopEnd`, and R4's end state that slot 0 is unchanged, or `symsWf` and both clauses of `ChunkLinks` start at slot 1 and `zero` goes, since no relation treats slot 0 as an object.  The recommendation is the second, which removes the obligation from every part; a link from slot 0 to a free slot that a later allocation takes is then harmless, since no relation reads slot 0.
 26. The literals of later data.  The reference's `prepare` allocates the locations of every datum's literals before the first rule, and the machine maps such a location to its `C_CONST` node only when it expands the datum, so the location must stay unmapped until then; `TopRel.Stable` and `StepEnd` admit every `Grows`, which may map any unmapped location.  Either a lemma states that the relations survive dropping a location that no relation names, or `StepEnd` and `StepEndIO` bound the locations that `Grows` adds by those the rule allocates.  The recommendation is the lemma, which changes no statement; it follows the transfers of `GcRel.lean` with every slot in use kept.
 
+## G8 round: slot 0, the reader, the top level, and space
+
+This round works on the branch `scheme/gc` after `6b43f24ad`.  It takes the decisions of questions 25 and 26 as the G6 and G7 round recommended them, proves part R4, the reader, and part R7, the composition of the parts into the batch session `run`, and states and proves part G8, statement A of proper tail recursion in space with lemma B.
+
+### Question 25: slot 0
+
+`EvalOk.symsWf` and both clauses of `ChunkLinks` now range over the slots from 1, and `EvalOk.zero` is gone, since no relation treats slot 0 as an object and `NONE` names it.  Only proofs and internal lemmas changed, in 14 modules (151 lines added and 163 removed): `GcRel`'s `symsWf`, `linksTo_back`, and `chunkLinks` lost their hypothesis on slot 0, `pos_of_kind` went, and `EvalVector`'s helper `LinksUsed` starts at slot 1.  The internal facts `Ext.zero`, `PInv.zero`, `Allocs.zero`, and `allocSlot_zero` remain, unused outside their constructions.  All 57 modules build, and `collect_configRep`, `stepSpec_gc`, `stepSpec`, `stepSpec_families`, `topSpec`, and `expanderSpec` depend only on `propext`, `Classical.choice`, and `Quot.sound`.
+
 ## Plan
 
 - [x] Stage 1: design report.

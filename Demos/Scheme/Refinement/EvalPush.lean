@@ -24,11 +24,11 @@ theorem EvalOk.congr {φ : LocMap} {T : TopRel} {m m' : Machine} {s : State} (he
     (h5 : m'.outLen = m.outLen) (h6 : m'.outCap = m.outCap) (h7 : m'.status = m.status)
     (h8 : m'.syms = m.syms) (h9 : m'.free = m.free := by rfl) (h10 : m'.nfree = m.nfree := by rfl) :
     EvalOk φ T m' s := by
-  obtain ⟨hinv, hlive, hmap, hstore, hglob, hsyms, hwf, hchain, hfresh, hlinks, hun, hz⟩ := he
+  obtain ⟨hinv, hlive, hmap, hstore, hglob, hsyms, hwf, hchain, hfresh, hlinks, hun⟩ := he
   exact ⟨hinv.of_eq h1 h2 h3 h4 h5 h6 h9 h10, by rw [h7]; exact hlive, by rw [h1, h3]; exact hmap,
     by rw [h1, h3]; exact hstore, by rw [h1, h3]; exact hglob, by rw [h1, h3]; exact hsyms,
     by rw [h1, h3]; exact hwf, by rw [h1, h3, h8]; exact hchain, by rw [h1, h3]; exact hfresh,
-    by rw [h1, h3]; exact hlinks, by rw [h1, h3]; exact hun, by rw [h1]; exact hz⟩
+    by rw [h1, h3]; exact hlinks, by rw [h1, h3]; exact hun⟩
 
 /-- An allocation of a slot that is no symbol and that no location names keeps the invariants of
 evaluation. -/
@@ -37,9 +37,9 @@ theorem EvalOk.alloc0 {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT :
     (hks : Plain (kindByte kind)) (hmk : kind &&& MARKED = 0 := by decide) :
     EvalOk φ T (allocSlot m kind a b c d) s := by
   have hm := he.inv
-  obtain ⟨hinv, ht, hag, h0, hns, -⟩ := allocSlot_core hm h hks hmk a b c d
+  obtain ⟨hinv, ht, hag, -, hns, -⟩ := allocSlot_core hm h hks hmk a b c d
   obtain ⟨hst, hsy, -, -⟩ := allocSlot_regs hm h kind a b c d
-  exact EvalOk.ext_core hT he hinv (by rw [hst]; exact he.live) ht hag h0
+  exact EvalOk.ext_core hT he hinv (by rw [hst]; exact he.live) ht hag
     (fun i hi => by rw [(hns i hi).2]; exact hks.1) hsy (allocSlot_links hm h hks a b c d he.links)
     (Grows.refl φ m.heap _) (he.map.mono (keep_of_agree φ hag) ht) (List.prefix_refl _) rfl
     (fun l q e e' => by rw [e] at e'; cases e') (fun _ _ hn => hn)

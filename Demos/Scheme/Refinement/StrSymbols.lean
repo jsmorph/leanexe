@@ -633,7 +633,7 @@ theorem symWalk {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (he : EvalO
     have hc1 : Strings.compareStrings m.heap (fa m.heap (ref i)) w false = 1 := by
       rw [← ho.1]
       simpa [bne_iff_ne.mpr hne] using hcond
-    obtain ⟨x, hx, -⟩ := he.symsWf i ho.2.2.1 hkb
+    obtain ⟨x, hx, -⟩ := he.symsWf i ho.2.1 ho.2.2.1 hkb
     have hxb := (hcmp i x hx).mp hc1
     subst hxb
     exact Or.inl ⟨hne, ⟨i, by rw [ho.1]; exact hx⟩⟩
@@ -669,7 +669,7 @@ theorem Ext.symAt_back {φ : LocMap} {T : TopRel} {m M : Machine} {s : State}
   have hu : Used m.heap m.top.toNat i := by
     by_contra hn; exact hx.noSym i ⟨hn, hs.used⟩ hkb
   rw [hx.agree i hu] at hkb
-  obtain ⟨x', hx', -⟩ := he.symsWf i hu.2.1 hkb
+  obtain ⟨x', hx', -⟩ := he.symsWf i hu.1 hu.2.1 hkb
   have : x' = x := SymObj.unique ⟨i, hx'.keep (hx.keep φ) hx.top⟩ ⟨i, hs⟩
   rw [← this]; exact hx'
 
@@ -725,7 +725,7 @@ theorem EvalOk.newSymbol_of {φ φ' : LocMap} {T : TopRel} {M N : Machine} {s : 
     intro i x hx hiu
     obtain ⟨hit, hag⟩ := hcases i hx.1.2.2.1 hiu
     have hkb' : kindByte (M.heap[i]!).kind = K_SYMBOL := by rw [← hag]; exact hx.2.1.kindByte
-    obtain ⟨x', hx', -⟩ := he.symsWf i hit hkb'
+    obtain ⟨x', hx', -⟩ := he.symsWf i hx.1.2.1 hit hkb'
     have : x' = x := SymObj.unique ⟨i, hx'.keep (hk (fun _ => none)) hal.top⟩ ⟨i, hx⟩
     rw [← this]; exact hx'
   have hspell : ∀ x, SymAt N.heap N.top.toNat (ref (Fresh M 0)) (Fresh M 0) x → x = bs :=
@@ -733,8 +733,7 @@ theorem EvalOk.newSymbol_of {φ φ' : LocMap} {T : TopRel} {M N : Machine} {s : 
   have hkbu : kindByte (N.heap[Fresh M 0]!).kind = K_SYMBOL := hnew.2.1.kindByte
   have hfbs := he.fresh bs hno
   have huM : ¬ Used M.heap M.top.toNat (Fresh M 0) := fresh_not_used hm 0
-  refine ⟨hinv, hlive, hmap, hstore, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    by rw [hal.same 0 fun q _ => by have := fresh_pos hm q; omega]; exact he.zero⟩
+  refine ⟨hinv, hlive, hmap, hstore, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i x hx
     by_cases hiu : i = Fresh M 0
     · rw [hiu] at hx ⊢
@@ -764,12 +763,12 @@ theorem EvalOk.newSymbol_of {φ φ' : LocMap} {T : TopRel} {M N : Machine} {s : 
       rw [hspell x hb] at ha
       exact absurd (hold a bs ha hau) (hno a)
     · exact he.syms a b x (hold a x ha hau) (hold b x hb hbu)
-  · intro i hi hkb
+  · intro i h1 hi hkb
     by_cases hiu : i = Fresh M 0
     · rw [hiu]; exact ⟨bs, hnew, hasc⟩
     · obtain ⟨hit, hag⟩ := hcases i hi hiu
       rw [hag] at hkb
-      obtain ⟨x, hx, hb⟩ := he.symsWf i hit hkb
+      obtain ⟨x, hx, hb⟩ := he.symsWf i h1 hit hkb
       exact ⟨x, hx.keep (hk (fun _ => none)) hal.top, hb⟩
   · rw [hsyms]
     obtain ⟨is, hl, hnd, hall⟩ := he.chain
@@ -795,7 +794,7 @@ theorem EvalOk.newSymbol_of {φ φ' : LocMap} {T : TopRel} {M N : Machine} {s : 
     | some p =>
       obtain ⟨_, hgb⟩ := hφ' l p e (hr0 l hl).1
       exact absurd (init_global_inj (hg0 ▸ hl) (hfbs.1 ▸ hgb)) hxb
-  · refine he.links.back (fun c hc => (hk (fun _ => none)).used hc hal.top) fun i c hi hli => ?_
+  · refine he.links.back (fun c hc => (hk (fun _ => none)).used hc hal.top) fun i c _ hi hli => ?_
     by_cases hiu : i = Fresh M 0
     · rw [hiu] at hli
       rcases hli with ⟨hk1 | hk1, _⟩ | ⟨hk1, _⟩ <;> rw [hkbu] at hk1 <;>

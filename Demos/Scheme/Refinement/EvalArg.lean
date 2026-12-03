@@ -138,7 +138,7 @@ theorem frame (he : Ext m m') {w : UInt64} {i : Nat} {sub n : UInt64}
 
 theorem evalOk (hT : T.Stable) (he : Ext m m') {s : State} (hev : EvalOk φ T m s) :
     EvalOk φ T m' s :=
-  hev.extend hT he.inv he.live he.top he.agree he.zero he.noSym he.syms he.links
+  hev.extend hT he.inv he.live he.top he.agree he.noSym he.syms he.links
 
 end Ext
 

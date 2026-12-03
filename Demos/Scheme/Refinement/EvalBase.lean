@@ -82,7 +82,7 @@ invariants of evaluation. -/
 theorem EvalOk.of_regs {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (he : EvalOk φ T m s)
     (v mode : UInt64) : EvalOk φ T { m with val := v, mode := mode } s :=
   ⟨he.inv.of_eq rfl rfl rfl rfl rfl rfl, he.live, he.map, he.store, he.globals, he.syms,
-    he.symsWf, he.chain, he.fresh, he.links, he.unassigned, he.zero⟩
+    he.symsWf, he.chain, he.fresh, he.links, he.unassigned⟩
 
 /-- A step that returns a value without touching the arena. -/
 theorem stepEnd_ret {pc : Prim → List Val → State → Nat}
@@ -332,26 +332,25 @@ theorem LinksTo.keep {φ : LocMap} {h h' : Array Slot} {t i c : Nat} (hk : Keep 
 link below the new bound is a link of the same slot below the old bound. -/
 theorem ChunkLinks.back {h h' : Array Slot} {t t' : Nat} (hl : ChunkLinks h t)
     (hu : ∀ c, Used h t c → Used h' t' c)
-    (hb : ∀ i c, i < t' → LinksTo h' i c → i < t ∧ LinksTo h i c) : ChunkLinks h' t' := by
-  refine ⟨fun i c hi hc hli => ?_, fun i j c hi hj h1 hc hli hlj => ?_⟩
-  · obtain ⟨hit, hli'⟩ := hb i c hi hli
-    rcases hl.1 i c hit hc hli' with h0 | hc'
+    (hb : ∀ i c, 1 ≤ i → i < t' → LinksTo h' i c → i < t ∧ LinksTo h i c) :
+    ChunkLinks h' t' := by
+  refine ⟨fun i c h1 hi hc hli => ?_, fun i j c hi1 hj1 hi hj h1 hc hli hlj => ?_⟩
+  · obtain ⟨hit, hli'⟩ := hb i c h1 hi hli
+    rcases hl.1 i c h1 hit hc hli' with h0 | hc'
     · exact Or.inl h0
     · exact Or.inr (hu c hc')
-  · obtain ⟨hit, hli'⟩ := hb i c hi hli
-    obtain ⟨hjt, hlj'⟩ := hb j c hj hlj
-    exact hl.2 i j c hit hjt h1 hc hli' hlj'
+  · obtain ⟨hit, hli'⟩ := hb i c hi1 hi hli
+    obtain ⟨hjt, hlj'⟩ := hb j c hj1 hj hlj
+    exact hl.2 i j c hi1 hj1 hit hjt h1 hc hli' hlj'
 
-/-- The links of chunks survive `Keep`, an unchanged slot 0, and new slots that link to no slot. -/
+/-- The links of chunks survive `Keep` and new slots that link to no slot. -/
 theorem ChunkLinks.keep {φ : LocMap} {h h' : Array Slot} {t t' : Nat} (hl : ChunkLinks h t)
-    (hk : Keep φ h t h') (ht : t ≤ t') (hpos : 1 ≤ t) (h0 : h'[0]! = h[0]!)
+    (hk : Keep φ h t h') (ht : t ≤ t')
     (hnew : ∀ i c, 1 ≤ i → i < t' → ¬ Used h t i → ¬ LinksTo h' i c) : ChunkLinks h' t' :=
-  hl.back (fun c hc => hk.used hc ht) fun i c hi hli => by
-    by_cases i0 : i = 0
-    · subst i0; exact ⟨hpos, (LinksTo.congr h0).mp hli⟩
-    · by_cases hu : Used h t i
-      · exact ⟨hu.2.1, (LinksTo.keep hk hu).mp hli⟩
-      · exact absurd hli (hnew i c (by omega) hi hu)
+  hl.back (fun c hc => hk.used hc ht) fun i c h1 hi hli => by
+    by_cases hu : Used h t i
+    · exact ⟨hu.2.1, (LinksTo.keep hk hu).mp hli⟩
+    · exact absurd hli (hnew i c h1 hi hu)
 
 /-! ## One allocation -/
 
@@ -394,7 +393,7 @@ theorem allocSlot_links {m : Machine} (hm : Inv m) (h : 0 < room m) {kind : UInt
     (hks : Plain (kindByte kind)) (a b c d : UInt64) (hl : ChunkLinks m.heap m.top.toNat) :
     ChunkLinks (allocSlot m kind a b c d).heap (allocSlot m kind a b c d).top.toNat := by
   refine hl.back (fun c0 hc => (allocSlot_used hm h hks.2.2.2.2 a b c d c0).mpr (Or.inl hc))
-    fun i c0 hi hli => ?_
+    fun i c0 _ hi hli => ?_
   have hget := allocSlot_get hm h kind a b c d i
   by_cases e : i = Fresh m 0
   · refine absurd hli (LinksTo.of_plain ?_)
@@ -410,13 +409,13 @@ theorem allocSlot_links {m : Machine} (hm : Inv m) (h : 0 < room m) {kind : UInt
 symbol of the same spelling before it. -/
 theorem SymAt.of_used {φ : LocMap} {h h' : Array Slot} {t t' : Nat} (hk : Keep φ h t h')
     (ht : t ≤ t')
-    (hwf : ∀ i < t, kindByte (h[i]!).kind = K_SYMBOL →
+    (hwf : ∀ i, 1 ≤ i → i < t → kindByte (h[i]!).kind = K_SYMBOL →
       ∃ x, SymAt h t (ref i) i x ∧ ∀ b ∈ x, b < 128)
     (hold : ∀ i, Used h' t' i → kindByte (h'[i]!).kind = K_SYMBOL → Used h t i)
     {i : Nat} {x : Sym} (hx : SymAt h' t' (ref i) i x) : SymAt h t (ref i) i x := by
   have hkb : kindByte (h'[i]!).kind = K_SYMBOL := hx.2.1.kindByte
   have hu := hold i (hx.1.used (by rw [hkb]; decide)) hkb
-  obtain ⟨x', hx', -⟩ := hwf i hu.2.1 (by rw [← hk.kindByte hu]; exact hkb)
+  obtain ⟨x', hx', -⟩ := hwf i hu.1 hu.2.1 (by rw [← hk.kindByte hu]; exact hkb)
   have : x' = x := SymObj.unique ⟨i, hx'.keep hk ht⟩ ⟨i, hx⟩
   rw [← this]; exact hx'
 
@@ -467,14 +466,13 @@ theorem MapOk.mono {φ ψ : LocMap} {h h' : Array Slot} {t t' : Nat} (hφ : MapO
   hφ.grow hk ht (fun _ _ e => e) (fun _ _ e e' => by rw [e] at e'; cases e')
     fun _ _ _ e _ e' => by rw [e] at e'; cases e'
 
-/-- The invariants of evaluation after steps that keep every slot in use and slot 0, allocate
-slots that are no symbols, and extend the map by places on slots that were not in use, each holding
+/-- The invariants of evaluation after steps that keep every slot in use, allocate slots that are
+no symbols, and extend the map by places on slots that were not in use, each holding
 its location's content. -/
 theorem EvalOk.ext_core {φ φ' : LocMap} {T : TopRel} {m m' : Machine} {s s' : State}
     (hT : T.Stable) (he : EvalOk φ T m s) (hinv : Inv m') (hlive : m'.status = 0)
     (ht : m.top.toNat ≤ m'.top.toNat)
     (hag : ∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!)
-    (h0 : m'.heap[0]! = m.heap[0]!)
     (hns : ∀ i, NewIn m m' i → kindByte (m'.heap[i]!).kind ≠ K_SYMBOL)
     (hsy : m'.syms = m.syms) (hlk : ChunkLinks m'.heap m'.top.toNat)
     (hg : Grows φ φ' m.heap m.top.toNat) (hmap : MapOk φ' m'.heap m'.top.toNat)
@@ -491,21 +489,16 @@ theorem EvalOk.ext_core {φ φ' : LocMap} {T : TopRel} {m m' : Machine} {s s' : 
   have hsym : ∀ i x, SymAt m'.heap m'.top.toNat (ref i) i x →
       SymAt m.heap m.top.toNat (ref i) i x :=
     fun i x hx => SymAt.of_used hk ht he.symsWf hback hx
-  refine ⟨hinv, hlive, hmap, ?_, ?_, ?_, ?_, ?_, ?_, hlk, ?_, by rw [h0]; exact he.zero⟩
+  refine ⟨hinv, hlive, hmap, ?_, ?_, ?_, ?_, ?_, ?_, hlk, ?_⟩
   · exact StoreRep.grow hT he.store hag hg ht he.map hpre
       fun l p e e' => ⟨(hnew l p e e').1, (hnew l p e e').2.1⟩
   · exact GlobalsRep.grow he.globals hag hg hsym hglob fun l p e e' => (hnew l p e e').2.2
   · intro i j x hi hj; exact he.syms i j x (hsym _ _ hi) (hsym _ _ hj)
-  · intro i hi hkb
-    by_cases i0 : i = 0
-    · subst i0
-      rw [h0] at hkb
-      obtain ⟨x, hx, -⟩ := he.symsWf 0 (by have := he.inv.top_pos; omega) hkb
-      exact absurd hx.1.2.1 (by omega)
-    · have hu := hback i ⟨by omega, hi, by rw [hkb]; decide⟩ hkb
-      rw [hag i hu] at hkb
-      obtain ⟨x, hx, hb⟩ := he.symsWf i hu.2.1 hkb
-      exact ⟨x, hx.keep hk ht, hb⟩
+  · intro i h1 hi hkb
+    have hu := hback i ⟨h1, hi, by rw [hkb]; decide⟩ hkb
+    rw [hag i hu] at hkb
+    obtain ⟨x, hx, hb⟩ := he.symsWf i h1 hu.2.1 hkb
+    exact ⟨x, hx.keep hk ht, hb⟩
   · rw [hsy]; exact he.chain.keep hk ht hback
   · exact he.fresh.grow hk ht hpre hglob hold
   · exact Unassigned.grow he.unassigned hk hsym hpre hglob
@@ -553,7 +546,7 @@ theorem EvalOk.alloc {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT : 
     (hmk : kind &&& MARKED = 0 := by decide) :
     EvalOk (φ.set s.store.length p) T (allocSlot m kind a b c d) (s.alloc v).2 := by
   have hm := he.inv
-  obtain ⟨hinv, ht, hag, h0, hns, hFu⟩ := allocSlot_core hm h hks hmk a b c d
+  obtain ⟨hinv, ht, hag, -, hns, hFu⟩ := allocSlot_core hm h hks hmk a b c d
   obtain ⟨hst, hsy, -, -⟩ := allocSlot_regs hm h kind a b c d
   have hlen : φ s.store.length = none := he.store.none_of_ge le_rfl
   have hnew : ∀ l q, φ.set s.store.length p l = some q → φ l = none →
@@ -567,7 +560,7 @@ theorem EvalOk.alloc {φ : LocMap} {T : TopRel} {m : Machine} {s : State} (hT : 
     obtain ⟨_, _, _, _, hkc, _⟩ := hv
     rw [allocSlot_get hm h, if_pos rfl] at hkc
     exact hks.2.2.2.1 hkc
-  refine EvalOk.ext_core hT he hinv (by rw [hst]; exact he.live) ht hag h0
+  refine EvalOk.ext_core hT he hinv (by rw [hst]; exact he.live) ht hag
     (fun i hi => by rw [(hns i hi).2]; exact hks.1) hsy (allocSlot_links hm h hks a b c d he.links)
     (Grows.set_fresh hlen hp (fresh_not_used hm 0))
     (he.map.grow (keep_of_agree φ hag) ht (LocMap.set_sub hlen p)

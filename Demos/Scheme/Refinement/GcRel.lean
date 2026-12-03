@@ -736,22 +736,15 @@ theorem symsUnique (G : GcRun m ys m') (hu : SymsUnique m.heap m.top.toNat) :
     SymsUnique m'.heap m.top.toNat :=
   fun i j s hi hj => hu i j s (G.symAt_back hi).1 (G.symAt_back hj).1
 
-/-- A slot in use after the collection is not slot 0, whose kind byte is 0. -/
-theorem pos_of_kind (G : GcRun m ys m') (hz : kindByte (m.heap[0]!).kind = 0) {i : Nat}
-    (hk : kindByte (m'.heap[i]!).kind ≠ 0) : 1 ≤ i := by
-  rcases Nat.eq_zero_or_pos i with rfl | h
-  · rw [G.col.outside 0 (Or.inl rfl), hz] at hk; exact absurd rfl hk
-  · exact h
-
-theorem symsWf (G : GcRun m ys m') (hz : kindByte (m.heap[0]!).kind = 0)
-    (hwf : ∀ i < m.top.toNat, kindByte (m.heap[i]!).kind = K_SYMBOL →
+theorem symsWf (G : GcRun m ys m')
+    (hwf : ∀ i, 1 ≤ i → i < m.top.toNat → kindByte (m.heap[i]!).kind = K_SYMBOL →
       ∃ x, SymAt m.heap m.top.toNat (ref i) i x ∧ ∀ b ∈ x, b < 128) :
-    ∀ i < m.top.toNat, kindByte (m'.heap[i]!).kind = K_SYMBOL →
+    ∀ i, 1 ≤ i → i < m.top.toNat → kindByte (m'.heap[i]!).kind = K_SYMBOL →
       ∃ x, SymAt m'.heap m.top.toNat (ref i) i x ∧ ∀ b ∈ x, b < 128 := by
-  intro i hi hk
+  intro i h1 hi hk
   have hk0 : kindByte (m'.heap[i]!).kind ≠ 0 := by rw [hk]; decide
-  have hl := G.live_of_used ⟨G.pos_of_kind hz hk0, hi, hk0⟩
-  obtain ⟨x, hx, hb⟩ := hwf i hi (by rw [← (G.col.kept i hl).1]; exact hk)
+  have hl := G.live_of_used ⟨h1, hi, hk0⟩
+  obtain ⟨x, hx, hb⟩ := hwf i h1 hi (by rw [← (G.col.kept i hl).1]; exact hk)
   exact ⟨x, (G.symAt hx (G.refW hl)).1, hb⟩
 
 /-- The chain of interned symbols after the collection: the live members of `ys`, which hold every
@@ -810,21 +803,21 @@ theorem freshGlobals (G : GcRun m ys m') (R : Restricts m ys φ φ')
       rw [(hr l hl).1] at h1
       cases h1
 
-theorem linksTo_back (G : GcRun m ys m') (hz : kindByte (m.heap[0]!).kind = 0) {i c : Nat}
-    (hi : i < m.top.toNat) (hl : LinksTo m'.heap i c) : Live m ys i ∧ LinksTo m.heap i c := by
+theorem linksTo_back (G : GcRun m ys m') {i c : Nat} (h1 : 1 ≤ i) (hi : i < m.top.toNat)
+    (hl : LinksTo m'.heap i c) : Live m ys i ∧ LinksTo m.heap i c := by
   have hk : kindByte (m'.heap[i]!).kind ≠ 0 ∧ kindByte (m'.heap[i]!).kind ≠ K_SYMBOL := by
     rcases hl with ⟨h | h, -⟩ | ⟨h, -⟩ <;> rw [h] <;> decide
-  have hlv := G.live_of_used ⟨G.pos_of_kind hz hk.1, hi, hk.1⟩
+  have hlv := G.live_of_used ⟨h1, hi, hk.1⟩
   have e := G.same hlv (by rw [← (G.col.kept i hlv).1]; exact hk.2)
   refine ⟨hlv, ?_⟩
   unfold LinksTo at hl ⊢; rw [e] at hl; exact hl
 
-theorem chunkLinks (G : GcRun m ys m') (hz : kindByte (m.heap[0]!).kind = 0)
-    (hcl : ChunkLinks m.heap m.top.toNat) : ChunkLinks m'.heap m.top.toNat := by
-  refine ⟨fun i c hi hc hl => ?_, fun i j c hi hj h1 hc hli hlj =>
-    hcl.2 i j c hi hj h1 hc (G.linksTo_back hz hi hli).2 (G.linksTo_back hz hj hlj).2⟩
-  obtain ⟨hlv, hl'⟩ := G.linksTo_back hz hi hl
-  rcases hcl.1 i c hi hc hl' with h0 | hu
+theorem chunkLinks (G : GcRun m ys m') (hcl : ChunkLinks m.heap m.top.toNat) :
+    ChunkLinks m'.heap m.top.toNat := by
+  refine ⟨fun i c h1 hi hc hl => ?_, fun i j c hi1 hj1 hi hj h1 hc hli hlj =>
+    hcl.2 i j c hi1 hj1 hi hj h1 hc (G.linksTo_back hi1 hi hli).2 (G.linksTo_back hj1 hj hlj).2⟩
+  obtain ⟨hlv, hl'⟩ := G.linksTo_back h1 hi hl
+  rcases hcl.1 i c h1 hi hc hl' with h0 | hu
   · exact Or.inl h0
   · right
     obtain ⟨h1, h2, h3⟩ := hlv.use G.pre
@@ -873,16 +866,15 @@ theorem evalOk (G : GcRun m ys m') (R : Restricts m ys φ φ')
     store := by rw [ht]; exact G.storeRep R hT hok.store
     globals := by rw [ht]; exact G.globalsRep R hok.globals
     syms := by rw [ht]; exact G.symsUnique hok.syms
-    symsWf := by rw [ht]; exact G.symsWf hok.zero hok.symsWf
+    symsWf := by rw [ht]; exact G.symsWf hok.symsWf
     chain := by rw [ht]; exact G.symChain hall
     fresh := by rw [ht]; exact G.freshGlobals R hall hok.globals hok.fresh hok.unassigned
-    links := by rw [ht]; exact G.chunkLinks hok.zero hok.links
+    links := by rw [ht]; exact G.chunkLinks hok.links
     unassigned := by
       rw [ht]
       intro i x hx ha
       obtain ⟨hx', hl⟩ := G.symAt_back hx
-      exact hok.unassigned i x hx' (by rw [← (G.col.kept i hl).1]; exact ha)
-    zero := by rw [G.col.outside 0 (Or.inl rfl)]; exact hok.zero }
+      exact hok.unassigned i x hx' (by rw [← (G.col.kept i hl).1]; exact ha) }
 
 /-- The representation of a configuration of the evaluator after the collection, from the roots of
 its mode. -/
