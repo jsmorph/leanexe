@@ -44,6 +44,7 @@ An entry names existing declarations instead of restating them.  When several pr
 | [Kernel checks over ℚ](entries/kernel-rational-checks/README.md) | Proves polynomial, series, and table bounds by evaluation in parts. |
 | [Linear equations through an inverse certificate](entries/inverse-certificates/README.md) | Proves statements about every solution of a rational linear system, and the table entries that the solutions determine, from an inverse that a script computes and the kernel checks in both products. |
 | [Correct rounding](entries/correct-rounding/README.md) | Proves that software arithmetic returns the nearest-even rounding of an exact value. |
+| [Decimal digits from an enclosure](entries/decimal-from-enclosure/README.md) | Proves a displayed decimal by rounding both interval endpoints, with an exact computation for ambiguous cases. |
 | [Decimal text](entries/decimal-conversions/README.md) | Proves parsers and printers of floating-point values against a grammar, rounding, and round trips, and printers and readers of integers against `toString`. |
 | [Readers of line-oriented files](entries/line-readers/README.md) | Proves a reader over a byte buffer equal to a specification over `List.splitOn`, and its first error equal to a definition by line number. |
 | [Transcriptions of standards](entries/spec-transcription/README.md) | Relates a program to a transcription of a published standard, its vectors, and its test references. |
@@ -98,6 +99,7 @@ An entry names existing declarations instead of restating them.  When several pr
 | [Linux calls through the call layer](entries/linux-call-layer/README.md) | Describes what the Linux call layer's frame rule states and leaves to programs, the memory laws and the set of calls that the frame needs, the evaluation of a call in the A64 binding, and the buffers that replies write. |
 | [Image files](entries/image-file-checks/README.md) | Checks a written A64 or M7 image against its generator in the kernel, in parts when it is large. |
 | [Cortex-M7 board theorems](entries/m7-board-theorem/README.md) | Proves a step's run from reset through every window from its compiler theorem. |
+| [RV32IM images with linear memory](entries/rv32-image-run/README.md) | Proves the run of an RV32IM image of a program with an area from its first instruction, through the area's setup and the initialization, to `main`'s windows. |
 | [Output of request programs](entries/request-output-prefix/README.md) | States the bytes written to the UART as a prefix of a specification's output for the bytes read. |
 | [Instruction forms against Isla](entries/isla-form-proofs/README.md) | Proves an A64 or M7 form's agreement with Isla's traces of Arm's specification, including a load whose value a device gives. |
 | [Isla traces with symbolic control registers](entries/isla-symbolic-configurations/README.md) | Traces a form under the control registers that a kernel or firmware sets, with symbolic registers, constrained bits, and the premises that such traces need. |

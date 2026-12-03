@@ -1,0 +1,877 @@
+(segments
+  (|r| 5 v0))
+(trace
+  (declare-const v0 (_ BitVec 5)) ; 0:0 - 0:0
+  (cycle)
+  (declare-const v2 (_ BitVec 32)) ; main/main.sail 96:2 - 96:45
+  (read-reg |nextPC| nil v2)
+  (define-const v4 ((_ extract 63 0) ((_ zero_extend 123) ((_ extract 4 0) v0)))) ; core/regs.sail 232:11 - 232:22
+  (define-const v7 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; core/regs.sail 192:2 - 225:3
+
+  (cases "core/regs.sail 192:2 - 225:3"
+    (trace
+      (assert v7) ; 0:0 - 0:0
+      (define-const v10 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000001))) ; core/regs.sail 192:2 - 225:3
+    
+      (cases "core/regs.sail 192:2 - 225:3"
+        (trace
+          (assert v10) ; 0:0 - 0:0
+          (define-const v13 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000002))) ; core/regs.sail 192:2 - 225:3
+        
+          (cases "core/regs.sail 192:2 - 225:3"
+            (trace
+              (assert v13) ; 0:0 - 0:0
+              (define-const v16 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000003))) ; core/regs.sail 192:2 - 225:3
+            
+              (cases "core/regs.sail 192:2 - 225:3"
+                (trace
+                  (assert v16) ; 0:0 - 0:0
+                  (define-const v19 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000004))) ; core/regs.sail 192:2 - 225:3
+                
+                  (cases "core/regs.sail 192:2 - 225:3"
+                    (trace
+                      (assert v19) ; 0:0 - 0:0
+                      (define-const v22 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000005))) ; core/regs.sail 192:2 - 225:3
+                    
+                      (cases "core/regs.sail 192:2 - 225:3"
+                        (trace
+                          (assert v22) ; 0:0 - 0:0
+                          (define-const v25 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000006))) ; core/regs.sail 192:2 - 225:3
+                        
+                          (cases "core/regs.sail 192:2 - 225:3"
+                            (trace
+                              (assert v25) ; 0:0 - 0:0
+                              (define-const v28 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000007))) ; core/regs.sail 192:2 - 225:3
+                            
+                              (cases "core/regs.sail 192:2 - 225:3"
+                                (trace
+                                  (assert v28) ; 0:0 - 0:0
+                                  (define-const v31 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000008))) ; core/regs.sail 192:2 - 225:3
+                                
+                                  (cases "core/regs.sail 192:2 - 225:3"
+                                    (trace
+                                      (assert v31) ; 0:0 - 0:0
+                                      (define-const v34 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000009))) ; core/regs.sail 192:2 - 225:3
+                                    
+                                      (cases "core/regs.sail 192:2 - 225:3"
+                                        (trace
+                                          (assert v34) ; 0:0 - 0:0
+                                          (define-const v37 (not (= ((_ sign_extend 64) v4) #x0000000000000000000000000000000a))) ; core/regs.sail 192:2 - 225:3
+                                        
+                                          (cases "core/regs.sail 192:2 - 225:3"
+                                            (trace
+                                              (assert v37) ; 0:0 - 0:0
+                                              (define-const v40 (not (= ((_ sign_extend 64) v4) #x0000000000000000000000000000000b))) ; core/regs.sail 192:2 - 225:3
+                                            
+                                              (cases "core/regs.sail 192:2 - 225:3"
+                                                (trace
+                                                  (assert v40) ; 0:0 - 0:0
+                                                  (define-const v43 (not (= ((_ sign_extend 64) v4) #x0000000000000000000000000000000c))) ; core/regs.sail 192:2 - 225:3
+                                                
+                                                  (cases "core/regs.sail 192:2 - 225:3"
+                                                    (trace
+                                                      (assert v43) ; 0:0 - 0:0
+                                                      (define-const v46 (not (= ((_ sign_extend 64) v4) #x0000000000000000000000000000000d))) ; core/regs.sail 192:2 - 225:3
+                                                    
+                                                      (cases "core/regs.sail 192:2 - 225:3"
+                                                        (trace
+                                                          (assert v46) ; 0:0 - 0:0
+                                                          (define-const v49 (not (= ((_ sign_extend 64) v4) #x0000000000000000000000000000000e))) ; core/regs.sail 192:2 - 225:3
+                                                        
+                                                          (cases "core/regs.sail 192:2 - 225:3"
+                                                            (trace
+                                                              (assert v49) ; 0:0 - 0:0
+                                                              (define-const v52 (not (= ((_ sign_extend 64) v4) #x0000000000000000000000000000000f))) ; core/regs.sail 192:2 - 225:3
+                                                            
+                                                              (cases "core/regs.sail 192:2 - 225:3"
+                                                                (trace
+                                                                  (assert v52) ; 0:0 - 0:0
+                                                                  (define-const v55 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000010))) ; core/regs.sail 192:2 - 225:3
+                                                                
+                                                                  (cases "core/regs.sail 192:2 - 225:3"
+                                                                    (trace
+                                                                      (assert v55) ; 0:0 - 0:0
+                                                                      (define-const v58 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000011))) ; core/regs.sail 192:2 - 225:3
+                                                                    
+                                                                      (cases "core/regs.sail 192:2 - 225:3"
+                                                                        (trace
+                                                                          (assert v58) ; 0:0 - 0:0
+                                                                          (define-const v61 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000012))) ; core/regs.sail 192:2 - 225:3
+                                                                        
+                                                                          (cases "core/regs.sail 192:2 - 225:3"
+                                                                            (trace
+                                                                              (assert v61) ; 0:0 - 0:0
+                                                                              (define-const v64 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000013))) ; core/regs.sail 192:2 - 225:3
+                                                                            
+                                                                              (cases "core/regs.sail 192:2 - 225:3"
+                                                                                (trace
+                                                                                  (assert v64) ; 0:0 - 0:0
+                                                                                  (define-const v67 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000014))) ; core/regs.sail 192:2 - 225:3
+                                                                                
+                                                                                  (cases "core/regs.sail 192:2 - 225:3"
+                                                                                    (trace
+                                                                                      (assert v67) ; 0:0 - 0:0
+                                                                                      (define-const v70 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000015))) ; core/regs.sail 192:2 - 225:3
+                                                                                    
+                                                                                      (cases "core/regs.sail 192:2 - 225:3"
+                                                                                        (trace
+                                                                                          (assert v70) ; 0:0 - 0:0
+                                                                                          (define-const v73 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000016))) ; core/regs.sail 192:2 - 225:3
+                                                                                        
+                                                                                          (cases "core/regs.sail 192:2 - 225:3"
+                                                                                            (trace
+                                                                                              (assert v73) ; 0:0 - 0:0
+                                                                                              (define-const v76 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000017))) ; core/regs.sail 192:2 - 225:3
+                                                                                            
+                                                                                              (cases "core/regs.sail 192:2 - 225:3"
+                                                                                                (trace
+                                                                                                  (assert v76) ; 0:0 - 0:0
+                                                                                                  (define-const v79 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000018))) ; core/regs.sail 192:2 - 225:3
+                                                                                                
+                                                                                                  (cases "core/regs.sail 192:2 - 225:3"
+                                                                                                    (trace
+                                                                                                      (assert v79) ; 0:0 - 0:0
+                                                                                                      (define-const v82 (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000019))) ; core/regs.sail 192:2 - 225:3
+                                                                                                    
+                                                                                                      (cases "core/regs.sail 192:2 - 225:3"
+                                                                                                        (trace
+                                                                                                          (assert v82) ; 0:0 - 0:0
+                                                                                                          (define-const v85 (not (= ((_ sign_extend 64) v4) #x0000000000000000000000000000001a))) ; core/regs.sail 192:2 - 225:3
+                                                                                                        
+                                                                                                          (cases "core/regs.sail 192:2 - 225:3"
+                                                                                                            (trace
+                                                                                                              (assert v85) ; 0:0 - 0:0
+                                                                                                              (define-const v88 (not (= ((_ sign_extend 64) v4) #x0000000000000000000000000000001b))) ; core/regs.sail 192:2 - 225:3
+                                                                                                            
+                                                                                                              (cases "core/regs.sail 192:2 - 225:3"
+                                                                                                                (trace
+                                                                                                                  (assert v88) ; 0:0 - 0:0
+                                                                                                                  (define-const v91 (not (= ((_ sign_extend 64) v4) #x0000000000000000000000000000001c))) ; core/regs.sail 192:2 - 225:3
+                                                                                                                
+                                                                                                                  (cases "core/regs.sail 192:2 - 225:3"
+                                                                                                                    (trace
+                                                                                                                      (assert v91) ; 0:0 - 0:0
+                                                                                                                      (define-const v94 (not (= ((_ sign_extend 64) v4) #x0000000000000000000000000000001d))) ; core/regs.sail 192:2 - 225:3
+                                                                                                                    
+                                                                                                                      (cases "core/regs.sail 192:2 - 225:3"
+                                                                                                                        (trace
+                                                                                                                          (assert v94) ; 0:0 - 0:0
+                                                                                                                          (define-const v97 (not (= ((_ sign_extend 64) v4) #x0000000000000000000000000000001e))) ; core/regs.sail 192:2 - 225:3
+                                                                                                                        
+                                                                                                                          (cases "core/regs.sail 192:2 - 225:3"
+                                                                                                                            (trace
+                                                                                                                              (assert v97) ; 0:0 - 0:0
+                                                                                                                              (write-reg |x31| nil v2)
+                                                                                                                              (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                                                                                              (define-const v104 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                                                                                              (assert (not (= v104 #b00000))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b00001))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b00010))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b00011))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b00100))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b00101))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b00110))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b00111))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b01000))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b01001))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b01010))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b01011))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b01100))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b01101))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b01110))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b01111))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b10000))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b10001))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b10010))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b10011))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b10100))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b10101))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b10110))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b10111))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b11000))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b11001))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b11010))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b11011))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b11100))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b11101))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v104 #b11110))) ; 0:0 - 0:0
+                                                                                                                            )
+                                                                                                                            (trace
+                                                                                                                              (assert (not v97)) ; 0:0 - 0:0
+                                                                                                                              (write-reg |x30| nil v2)
+                                                                                                                              (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                                                                                              (define-const v175 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                                                                                              (assert (not (= v175 #b00000))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b00001))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b00010))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b00011))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b00100))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b00101))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b00110))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b00111))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b01000))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b01001))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b01010))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b01011))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b01100))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b01101))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b01110))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b01111))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b10000))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b10001))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b10010))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b10011))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b10100))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b10101))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b10110))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b10111))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b11000))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b11001))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b11010))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b11011))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b11100))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (= v175 #b11101))) ; 0:0 - 0:0
+                                                                                                                              (assert (not (not (= v175 #b11110)))) ; 0:0 - 0:0
+                                                                                                                            )))
+                                                                                                                        (trace
+                                                                                                                          (assert (not v94)) ; 0:0 - 0:0
+                                                                                                                          (write-reg |x29| nil v2)
+                                                                                                                          (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                                                                                          (define-const v246 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                                                                                          (assert (not (= v246 #b00000))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b00001))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b00010))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b00011))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b00100))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b00101))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b00110))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b00111))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b01000))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b01001))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b01010))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b01011))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b01100))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b01101))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b01110))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b01111))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b10000))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b10001))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b10010))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b10011))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b10100))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b10101))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b10110))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b10111))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b11000))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b11001))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b11010))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b11011))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (= v246 #b11100))) ; 0:0 - 0:0
+                                                                                                                          (assert (not (not (= v246 #b11101)))) ; 0:0 - 0:0
+                                                                                                                        )))
+                                                                                                                    (trace
+                                                                                                                      (assert (not v91)) ; 0:0 - 0:0
+                                                                                                                      (write-reg |x28| nil v2)
+                                                                                                                      (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                                                                                      (define-const v315 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                                                                                      (assert (not (= v315 #b00000))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b00001))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b00010))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b00011))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b00100))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b00101))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b00110))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b00111))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b01000))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b01001))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b01010))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b01011))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b01100))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b01101))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b01110))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b01111))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b10000))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b10001))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b10010))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b10011))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b10100))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b10101))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b10110))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b10111))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b11000))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b11001))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b11010))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (= v315 #b11011))) ; 0:0 - 0:0
+                                                                                                                      (assert (not (not (= v315 #b11100)))) ; 0:0 - 0:0
+                                                                                                                    )))
+                                                                                                                (trace
+                                                                                                                  (assert (not v88)) ; 0:0 - 0:0
+                                                                                                                  (write-reg |x27| nil v2)
+                                                                                                                  (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                                                                                  (define-const v382 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                                                                                  (assert (not (= v382 #b00000))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b00001))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b00010))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b00011))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b00100))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b00101))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b00110))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b00111))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b01000))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b01001))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b01010))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b01011))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b01100))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b01101))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b01110))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b01111))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b10000))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b10001))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b10010))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b10011))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b10100))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b10101))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b10110))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b10111))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b11000))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b11001))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (= v382 #b11010))) ; 0:0 - 0:0
+                                                                                                                  (assert (not (not (= v382 #b11011)))) ; 0:0 - 0:0
+                                                                                                                )))
+                                                                                                            (trace
+                                                                                                              (assert (not v85)) ; 0:0 - 0:0
+                                                                                                              (write-reg |x26| nil v2)
+                                                                                                              (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                                                                              (define-const v447 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                                                                              (assert (not (= v447 #b00000))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b00001))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b00010))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b00011))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b00100))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b00101))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b00110))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b00111))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b01000))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b01001))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b01010))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b01011))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b01100))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b01101))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b01110))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b01111))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b10000))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b10001))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b10010))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b10011))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b10100))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b10101))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b10110))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b10111))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b11000))) ; 0:0 - 0:0
+                                                                                                              (assert (not (= v447 #b11001))) ; 0:0 - 0:0
+                                                                                                              (assert (not (not (= v447 #b11010)))) ; 0:0 - 0:0
+                                                                                                            )))
+                                                                                                        (trace
+                                                                                                          (assert (not v82)) ; 0:0 - 0:0
+                                                                                                          (write-reg |x25| nil v2)
+                                                                                                          (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                                                                          (define-const v510 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                                                                          (assert (not (= v510 #b00000))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b00001))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b00010))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b00011))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b00100))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b00101))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b00110))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b00111))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b01000))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b01001))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b01010))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b01011))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b01100))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b01101))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b01110))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b01111))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b10000))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b10001))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b10010))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b10011))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b10100))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b10101))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b10110))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b10111))) ; 0:0 - 0:0
+                                                                                                          (assert (not (= v510 #b11000))) ; 0:0 - 0:0
+                                                                                                          (assert (not (not (= v510 #b11001)))) ; 0:0 - 0:0
+                                                                                                        )))
+                                                                                                    (trace
+                                                                                                      (assert (not v79)) ; 0:0 - 0:0
+                                                                                                      (write-reg |x24| nil v2)
+                                                                                                      (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                                                                      (define-const v571 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                                                                      (assert (not (= v571 #b00000))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b00001))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b00010))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b00011))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b00100))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b00101))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b00110))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b00111))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b01000))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b01001))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b01010))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b01011))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b01100))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b01101))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b01110))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b01111))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b10000))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b10001))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b10010))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b10011))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b10100))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b10101))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b10110))) ; 0:0 - 0:0
+                                                                                                      (assert (not (= v571 #b10111))) ; 0:0 - 0:0
+                                                                                                      (assert (not (not (= v571 #b11000)))) ; 0:0 - 0:0
+                                                                                                    )))
+                                                                                                (trace
+                                                                                                  (assert (not v76)) ; 0:0 - 0:0
+                                                                                                  (write-reg |x23| nil v2)
+                                                                                                  (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                                                                  (define-const v630 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                                                                  (assert (not (= v630 #b00000))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b00001))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b00010))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b00011))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b00100))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b00101))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b00110))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b00111))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b01000))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b01001))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b01010))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b01011))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b01100))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b01101))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b01110))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b01111))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b10000))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b10001))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b10010))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b10011))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b10100))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b10101))) ; 0:0 - 0:0
+                                                                                                  (assert (not (= v630 #b10110))) ; 0:0 - 0:0
+                                                                                                  (assert (not (not (= v630 #b10111)))) ; 0:0 - 0:0
+                                                                                                )))
+                                                                                            (trace
+                                                                                              (assert (not v73)) ; 0:0 - 0:0
+                                                                                              (write-reg |x22| nil v2)
+                                                                                              (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                                                              (define-const v687 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                                                              (assert (not (= v687 #b00000))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b00001))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b00010))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b00011))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b00100))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b00101))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b00110))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b00111))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b01000))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b01001))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b01010))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b01011))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b01100))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b01101))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b01110))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b01111))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b10000))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b10001))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b10010))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b10011))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b10100))) ; 0:0 - 0:0
+                                                                                              (assert (not (= v687 #b10101))) ; 0:0 - 0:0
+                                                                                              (assert (not (not (= v687 #b10110)))) ; 0:0 - 0:0
+                                                                                            )))
+                                                                                        (trace
+                                                                                          (assert (not v70)) ; 0:0 - 0:0
+                                                                                          (write-reg |x21| nil v2)
+                                                                                          (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                                                          (define-const v742 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                                                          (assert (not (= v742 #b00000))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b00001))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b00010))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b00011))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b00100))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b00101))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b00110))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b00111))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b01000))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b01001))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b01010))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b01011))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b01100))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b01101))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b01110))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b01111))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b10000))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b10001))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b10010))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b10011))) ; 0:0 - 0:0
+                                                                                          (assert (not (= v742 #b10100))) ; 0:0 - 0:0
+                                                                                          (assert (not (not (= v742 #b10101)))) ; 0:0 - 0:0
+                                                                                        )))
+                                                                                    (trace
+                                                                                      (assert (not v67)) ; 0:0 - 0:0
+                                                                                      (write-reg |x20| nil v2)
+                                                                                      (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                                                      (define-const v795 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                                                      (assert (not (= v795 #b00000))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b00001))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b00010))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b00011))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b00100))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b00101))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b00110))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b00111))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b01000))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b01001))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b01010))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b01011))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b01100))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b01101))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b01110))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b01111))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b10000))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b10001))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b10010))) ; 0:0 - 0:0
+                                                                                      (assert (not (= v795 #b10011))) ; 0:0 - 0:0
+                                                                                      (assert (not (not (= v795 #b10100)))) ; 0:0 - 0:0
+                                                                                    )))
+                                                                                (trace
+                                                                                  (assert (not v64)) ; 0:0 - 0:0
+                                                                                  (write-reg |x19| nil v2)
+                                                                                  (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                                                  (define-const v846 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                                                  (assert (not (= v846 #b00000))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b00001))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b00010))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b00011))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b00100))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b00101))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b00110))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b00111))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b01000))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b01001))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b01010))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b01011))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b01100))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b01101))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b01110))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b01111))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b10000))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b10001))) ; 0:0 - 0:0
+                                                                                  (assert (not (= v846 #b10010))) ; 0:0 - 0:0
+                                                                                  (assert (not (not (= v846 #b10011)))) ; 0:0 - 0:0
+                                                                                )))
+                                                                            (trace
+                                                                              (assert (not v61)) ; 0:0 - 0:0
+                                                                              (write-reg |x18| nil v2)
+                                                                              (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                                              (define-const v895 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                                              (assert (not (= v895 #b00000))) ; 0:0 - 0:0
+                                                                              (assert (not (= v895 #b00001))) ; 0:0 - 0:0
+                                                                              (assert (not (= v895 #b00010))) ; 0:0 - 0:0
+                                                                              (assert (not (= v895 #b00011))) ; 0:0 - 0:0
+                                                                              (assert (not (= v895 #b00100))) ; 0:0 - 0:0
+                                                                              (assert (not (= v895 #b00101))) ; 0:0 - 0:0
+                                                                              (assert (not (= v895 #b00110))) ; 0:0 - 0:0
+                                                                              (assert (not (= v895 #b00111))) ; 0:0 - 0:0
+                                                                              (assert (not (= v895 #b01000))) ; 0:0 - 0:0
+                                                                              (assert (not (= v895 #b01001))) ; 0:0 - 0:0
+                                                                              (assert (not (= v895 #b01010))) ; 0:0 - 0:0
+                                                                              (assert (not (= v895 #b01011))) ; 0:0 - 0:0
+                                                                              (assert (not (= v895 #b01100))) ; 0:0 - 0:0
+                                                                              (assert (not (= v895 #b01101))) ; 0:0 - 0:0
+                                                                              (assert (not (= v895 #b01110))) ; 0:0 - 0:0
+                                                                              (assert (not (= v895 #b01111))) ; 0:0 - 0:0
+                                                                              (assert (not (= v895 #b10000))) ; 0:0 - 0:0
+                                                                              (assert (not (= v895 #b10001))) ; 0:0 - 0:0
+                                                                              (assert (not (not (= v895 #b10010)))) ; 0:0 - 0:0
+                                                                            )))
+                                                                        (trace
+                                                                          (assert (not v58)) ; 0:0 - 0:0
+                                                                          (write-reg |x17| nil v2)
+                                                                          (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                                          (define-const v942 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                                          (assert (not (= v942 #b00000))) ; 0:0 - 0:0
+                                                                          (assert (not (= v942 #b00001))) ; 0:0 - 0:0
+                                                                          (assert (not (= v942 #b00010))) ; 0:0 - 0:0
+                                                                          (assert (not (= v942 #b00011))) ; 0:0 - 0:0
+                                                                          (assert (not (= v942 #b00100))) ; 0:0 - 0:0
+                                                                          (assert (not (= v942 #b00101))) ; 0:0 - 0:0
+                                                                          (assert (not (= v942 #b00110))) ; 0:0 - 0:0
+                                                                          (assert (not (= v942 #b00111))) ; 0:0 - 0:0
+                                                                          (assert (not (= v942 #b01000))) ; 0:0 - 0:0
+                                                                          (assert (not (= v942 #b01001))) ; 0:0 - 0:0
+                                                                          (assert (not (= v942 #b01010))) ; 0:0 - 0:0
+                                                                          (assert (not (= v942 #b01011))) ; 0:0 - 0:0
+                                                                          (assert (not (= v942 #b01100))) ; 0:0 - 0:0
+                                                                          (assert (not (= v942 #b01101))) ; 0:0 - 0:0
+                                                                          (assert (not (= v942 #b01110))) ; 0:0 - 0:0
+                                                                          (assert (not (= v942 #b01111))) ; 0:0 - 0:0
+                                                                          (assert (not (= v942 #b10000))) ; 0:0 - 0:0
+                                                                          (assert (not (not (= v942 #b10001)))) ; 0:0 - 0:0
+                                                                        )))
+                                                                    (trace
+                                                                      (assert (not v55)) ; 0:0 - 0:0
+                                                                      (write-reg |x16| nil v2)
+                                                                      (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                                      (define-const v987 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                                      (assert (not (= v987 #b00000))) ; 0:0 - 0:0
+                                                                      (assert (not (= v987 #b00001))) ; 0:0 - 0:0
+                                                                      (assert (not (= v987 #b00010))) ; 0:0 - 0:0
+                                                                      (assert (not (= v987 #b00011))) ; 0:0 - 0:0
+                                                                      (assert (not (= v987 #b00100))) ; 0:0 - 0:0
+                                                                      (assert (not (= v987 #b00101))) ; 0:0 - 0:0
+                                                                      (assert (not (= v987 #b00110))) ; 0:0 - 0:0
+                                                                      (assert (not (= v987 #b00111))) ; 0:0 - 0:0
+                                                                      (assert (not (= v987 #b01000))) ; 0:0 - 0:0
+                                                                      (assert (not (= v987 #b01001))) ; 0:0 - 0:0
+                                                                      (assert (not (= v987 #b01010))) ; 0:0 - 0:0
+                                                                      (assert (not (= v987 #b01011))) ; 0:0 - 0:0
+                                                                      (assert (not (= v987 #b01100))) ; 0:0 - 0:0
+                                                                      (assert (not (= v987 #b01101))) ; 0:0 - 0:0
+                                                                      (assert (not (= v987 #b01110))) ; 0:0 - 0:0
+                                                                      (assert (not (= v987 #b01111))) ; 0:0 - 0:0
+                                                                      (assert (not (not (= v987 #b10000)))) ; 0:0 - 0:0
+                                                                    )))
+                                                                (trace
+                                                                  (assert (not v52)) ; 0:0 - 0:0
+                                                                  (write-reg |x15| nil v2)
+                                                                  (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                                  (define-const v1030 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                                  (assert (not (= v1030 #b00000))) ; 0:0 - 0:0
+                                                                  (assert (not (= v1030 #b00001))) ; 0:0 - 0:0
+                                                                  (assert (not (= v1030 #b00010))) ; 0:0 - 0:0
+                                                                  (assert (not (= v1030 #b00011))) ; 0:0 - 0:0
+                                                                  (assert (not (= v1030 #b00100))) ; 0:0 - 0:0
+                                                                  (assert (not (= v1030 #b00101))) ; 0:0 - 0:0
+                                                                  (assert (not (= v1030 #b00110))) ; 0:0 - 0:0
+                                                                  (assert (not (= v1030 #b00111))) ; 0:0 - 0:0
+                                                                  (assert (not (= v1030 #b01000))) ; 0:0 - 0:0
+                                                                  (assert (not (= v1030 #b01001))) ; 0:0 - 0:0
+                                                                  (assert (not (= v1030 #b01010))) ; 0:0 - 0:0
+                                                                  (assert (not (= v1030 #b01011))) ; 0:0 - 0:0
+                                                                  (assert (not (= v1030 #b01100))) ; 0:0 - 0:0
+                                                                  (assert (not (= v1030 #b01101))) ; 0:0 - 0:0
+                                                                  (assert (not (= v1030 #b01110))) ; 0:0 - 0:0
+                                                                  (assert (not (not (= v1030 #b01111)))) ; 0:0 - 0:0
+                                                                )))
+                                                            (trace
+                                                              (assert (not v49)) ; 0:0 - 0:0
+                                                              (write-reg |x14| nil v2)
+                                                              (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                              (define-const v1071 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                              (assert (not (= v1071 #b00000))) ; 0:0 - 0:0
+                                                              (assert (not (= v1071 #b00001))) ; 0:0 - 0:0
+                                                              (assert (not (= v1071 #b00010))) ; 0:0 - 0:0
+                                                              (assert (not (= v1071 #b00011))) ; 0:0 - 0:0
+                                                              (assert (not (= v1071 #b00100))) ; 0:0 - 0:0
+                                                              (assert (not (= v1071 #b00101))) ; 0:0 - 0:0
+                                                              (assert (not (= v1071 #b00110))) ; 0:0 - 0:0
+                                                              (assert (not (= v1071 #b00111))) ; 0:0 - 0:0
+                                                              (assert (not (= v1071 #b01000))) ; 0:0 - 0:0
+                                                              (assert (not (= v1071 #b01001))) ; 0:0 - 0:0
+                                                              (assert (not (= v1071 #b01010))) ; 0:0 - 0:0
+                                                              (assert (not (= v1071 #b01011))) ; 0:0 - 0:0
+                                                              (assert (not (= v1071 #b01100))) ; 0:0 - 0:0
+                                                              (assert (not (= v1071 #b01101))) ; 0:0 - 0:0
+                                                              (assert (not (not (= v1071 #b01110)))) ; 0:0 - 0:0
+                                                            )))
+                                                        (trace
+                                                          (assert (not v46)) ; 0:0 - 0:0
+                                                          (write-reg |x13| nil v2)
+                                                          (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                          (define-const v1110 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                          (assert (not (= v1110 #b00000))) ; 0:0 - 0:0
+                                                          (assert (not (= v1110 #b00001))) ; 0:0 - 0:0
+                                                          (assert (not (= v1110 #b00010))) ; 0:0 - 0:0
+                                                          (assert (not (= v1110 #b00011))) ; 0:0 - 0:0
+                                                          (assert (not (= v1110 #b00100))) ; 0:0 - 0:0
+                                                          (assert (not (= v1110 #b00101))) ; 0:0 - 0:0
+                                                          (assert (not (= v1110 #b00110))) ; 0:0 - 0:0
+                                                          (assert (not (= v1110 #b00111))) ; 0:0 - 0:0
+                                                          (assert (not (= v1110 #b01000))) ; 0:0 - 0:0
+                                                          (assert (not (= v1110 #b01001))) ; 0:0 - 0:0
+                                                          (assert (not (= v1110 #b01010))) ; 0:0 - 0:0
+                                                          (assert (not (= v1110 #b01011))) ; 0:0 - 0:0
+                                                          (assert (not (= v1110 #b01100))) ; 0:0 - 0:0
+                                                          (assert (not (not (= v1110 #b01101)))) ; 0:0 - 0:0
+                                                        )))
+                                                    (trace
+                                                      (assert (not v43)) ; 0:0 - 0:0
+                                                      (write-reg |x12| nil v2)
+                                                      (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                      (define-const v1147 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                      (assert (not (= v1147 #b00000))) ; 0:0 - 0:0
+                                                      (assert (not (= v1147 #b00001))) ; 0:0 - 0:0
+                                                      (assert (not (= v1147 #b00010))) ; 0:0 - 0:0
+                                                      (assert (not (= v1147 #b00011))) ; 0:0 - 0:0
+                                                      (assert (not (= v1147 #b00100))) ; 0:0 - 0:0
+                                                      (assert (not (= v1147 #b00101))) ; 0:0 - 0:0
+                                                      (assert (not (= v1147 #b00110))) ; 0:0 - 0:0
+                                                      (assert (not (= v1147 #b00111))) ; 0:0 - 0:0
+                                                      (assert (not (= v1147 #b01000))) ; 0:0 - 0:0
+                                                      (assert (not (= v1147 #b01001))) ; 0:0 - 0:0
+                                                      (assert (not (= v1147 #b01010))) ; 0:0 - 0:0
+                                                      (assert (not (= v1147 #b01011))) ; 0:0 - 0:0
+                                                      (assert (not (not (= v1147 #b01100)))) ; 0:0 - 0:0
+                                                    )))
+                                                (trace
+                                                  (assert (not v40)) ; 0:0 - 0:0
+                                                  (write-reg |x11| nil v2)
+                                                  (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                                  (define-const v1182 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                                  (assert (not (= v1182 #b00000))) ; 0:0 - 0:0
+                                                  (assert (not (= v1182 #b00001))) ; 0:0 - 0:0
+                                                  (assert (not (= v1182 #b00010))) ; 0:0 - 0:0
+                                                  (assert (not (= v1182 #b00011))) ; 0:0 - 0:0
+                                                  (assert (not (= v1182 #b00100))) ; 0:0 - 0:0
+                                                  (assert (not (= v1182 #b00101))) ; 0:0 - 0:0
+                                                  (assert (not (= v1182 #b00110))) ; 0:0 - 0:0
+                                                  (assert (not (= v1182 #b00111))) ; 0:0 - 0:0
+                                                  (assert (not (= v1182 #b01000))) ; 0:0 - 0:0
+                                                  (assert (not (= v1182 #b01001))) ; 0:0 - 0:0
+                                                  (assert (not (= v1182 #b01010))) ; 0:0 - 0:0
+                                                  (assert (not (not (= v1182 #b01011)))) ; 0:0 - 0:0
+                                                )))
+                                            (trace
+                                              (assert (not v37)) ; 0:0 - 0:0
+                                              (write-reg |x10| nil v2)
+                                              (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                              (define-const v1215 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                              (assert (not (= v1215 #b00000))) ; 0:0 - 0:0
+                                              (assert (not (= v1215 #b00001))) ; 0:0 - 0:0
+                                              (assert (not (= v1215 #b00010))) ; 0:0 - 0:0
+                                              (assert (not (= v1215 #b00011))) ; 0:0 - 0:0
+                                              (assert (not (= v1215 #b00100))) ; 0:0 - 0:0
+                                              (assert (not (= v1215 #b00101))) ; 0:0 - 0:0
+                                              (assert (not (= v1215 #b00110))) ; 0:0 - 0:0
+                                              (assert (not (= v1215 #b00111))) ; 0:0 - 0:0
+                                              (assert (not (= v1215 #b01000))) ; 0:0 - 0:0
+                                              (assert (not (= v1215 #b01001))) ; 0:0 - 0:0
+                                              (assert (not (not (= v1215 #b01010)))) ; 0:0 - 0:0
+                                            )))
+                                        (trace
+                                          (assert (not v34)) ; 0:0 - 0:0
+                                          (write-reg |x9| nil v2)
+                                          (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                          (define-const v1246 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                          (assert (not (= v1246 #b00000))) ; 0:0 - 0:0
+                                          (assert (not (= v1246 #b00001))) ; 0:0 - 0:0
+                                          (assert (not (= v1246 #b00010))) ; 0:0 - 0:0
+                                          (assert (not (= v1246 #b00011))) ; 0:0 - 0:0
+                                          (assert (not (= v1246 #b00100))) ; 0:0 - 0:0
+                                          (assert (not (= v1246 #b00101))) ; 0:0 - 0:0
+                                          (assert (not (= v1246 #b00110))) ; 0:0 - 0:0
+                                          (assert (not (= v1246 #b00111))) ; 0:0 - 0:0
+                                          (assert (not (= v1246 #b01000))) ; 0:0 - 0:0
+                                          (assert (not (not (= v1246 #b01001)))) ; 0:0 - 0:0
+                                        )))
+                                    (trace
+                                      (assert (not v31)) ; 0:0 - 0:0
+                                      (write-reg |x8| nil v2)
+                                      (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                      (define-const v1275 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                      (assert (not (= v1275 #b00000))) ; 0:0 - 0:0
+                                      (assert (not (= v1275 #b00001))) ; 0:0 - 0:0
+                                      (assert (not (= v1275 #b00010))) ; 0:0 - 0:0
+                                      (assert (not (= v1275 #b00011))) ; 0:0 - 0:0
+                                      (assert (not (= v1275 #b00100))) ; 0:0 - 0:0
+                                      (assert (not (= v1275 #b00101))) ; 0:0 - 0:0
+                                      (assert (not (= v1275 #b00110))) ; 0:0 - 0:0
+                                      (assert (not (= v1275 #b00111))) ; 0:0 - 0:0
+                                      (assert (not (not (= v1275 #b01000)))) ; 0:0 - 0:0
+                                    )))
+                                (trace
+                                  (assert (not v28)) ; 0:0 - 0:0
+                                  (write-reg |x7| nil v2)
+                                  (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                                  (define-const v1302 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                                  (assert (not (= v1302 #b00000))) ; 0:0 - 0:0
+                                  (assert (not (= v1302 #b00001))) ; 0:0 - 0:0
+                                  (assert (not (= v1302 #b00010))) ; 0:0 - 0:0
+                                  (assert (not (= v1302 #b00011))) ; 0:0 - 0:0
+                                  (assert (not (= v1302 #b00100))) ; 0:0 - 0:0
+                                  (assert (not (= v1302 #b00101))) ; 0:0 - 0:0
+                                  (assert (not (= v1302 #b00110))) ; 0:0 - 0:0
+                                  (assert (not (not (= v1302 #b00111)))) ; 0:0 - 0:0
+                                )))
+                            (trace
+                              (assert (not v25)) ; 0:0 - 0:0
+                              (write-reg |x6| nil v2)
+                              (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                              (define-const v1327 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                              (assert (not (= v1327 #b00000))) ; 0:0 - 0:0
+                              (assert (not (= v1327 #b00001))) ; 0:0 - 0:0
+                              (assert (not (= v1327 #b00010))) ; 0:0 - 0:0
+                              (assert (not (= v1327 #b00011))) ; 0:0 - 0:0
+                              (assert (not (= v1327 #b00100))) ; 0:0 - 0:0
+                              (assert (not (= v1327 #b00101))) ; 0:0 - 0:0
+                              (assert (not (not (= v1327 #b00110)))) ; 0:0 - 0:0
+                            )))
+                        (trace
+                          (assert (not v22)) ; 0:0 - 0:0
+                          (write-reg |x5| nil v2)
+                          (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                          (define-const v1350 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                          (assert (not (= v1350 #b00000))) ; 0:0 - 0:0
+                          (assert (not (= v1350 #b00001))) ; 0:0 - 0:0
+                          (assert (not (= v1350 #b00010))) ; 0:0 - 0:0
+                          (assert (not (= v1350 #b00011))) ; 0:0 - 0:0
+                          (assert (not (= v1350 #b00100))) ; 0:0 - 0:0
+                          (assert (not (not (= v1350 #b00101)))) ; 0:0 - 0:0
+                        )))
+                    (trace
+                      (assert (not v19)) ; 0:0 - 0:0
+                      (write-reg |x4| nil v2)
+                      (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                      (define-const v1371 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                      (assert (not (= v1371 #b00000))) ; 0:0 - 0:0
+                      (assert (not (= v1371 #b00001))) ; 0:0 - 0:0
+                      (assert (not (= v1371 #b00010))) ; 0:0 - 0:0
+                      (assert (not (= v1371 #b00011))) ; 0:0 - 0:0
+                      (assert (not (not (= v1371 #b00100)))) ; 0:0 - 0:0
+                    )))
+                (trace
+                  (assert (not v16)) ; 0:0 - 0:0
+                  (write-reg |x3| nil v2)
+                  (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+                  (define-const v1390 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+                  (assert (not (= v1390 #b00000))) ; 0:0 - 0:0
+                  (assert (not (= v1390 #b00001))) ; 0:0 - 0:0
+                  (assert (not (= v1390 #b00010))) ; 0:0 - 0:0
+                  (assert (not (not (= v1390 #b00011)))) ; 0:0 - 0:0
+                )))
+            (trace
+              (assert (not v13)) ; 0:0 - 0:0
+              (write-reg |x2| nil v2)
+              (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+              (define-const v1407 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+              (assert (not (= v1407 #b00000))) ; 0:0 - 0:0
+              (assert (not (= v1407 #b00001))) ; 0:0 - 0:0
+              (assert (not (not (= v1407 #b00010)))) ; 0:0 - 0:0
+            )))
+        (trace
+          (assert (not v10)) ; 0:0 - 0:0
+          (write-reg |x1| nil v2)
+          (assert (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000))) ; 0:0 - 0:0
+          (define-const v1422 ((_ zero_extend 0) ((_ extract 4 0) ((_ sign_extend 64) v4)))) ; prelude/prelude.sail 92:29 - 92:51
+          (assert (not (= v1422 #b00000))) ; 0:0 - 0:0
+          (assert (not (not (= v1422 #b00001)))) ; 0:0 - 0:0
+        )))
+    (trace
+      (assert (not v7)) ; 0:0 - 0:0
+      (assert (not (not (= ((_ sign_extend 64) v4) #x00000000000000000000000000000000)))) ; 0:0 - 0:0
+    )))

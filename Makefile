@@ -17,6 +17,7 @@ PANICS := -e 'Error: index out of bounds' -e 'backtrace:' -e '.*\[0x[0-9a-f]*\]'
 
 ISLA := $(basename $(notdir $(wildcard tests/TestSupport/A64/Isla/*.lean)))
 M7ISLA := $(basename $(notdir $(wildcard tests/TestSupport/M7/Isla/*.lean)))
+RV32ISLA := $(basename $(notdir $(wildcard tests/TestSupport/RV32/Isla/*.lean)))
 
 # The libraries, the executables, Talos's test runner testsuite, the package's modules that any Lean
 # file imports, and the Wasmtime and WebGPU hosts.  -R elaborates the configuration again, so that a fast build's configuration does
@@ -30,9 +31,9 @@ build: build/tools/leanexe-wasmtime-host build/tools/leanexe-webgpu-host
 
 # The tests of make check, the longest first, since make -j starts them in this order.
 CHECK = clightn references bignum axioms emit file-theorems cases accuracy verified-checks drone gpt module-cases \
-  chunks linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla running-sum running-sumfp \
-  wasi-process orderbook native-verified native-aligned-verified native-aligned native-run native-bytes \
-  native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image baremetal-verified \
+  chunks linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla rv32-isla running-sum \
+  running-sumfp pump wasi-process orderbook native-verified native-aligned-verified native-aligned native-run \
+  native-bytes native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image baremetal-verified \
   m7-qemu m7-board wasi-checks wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks $(WASI:%=wasi-%) wasi-host \
   random-histogram random-choice manifest-check bignum-native wgsl ptx gpt32-wasm gpt32-swiftshader \
   gpt32-llvmpipe gpt32-cuda layout doc-links vkb rocq
@@ -184,10 +185,13 @@ slew-edges: emit-slew
 # trace files that isla_trace% reads, with only the three standard axioms.
 isla: $(ISLA:%=isla-%)
 m7-isla: $(M7ISLA:%=m7-isla-%)
+rv32-isla: $(RV32ISLA:%=rv32-isla-%)
 $(ISLA:%=isla-%): isla-%:
 	tests/axioms.sh tests/TestSupport/A64/Isla/$*.lean
 $(M7ISLA:%=m7-isla-%): m7-isla-%:
 	tests/axioms.sh tests/TestSupport/M7/Isla/$*.lean
+$(RV32ISLA:%=rv32-isla-%): rv32-isla-%:
+	tests/axioms.sh tests/TestSupport/RV32/Isla/$*.lean
 
 # The running-sum applications: their arithmetic and streams in native Lean, their modules in
 # Talos with a scripted host, the native executables and the modules in Wasmtime on the case
@@ -214,6 +218,20 @@ running-sumfp:
 	printf '1\n2\n' >build/running-sumfp/write.input
 	tests/wasi/streams.sh $(BIN)/running-sumfp-native build/running-sumfp/sumfp.wasm build/running-sumfp
 	uv run tests/running-sum/interactive.py $(BIN)/running-sumfp-native build/running-sumfp/sumfp.wasm 1.2e1 7e0 2.7e1
+
+# The pump leak posterior: pump-build builds its proofs, its WebAssembly kernel, and its command
+# without the rest of make build, and pump runs the command on the sample and against exact
+# fractions at every prefix and the emitted kernel against exact fractions.  pump needs uv,
+# wasm-tools, and Node.
+pump-build:
+	lake -R -K leanThreads=1 build Demos.Pump.Soundness Demos.Pump.Compiled pump-posterior
+pump:
+	mkdir -p build/pump
+	$(BIN)/pump-posterior <Demos/Pump/example.csv | cmp - <(printf '0.1818\n0.7273\n0.4000\n')
+	uv run tests/pump/check.py $(BIN)/pump-posterior
+	$(LEAN) --run tools/Emit.lean Demos.Pump.Compiled Demos.Pump.compiled.module build/pump/pump.wasm
+	wasm-tools validate build/pump/pump.wasm
+	node tests/pump/wasm.mjs build/pump/pump.wasm
 
 # The WASI process example writes ABC and exits with status 0.  Needs wasm-tools and the Wasmtime
 # host.
@@ -302,18 +320,42 @@ $(A64): export CLIGHTGEN = $(A64_COMPCERT)/clightgen
 endif
 
 # Tests outside make check: tests/baremetal/m7.sh and req.sh run the C path's startup code and
-# programs on QEMU's mps2-an500, m7-cosim.sh with SEED, PER_FORM, and DIV and a64-cosim.sh with SEED
-# and PER_FORM compare the Cortex-M7 and AArch64 models with QEMU, a64-fpvectors.sh with SEED and
-# COUNT and a64-fpexhaust.sh with SAMPLE and TASKS compare the AArch64 floating-point forms with
-# QEMU or the processor, and usart3.sh writes the C path's images for tests/baremetal/m7-board.sh.
-# m7, req, m7-cosim, and usart3 need CCOMP, CCOMP_STDLIB, and CLIGHTGEN of CompCert 3.18 configured
-# armv7m-eabihf, and each script's comment names the rest.
+# programs on QEMU's mps2-an500, m7-cosim.sh with SEED, PER_FORM, and DIV, a64-cosim.sh with SEED
+# and PER_FORM, and rv32-cosim.sh with SEED and PER_FORM compare the Cortex-M7, AArch64, and RV32IM
+# models with QEMU, rv32-gen.sh with SEED and N compares the RV32IM generator's code for the
+# operand forms and udivmod64 with Lean's operations on QEMU and in the model, rv32-windows runs
+# the RV32IM back end's echo, gateway, and CRC-32 step with areas of 1 and 5 pages in the model
+# against native Lean, rv32-bounds runs its images for QEMU's sifive_e in the model against native
+# Lean with each window against the static bound of its kind, rv32-pump and rv32-pumpwin run the
+# pump's ESP32-C3 images in the model against exact fractions with tests/baremetal/pump_model.py and
+# pumpwin_model.py, a64-fpvectors.sh with SEED and COUNT and a64-fpexhaust.sh with SAMPLE and TASKS
+# compare the AArch64 floating-point forms with QEMU or the processor, and usart3.sh writes the C
+# path's images for tests/baremetal/m7-board.sh.  m7, req, m7-cosim, and usart3 need CCOMP,
+# CCOMP_STDLIB, and CLIGHTGEN of CompCert 3.18 configured armv7m-eabihf, rv32-cosim and rv32-gen the
+# riscv64-unknown-elf tools and qemu-system-riscv32, rv32-windows, rv32-bounds, rv32-pump, and
+# rv32-pumpwin the built rv32-windows, the last two also uv, and each script's comment names the
+# rest.
 m7 req usart3:
 	tests/baremetal/$@.sh
 m7-cosim:
 	tests/baremetal/m7-cosim.sh $(SEED) $(PER_FORM) $(DIV)
 a64-cosim:
 	tests/baremetal/a64-cosim.sh $(SEED) $(PER_FORM)
+rv32-cosim:
+	tests/baremetal/rv32-cosim.sh $(SEED) $(PER_FORM)
+rv32-gen:
+	tests/baremetal/rv32-gen.sh $(SEED) $(N)
+rv32-windows:
+	lake env $(BIN)/rv32-windows echo
+	lake env $(BIN)/rv32-windows gateway
+	lake env $(BIN)/rv32-windows crc 1
+	lake env $(BIN)/rv32-windows crc 5
+rv32-bounds:
+	lake env $(BIN)/rv32-windows bounds
+rv32-pump:
+	uv run tests/baremetal/pump_model.py
+rv32-pumpwin:
+	uv run tests/baremetal/pumpwin_model.py
 a64-fpvectors:
 	tests/baremetal/a64-fpvectors.sh $(SEED) $(COUNT)
 a64-fpexhaust:
@@ -330,6 +372,16 @@ $(M7:%=m7-qemu-%): m7-qemu-%:
 	tests/baremetal/m7-qemu.sh $*
 $(M7BOARD:%=m7-board-%): m7-board-%:
 	tests/baremetal/m7-board-check.sh $*
+
+# The RV32IM back end's images on QEMU's sifive_e: the kernel's check of the image's file for the
+# echo, the signed step, and the echo of records, then the run with UART0 on a socket and the
+# step's far end.  Need qemu-system-riscv32, uv, and the built rv32-windows, for rv32-qemu-gateway
+# SERIES, the minute series that "Running the gateway" in Demos/Energy/README.md prepares, and the
+# built native-bare, and for rv32-qemu-bms the built bms-replay.
+RV32Q := echo signed delim gateway bms
+rv32-qemu: $(RV32Q:%=rv32-qemu-%)
+$(RV32Q:%=rv32-qemu-%): rv32-qemu-%:
+	tests/baremetal/rv32-qemu.sh $*
 
 # The WASI layer's checks that elaborate, the decoder's table profile with only the three standard
 # axioms, and the axiom files of tests/wasi, each of which fails to elaborate when a theorem it names
@@ -554,10 +606,11 @@ rcv-maine-native:
 	$(COMPCERT) -I hosts '-DPROGRAM="rcv-maine-c"' -o build/rcv/maine/native/rcv-maine-c build/rcv/maine/native/rcvMaine.o \
 	  build/rcv/maine/native/rcvMaine_glue.c Demos/Rcv/tabulate.c build/rcv/maine/native/host.o
 
-# The encoders of LeanExe/A64/Encode.lean and LeanExe/M7/Encode.lean against the GNU assembler: the
-# object of the samples holds no relocation, and the assembler's words of each sample are the
-# encoder's and decode to the sample.  a64-encode needs as, objcopy, and readelf for AArch64, which
-# AS, OBJCOPY, and READELF name, and m7-encode the arm-none-eabi tools.
+# The encoders of LeanExe/A64/Encode.lean, LeanExe/M7/Encode.lean, and LeanExe/RV32/Encode.lean
+# against the GNU assembler: the object of the samples holds no relocation, and the assembler's words
+# of each sample are the encoder's and decode to the sample.  a64-encode needs as, objcopy, and
+# readelf for AArch64, which AS, OBJCOPY, and READELF name, m7-encode the arm-none-eabi tools, and
+# rv32-encode the riscv64-unknown-elf tools.
 OBJCOPY ?= objcopy
 READELF ?= readelf
 a64-encode:
@@ -574,6 +627,13 @@ m7-encode:
 	! arm-none-eabi-readelf -r build/m7-encode/samples.o | grep '^Relocation section'
 	arm-none-eabi-objcopy -O binary -j .text build/m7-encode/samples.o build/m7-encode/samples.bin
 	lake env $(BIN)/m7-encode check build/m7-encode/samples.bin
+rv32-encode:
+	mkdir -p build/rv32-encode
+	lake env $(BIN)/rv32-encode gen build/rv32-encode/samples.s
+	riscv64-unknown-elf-as -march=rv32im_zifencei -mabi=ilp32 -o build/rv32-encode/samples.o build/rv32-encode/samples.s
+	! riscv64-unknown-elf-readelf -r build/rv32-encode/samples.o | grep '^Relocation section'
+	riscv64-unknown-elf-objcopy -O binary -j .text build/rv32-encode/samples.o build/rv32-encode/samples.bin
+	lake env $(BIN)/rv32-encode check build/rv32-encode/samples.bin
 
 # The Python mirror of the delimited framing, tests/baremetal/delim_frame.py, against the Lean
 # definitions of LeanExe/Requests/Delimited.lean and the echo of records of
@@ -695,14 +755,15 @@ build/tools/leanexe-cuda-host: hosts/cuda-host.c
 .PHONY: build check axioms emit $(VERIFIED:%=emit-%) file-theorems $(FILES:%=file-%) case-lines module-case-lines \
   cases $(VERIFIED:%=cases-%) accuracy $(ACCURACY:%=accuracy-%) uscale verified-checks drone gpt module-cases chunks \
   linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla $(ISLA:%=isla-%) $(M7ISLA:%=m7-isla-%) \
-  running-sum running-sumfp wasi-process orderbook native-verified $(VERIFIED:%=native-verified-%) native-aligned-verified \
+  rv32-isla $(RV32ISLA:%=rv32-isla-%) running-sum running-sumfp pump-build pump wasi-process orderbook native-verified \
+  $(VERIFIED:%=native-verified-%) native-aligned-verified \
   native-aligned native-run \
   native-bytes native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image \
-  baremetal-verified $(VERIFIED:%=baremetal-verified-%) m7-qemu m7-board $(M7:%=m7-qemu-%) $(M7BOARD:%=m7-board-%) \
+  baremetal-verified $(VERIFIED:%=baremetal-verified-%) m7-qemu m7-board $(M7:%=m7-qemu-%) $(M7BOARD:%=m7-board-%) rv32-qemu $(RV32Q:%=rv32-qemu-%) \
   wasi-checks wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks $(WASI:%=wasi-%) wasi-host random-histogram \
   random-choice manifest-check bignum bignum-native wgsl ptx ptx-nearest gpt32-wasm gpt32-swiftshader gpt32-llvmpipe \
   gpt32-cuda layout doc-links vkb orbit attitude attitude-q gate-assignment gate-distribution gate passivesafety frames \
   conjunction-benchmark conjunction-cara conjunction-accuracy conjunction-sweep drone-oracle rcv-native rcv-maine-native \
-  a64-encode m7-encode delim-mirror m7-image m7 req usart3 m7-cosim a64-cosim a64-fpvectors a64-fpexhaust \
+  a64-encode m7-encode rv32-encode delim-mirror m7-image m7 req usart3 m7-cosim a64-cosim rv32-cosim rv32-gen rv32-windows rv32-bounds rv32-pump rv32-pumpwin a64-fpvectors a64-fpexhaust \
   rocq clightn references $(SHA3:%=sha3-vectors-%) m7-board-dwt m7-board-diag m7-board-cosim-image \
   m7-board-cosim-check m7-board-compare m7-board-replay

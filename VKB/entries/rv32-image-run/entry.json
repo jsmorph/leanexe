@@ -1,0 +1,46 @@
+{
+  "id": "rv32-image-run",
+  "goals": [
+    "∃ t, Reach P σ code b t ∧ t.pc = (B.setup (setupCode header pages m)).loopHead m k s0 ∧ t.trace = t0 σ ++ windows (reqTrace (devBus dev) tick g0 fun j => σ (j + r)) N",
+    "LeanExe.RV32.Counted P σ code b head N (WindowBound m k words tick g0 σ') tr",
+    "LeanExe.RV32.StoreRel P header lim pages gts (initStore m pages) t",
+    "LeanExe.RV32.setupOk m pages = true",
+    "LeanExe.RV32.bootFileOk pre g n len = true",
+    "LeanExe.RV32.InitRuns P σ code init t0 r",
+    "the run of an RV32IM image of a program with linear memory from its first instruction, on the ESP32-C3 or in the model"
+  ],
+  "modules": [
+    "LeanExe.RV32.Proof.SetupBoot",
+    "LeanExe.Proof.AreaHeap",
+    "TestSupport.RV32.Windows"
+  ],
+  "declarations": [
+    "LeanExe.RV32.setupCode",
+    "LeanExe.RV32.setupOk",
+    "LeanExe.RV32.Boot.setup",
+    "LeanExe.RV32.bootFileOk",
+    "LeanExe.RV32.FileAt",
+    "LeanExe.RV32.Reset",
+    "LeanExe.RV32.InitRuns",
+    "LeanExe.RV32.boot_image",
+    "LeanExe.RV32.boot_program",
+    "LeanExe.RV32.run_ops",
+    "LeanExe.RV32.setup_run",
+    "LeanExe.RV32.storeRel_init",
+    "LeanExe.RV32.setup_boot",
+    "LeanExe.RV32.setupBoot_run_steps",
+    "LeanExe.RV32.setupBoot_run",
+    "LeanExe.RV32.main_run_steps",
+    "LeanExe.RV32.StepCall",
+    "LeanExe.RV32.StackOk",
+    "LeanExe.heapAt_initStore",
+    "LeanExe.borrowed_initStore",
+    "LeanExe.cap_lt_of_areaOk"
+  ],
+  "examples": [
+    "TestSupport.RV32.Windows.crc_covered",
+    "TestSupport.RV32.Windows.crc_setupOk",
+    "TestSupport.RV32.Windows.crcProg",
+    "TestSupport.RV32.Windows.Prog.boot"
+  ]
+}

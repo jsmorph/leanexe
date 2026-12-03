@@ -1,0 +1,237 @@
+(segments
+  (|rs2| 3 v0)
+  (|rs1| 3 v1)
+  (|rd| 3 v2))
+(trace
+  (declare-const v0 (_ BitVec 3)) ; 0:0 - 0:0
+  (declare-const v1 (_ BitVec 3)) ; 0:0 - 0:0
+  (declare-const v2 (_ BitVec 3)) ; 0:0 - 0:0
+  (cycle)
+  (declare-const v3 (_ BitVec 32)) ; main/main.sail 71:11 - 71:17
+  (read-reg |PC| nil v3)
+  (define-const v4 (bvadd v3 #x00000004)) ; 0:0 - 0:0
+  (write-reg |nextPC| nil v4)
+  (define-const v7 (not (= (concat #b00 v0) #b00000))) ; 15130:0 - 0:0
+
+  (cases "15130:0 - 0:0"
+    (trace
+      (assert v7) ; 0:0 - 0:0
+      (define-const v10 (not (= (concat #b00 v0) #b00001))) ; 15138:0 - 0:0
+    
+      (cases "15138:0 - 0:0"
+        (trace
+          (assert v10) ; 0:0 - 0:0
+          (define-const v13 (not (= (concat #b00 v0) #b00011))) ; 15146:0 - 0:0
+        
+          (cases "15146:0 - 0:0"
+            (trace
+              (assert v13) ; 0:0 - 0:0
+              (define-const v16 (not (= (concat #b00 v0) #b00010))) ; 13224:0 - 0:0
+            
+              (cases "13224:0 - 0:0"
+                (trace
+                  (assert v16) ; 0:0 - 0:0
+                  (assert (not (= (concat #b00 v0) #b00011))) ; 0:0 - 0:0
+                  (define-const v22 (not (= (concat #b00 v0) #b00100))) ; 13240:0 - 0:0
+                
+                  (cases "13240:0 - 0:0"
+                    (trace
+                      (assert v22) ; 0:0 - 0:0
+                      (define-const v25 (not (= (concat #b00 v0) #b00101))) ; 13248:0 - 0:0
+                    
+                      (cases "13248:0 - 0:0"
+                        (trace
+                          (assert v25) ; 0:0 - 0:0
+                          (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+                          (define-enum |rop| 10 (|ADD| |SUB| |SLL| |SLT| |SLTU| |XOR| |SRL| |SRA| |OR| |AND|)) ; 0:0 - 0:0
+                          (define-const v32 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+                          (declare-const v33 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                          (abstract-call |rX| v33 v32)
+                          (define-const v36 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v0)))) ; core/regs.sail 229:60 - 229:71
+                          (declare-const v37 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                          (abstract-call |rX| v37 v36)
+                          (define-const v39 (bvlshr v33 ((_ zero_extend 27) ((_ extract 4 0) v37)))) ; extensions/I/base_insts.sail 246:12 - 246:48
+                          (define-const v42 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+                          (abstract-call |wX| (_ unit) v42 v39)
+                          (read-reg |nextPC| nil v4)
+                          (write-reg |PC| nil v4))
+                        (trace
+                          (assert (not v25)) ; 0:0 - 0:0
+                          (define-const v44 (= (concat #b00 v2) #b00000)) ; 27165:0 - 0:0
+                        
+                          (cases "extensions/Zihintntl/zihintntl_insts.sail 17:6 - 17:72"
+                            (trace
+                              (assert v44) ; 0:0 - 0:0
+                              (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+                              (define-enum |rop| 10 (|ADD| |SUB| |SLL| |SLT| |SLTU| |XOR| |SRL| |SRA| |OR| |AND|)) ; 0:0 - 0:0
+                              (define-const v51 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+                              (declare-const v52 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                              (abstract-call |rX| v52 v51)
+                              (define-const v55 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v0)))) ; core/regs.sail 229:60 - 229:71
+                              (declare-const v56 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                              (abstract-call |rX| v56 v55)
+                              (define-const v58 (bvlshr v52 ((_ zero_extend 27) ((_ extract 4 0) v56)))) ; extensions/I/base_insts.sail 246:12 - 246:48
+                              (define-const v61 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+                              (abstract-call |wX| (_ unit) v61 v58)
+                              (read-reg |nextPC| nil v4)
+                              (write-reg |PC| nil v4))
+                            (trace
+                              (assert (not v44)) ; 0:0 - 0:0
+                              (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+                              (define-enum |rop| 10 (|ADD| |SUB| |SLL| |SLT| |SLTU| |XOR| |SRL| |SRA| |OR| |AND|)) ; 0:0 - 0:0
+                              (define-const v68 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+                              (declare-const v69 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                              (abstract-call |rX| v69 v68)
+                              (define-const v72 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v0)))) ; core/regs.sail 229:60 - 229:71
+                              (declare-const v73 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                              (abstract-call |rX| v73 v72)
+                              (define-const v75 (bvlshr v69 ((_ zero_extend 27) ((_ extract 4 0) v73)))) ; extensions/I/base_insts.sail 246:12 - 246:48
+                              (define-const v78 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+                              (abstract-call |wX| (_ unit) v78 v75)
+                              (read-reg |nextPC| nil v4)
+                              (write-reg |PC| nil v4))))))
+                    (trace
+                      (assert (not v22)) ; 0:0 - 0:0
+                      (define-const v80 (= (concat #b00 v2) #b00000)) ; 27165:0 - 0:0
+                    
+                      (cases "extensions/Zihintntl/zihintntl_insts.sail 17:6 - 17:72"
+                        (trace
+                          (assert v80) ; 0:0 - 0:0
+                          (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+                          (define-enum |rop| 10 (|ADD| |SUB| |SLL| |SLT| |SLTU| |XOR| |SRL| |SRA| |OR| |AND|)) ; 0:0 - 0:0
+                          (define-const v87 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+                          (declare-const v88 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                          (abstract-call |rX| v88 v87)
+                          (define-const v91 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v0)))) ; core/regs.sail 229:60 - 229:71
+                          (declare-const v92 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                          (abstract-call |rX| v92 v91)
+                          (define-const v94 (bvlshr v88 ((_ zero_extend 27) ((_ extract 4 0) v92)))) ; extensions/I/base_insts.sail 246:12 - 246:48
+                          (define-const v97 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+                          (abstract-call |wX| (_ unit) v97 v94)
+                          (read-reg |nextPC| nil v4)
+                          (write-reg |PC| nil v4))
+                        (trace
+                          (assert (not v80)) ; 0:0 - 0:0
+                          (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+                          (define-enum |rop| 10 (|ADD| |SUB| |SLL| |SLT| |SLTU| |XOR| |SRL| |SRA| |OR| |AND|)) ; 0:0 - 0:0
+                          (define-const v104 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+                          (declare-const v105 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                          (abstract-call |rX| v105 v104)
+                          (define-const v108 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v0)))) ; core/regs.sail 229:60 - 229:71
+                          (declare-const v109 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                          (abstract-call |rX| v109 v108)
+                          (define-const v111 (bvlshr v105 ((_ zero_extend 27) ((_ extract 4 0) v109)))) ; extensions/I/base_insts.sail 246:12 - 246:48
+                          (define-const v114 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+                          (abstract-call |wX| (_ unit) v114 v111)
+                          (read-reg |nextPC| nil v4)
+                          (write-reg |PC| nil v4))))))
+                (trace
+                  (assert (not v16)) ; 0:0 - 0:0
+                  (define-const v116 (= (concat #b00 v2) #b00000)) ; 27165:0 - 0:0
+                
+                  (cases "extensions/Zihintntl/zihintntl_insts.sail 17:6 - 17:72"
+                    (trace
+                      (assert v116) ; 0:0 - 0:0
+                      (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+                      (define-enum |rop| 10 (|ADD| |SUB| |SLL| |SLT| |SLTU| |XOR| |SRL| |SRA| |OR| |AND|)) ; 0:0 - 0:0
+                      (define-const v123 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+                      (declare-const v124 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                      (abstract-call |rX| v124 v123)
+                      (define-const v127 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v0)))) ; core/regs.sail 229:60 - 229:71
+                      (declare-const v128 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                      (abstract-call |rX| v128 v127)
+                      (define-const v130 (bvlshr v124 ((_ zero_extend 27) ((_ extract 4 0) v128)))) ; extensions/I/base_insts.sail 246:12 - 246:48
+                      (define-const v133 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+                      (abstract-call |wX| (_ unit) v133 v130)
+                      (read-reg |nextPC| nil v4)
+                      (write-reg |PC| nil v4))
+                    (trace
+                      (assert (not v116)) ; 0:0 - 0:0
+                      (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+                      (define-enum |rop| 10 (|ADD| |SUB| |SLL| |SLT| |SLTU| |XOR| |SRL| |SRA| |OR| |AND|)) ; 0:0 - 0:0
+                      (define-const v140 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+                      (declare-const v141 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                      (abstract-call |rX| v141 v140)
+                      (define-const v144 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v0)))) ; core/regs.sail 229:60 - 229:71
+                      (declare-const v145 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                      (abstract-call |rX| v145 v144)
+                      (define-const v147 (bvlshr v141 ((_ zero_extend 27) ((_ extract 4 0) v145)))) ; extensions/I/base_insts.sail 246:12 - 246:48
+                      (define-const v150 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+                      (abstract-call |wX| (_ unit) v150 v147)
+                      (read-reg |nextPC| nil v4)
+                      (write-reg |PC| nil v4))))))
+            (trace
+              (assert (not v13)) ; 0:0 - 0:0
+              (assert (not (= (concat #b00 v0) #b00010))) ; 0:0 - 0:0
+              (assert (not (not (= (concat #b00 v0) #b00011)))) ; 0:0 - 0:0
+              (define-const v158 (= (concat #b00 v2) #b00000)) ; 27165:0 - 0:0
+            
+              (cases "extensions/Zihintntl/zihintntl_insts.sail 17:6 - 17:72"
+                (trace
+                  (assert v158) ; 0:0 - 0:0
+                  (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+                  (define-enum |rop| 10 (|ADD| |SUB| |SLL| |SLT| |SLTU| |XOR| |SRL| |SRA| |OR| |AND|)) ; 0:0 - 0:0
+                  (define-const v165 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+                  (declare-const v166 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                  (abstract-call |rX| v166 v165)
+                  (define-const v169 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v0)))) ; core/regs.sail 229:60 - 229:71
+                  (declare-const v170 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                  (abstract-call |rX| v170 v169)
+                  (define-const v172 (bvlshr v166 ((_ zero_extend 27) ((_ extract 4 0) v170)))) ; extensions/I/base_insts.sail 246:12 - 246:48
+                  (define-const v175 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+                  (abstract-call |wX| (_ unit) v175 v172)
+                  (read-reg |nextPC| nil v4)
+                  (write-reg |PC| nil v4))
+                (trace
+                  (assert (not v158)) ; 0:0 - 0:0
+                  (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+                  (define-enum |rop| 10 (|ADD| |SUB| |SLL| |SLT| |SLTU| |XOR| |SRL| |SRA| |OR| |AND|)) ; 0:0 - 0:0
+                  (define-const v182 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+                  (declare-const v183 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                  (abstract-call |rX| v183 v182)
+                  (define-const v186 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v0)))) ; core/regs.sail 229:60 - 229:71
+                  (declare-const v187 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+                  (abstract-call |rX| v187 v186)
+                  (define-const v189 (bvlshr v183 ((_ zero_extend 27) ((_ extract 4 0) v187)))) ; extensions/I/base_insts.sail 246:12 - 246:48
+                  (define-const v192 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+                  (abstract-call |wX| (_ unit) v192 v189)
+                  (read-reg |nextPC| nil v4)
+                  (write-reg |PC| nil v4))))))
+        (trace
+          (assert (not v10)) ; 0:0 - 0:0
+          (assert (not (= (concat #b00 v0) #b00010))) ; 0:0 - 0:0
+          (assert (not (= (concat #b00 v0) #b00011))) ; 0:0 - 0:0
+          (assert (not (= (concat #b00 v0) #b00100))) ; 0:0 - 0:0
+          (assert (not (= (concat #b00 v0) #b00101))) ; 0:0 - 0:0
+          (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+          (define-enum |rop| 10 (|ADD| |SUB| |SLL| |SLT| |SLTU| |XOR| |SRL| |SRA| |OR| |AND|)) ; 0:0 - 0:0
+          (define-const v211 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+          (declare-const v212 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+          (abstract-call |rX| v212 v211)
+          (define-const v215 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v0)))) ; core/regs.sail 229:60 - 229:71
+          (declare-const v216 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+          (abstract-call |rX| v216 v215)
+          (define-const v218 (bvlshr v212 ((_ zero_extend 27) ((_ extract 4 0) v216)))) ; extensions/I/base_insts.sail 246:12 - 246:48
+          (define-const v221 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+          (abstract-call |wX| (_ unit) v221 v218)
+          (read-reg |nextPC| nil v4)
+          (write-reg |PC| nil v4))))
+    (trace
+      (assert (not v7)) ; 0:0 - 0:0
+      (assert (not (= (concat #b00 v0) #b00010))) ; 0:0 - 0:0
+      (assert (not (= (concat #b00 v0) #b00011))) ; 0:0 - 0:0
+      (assert (not (= (concat #b00 v0) #b00100))) ; 0:0 - 0:0
+      (assert (not (= (concat #b00 v0) #b00101))) ; 0:0 - 0:0
+      (define-enum |extension| 138 (|Ext_M| |Ext_A| |Ext_F| |Ext_D| |Ext_B| |Ext_V| |Ext_S| |Ext_U| |Ext_H| |Ext_Sha| |Ext_Shcounterenw| |Ext_Shgatpa| |Ext_Shtvala| |Ext_Shvsatpa| |Ext_Shvstvala| |Ext_Shvstvecd| |Ext_Zibi| |Ext_Zic64b| |Ext_Zicbom| |Ext_Zicbop| |Ext_Zicboz| |Ext_Zicfilp| |Ext_Zicfiss| |Ext_Zicntr| |Ext_Zicond| |Ext_Zicsr| |Ext_Zifencei| |Ext_Zihintntl| |Ext_Zihintpause| |Ext_Zihpm| |Ext_Zilx| |Ext_Zimop| |Ext_Zmmul| |Ext_Zaamo| |Ext_Zabha| |Ext_Zacas| |Ext_Zalrsc| |Ext_Zama16b| |Ext_Zawrs| |Ext_Za64rs| |Ext_Za128rs| |Ext_Zfa| |Ext_Zfbfmin| |Ext_Zfh| |Ext_Zfhmin| |Ext_Zfinx| |Ext_Zdinx| |Ext_Zca| |Ext_Zcb| |Ext_Zcd| |Ext_Zcf| |Ext_Zcmop| |Ext_C| |Ext_Zba| |Ext_Zbb| |Ext_Zbc| |Ext_Zbkb| |Ext_Zbkc| |Ext_Zbkx| |Ext_Zbs| |Ext_Ziccamoa| |Ext_Ziccamoc| |Ext_Ziccif| |Ext_Zicclsm| |Ext_Ziccrse| |Ext_Zknd| |Ext_Zkne| |Ext_Zknh| |Ext_Zkr| |Ext_Zksed| |Ext_Zksh| |Ext_Zkt| |Ext_Zhinx| |Ext_Zhinxmin| |Ext_Zvl32b| |Ext_Zvl64b| |Ext_Zvl128b| |Ext_Zvl256b| |Ext_Zvl512b| |Ext_Zvl1024b| |Ext_Zve32f| |Ext_Zve32x| |Ext_Zve64d| |Ext_Zve64f| |Ext_Zve64x| |Ext_Zvabd| |Ext_Zvfbfmin| |Ext_Zvfbfwma| |Ext_Zvfh| |Ext_Zvfhmin| |Ext_Zvbb| |Ext_Zvbc| |Ext_Zvkb| |Ext_Zvkg| |Ext_Zvkned| |Ext_Zvknha| |Ext_Zvknhb| |Ext_Zvksed| |Ext_Zvksh| |Ext_Zvkt| |Ext_Zvkn| |Ext_Zvknc| |Ext_Zvkng| |Ext_Zvks| |Ext_Zvksc| |Ext_Zvksg| |Ext_Ssccptr| |Ext_Sscofpmf| |Ext_Sscounterenw| |Ext_Ssdbltrp| |Ext_Ssnpm| |Ext_Ssstateen| |Ext_Ssstrict| |Ext_Sstc| |Ext_Sstvala| |Ext_Sstvecd| |Ext_Ssu64xl| |Ext_Svbare| |Ext_Sv32| |Ext_Sv39| |Ext_Sv48| |Ext_Sv57| |Ext_Svade| |Ext_Svadu| |Ext_Svinval| |Ext_Svnapot| |Ext_Svpbmt| |Ext_Svrsw60t59b| |Ext_Svukte| |Ext_Svvptc| |Ext_Smcntrpmf| |Ext_Smdbltrp| |Ext_Smmpm| |Ext_Smnpm| |Ext_Smstateen| |Ext_Ssqosid| |Ext_Sspm| |Ext_Supm|)) ; 0:0 - 0:0
+      (define-enum |rop| 10 (|ADD| |SUB| |SLL| |SLT| |SLTU| |XOR| |SRL| |SRA| |OR| |AND|)) ; 0:0 - 0:0
+      (define-const v240 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v1)))) ; core/regs.sail 229:60 - 229:71
+      (declare-const v241 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+      (abstract-call |rX| v241 v240)
+      (define-const v244 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v0)))) ; core/regs.sail 229:60 - 229:71
+      (declare-const v245 (_ BitVec 32)) ; core/regs.sail 229:51 - 229:73
+      (abstract-call |rX| v245 v244)
+      (define-const v247 (bvlshr v241 ((_ zero_extend 27) ((_ extract 4 0) v245)))) ; extensions/I/base_insts.sail 246:12 - 246:48
+      (define-const v250 ((_ extract 63 0) ((_ zero_extend 123) (concat #b00 v2)))) ; core/regs.sail 232:11 - 232:22
+      (abstract-call |wX| (_ unit) v250 v247)
+      (read-reg |nextPC| nil v4)
+      (write-reg |PC| nil v4))))

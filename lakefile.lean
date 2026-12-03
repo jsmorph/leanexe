@@ -45,6 +45,9 @@ lean_lib TestSupport where
 
 lean_lib Verified
 
+lean_exe «pump-posterior» where
+  root := `Demos.Pump.Main
+
 lean_exe «gpt32-lines» where
   root := `Demos.Gpt32.Lines
 
@@ -92,6 +95,27 @@ lean_exe «m7-encode» where
 lean_exe «m7-cosim» where
   srcDir := "tests"
   root := `TestSupport.M7.CosimMain
+
+-- The comparison of the RV32IM encoder with the GNU assembler (make rv32-encode), the
+-- co-simulation of the RV32IM model (tests/baremetal/rv32-cosim.sh), and the test of the RV32IM
+-- generator's code (tests/baremetal/rv32-gen.sh); not default targets.
+lean_exe «rv32-encode» where
+  srcDir := "tests"
+  root := `TestSupport.RV32.EncodeMain
+
+lean_exe «rv32-cosim» where
+  srcDir := "tests"
+  root := `TestSupport.RV32.CosimMain
+
+lean_exe «rv32-gen» where
+  srcDir := "tests"
+  root := `TestSupport.RV32.GenCheckMain
+
+-- The run of the RV32IM back end's generated echo in the model (make rv32-windows); not a default
+-- target.
+lean_exe «rv32-windows» where
+  srcDir := "tests"
+  root := `TestSupport.RV32.WindowsMain
 
 -- The window counts of the Cortex-M7 back end's generated programs in the model; not a default
 -- target.

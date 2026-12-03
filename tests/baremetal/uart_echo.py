@@ -28,6 +28,14 @@ Finally it stops QEMU with SIGTERM, after which QEMU must exit with status 0, pr
 summary or the cause of the failure, and exits with status 0 or 1.  TIMEOUT bounds each wait in
 seconds.
 
+With --no-held, for QEMU's sifive_e, whose SiFive UART has no trace event for a waiting
+transmitter (hw/char/sifive_uart.c of QEMU 10.0.13), the script runs QEMU without "-trace" and
+"-D", omits (c), and needs no LOG, which it still takes as an argument.  The SiFive UART takes a
+byte from its character device while its receiver is enabled and its receive FIFO of 8 bytes has
+room, and a write of TXFIFO puts the byte in a transmit FIFO of 8 bytes, which a timer of QEMU's
+virtual clock sends to the device (sifive_uart_can_rx, sifive_uart_write_tx_fifo, and
+sifive_uart_xmit), so a burst's bytes wait in the socket as with the CMSDK UART.
+
 The references are to QEMU 8.2.2.  The CMSDK UART model holds one received byte and takes a byte
 from its character device only while the receiver is enabled and STATE.RXFULL is clear
 (hw/char/cmsdk-apb-uart.c, lines 115 to 152).  The socket device reads at most as many bytes as
@@ -59,7 +67,8 @@ run slower than the host's.  A back-to-back burst would then overrun the receive
 bytes, while two unanswered bytes keep the board receiving one byte while it sends the reply to
 the one before.  The board must be running the echo from reset.
 
-Usage: uv run tests/baremetal/uart_echo.py [--timeout TIMEOUT] [--hold HOLD] LOG QEMU [ARG...]
+Usage: uv run tests/baremetal/uart_echo.py [--timeout TIMEOUT] [--hold HOLD | --no-held] LOG QEMU
+       [ARG...]
        uv run tests/baremetal/uart_echo.py [--timeout TIMEOUT] --device DEVICE [--baud BAUD]
 """
 
@@ -239,24 +248,24 @@ def accept(qemu, listener, timeout):
                 raise Failure("QEMU did not connect") from None
 
 
-def serve(qemu_args, log_path, timeout, session):
-    """Runs QEMU with its first serial port on a Unix-domain socket and with the trace of the
-    transmitter's waits in log_path, calls session(conn, Log) on the connection, and stops QEMU.
-    Returns session's result, the failure if any, the time taken, and QEMU's status before and
-    after the stop."""
+def serve(qemu_args, log_path, timeout, session, trace=True):
+    """Runs QEMU with its first serial port on a Unix-domain socket and, when trace holds, with
+    the trace of the transmitter's waits in log_path, calls session(conn, Log or None) on the
+    connection, and stops QEMU.  Returns session's result, the failure if any, the time taken, and
+    QEMU's status before and after the stop."""
     with tempfile.TemporaryDirectory() as tmp, \
             socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
         path = os.path.join(tmp, "uart0")
         listener.bind(path)
         listener.listen(1)
-        qemu = subprocess.Popen(qemu_args + ["-serial", f"unix:{path}", "-trace",
-                                             PENDING.decode(), "-D", log_path],
+        tracing = ["-trace", PENDING.decode(), "-D", log_path] if trace else []
+        qemu = subprocess.Popen(qemu_args + ["-serial", f"unix:{path}"] + tracing,
                                 stdin=subprocess.DEVNULL)
         start = time.monotonic()
         result, error = None, None
         try:
             with accept(qemu, listener, timeout) as conn:
-                result = session(conn, Log(log_path))
+                result = session(conn, Log(log_path) if trace else None)
         except (Failure, OSError) as e:
             error = e
         elapsed = time.monotonic() - start
@@ -346,6 +355,9 @@ def exchange(conn, log, hold):
     lockstep(conn)
     for n in BURSTS:
         burst(conn, block(n))
+    if log is None:
+        lockstep(conn)
+        return None
     if hold is None:
         held = block(HELD)
     else:
@@ -366,6 +378,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--timeout", type=float, default=120)
     parser.add_argument("--hold", type=float)
+    parser.add_argument("--no-held", action="store_true")
     parser.add_argument("--device")
     parser.add_argument("--baud", type=int, default=4800)
     parser.add_argument("log", nargs="?")
@@ -385,12 +398,19 @@ def main():
         return 0
     if not args.qemu:
         parser.error("QEMU is missing")
+    if args.no_held and args.hold is not None:
+        parser.error("--no-held takes no --hold")
     result, error, elapsed, early, status = serve(
-        args.qemu, args.log, args.timeout, lambda conn, log: exchange(conn, log, args.hold))
+        args.qemu, args.log, args.timeout, lambda conn, log: exchange(conn, log, args.hold),
+        trace=not args.no_held)
     failure = report(error, early, status)
     if failure:
         print(failure)
         return 1
+    if args.no_held:
+        print(f"{2 * len(MESSAGE)} bytes in lockstep and bursts of "
+              f"{', '.join(map(str, BURSTS))}, without held bytes, in {elapsed:.1f} s")
+        return 0
     waits, dropped = result
     print(f"{2 * len(MESSAGE)} bytes in lockstep, bursts of {', '.join(map(str, BURSTS))}, "
           f"and {HELD} held bytes, during which the transmitter waited "

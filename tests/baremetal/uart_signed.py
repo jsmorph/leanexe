@@ -19,7 +19,10 @@ have received no byte since reset before the script's first.  The script prints 
 summary or the cause of the failure, and exits with status 0 or 1.  TIMEOUT bounds each wait in
 seconds.
 
-Usage: uv run tests/baremetal/uart_signed.py [--timeout TIMEOUT] LOG QEMU [ARG...]
+With --no-held, for QEMU's sifive_e, whose SiFive UART has no trace event for a waiting
+transmitter, the script omits (c) and runs QEMU without the trace, as uart_echo.py --no-held does.
+
+Usage: uv run tests/baremetal/uart_signed.py [--timeout TIMEOUT] [--no-held] LOG QEMU [ARG...]
        uv run tests/baremetal/uart_signed.py [--timeout TIMEOUT] --device DEVICE [--baud BAUD]
 """
 
@@ -79,6 +82,9 @@ def exchange(conn, log):
     lockstep(conn, model)
     for n in BURSTS:
         burst(conn, rng.randbytes(n), model)
+    if log is None:
+        lockstep(conn, model)
+        return None, model
     waits = burst(conn, rng.randbytes(HELD), model, log)
     lockstep(conn, model)
     return waits, model
@@ -104,6 +110,7 @@ def main():
     parser.add_argument("--timeout", type=float, default=120)
     parser.add_argument("--device")
     parser.add_argument("--baud", type=int, default=4800)
+    parser.add_argument("--no-held", action="store_true")
     parser.add_argument("log", nargs="?")
     parser.add_argument("qemu", nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -122,12 +129,18 @@ def main():
         return 0
     if not args.qemu:
         parser.error("QEMU is missing")
-    result, error, elapsed, early, status = serve(args.qemu, args.log, args.timeout, exchange)
+    result, error, elapsed, early, status = serve(args.qemu, args.log, args.timeout, exchange,
+                                                  trace=not args.no_held)
     failure = report(error, early, status)
     if failure:
         print(failure)
         return 1
     waits, model = result
+    if args.no_held:
+        print(f"{model.count} bytes: {2 * len(MESSAGE)} in lockstep and bursts of "
+              f"{', '.join(map(str, BURSTS))}, without held bytes, each reply the integrator's, "
+              f"{bounds(model)}, in {elapsed:.1f} s")
+        return 0
     print(f"{model.count} bytes: {2 * len(MESSAGE)} in lockstep, bursts of "
           f"{', '.join(map(str, BURSTS))}, and {HELD} held, during which the transmitter waited "
           f"{waits} time{'' if waits == 1 else 's'}, each reply the integrator's, "

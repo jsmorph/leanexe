@@ -157,6 +157,13 @@ public import Demos.PassiveSafety.Flat
 public import Demos.PassiveSafety.Model
 public import Demos.PassiveSafety.Program
 public import Demos.PassiveSafety.Soundness
+public import Demos.Pump.Exact
+public import Demos.Pump.Lines
+public import Demos.Pump.Soundness
+public import Demos.Pump.Step
+public import Demos.Pump.StepProof
+public import Demos.Pump.Window
+public import Demos.Pump.WindowProof
 public import Demos.Rcv.Batch
 public import Demos.Rcv.Cases
 public import Demos.Rcv.Contest
