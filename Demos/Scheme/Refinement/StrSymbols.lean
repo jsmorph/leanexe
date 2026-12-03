@@ -965,7 +965,7 @@ theorem freshStr_end {T : TopRel} {src : LeanExe.Bytes} {φ : LocMap} {m M : Mac
 theorem stepCost_str (tag : Loc) (op : Demos.Scheme.Semantics.Strings.Op) (args : List Val)
     (k : List Frame) (s : State) :
     stepCost strCost (.apply (.proc tag (.prim (.strings op))) args k s) =
-      8 * (args.length + 1) + 4 * copyLen s args + strShare op args s := rfl
+      8 * (args.length + 1) + 0 + strShare op args s := rfl
 
 /-- A fresh immutable copy of the bytes `bs` of the string `X`: out of space before any
 allocation, or the arena extended by the string with its bytes. -/
@@ -1178,7 +1178,7 @@ theorem str_stringToSymbol : StrSim .stringToSymbol := by
           (NewSlot.ext_allocs hx2 hal2 (fun q hq => by
             obtain rfl : q = 0 := by omega
             exact NewSlot.Ok.of_kind (by rw [hsym.2.1.kindByte]; decide)
-              (by rw [hsym.2.1.kindByte]; decide)) i hi).1
+              (by rw [hsym.2.1.kindByte]; decide) (by rw [hsym.2.1.kindByte]; decide)) i hi).1
         refine StepEnd.io hw
           ⟨φ', hgm, hkeep, hregs, Or.inr ⟨⟨by rw [hNeq], ?_, ?_, hev⟩, ?_, hnewN⟩⟩
         · rw [hval]; exact .sym ⟨_, hsym⟩

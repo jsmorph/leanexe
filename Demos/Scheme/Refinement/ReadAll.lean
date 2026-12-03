@@ -265,7 +265,8 @@ theorem init_ok (cap outCap runMode : UInt64) :
     ⟨fun i c h1 h2 _ _ => absurd h2 (by omega),
       fun i j c h1 _ h2 _ _ _ _ _ => absurd h2 (by omega)⟩,
     fun i h1 h2 => absurd h2 (by omega),
-    fun i cs h1 h2 _ _ _ _ _ _ => absurd h2 (by omega)⟩
+    fun i cs h1 h2 _ _ _ _ _ _ => absurd h2 (by omega),
+    fun i h1 h2 _ => absurd h2 (by omega)⟩
 
 /-- The main theorem of part R4. -/
 theorem readSpec_aux : ReadSpec := by

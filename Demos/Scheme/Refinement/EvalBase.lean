@@ -22,9 +22,10 @@ the invariants of evaluation after steps that keep every slot in use, allocate s
 symbols, and add places on slots that were not in use; the lemmas of single allocations and of
 extensions of the arena follow from it.
 
-`NewSlot.Ok` is `NewSlotOk` of `StepEnd` for the extensions of the arena: a vector that a rule puts
-in use also has a chain of chunks of its length, so that the fact survives the later steps of the
-rule, which keep the slots in use (`NewSlot.Ok.transfer`). -/
+`NewSlot.Ok` is `NewSlotOk` of `StepEnd` for the extensions of the arena: a string or a vector that
+a rule puts in use also has a chain of chunks of its length, so that the end of the chain and the
+padding of a vector survive the later steps of the rule, which keep the slots in use
+(`NewSlot.Ok.transfer`). -/
 
 namespace Demos.Scheme.Refinement
 
@@ -110,17 +111,72 @@ theorem NewSlot.not_of_set {m m' : Machine} {i j : Nat} {s : Slot} (hi : NewIn m
       · rwa [set_get_out hs] at h3
     exact hn ⟨h1, by rw [ht] at h2; exact h2, h3'⟩
 
-/-- A slot that the steps of a rule put in use, as the extensions of the arena state it:
-`NewSlotOk`, and for a vector, a chain of chunks of its length from its field `b`, which the later
-steps keep. -/
-def NewSlot.Ok (h : Array Slot) (t : Nat) (i : Nat) : Prop :=
-  NewSlotOk h t i ∧ (kindByte (h[i]!).kind = K_VECTOR →
-    ∃ cs, cs.length = ((h[i]!).a.toNat + 2) / 3 ∧ ChunkList h t (fun _ => True) (h[i]!).b cs)
+theorem chunkCount_str {s : Slot} (hk : kindByte s.kind = K_STRING) :
+    chunkCount s = (s.a.toNat + 23) / 24 := by
+  unfold chunkCount; exact if_pos hk
 
-/-- A slot that is no code node and no vector meets `NewSlot.Ok`. -/
+theorem chunkCount_vec {s : Slot} (hk : kindByte s.kind = K_VECTOR) :
+    chunkCount s = (s.a.toNat + 2) / 3 := by
+  unfold chunkCount; exact if_neg (by rw [hk]; decide)
+
+/-- The end of a chain of chunks reads the fields `a` of its chunks alone. -/
+theorem ChunkEnd.congr {h h' : Array Slot} : ∀ {w : UInt64} {cs : List Nat},
+    (∀ c ∈ cs, (h'[c]!).a = (h[c]!).a) → (ChunkEnd h' w cs ↔ ChunkEnd h w cs)
+  | _, [], _ => Iff.rfl
+  | _, c :: cs, ha => by
+    show ChunkEnd h' (h'[c]!).a cs ↔ ChunkEnd h (h[c]!).a cs
+    rw [ha c (List.mem_cons_self ..)]
+    exact ChunkEnd.congr fun x hx => ha x (List.mem_cons_of_mem _ hx)
+
+/-- A chain of chunks reads the kind words and the fields `a` of its chunks alone. -/
+theorem ChunkList.congr_ka {h h' : Array Slot} {t : Nat} {ok : UInt64 → Prop}
+    (hka : ∀ x : Nat, (h'[x]!).kind = (h[x]!).kind ∧ (h'[x]!).a = (h[x]!).a) :
+    ∀ {w : UInt64} {cs : List Nat}, ChunkList h' t ok w cs ↔ ChunkList h t ok w cs
+  | _, [] => Iff.rfl
+  | _, c :: cs => by
+    show _ ∧ _ ∧ _ ∧ ChunkList h' t ok (h'[c]!).a cs ↔ _ ∧ _ ∧ _ ∧ ChunkList h t ok (h[c]!).a cs
+    rw [(hka c).1, (hka c).2]
+    exact and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ =>
+      ChunkList.congr_ka hka
+
+/-- A string or a vector whose chain of chunks of its length ends at `NONE` meets `ChunkEndAt`. -/
+theorem ChunkEndAt.of_chain {h : Array Slot} {t i : Nat} {ok : UInt64 → Prop} {cs : List Nat}
+    (hlen : cs.length = chunkCount h[i]!) (hcs : ChunkList h t ok (h[i]!).b cs)
+    (hend : ChunkEnd h (h[i]!).b cs) : ChunkEndAt h t i := by
+  intro cs' hlen' hcs'
+  obtain rfl := ChunkList.unique hcs' hcs (by rw [hlen', hlen])
+  exact hend
+
+/-- A string whose chain of chunks ends at `NONE` meets `ChunkEndAt`. -/
+theorem StrShape.chunkEndAt {h : Array Slot} {t : Nat} {mu : Bool} {w : UInt64} {i n : Nat}
+    {cs : List Nat} (hsh : StrShape h t mu w i n cs) (hend : ChunkEnd h (h[i]!).b cs) :
+    ChunkEndAt h t i := by
+  refine ChunkEndAt.of_chain ?_ hsh.2.2.2.2.2 hend
+  rw [chunkCount_str (by rw [hsh.2.1]; exact kindByte_flagged _ _ (by decide)), hsh.2.2.1,
+    UInt64.toNat_ofNat_of_lt' (by have := hsh.2.2.2.1; simp only [UInt64.size]; omega)]
+  exact hsh.2.2.2.2.1
+
+/-- A vector whose chain of chunks ends at `NONE` meets `ChunkEndAt`. -/
+theorem VecShape.chunkEndAt {h : Array Slot} {t : Nat} {mu : Bool} {w : UInt64} {i n : Nat}
+    {cs : List Nat} (hsh : VecShape h t mu w i n cs) (hend : ChunkEnd h (h[i]!).b cs) :
+    ChunkEndAt h t i := by
+  refine ChunkEndAt.of_chain ?_ hsh.2.2.2.2.2 hend
+  rw [chunkCount_vec (by rw [hsh.2.1]; exact kindByte_flagged _ _ (by decide)), hsh.2.2.1,
+    UInt64.toNat_ofNat_of_lt' (by have := hsh.2.2.2.1; simp only [UInt64.size]; omega)]
+  exact hsh.2.2.2.2.1
+
+/-- A slot that the steps of a rule put in use, as the extensions of the arena state it:
+`NewSlotOk`, and for a string or a vector, a chain of chunks of its length from its field `b`,
+which the later steps keep. -/
+def NewSlot.Ok (h : Array Slot) (t : Nat) (i : Nat) : Prop :=
+  NewSlotOk h t i ∧ (kindByte (h[i]!).kind = K_STRING ∨ kindByte (h[i]!).kind = K_VECTOR →
+    ∃ cs, cs.length = chunkCount h[i]! ∧ ChunkList h t (fun _ => True) (h[i]!).b cs)
+
+/-- A slot that is no code node, no string, and no vector meets `NewSlot.Ok`. -/
 theorem NewSlot.Ok.of_kind {h : Array Slot} {t i : Nat} (hc : kindByte (h[i]!).kind ≠ K_CODE)
-    (hv : kindByte (h[i]!).kind ≠ K_VECTOR) : NewSlot.Ok h t i :=
-  ⟨⟨hc, fun e => absurd e hv⟩, fun e => absurd e hv⟩
+    (hs : kindByte (h[i]!).kind ≠ K_STRING) (hv : kindByte (h[i]!).kind ≠ K_VECTOR) :
+    NewSlot.Ok h t i :=
+  ⟨⟨hc, fun e => (e.elim hs hv).elim, fun e => absurd e hv⟩, fun e => (e.elim hs hv).elim⟩
 
 /-- A chain of chunks whose kind words meet `ok` is a chain of chunks. -/
 theorem NewSlot.chunkList_true {h : Array Slot} {t : Nat} {ok : UInt64 → Prop} :
@@ -128,15 +184,27 @@ theorem NewSlot.chunkList_true {h : Array Slot} {t : Nat} {ok : UInt64 → Prop}
   | _, [], _ => trivial
   | _, _ :: _, ⟨ho, hkb, _, hrest⟩ => ⟨ho, hkb, trivial, NewSlot.chunkList_true hrest⟩
 
-/-- A vector whose chain of chunks of its length holds 0 in every payload word past its length. -/
+/-- A string whose chain of chunks of its length ends at `NONE`. -/
+theorem NewSlot.Ok.of_str {h : Array Slot} {t i : Nat} {ok : UInt64 → Prop} {cs : List Nat}
+    (hk : kindByte (h[i]!).kind = K_STRING) (hlen : cs.length = ((h[i]!).a.toNat + 23) / 24)
+    (hcs : ChunkList h t ok (h[i]!).b cs) (hend : ChunkEnd h (h[i]!).b cs) :
+    NewSlot.Ok h t i := by
+  have hlen' : cs.length = chunkCount h[i]! := by rw [chunkCount_str hk]; exact hlen
+  exact ⟨⟨by rw [hk]; decide, fun _ => ChunkEndAt.of_chain hlen' hcs hend,
+    fun e => absurd (hk.symm.trans e) (by decide)⟩,
+    fun _ => ⟨cs, hlen', NewSlot.chunkList_true hcs⟩⟩
+
+/-- A vector whose chain of chunks of its length ends at `NONE` and holds 0 in every payload word
+past its length. -/
 theorem NewSlot.Ok.of_vec {h : Array Slot} {t i : Nat} {ok : UInt64 → Prop} {cs : List Nat}
     (hk : kindByte (h[i]!).kind = K_VECTOR) (hlen : cs.length = ((h[i]!).a.toNat + 2) / 3)
-    (hcs : ChunkList h t ok (h[i]!).b cs)
+    (hcs : ChunkList h t ok (h[i]!).b cs) (hend : ChunkEnd h (h[i]!).b cs)
     (hz : ∀ j, (h[i]!).a.toNat ≤ j → j < 3 * cs.length → payload h cs j = 0) :
     NewSlot.Ok h t i := by
-  refine ⟨⟨by rw [hk]; decide, fun _ cs' hlen' hcs' j hj1 hj2 => ?_⟩,
-    fun _ => ⟨cs, hlen, NewSlot.chunkList_true hcs⟩⟩
-  obtain rfl := ChunkList.unique hcs' hcs (by rw [hlen', hlen])
+  have hlen' : cs.length = chunkCount h[i]! := by rw [chunkCount_vec hk]; exact hlen
+  refine ⟨⟨by rw [hk]; decide, fun _ => ChunkEndAt.of_chain hlen' hcs hend,
+    fun _ cs' hlen'' hcs' j hj1 hj2 => ?_⟩, fun _ => ⟨cs, hlen', NewSlot.chunkList_true hcs⟩⟩
+  obtain rfl := ChunkList.unique hcs' hcs (by rw [hlen'', hlen])
   exact hz j hj1 hj2
 
 /-- A slot in use that an extension put in use keeps the fact across a change of the arena that
@@ -145,24 +213,47 @@ theorem NewSlot.Ok.transfer {h h' : Array Slot} {t t' i : Nat} (ht : t ≤ t')
     (hag : ∀ k, Used h t k → h'[k]! = h[k]!) (hi : Used h t i) (hn : NewSlot.Ok h t i) :
     NewSlot.Ok h' t' i := by
   have e := hag i hi
-  obtain ⟨⟨hc, hv⟩, hch⟩ := hn
+  obtain ⟨⟨hc, hend, hv⟩, hch⟩ := hn
   have hcl : ∀ cs, ChunkList h t (fun _ => True) (h[i]!).b cs →
       ChunkList h' t' (fun _ => True) (h[i]!).b cs ∧ ∀ k ∈ cs, h'[k]! = h[k]! := fun cs hcs =>
     hcs.transfer fun k hk _ _ => ⟨by have := hk.2.1; omega, hag k hk⟩
-  refine ⟨⟨by rw [e]; exact hc, fun hk => ?_⟩, fun hk => ?_⟩
+  refine ⟨⟨by rw [e]; exact hc, fun hk => ?_, fun hk => ?_⟩, fun hk => ?_⟩
   · rw [e] at hk
     obtain ⟨cs, hlen, hcs⟩ := hch hk
     obtain ⟨hcs', hsame⟩ := hcl cs hcs
+    intro cs' hlen' hcs''
+    rw [e] at hlen' hcs'' ⊢
+    obtain rfl := ChunkList.unique hcs'' hcs' (by rw [hlen', hlen])
+    exact (ChunkEnd.congr fun k hk => by rw [hsame k hk]).mpr (hend hk cs' hlen hcs)
+  · rw [e] at hk
+    obtain ⟨cs, hlen, hcs⟩ := hch (Or.inr hk)
+    obtain ⟨hcs', hsame⟩ := hcl cs hcs
     intro cs' hlen' hcs'' j hj1 hj2
     rw [e] at hlen' hcs'' hj1
-    obtain rfl := ChunkList.unique hcs'' hcs' (by rw [hlen', hlen])
+    obtain rfl := ChunkList.unique hcs'' hcs' (by rw [hlen', hlen, chunkCount_vec hk])
     have hmem : cs'[j / 3]! ∈ cs' := by
       rw [getElem!_pos cs' (j / 3) (by omega)]; exact List.getElem_mem _
     unfold payload; rw [hsame _ hmem]
-    exact hv hk cs' hlen hcs j hj1 hj2
+    exact hv hk cs' (by rw [hlen, chunkCount_vec hk]) hcs j hj1 hj2
   · rw [e] at hk ⊢
     obtain ⟨cs, hlen, hcs⟩ := hch hk
     exact ⟨cs, hlen, (hcl cs hcs).1⟩
+
+/-- Writes that keep the kind word and field `a` of every slot and the slot `i` keep `NewSlot.Ok`
+of `i` when it is no vector. -/
+theorem NewSlot.Ok.congr_ka {h h' : Array Slot} {t i : Nat}
+    (hka : ∀ x : Nat, (h'[x]!).kind = (h[x]!).kind ∧ (h'[x]!).a = (h[x]!).a)
+    (he : h'[i]! = h[i]!) (hv : kindByte (h[i]!).kind ≠ K_VECTOR) (hn : NewSlot.Ok h t i) :
+    NewSlot.Ok h' t i := by
+  obtain ⟨⟨hc, hend, -⟩, hch⟩ := hn
+  refine ⟨⟨by rw [he]; exact hc, fun hk cs hlen hcs => ?_,
+    fun hk => absurd (by rw [← he]; exact hk) hv⟩, fun hk => ?_⟩
+  · rw [he] at hk hlen hcs ⊢
+    exact (ChunkEnd.congr fun x _ => (hka x).2).mpr
+      (hend hk cs hlen ((ChunkList.congr_ka hka).mp hcs))
+  · rw [he] at hk ⊢
+    obtain ⟨cs, hlen, hcs⟩ := hch hk
+    exact ⟨cs, hlen, (ChunkList.congr_ka hka).mpr hcs⟩
 
 /-- A step that returns a value without touching the arena. -/
 theorem stepEnd_ret {pc : Prim → List Val → State → Nat}
@@ -380,7 +471,7 @@ theorem LinksTo.of_plain {h : Array Slot} {i c : Nat} (hp : Plain (kindByte (h[i
 /-- A plain slot meets `NewSlot.Ok`. -/
 theorem NewSlot.Ok.of_plain {h : Array Slot} {t i : Nat} (hp : Plain (kindByte (h[i]!).kind)) :
     NewSlot.Ok h t i :=
-  NewSlot.Ok.of_kind hp.2.2.2.2.2 hp.2.2.1
+  NewSlot.Ok.of_kind hp.2.2.2.2.2 hp.2.1 hp.2.2.1
 
 /-- The links of a slot depend on the slot alone. -/
 theorem LinksTo.congr {h h' : Array Slot} {i c : Nat} (he : h'[i]! = h[i]!) :

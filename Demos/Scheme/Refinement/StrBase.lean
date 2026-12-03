@@ -41,11 +41,15 @@ def vecLength : Val → Nat
   | _ => 0
 
 /-- The share of the procedure `op` on the arguments `args`: a bound on the slots that the
-machine's step of the call allocates beyond `8 * (args.length + 1) + 4 * copyLen s args`, the part
-of `stepCost` that every call of a standard procedure has.  `symbol->string`, `string->symbol`,
-`make-string`, `substring`, and `string-append` allocate a fresh string, and the share is its
-`strSlots` for the spelling's length, the argument's length, the given length, the argument's
-length, which bounds the substring's, and the total length.  The symbol that `string->symbol`
+machine's step of the call allocates beyond `8 * (args.length + 1)`, the part of `stepCost` that
+every call of a standard procedure has, which charges no procedure of the family for the lists
+among its arguments.  `symbol->string`, `string->symbol`, `list->string`, `make-string`,
+`substring`, and `string-append` allocate a fresh string, and the share is its `strSlots` for the
+spelling's length, the argument's length, the list's length, the given length, the argument's
+length, which bounds the substring's, and the total length.  `make-string` and `string-append`
+have the share only on arguments of the types that the call accepts, every argument of
+`string-append` a string, since the machine checks the types before it allocates and the length
+of the string they would build is not bounded by the arguments.  The symbol that `string->symbol`
 allocates falls in the base.  `make-vector` allocates a fresh vector, and the share is its
 `vecSlots`.  `string->list` and `vector->list` allocate a pair for each element.  `equalNext`,
 `memberNext`, and `assocNext` allocate two pairs for each element of the vector that is the first
@@ -53,16 +57,19 @@ value of the pending comparisons when the second value is a vector of the same l
 base covers their other pairs: four for two pairs, one for the argument of the next call, and five
 for the move of `member` and `assoc` to the next pair.  The other procedures need no share.
 `equal?`, `member`, and `assoc` allocate at most five pairs, and `number->string` a string of at
-most 66 bytes in four slots.  `list->string` allocates a string of the list's length, which
-`copyLen` covers, and `string` and `vector` allocate a string and a list, or a vector, of their
-arguments, which the base's eight slots for each argument cover.  The others allocate nothing. -/
+most 66 bytes in four slots.  `string` and `vector` allocate a string and a list, or a vector, of
+their arguments, which the base's eight slots for each argument cover.  The others allocate
+nothing. -/
 def strShare : Demos.Scheme.Semantics.Strings.Op → List Val → State → Nat
   | .symbolToString, [.sym x], _ => strSlots x.length
   | .stringToSymbol, [v], _ => strSlots (strLength v)
+  | .listToString, [v], s => strSlots (elemCount s v)
   | .stringToList, [v], _ => strLength v
-  | .makeString, .int n :: _, _ => strSlots n.toNat
+  | .makeString, [.int n], _ => strSlots n.toNat
+  | .makeString, [.int n, .char _], _ => strSlots n.toNat
   | .substring, v :: _, _ => strSlots (strLength v)
-  | .stringAppend, vs, _ => strSlots (vs.map strLength).sum
+  | .stringAppend, vs, s => ((vs.mapM (Demos.Scheme.Semantics.Strings.strOf s)).map fun css =>
+      strSlots css.flatten.length).getD 0
   | .makeVector, [.int n], _ => vecSlots n.toNat
   | .vectorToList, [v], _ => vecLength v
   | .equalNext, [wl], s => 2 * vecLength (Demos.Scheme.Semantics.Strings.carVal s wl)
@@ -574,8 +581,13 @@ theorem Ext.write {m M : Machine} (hx : Ext m M) {cs : List Nat} {H : Array Slot
     · exact Or.inr ⟨hu.1, hu.2.1, by show kindByte (H[c]!).kind ≠ 0; rw [(hka c).1]; exact hu.2.2⟩
   newOk i hi := by
     have hu : NewIn m M i := ⟨hi.1, hi.2.1, hi.2.2.1, by rw [← (hka i).1]; exact hi.2.2.2⟩
-    have hk : kindByte (H[i]!).kind = kindByte (M.heap[i]!).kind := by rw [(hka i).1]
-    exact NewSlot.Ok.of_kind (by rw [hk]; exact (hx.newOk i hu).1.1) (by rw [hk]; exact hnv i hu)
+    by_cases hs : kindByte (M.heap[i]!).kind = K_STRING
+    · have hni : i ∉ cs := fun hm => by
+        have := (hcs i hm).2.2; rw [hs] at this; exact absurd this (by decide)
+      exact (hx.newOk i hu).congr_ka hka (hout i hni) (hnv i hu)
+    · have hk : kindByte (H[i]!).kind = kindByte (M.heap[i]!).kind := by rw [(hka i).1]
+      exact NewSlot.Ok.of_kind (by rw [hk]; exact (hx.newOk i hu).1.1) (by rw [hk]; exact hs)
+        (by rw [hk]; exact hnv i hu)
 
 /-! ## Links of fresh chunks -/
 

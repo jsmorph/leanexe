@@ -283,7 +283,7 @@ theorem step_end {src : LeanExe.Bytes} {m0 M : Machine} {prog : List Datum} {F G
       obtain ⟨h1, h2⟩ := hpl.progRep
       exact ⟨h1, by rw [h2]; exact hnd⟩
   exact ⟨hH.live, rfl, hk, by show src.size ≤ UInt64.ofNat q; exact hge, hprog.1, hprog.2, hg.uniq,
-    hg.symsOk, hg.chain, hg.links, hg.kinds, hg.pad, hH.free,
+    hg.symsOk, hg.chain, hg.links, hg.kinds, hg.pad, hg.ends, hH.free,
     by show M.top.toNat ≤ readCost src + 1; unfold readCost; omega⟩
 
 /-! ## The dispatch on the token's first byte -/

@@ -298,13 +298,15 @@ theorem header_spec {m M0 : Machine} (hm : Inv m) (hl : m.status = 0) {n C : Nat
       have hn24 : (UInt64.ofNat n).toNat = n := UInt64.toNat_ofNat_of_lt' (by
         have := room_le24 hm; simp only [UInt64.size]; omega)
       refine NewSlot.Ok.of_vec (cs := freshSlots m C) (ok := chunkOk CH_VALUES true)
-        (by rw [hhd]; exact (show kindByte VECM = K_VECTOR by decide)) ?_ ?_ ?_
+        (by rw [hhd]; exact (show kindByte VECM = K_VECTOR by decide)) ?_ ?_ ?_ ?_
       · rw [hhd, freshSlots_length]
         show C = ((UInt64.ofNat n).toNat + 2) / 3
         rw [hn24, hC]
       · rw [hhd]
         exact chunkList_fresh hm (fun q hq => by rw [hch q hq]; exact ⟨rfl, rfl⟩)
           (by omega) (fun q hq => hA.lt q (by omega)) C le_rfl
+      · rw [hhd]
+        exact chunkEnd_fresh (fun q hq => by rw [hch q hq]; rfl) C le_rfl
       · intro j hj1 hj2
         have hj1' : n ≤ j := by
           rw [hhd] at hj1; dsimp only at hj1; rwa [hn24] at hj1
@@ -314,7 +316,7 @@ theorem header_spec {m M0 : Machine} (hm : Inv m) (hl : m.status = 0) {n C : Nat
         exact NewSlot.vecChunk_pad he0 hj1' hj2
     · rcases hkind q hq' with e2 | e2
       · exact absurd e2 (by rw [hch q (by omega)]; exact (show kindByte VCHM ≠ K_VECTOR by decide))
-      · exact NewSlot.Ok.of_kind (by rw [e2]; decide) (by rw [e2]; decide)
+      · exact NewSlot.Ok.of_kind (by rw [e2]; decide) (by rw [e2]; decide) (by rw [e2]; decide)
 
 /-- A fresh mutable vector of the values `vs`: with a map that places the reference's identity on
 the header and the element locations on the chunks' payload fields, the invariants of evaluation
@@ -1506,7 +1508,7 @@ theorem str_makeVector : StrSim .makeVector := by
       unfold Demos.Scheme.Semantics.Numeric.fixnumMax at h2'
       have hcost :
           stepCost strCost (.apply (.proc tag (.prim (.strings .makeVector))) [.int n] k s) =
-          8 * ([Val.int n].length + 1) + 4 * copyLen s [.int n] + vecSlots n.toNat := rfl
+          8 * ([Val.int n].length + 1) + 0 + vecSlots n.toNat := rfl
       obtain ⟨N, hN⟩ : ∃ N, N = n.toNat := ⟨_, rfl⟩
       rw [← hN]
       rw [← hN] at hcost
@@ -1537,7 +1539,7 @@ theorem str_vector : StrSim .vector := by
   have hlen' : is.length = args.length := by rw [hcars.length_eq, List.length_reverse]
   rw [hmach, hn, vectorOfArgs_eq, vector_ref, ← hlen']
   have hcost : stepCost strCost (.apply (.proc tag (.prim (.strings .vector))) args k s) =
-      8 * (args.length + 1) + 4 * copyLen s args + strShare .vector args s := rfl
+      8 * (args.length + 1) + 0 + strShare .vector args s := rfl
   rcases args_spec hm he.live hch with ⟨hprev, hM0, hreg, hal, hq⟩ |
       ⟨hst, hr, hcp, hfr, hle⟩
   · dsimp only
@@ -1589,8 +1591,7 @@ theorem str_vectorToList : StrSim .vectorToList := by
     rw [vectorToList_eq, ho.1, fa_ref _ ho.lt, fb_ref _ ho.lt, hlen]
     have hcost : stepCost strCost
         (.apply (.proc tag (.prim (.strings .vectorToList))) [.vec tag' ls mu] k s) =
-        8 * ([Val.vec tag' ls mu].length + 1) + 4 * copyLen s [.vec tag' ls mu] + ls.length :=
-      rfl
+        8 * ([Val.vec tag' ls mu].length + 1) + 0 + ls.length := rfl
     have href : Demos.Scheme.Semantics.Strings.apply Demos.Scheme.Semantics.Numeric.fixnum
         .vectorToList [.vec tag' ls mu] k s =
         .ret (s.list (ls.map s.read)).1 k (s.list (ls.map s.read)).2 := rfl

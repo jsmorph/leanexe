@@ -19,8 +19,9 @@ reference reader; or the mode `TOP` with the program's data (`ReadOk`).
 are trees that share no slot (`progFoot`); the symbols that the reader interned, each without the
 flag `ASSIGNED`, with an ASCII spelling and the initial top-level value of its spelling, linked
 from `syms`; the links of strings, vectors, and chunks; the kinds of the slots in use, none of them
-a code node; the padding of the vectors' chunks; and the number of slots in use, at most
-`readCost src`.  The registers that the reader does not write keep their values (`ReadRegs`). -/
+a code node; the padding of the vectors' chunks; the end at `NONE` of the chain of chunks of every
+string and vector; and the number of slots in use, at most `readCost src`.  The registers that the
+reader does not write keep their values (`ReadRegs`). -/
 
 namespace Demos.Scheme.Refinement
 
@@ -86,13 +87,20 @@ def VecPad (h : Array Slot) (t : Nat) : Prop :=
     cs.length = ((h[i]!).a.toNat + 2) / 3 → ChunkList h t (fun _ => True) (h[i]!).b cs →
     ∀ j, (h[i]!).a.toNat ≤ j → j < 3 * cs.length → payload h cs j = 0
 
+/-- The ends of the chains of chunks: the chain of chunks of every string and every vector from 1
+below `t` ends at `NONE`. -/
+def ChunkEnds (h : Array Slot) (t : Nat) : Prop :=
+  ∀ i, 1 ≤ i → i < t → (kindByte (h[i]!).kind = K_STRING ∨ kindByte (h[i]!).kind = K_VECTOR) →
+    ChunkEndAt h t i
+
 /-- The slots that reading the program `src` may allocate: eight for each byte and sixteen more. -/
 def readCost (src : LeanExe.Bytes) : Nat := 8 * src.data.size + 16
 
 /-- The end of a reading that gives the data `ds`: the mode `TOP` with no frame, the reader's
 offset at the end of the text, the program's cells in `forms`, the trees of the data, the
-symbols, the links of chunks, the kinds of the slots in use, the padding of the vectors, and at
-most `readCost src` slots in use, all of them allocated from `top`. -/
+symbols, the links of chunks, the kinds of the slots in use, the padding of the vectors, the ends
+of the chains of chunks, and at most `readCost src` slots in use, all of them allocated from
+`top`. -/
 structure ReadOk (src : LeanExe.Bytes) (m' : Machine) (ds : List Datum) : Prop where
   live : m'.status = 0
   mode : m'.mode = TOP
@@ -107,6 +115,7 @@ structure ReadOk (src : LeanExe.Bytes) (m' : Machine) (ds : List Datum) : Prop w
   kinds : ∀ i, 1 ≤ i → i < m'.top.toNat → kindByte (m'.heap[i]!).kind ≠ 0 ∧
     ReadKind (kindByte (m'.heap[i]!).kind)
   pad : VecPad m'.heap m'.top.toNat
+  ends : ChunkEnds m'.heap m'.top.toNat
   free : m'.free = NONE
   used : m'.top.toNat ≤ readCost src + 1
 

@@ -136,20 +136,31 @@ def EvalRule : Config → Prop
   | .ret .. => True
   | _ => False
 
-/-- The lengths of the arguments that are proper lists, which bound the pairs that a standard
-procedure copies: the list of `apply`, the lists of `append`, and the list of `reverse` and of
-`list->vector`. -/
-def copyLen (s : State) (args : List Val) : Nat :=
-  (args.map fun v => ((s.elems? v).map List.length).getD 0).sum
+/-- The number of elements of the proper list `v`, and 0 for any other value. -/
+def elemCount (s : State) (v : Val) : Nat := ((s.elems? v).map List.length).getD 0
+
+/-- The elements that a call of the standard procedure `p` on the arguments `args` copies into
+what the next configuration holds: those of the list of `apply`, which become the arguments of its
+call, those of the list of `reverse` and of `list->vector`, and those of the lists before the last
+argument of `append` when each of them is a proper list.  A call that faults copies nothing, and
+neither does any other procedure. -/
+def copyLen (s : State) : Prim → List Val → Nat
+  | .apply, [_, l] | .reverse, [l] | .listToVector, [l] => elemCount s l
+  | .append, vs =>
+    if vs.dropLast.all fun v => (s.elems? v).isSome then (vs.dropLast.map (elemCount s)).sum
+    else 0
+  | _, _ => 0
 
 /-- A bound on the slots that the machine allocates for one rule: a call allocates cells, a rest
-list, frames, and copies of the lists among its arguments, a call of a standard procedure also
-the slots that `pc` gives for it, and the next call of `map` and `for-each` allocates the lists of
-cars and cdrs and, at the end, the list of results.  `pc` is the share of the families, whose
-procedures may allocate in proportion to an argument's value, such as `make-vector`; the
-procedures of milestones 1 and 2 need none of it. -/
+list, and frames, a call of a standard procedure also the slots that `pc` gives for it and the
+copies of the elements that `copyLen` counts, four slots for each, and the next call of `map` and
+`for-each` allocates the lists of cars and cdrs and, at the end, the list of results.  Every
+standard procedure allocates its other slots within the eight slots of each argument and its
+share.  `pc` is the share of the families, whose procedures may allocate in proportion to an
+argument's value, such as `make-vector`; the procedures of milestones 1 and 2 need none of it. -/
 def stepCost (pc : Prim → List Val → State → Nat) : Config → Nat
-  | .apply (.proc _ (.prim p)) args _ s => 8 * (args.length + 1) + 4 * copyLen s args + pc p args s
+  | .apply (.proc _ (.prim p)) args _ s =>
+    8 * (args.length + 1) + 4 * copyLen s p args + pc p args s
   | .apply _ args _ _ => 8 * (args.length + 1)
   | .ret _ (.map _ lists done :: _) _ => 8 * (lists.length + done.length + 2)
   | .ret _ (.forEach _ lists :: _) _ => 8 * (lists.length + 2)
@@ -176,10 +187,31 @@ def VecPadAt (h : Array Slot) (t : Nat) (i : Nat) : Prop :=
   ∀ cs, cs.length = ((h[i]!).a.toNat + 2) / 3 → ChunkList h t (fun _ => True) (h[i]!).b cs →
     ∀ j, (h[i]!).a.toNat ≤ j → j < 3 * cs.length → payload h cs j = 0
 
-/-- A slot that the steps of a rule put in use: no code node, which only the expander builds, and
-for a vector, the padding of its chunks, so that a collection reaches no slot through it. -/
+/-- The chain of chunks from the link `w` through the slots `cs` ends at `NONE`: the link after the
+last of `cs`, which is `w` when `cs` is empty, is `NONE`. -/
+def ChunkEnd (h : Array Slot) : UInt64 → List Nat → Prop
+  | w, [] => w = NONE
+  | _, c :: cs => ChunkEnd h (h[c]!).a cs
+
+/-- The number of chunks of the string or the vector `s` of the length in its field `a`: 24 bytes
+or three elements to a chunk. -/
+def chunkCount (s : Slot) : Nat :=
+  if kindByte s.kind = K_STRING then (s.a.toNat + 23) / 24 else (s.a.toNat + 2) / 3
+
+/-- The chain of chunks of the string or the vector at slot `i` ends at `NONE`: after as many
+chunks from its field `b` as its length gives, the link is `NONE`, which is field `a` of the last
+chunk, or field `b` when there is no chunk. -/
+def ChunkEndAt (h : Array Slot) (t : Nat) (i : Nat) : Prop :=
+  ∀ cs, cs.length = chunkCount h[i]! → ChunkList h t (fun _ => True) (h[i]!).b cs →
+    ChunkEnd h (h[i]!).b cs
+
+/-- A slot that the steps of a rule put in use: no code node, which only the expander builds, for
+a string or a vector, the end of its chain of chunks, and for a vector, the padding of its chunks,
+so that a collection reaches no slot through them. -/
 def NewSlotOk (h : Array Slot) (t : Nat) (i : Nat) : Prop :=
-  kindByte (h[i]!).kind ≠ K_CODE ∧ (kindByte (h[i]!).kind = K_VECTOR → VecPadAt h t i)
+  kindByte (h[i]!).kind ≠ K_CODE ∧
+    (kindByte (h[i]!).kind = K_STRING ∨ kindByte (h[i]!).kind = K_VECTOR → ChunkEndAt h t i) ∧
+    (kindByte (h[i]!).kind = K_VECTOR → VecPadAt h t i)
 
 /-- The end of the simulation of a rule of `step` from `m`, the configuration `c` before it and
 `c'` after it, that leaves the registers of the console's world: out of space, only when fewer

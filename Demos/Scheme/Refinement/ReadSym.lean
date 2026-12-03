@@ -320,14 +320,39 @@ theorem chunkList_old {h h' : Array Slot} {t t' : Nat} {ok : UInt64 → Prop} (h
     exact ⟨⟨ho.1, ho.2.1, hu.2.1, ho.2.2.2⟩, hkb, hok,
       chunkList_old hlk hkeep hkind ho.2.1 hu.2.1 (Or.inr ⟨hkb, rfl⟩) hrest⟩
 
+/-- The chain of chunks of an old string or vector ends at `NONE` after writes of pairs and frames
+and allocations, which keep its header and its chunks. -/
+theorem Glob.ends_old {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h t syms)
+    (hk : KeepsOther h t h') (hkind : ∀ i, 1 ≤ i → i < t → (h'[i]!).kind = (h[i]!).kind)
+    {i : Nat} (h1 : 1 ≤ i) (hit : i < t)
+    (hkb : kindByte (h'[i]!).kind = K_STRING ∨ kindByte (h'[i]!).kind = K_VECTOR) {cs : List Nat}
+    (hlen : cs.length = chunkCount h'[i]!) (hcl : ChunkList h' t' (fun _ => True) (h'[i]!).b cs) :
+    ChunkEnd h' (h'[i]!).b cs := by
+  have hkb' : kindByte (h[i]!).kind = K_STRING ∨ kindByte (h[i]!).kind = K_VECTOR := by
+    rw [← hkind i h1 hit]; exact hkb
+  have e : h'[i]! = h[i]! := by
+    rcases hkb' with hk' | hk'
+    · exact hk.of_kind (K := K_STRING) h1 hit hk' (by decide) (by decide) (by decide)
+    · exact hk.of_kind (K := K_VECTOR) h1 hit hk' (by decide) (by decide) (by decide)
+  have hkeep : ∀ x, Used h t x → kindByte (h[x]!).kind = K_CHUNK → h'[x]! = h[x]! :=
+    fun x hu hkc => hk.of_kind (K := K_CHUNK) hu.1 hu.2.1 hkc (by decide) (by decide) (by decide)
+  have hkd : ∀ x, Used h t x → (h'[x]!).kind = (h[x]!).kind := fun x hu => hkind x hu.1 hu.2.1
+  rw [e] at hcl hlen ⊢
+  have hcl' := chunkList_old hg.links hkeep hkd h1 hit (Or.inl ⟨hkb', rfl⟩) hcl
+  have hcs : ∀ c ∈ cs, h'[c]! = h[c]! := fun c hc =>
+    hkeep c (ChunkList.used hcl' c hc) (chunkList_kind hcl' c hc)
+  exact (ChunkEnd.congr fun c hc => by rw [hcs c hc]).mpr (hg.ends i h1 hit hkb' cs hlen hcl')
+
 /-- The invariants after writes of pairs and frames and allocations of slots that are no symbols
-and no vectors, given the links of chunks after them. -/
+and no vectors, given the links of chunks after them and the ends of the chains of the new
+strings. -/
 theorem Glob.ext {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h t syms)
     (ht : t ≤ t') (hk : KeepsOther h t h')
     (hkind : ∀ i, 1 ≤ i → i < t → (h'[i]!).kind = (h[i]!).kind)
     (hnew : ∀ i, t ≤ i → i < t' → kindByte (h'[i]!).kind ≠ 0 ∧
       ReadKind (kindByte (h'[i]!).kind) ∧ kindByte (h'[i]!).kind ≠ K_SYMBOL ∧
       kindByte (h'[i]!).kind ≠ K_VECTOR)
+    (hends : ∀ i, t ≤ i → i < t' → kindByte (h'[i]!).kind = K_STRING → ChunkEndAt h' t' i)
     (hlinks : ChunkLinks h' t') : Glob h' t' syms := by
   have hsym : ∀ i, 1 ≤ i → i < t' → kindByte (h'[i]!).kind = K_SYMBOL → i < t ∧ h'[i]! = h[i]! := by
     intro i h1 h2 hs
@@ -344,7 +369,8 @@ theorem Glob.ext {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h t
     have : x = y := SymObj.unique ⟨i, hs⟩ ⟨i, hy'⟩
     subst this
     exact hy
-  refine ⟨fun i j x hi hj => hg.uniq i j x (hsymat i x hi) (hsymat j x hj), ?_, ?_, hlinks, ?_, ?_⟩
+  refine ⟨fun i j x hi hj => hg.uniq i j x (hsymat i x hi) (hsymat j x hj), ?_, ?_, hlinks, ?_, ?_,
+    ?_⟩
   · intro i h1 h2 hkb
     obtain ⟨hit, e⟩ := hsym i h1 h2 hkb
     obtain ⟨y, hy, hk1, hk2, hk3⟩ := hg.symsOk i h1 hit (by rw [← e]; exact hkb)
@@ -381,6 +407,12 @@ theorem Glob.ext {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h t
       hkeep c (ChunkList.used hcl' c hc) (chunkList_kind hcl' c hc)
     rw [payload_congr hcs hj2]
     exact hg.pad i cs h1 hit hkb' hlen hcl' j hj1 hj2
+  · intro i h1 h2 hkb cs hlen hcl
+    by_cases hit : i < t
+    · exact Glob.ends_old hg hk hkind h1 hit hkb hlen hcl
+    · rcases hkb with hkb | hkb
+      · exact hends i (by omega) h2 hkb cs hlen hcl
+      · exact absurd hkb (hnew i (by omega) h2).2.2.2
 
 theorem valueOf_initWord (y : Sym) : StrSym.valueOf ((codeOfName y).getD 0) = initWord y := by
   unfold StrSym.valueOf initWord
@@ -419,7 +451,7 @@ theorem glob_sym {h : Array Slot} {t : Nat} {syms : UInt64} (hg : Glob h t syms)
     subst this
     exact hz
   refine ⟨⟨fun i j x hi hj => ?_, fun i h1 h2 hkb => ?_, ?_, ?_, fun i h1 h2 => ?_,
-    fun i cs' h1 h2 hkb hlen hcl k hk1 hk2 => ?_⟩, hnew⟩
+    fun i cs' h1 h2 hkb hlen hcl k hk1 hk2 => ?_, fun i h1 h2 hkb cs' hlen hcl => ?_⟩, hnew⟩
   · by_cases hit : i = t <;> by_cases hjt : j = t
     · rw [hit, hjt]
     · subst hit
@@ -488,6 +520,9 @@ theorem glob_sym {h : Array Slot} {t : Nat} {syms : UInt64} (hg : Glob h t syms)
       hold c (by have := (ChunkList.used hcl' c hc).2.1; omega)
     rw [payload_congr hcs hk2]
     exact hg.pad i cs' h1 hit' hkb hlen hcl' k hk1 hk2
+  · have hit : i ≠ t := by
+      rintro rfl; rw [hget, ite_eq_left rfl, kindByte_symK] at hkb; exact absurd hkb (by decide)
+    exact Glob.ends_old hg hko (fun x _ hx => by rw [hold x (by omega)]) h1 (by omega) hkb hlen hcl
 
 /-! ## The spelling of a new symbol -/
 
@@ -639,6 +674,17 @@ theorem spellingString_spec {m0 m : Machine} (hm : Inv m) (hf : m.free = NONE)
 def spCs (t : Nat) : Nat → List Nat
   | 0 => []
   | C + 1 => (t + C) :: spCs t C
+
+/-- Chunks from `t`, each linked to the one below it and the one at `t` to `NONE`, form a chain
+from the last that ends at `NONE`. -/
+theorem spCs_end {H : Array Slot} {t C : Nat}
+    (ha : ∀ q, q < C → (H[t + q]!).a = if q = 0 then NONE else ref (t + q - 1)) :
+    ∀ C', C' ≤ C → ChunkEnd H (if C' = 0 then NONE else ref (t + C' - 1)) (spCs t C')
+  | 0, _ => if_pos rfl
+  | C' + 1, hC' => by
+    show ChunkEnd H (H[t + C']!).a (spCs t C')
+    rw [ha C' (by omega)]
+    exact spCs_end ha C' (by omega)
 
 theorem spCs_length (t C : Nat) : (spCs t C).length = C := by
   induction C with
@@ -843,9 +889,18 @@ theorem intern_spec {m0 m : Machine} (hm : Inv m) (hf : m.free = NONE) (hl : m.s
           · simp only [h0, ite_false]; congr 1; omega
       have hglob1 : Glob M1.heap (t + C + 1) m.syms := by
         refine hg.ext (by omega) ev1.keepsOther (fun x _ hx => ev1.kind x hx) (fun x h1 h2 => ?_)
-          hlinks1
-        rcases hnewk x h1 h2 with e | e <;> rw [e] <;>
-          exact ⟨by decide, by unfold ReadKind; decide, by decide, by decide⟩
+          (fun x h1 h2 hk => ?_) hlinks1
+        · rcases hnewk x h1 h2 with e | e <;> rw [e] <;>
+            exact ⟨by decide, by unfold ReadKind; decide, by decide, by decide⟩
+        · by_cases hxC : x = t + C
+          · rw [hxC]
+            refine hrep.1.chunkEndAt ?_
+            rw [hh1']
+            exact spCs_end (fun q hq => by rw [hq1' q hq]; rfl) C le_rfl
+          · obtain ⟨q, rfl⟩ : ∃ q, x = t + q := ⟨x - t, by omega⟩
+            have hc : kindByte (M1.heap[t + q]!).kind = K_CHUNK := by
+              rw [hq1' q (by omega)]; exact kindByte_mkKind (by decide) (by decide)
+            rw [hc] at hk; exact absurd hk (by decide)
       have hnoM1 : ∀ i, ¬ SymAt M1.heap (t + C + 1) (ref i) i y := by
         intro i hs
         have hkb : kindByte (M1.heap[i]!).kind = K_SYMBOL := hs.2.1.kindByte

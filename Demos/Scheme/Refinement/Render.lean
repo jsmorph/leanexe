@@ -3,6 +3,7 @@ module
 public import Demos.Scheme.Refinement.RenderRef
 public import Demos.Scheme.Refinement.PrintSim
 public import Demos.Scheme.Refinement.ReadSpec
+public import Demos.Scheme.Refinement.RunFrame
 
 @[expose] public section
 
@@ -19,6 +20,8 @@ the buffer, `finish` gives the reference's bytes of the fault when they fit and 
 `render_read` states the same for the reader's read error and restriction against the reference's
 initial configuration, with `[5]` for out of space.  `render_resource` states that out of space
 begins with the byte 5, a run whose steps ran out with 6, and that the output limit is `[7]`.
+`render_fault` and `render_resource` assume of the machine the facts of its output buffer,
+`OutFrame`, which every machine of a run has (`RunFrame.lean`).
 
 The texts of the outcomes come from the table of names, which a kernel check compares with the
 reference's texts.  A syntax error's keyword is written from the table's entry of the keyword, so
@@ -212,7 +215,7 @@ theorem finish_space {size : UInt64} {m : Machine} {out : List UInt8} (hs : m.st
 /-- A text outcome: after the status byte `c` and the output `out`, the writes of `text` give the
 bytes `c :: out ++ text` when they fit the buffer, and `[7]` otherwise. -/
 theorem outcome_text {m m₂ : Machine} {out text : List UInt8} {c : UInt8} {size : UInt64}
-    (hm : Inv m) (ho : OutRep m out) (hsize : m.outCap.toNat ≤ size.toNat)
+    (hm : OutFrame m) (ho : OutRep m out) (hsize : m.outCap.toNat ≤ size.toNat)
     (he : EmitsTo (preOut m c.toUInt64) m₂ (wordsOf text)) :
     (out.length + 1 + text.length ≤ m.outCap.toNat ∧
         bufBytes size (postOut m₂) = c :: out ++ text) ∨
@@ -370,7 +373,7 @@ theorem offset_failed {m₀ m : Machine} {pos : Nat} (ho : OutOk m) (hf : FRegs 
 
 /-! ## Text outcomes -/
 
-theorem outOk_pre {m : Machine} (hm : Inv m) (ho : OutRep m out) (c : UInt64) :
+theorem outOk_pre {m : Machine} (hm : OutFrame m) (ho : OutRep m out) (c : UInt64) :
     OutOk (preOut m c) := by
   refine ⟨?_, ?_, hm.outCap_le⟩
   · show m.outCap.toNat ≤ (m.out.set! _ c).size
@@ -410,7 +413,7 @@ theorem status_split {S x : UInt64} (hS : S.toNat % 256 = 0) (hS2 : S.toNat < 2 
 /-- A text outcome of the status byte `c`, from 1 to 4: the bytes `c`, the output, and the text when
 they fit the buffer, and `[7]` otherwise. -/
 theorem fault_bytes {m : Machine} {out text : List UInt8} {c : UInt8} {size : UInt64}
-    (hm : Inv m) (ho : OutRep m out) (hsize : m.outCap.toNat ≤ size.toNat) (hs : m.status ≠ 0)
+    (hm : OutFrame m) (ho : OutRep m out) (hsize : m.outCap.toNat ≤ size.toNat) (hs : m.status ≠ 0)
     (hc : m.status / 256 = c.toUInt64) (hc1 : 1 ≤ c.toNat) (hc4 : c.toNat ≤ 4)
     (he : EmitsTo (preOut m c.toUInt64) (textOut m (preOut m c.toUInt64)) (wordsOf text)) :
     ((c :: out ++ text).length ≤ m.outCap.toNat ∧
@@ -468,7 +471,7 @@ theorem TextStatus.div {m : Machine} {S e : UInt64} {c : UInt8} (h : TextStatus 
 
 /-- The text outcome of a status without an irritant. -/
 theorem fault_none {m : Machine} {out text : List UInt8} {S e : UInt64} {c : UInt8}
-    {size : UInt64} (hm : Inv m) (ho : OutRep m out) (hsize : m.outCap.toNat ≤ size.toNat)
+    {size : UInt64} (hm : OutFrame m) (ho : OutRep m out) (hsize : m.outCap.toNat ≤ size.toNat)
     (hst : TextStatus m S e c) (hcode : names[(e * 6).toNat]! = T_NONE)
     (ht : entryWordsOf e = wordsOf text) :
     m.status ≠ 0 ∧
@@ -483,7 +486,7 @@ theorem fault_none {m : Machine} {out text : List UInt8} {S e : UInt64} {c : UIn
 
 /-- The text outcome of a status whose irritant is a symbol's spelling. -/
 theorem fault_symbol {m : Machine} {out pre : List UInt8} {x : Demos.Scheme.Semantics.Sym}
-    {S e : UInt64} {c : UInt8} {size : UInt64} (hm : Inv m) (ho : OutRep m out)
+    {S e : UInt64} {c : UInt8} {size : UInt64} (hm : OutFrame m) (ho : OutRep m out)
     (hsize : m.outCap.toNat ≤ size.toNat) (hst : TextStatus m S e c)
     (hcode : names[(e * 6).toNat]! = T_SYMBOL) (ht : entryWordsOf e = wordsOf pre)
     (hsym : SymObj m.heap m.top.toNat m.detail x) :
@@ -502,7 +505,7 @@ theorem fault_symbol {m : Machine} {out pre : List UInt8} {x : Demos.Scheme.Sema
 
 /-- The text outcome of a status whose irritant is a keyword, given by its code. -/
 theorem fault_keyword {m : Machine} {out pre : List UInt8} {x : Demos.Scheme.Semantics.Sym}
-    {S e : UInt64} {c : UInt8} {size : UInt64} (hm : Inv m) (ho : OutRep m out)
+    {S e : UInt64} {c : UInt8} {size : UInt64} (hm : OutFrame m) (ho : OutRep m out)
     (hsize : m.outCap.toNat ≤ size.toNat) (hst : TextStatus m S e c)
     (hcode : names[(e * 6).toNat]! = T_KEYWORD) (ht : entryWordsOf e = wordsOf pre)
     (hd : m.detail = kwCode x) (hx : x ∈ Demos.Scheme.Semantics.keywords) :
@@ -518,7 +521,7 @@ theorem fault_keyword {m : Machine} {out pre : List UInt8} {x : Demos.Scheme.Sem
 
 /-- The text outcome of a read error at an offset below `2^60`. -/
 theorem fault_offset {m : Machine} {out pre : List UInt8} {pos : Nat} {S e : UInt64} {c : UInt8}
-    {size : UInt64} (hm : Inv m) (ho : OutRep m out) (hsize : m.outCap.toNat ≤ size.toNat)
+    {size : UInt64} (hm : OutFrame m) (ho : OutRep m out) (hsize : m.outCap.toNat ≤ size.toNat)
     (hst : TextStatus m S e c) (hcode : names[(e * 6).toNat]! = T_OFFSET)
     (ht : entryWordsOf e = wordsOf pre) (hfl : m.flags &&& F_CONSOLE = 0)
     (hd : m.detail = UInt64.ofNat pos) (hpos : pos < 2 ^ 60) :
@@ -542,9 +545,10 @@ theorem fault_offset {m : Machine} {out pre : List UInt8} {pos : Nat} {S e : UIn
 /-! ## Resource outcomes and the initial machine -/
 
 /-- The outcomes of the classes 5 and 6 begin with their status byte. -/
-theorem first_byte {m : Machine} {c : UInt8} {size : UInt64} (hm : Inv m)
-    (hcap : 1 ≤ m.outCap.toNat) (hsize : 1 ≤ size.toNat) (hc : clsOf m = c.toUInt64)
-    (h56 : c = 5 ∨ c = 6) : ∃ bs, bufBytes size (renderOutcome names m) = c :: bs := by
+theorem first_byte {m : Machine} {c : UInt8} {size : UInt64} (hm : OutFrame m)
+    (hsize : 1 ≤ size.toNat) (hc : clsOf m = c.toUInt64) (h56 : c = 5 ∨ c = 6) :
+    ∃ bs, bufBytes size (renderOutcome names m) = c :: bs := by
+  have hcap := hm.outCap_pos
   have hsz : 0 < m.out.size := by rw [hm.out_size]; omega
   have h2 : ∀ m', stage2 m m' = m' := fun m' => by
     unfold stage2; rw [hc]; rcases h56 with rfl | rfl <;> rfl
@@ -714,8 +718,8 @@ theorem render_halt {φ : LocMap} {T : TopRel} {src : LeanExe.Bytes} {m : Machin
 
 /-- The end of a run at a fault that `FaultRep` relates, with the output `out` in the buffer: the
 reference's bytes of the fault after `out` when they fit the output buffer, and `[7]` otherwise. -/
-theorem render_fault {m : Machine} {f : Fault} {out : List UInt8} {size : UInt64} (hm : Inv m)
-    (hf : FaultRep m f) (hkw : FaultKw f) (ho : OutRep m out)
+theorem render_fault {m : Machine} {f : Fault} {out : List UInt8} {size : UInt64}
+    (hm : OutFrame m) (hf : FaultRep m f) (hkw : FaultKw f) (ho : OutRep m out)
     (hsize : m.outCap.toNat ≤ size.toNat) :
     m.status ≠ 0 ∧
       ∃ bs, Demos.Scheme.Semantics.Console.renderWith out (.fault f) = some bs ∧
@@ -832,33 +836,35 @@ theorem render_read {src : LeanExe.Bytes} {cap outCap runMode : UInt64} {m : Mac
       unfold Demos.Scheme.Semantics.start; rw [hre]
     rw [hstart]
     refine ⟨hts.ne, Or.inr ⟨_, rfl, ?_⟩⟩
-    exact (RenderPf.fault_offset hinv ho hsize hts (RenderPf.read_text e).1
+    exact (RenderPf.fault_offset (hinv.outFrame hle1) ho hsize hts (RenderPf.read_text e).1
       (RenderPf.read_text e).2 hfl hdet (by omega)).2
   · have hstart : Demos.Scheme.Semantics.start Demos.Scheme.Semantics.Numeric.fixnum
         src.data.data.toList = .fault (.restriction rr) := by
       unfold Demos.Scheme.Semantics.start; rw [hrr]
     rw [hstart]
-    obtain ⟨h1, bs, hbs, h2⟩ := render_fault (f := .restriction rr) hinv hst trivial ho hsize
+    obtain ⟨h1, bs, hbs, h2⟩ :=
+      render_fault (f := .restriction rr) (hinv.outFrame hle1) hst trivial ho hsize
     exact ⟨h1, Or.inr ⟨bs, hbs, h2⟩⟩
   · rw [hr] at hok; cases hok
 
 /-- The bytes of the resource outcomes: out of space begins with 5, a run whose steps ran out with
 6, and the output limit is `[7]`. -/
-theorem render_resource {m : Machine} {size : UInt64} (hm : Inv m) (hcap : 1 ≤ m.outCap.toNat)
+theorem render_resource {m : Machine} {size : UInt64} (hm : OutFrame m)
     (hsize : m.outCap.toNat ≤ size.toNat) :
     (m.status = S_SPACE → ∃ bs, (finish names size m).data.data.toList = 5 :: bs) ∧
       (m.status = 0 → m.mode ≠ DONE →
         ∃ bs, (finish names size m).data.data.toList = 6 :: bs) ∧
       (m.status = S_OUTPUT → (finish names size m).data.data.toList = [7]) := by
+  have hcap := hm.outCap_pos
   have hsz : 0 < m.out.size := by rw [hm.out_size]; omega
   refine ⟨fun hs => ?_, fun hs hd => ?_,
     fun hs => RenderPf.finish_output hs hcap hsz (by omega)⟩
   · rw [RenderPf.finish_render (by rw [hs]; decide)]
-    exact RenderPf.first_byte hm hcap (by omega)
+    exact RenderPf.first_byte hm (by omega)
       (by unfold RenderPf.clsOf; rw [hs]; rfl) (Or.inl rfl)
   · rw [RenderPf.finish_eq, show (m.status == 0 && m.mode == DONE) = false by simp [hs, hd]]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    exact RenderPf.first_byte hm hcap (by omega)
+    exact RenderPf.first_byte hm (by omega)
       (by unfold RenderPf.clsOf; rw [hs]; rfl) (Or.inr rfl)
 
 end Demos.Scheme.Refinement

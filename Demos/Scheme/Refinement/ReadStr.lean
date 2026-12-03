@@ -670,6 +670,28 @@ theorem str_rep {H : Array Slot} {t C T : Nat} {bs : List UInt8} (hC : C = (bs.l
     show packWord bs (3 * (j / 3) + 2) = _
     congr 1; omega
 
+/-- The chain of the chunks of a string from `t`, each linked to the next and the last to `NONE`,
+ends at `NONE`. -/
+theorem str_end {H : Array Slot} {t C : Nat} {bs : List UInt8}
+    (hq : ∀ i, i < C → H[t + i]! = strChunk bs t C i) :
+    ∀ r, r ≤ C →
+      ChunkEnd H (if r = 0 then NONE else ref (t + C - r)) (List.range' (t + C - r) r)
+  | 0, _ => if_pos rfl
+  | r + 1, hr => by
+    rw [List.range'_succ]
+    show ChunkEnd H (H[t + C - (r + 1)]!).a (List.range' (t + C - (r + 1) + 1) r)
+    have e := hq (C - (r + 1)) (by omega)
+    rw [show t + (C - (r + 1)) = t + C - (r + 1) by omega] at e
+    rw [e, show t + C - (r + 1) + 1 = t + C - r by omega]
+    have ha : (strChunk bs t C (C - (r + 1))).a = if r = 0 then NONE else ref (t + C - r) := by
+      unfold strChunk
+      by_cases h0 : r = 0
+      · rw [ite_eq_right (by omega), ite_eq_left h0]
+      · rw [ite_eq_left (by omega), ite_eq_right h0,
+          show t + (C - (r + 1)) + 1 = t + C - r by omega]
+    rw [ha]
+    exact str_end hq r (by omega)
+
 /-- The string's chunks and header after `M`: the string of the bytes `bs` at `top + C` with its
 chunks from `top`, or out of space. -/
 theorem build_spec {m0 M : Machine} (hm : Inv M) (hf : M.free = NONE) (hl : M.status = 0)
@@ -773,9 +795,21 @@ theorem build_spec {m0 M : Machine} (hm : Inv M) (hf : M.free = NONE) (hl : M.st
         have hsy : st.1.syms = M.syms := by rw [hSr]
         rw [hsy]
         refine (ht ▸ hg).ext (by omega) (ht ▸ ev.keepsOther) (fun x _ hx => ev.kind x (ht ▸ hx))
-          (fun x h1 h2 => ?_) hlinks
-        rcases hnewk x (ht ▸ h1) h2 with e | e <;> rw [e] <;>
-          exact ⟨by decide, by unfold ReadKind; decide, by decide, by decide⟩
+          (fun x h1 h2 => ?_) (fun x h1 h2 hkb => ?_) hlinks
+        · rcases hnewk x (ht ▸ h1) h2 with e | e <;> rw [e] <;>
+            exact ⟨by decide, by unfold ReadKind; decide, by decide, by decide⟩
+        · have hxC : x = t + C := by
+            by_contra hne
+            obtain ⟨q, rfl⟩ : ∃ q, x = t + q := ⟨x - t, by omega⟩
+            have hc : kindByte ((st.1.heap.set! (t + C) hdr)[t + q]!).kind = K_CHUNK := by
+              rw [hqc q (by omega)]; exact kindByte_mkKind (by decide) (by decide)
+            rw [hc] at hkb; exact absurd hkb (by decide)
+          rw [hxC]
+          refine hrep.1.chunkEndAt ?_
+          have hend := str_end hqc C le_rfl
+          rw [show t + C - C = t by omega] at hend
+          rw [hh]
+          exact hend
       refine Or.inl ⟨by omega, hinv1, hSs, hSf, by show (st.1.top + 1).toNat = _; rw [top_succ_toNat hSi hc, hSt],
         by unfold PRegs at hSr ⊢; rw [hSr], rfl, ev, hglob, .str hrep.1 hrep.2, ?_⟩
       · show footList _ (ref (t + C)) _ = _

@@ -1283,7 +1283,7 @@ theorem str_stringToList : StrSim .stringToList := by
     obtain ⟨i, cs, hsh, _, _, hrd, hasc, hmap⟩ := hx.strRead he.store
     rw [hmap]
     have hcost : stepCost strCost (.apply (.proc tag (.prim (.strings .stringToList)))
-        [.str tg ls mu] k s) = 8 * 2 + 4 * copyLen s [.str tg ls mu] + ls.length := rfl
+        [.str tg ls mu] k s) = 8 * 2 + 0 + ls.length := rfl
     have hbl := chars_length s ls
     have hlt := hrd.lt
     generalize Demos.Scheme.Semantics.Strings.chars s ls = bs at hrd hasc hbl hlt
@@ -1358,11 +1358,12 @@ theorem str_listToString : StrSim .listToString := by
     rw [hcnt]
     simp only [Bool.not_true, Bool.false_eq_true, ite_false]
     have hcost : stepCost strCost (.apply (.proc tag (.prim (.strings .listToString))) [v] k s) =
-        8 * 2 + 4 * (((s.elems? v).map List.length).getD 0 + 0) + 0 := rfl
+        8 * 2 + 0 + strSlots (elemCount s v) := rfl
     rw [← strFlag_true]
     have hc' : room m + ((cs.length + 23) / 24 + 1) ≤ room { m with val := fa m.heap m.args } +
           stepCost strCost (.apply (.proc tag (.prim (.strings .listToString))) [v] k s) := by
-      rw [hcost, hcl]; show room m + _ ≤ room m + _; omega
+      rw [hcost, show elemCount s v = cs.length from hcl]
+      show room m + _ ≤ room m + _; unfold strSlots; omega
     have hx1 : Ext m { m with val := fa m.heap m.args } :=
       (Ext.refl he.inv he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl
     have he1 : EvalOk φ T { m with val := fa m.heap m.args } s := he.of_regs _ m.mode
@@ -1419,7 +1420,7 @@ theorem str_string : StrSim .string := by
     rw [h2, h1, hlenis]
     simp only [Bool.not_true, Bool.false_eq_true, ite_false]
     have hcost : stepCost strCost (.apply (.proc tag (.prim (.strings .string))) args k s) =
-        8 * (args.length + 1) + 4 * copyLen s args + 0 := rfl
+        8 * (args.length + 1) + 0 + 0 := rfl
     rw [show Strings.reverseList m m.args = reverseOnto m m.args NILV from rfl, ← strFlag_true]
     rcases reverseOnto_spec he.inv he.live hch (acc := NILV) with
       ⟨hc1, hx1, hal1, hsr, hfp, hhead⟩ | ⟨hcap, hst, _, hr, _, _⟩
@@ -1495,7 +1496,7 @@ theorem str_makeString : StrSim .makeString := by
     simp only [h2, Bool.false_eq_true, ite_false, Bool.false_and, Bool.or_false]
     have hx := Str.arg1 ha
     have hcost : stepCost strCost (.apply (.proc tag (.prim (.strings .makeString))) [a] k s) =
-        8 * 2 + 4 * copyLen s [a] + strShare .makeString [a] s := rfl
+        8 * 2 + 0 + strShare .makeString [a] s := rfl
     cases hia : Str.isIntVal a with
     | false =>
       rw [Str.isFix_eq hx, hia, e1]
@@ -1536,7 +1537,7 @@ theorem str_makeString : StrSim .makeString := by
     have hge : (m.nargs ≥ 2) := by rw [hn]; show UInt64.ofNat 2 ≥ 2; decide
     rw [ite_eq_left hge]
     have hcost : stepCost strCost (.apply (.proc tag (.prim (.strings .makeString))) [a, b] k s) =
-        8 * 3 + 4 * copyLen s [a, b] + strShare .makeString [a, b] s := rfl
+        8 * 3 + 0 + strShare .makeString [a, b] s := rfl
     cases hia : Str.isIntVal a with
     | false =>
       rw [Str.isFix_eq hy, hia, e1]
@@ -1673,7 +1674,7 @@ theorem str_substring : StrSim .substring := by
         ← strFlag_true]
       have hcost : stepCost strCost (.apply (.proc tag (.prim (.strings .substring)))
           [.str tg ls mu, .int a, .int b] k s) =
-          8 * 4 + 4 * copyLen s [.str tg ls mu, .int a, .int b] + ((ls.length + 23) / 24 + 1) := rfl
+          8 * 4 + 0 + ((ls.length + 23) / 24 + 1) := rfl
       exact copyEnd hT hw hk he (by rw [hbl]; exact hsh) hrd.bytes hasc
         (by rw [hbl]; omega) (by rw [hcost]; omega)
     · rw [decide_eq_false hidx, ite_eq_right hidx]
@@ -1741,12 +1742,11 @@ theorem str_stringAppend : StrSim .stringAppend := by
       rw [List.take_of_length_le (by simp), List.map_reverse, List.reverse_reverse]
     rw [hflat, ← strFlag_true]
     have hcost : stepCost strCost (.apply (.proc tag (.prim (.strings .stringAppend))) args k s) =
-        8 * (args.length + 1) + 4 * copyLen s args +
+        8 * (args.length + 1) + 0 +
           (((args.map (bytesOf s)).flatten).length + 23) / 24 + 1 := by
-      show _ + _ + strSlots (args.map strLength).sum = _
-      rw [List.length_flatten, List.map_map]
-      have : strLength = List.length ∘ bytesOf s := funext fun v => strLength_bytesOf s v
-      rw [← this]; rfl
+      show _ + _ + ((args.mapM (Demos.Scheme.Semantics.Strings.strOf s)).map fun css =>
+        strSlots css.flatten.length).getD 0 = _
+      rw [mapM_strOf, if_pos hall]; rfl
     have hasc : ∀ c ∈ (args.map (bytesOf s)).flatten, c < 128 := fun c hc' => by
       obtain ⟨l, hl, hcl⟩ := List.mem_flatten.mp hc'
       obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hl

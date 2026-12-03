@@ -447,7 +447,8 @@ theorem ports_read {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Worl
         by rw [hk3]; exact hk.keep hTr hkeep (Grows.refl φ m.heap _) hle,
         he.frames hT hinv3 (by rw [hstep2, hstep]; exact he.live) hle hag hfr
           (by rw [hstep2, hstep])⟩, ?_, by omega,
-      fun i hi => ⟨by rw [hfr i hi]; decide, fun e => absurd e (by rw [hfr i hi]; decide)⟩⟩)⟩
+      fun i hi => ⟨by rw [hfr i hi]; decide, fun e => absurd e (by rw [hfr i hi]; decide),
+        fun e => absurd e (by rw [hfr i hi]; decide)⟩⟩)⟩
     have hc3 : consoleRegs m3 = consoleRegs m := by
       rw [hstep2, hstep]
       simp only [consoleRegs, hw.flags]
@@ -592,7 +593,8 @@ theorem ports_print {d : Bool} {v : Val} {c : Config}
           by rw [f_k]; exact hk.keep hTr hkeep (Grows.refl φ m.heap _) htop4,
           he.frames hT hinv4 f_status htop4 hagm hfr4 f_syms⟩,
         WorldRep.append hw f_host f_flags f_pos f_mark hem, by omega,
-        fun i hi => ⟨by rw [hfr4 i hi]; decide, fun e => absurd e (by rw [hfr4 i hi]; decide)⟩⟩)⟩
+        fun i hi => ⟨by rw [hfr4 i hi]; decide, fun e => absurd e (by rw [hfr4 i hi]; decide),
+          fun e => absurd e (by rw [hfr4 i hi]; decide)⟩⟩)⟩
     · refine ⟨_, m2, r1 hr2, ⟨hf2.forms.trans e_forms,
         hf2.runMode.trans e_rm, hf2.cap.trans e_cap, hf2.outCap.trans e_ocap⟩,
         Or.inr (Or.inl ⟨hs2, Or.inl ?_⟩)⟩

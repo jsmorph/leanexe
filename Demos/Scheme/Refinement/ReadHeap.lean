@@ -761,7 +761,7 @@ theorem chunkList_back {h h' : Array Slot} {t t' : Nat} {ok : UInt64 → Prop} :
 
 /-- The invariants of the arena that `ReadOk` states: interned symbols with their spellings, kinds,
 and initial values, the chain of symbols from `syms`, the links of chunks, the kinds of the slots
-in use, and the padding of the vectors. -/
+in use, the padding of the vectors, and the ends of the chains of chunks. -/
 structure Glob (h : Array Slot) (t : Nat) (syms : UInt64) : Prop where
   uniq : SymsUnique h t
   symsOk : ReadSyms h t
@@ -769,6 +769,7 @@ structure Glob (h : Array Slot) (t : Nat) (syms : UInt64) : Prop where
   links : ChunkLinks h t
   kinds : ∀ i, 1 ≤ i → i < t → kindByte (h[i]!).kind ≠ 0 ∧ ReadKind (kindByte (h[i]!).kind)
   pad : VecPad h t
+  ends : ChunkEnds h t
 
 theorem Glob.used {h : Array Slot} {t : Nat} {syms : UInt64} (hg : Glob h t syms) {i : Nat}
     (h1 : 1 ≤ i) (h2 : i < t) : Used h t i := ⟨h1, h2, (hg.kinds i h1 h2).1⟩
@@ -800,7 +801,8 @@ theorem Glob.tr {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h t 
     have : x = y := SymObj.unique ⟨i, hs⟩ ⟨i, hy'⟩
     subst this
     exact hy
-  refine ⟨fun i j x hi hj => hg.uniq i j x (hsymat i x hi) (hsymat j x hj), ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨fun i j x hi hj => hg.uniq i j x (hsymat i x hi) (hsymat j x hj), ?_, ?_, ?_, ?_, ?_,
+    ?_⟩
   · intro i h1 h2 hkb
     obtain ⟨hit, e⟩ := hsym i h1 h2 hkb
     obtain ⟨y, hy, hk1, hk2, hk3⟩ := hg.symsOk i h1 hit (by rw [← e]; exact hkb)
@@ -849,6 +851,19 @@ theorem Glob.tr {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h t 
     rw [e] at hcl' hlen hj1
     rw [payload_congr (fun c hc => (hcs c hc).2) hj2]
     exact hg.pad i cs h1 hit (by rw [← e]; exact hkb) hlen hcl' j hj1 hj2
+  · intro i h1 h2 hkb cs hlen hcl
+    have hpf : kindByte (h'[i]!).kind ≠ K_PAIR ∧ kindByte (h'[i]!).kind ≠ K_FRAME := by
+      rcases hkb with e | e <;> rw [e] <;> exact ⟨by decide, by decide⟩
+    obtain ⟨hit, e⟩ := hold i h1 h2 hpf.1 hpf.2
+    have hcs : ∀ c ∈ cs, c < t ∧ h'[c]! = h[c]! := by
+      intro c hc
+      have hu := ChunkList.used hcl c hc
+      have hkc := chunkList_kind hcl c hc
+      exact hold c hu.1 hu.2.1 (by rw [hkc]; decide) (by rw [hkc]; decide)
+    have hcl' := chunkList_back hcl hcs
+    rw [e] at hcl' hlen hkb ⊢
+    exact (ChunkEnd.congr fun c hc => by rw [(hcs c hc).2]).mpr
+      (hg.ends i h1 hit hkb cs hlen hcl')
 
 end ReadM
 

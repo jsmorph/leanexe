@@ -306,17 +306,19 @@ theorem append_sim : SimpleSim .append := by
         (st.1.status == 0 && isPair st.1.heap st.2.1) = false := by
       intro st hI; have := hI.1; rw [show (16777216 : UInt64).toNat = 2 ^ 24 from rfl] at this
       omega
-    have hcl : (Ys.map List.length).sum ≤ copyLen s vs := by
-      have e1 : copyLen s vs = (vs.reverse.map fun v =>
-          ((s.elems? v).map List.length).getD 0).sum := by
-        unfold copyLen; rw [List.map_reverse, List.sum_reverse]
-      rw [e1, hrev, List.map_cons, List.sum_cons]
-      have e2 : (fr.map fun v => ((s.elems? v).map List.length).getD 0) = Ys.map List.length := by
+    have hcl : (Ys.map List.length).sum ≤ copyLen s .append vs := by
+      have hdl : vs.dropLast = fr.reverse := by
+        rw [← List.reverse_reverse vs, hrev, List.reverse_cons, List.dropLast_concat]
+      have e1 : copyLen s .append vs = (fr.map (elemCount s)).sum := by
+        show (if vs.dropLast.all fun v => (s.elems? v).isSome then
+          (vs.dropLast.map (elemCount s)).sum else 0) = _
+        rw [hdl, List.all_reverse, hall, if_pos rfl, List.map_reverse, List.sum_reverse]
+      have e2 : fr.map (elemCount s) = Ys.map List.length := by
         simp only [Ys, List.map_map]
         exact List.map_congr_left (fun v _ => elems_length s v)
-      rw [e2]; omega
+      exact le_of_eq (by rw [e1, e2])
     have hcost : stepCost pc (.apply (.proc tag (.prim .append)) vs k s) =
-        8 * (vs.length + 1) + 4 * copyLen s vs + pc .append vs s := rfl
+        8 * (vs.length + 1) + 4 * copyLen s .append vs + pc .append vs s := rfl
     obtain ⟨j, _, ⟨hj, hw, hS | hF⟩, hcond⟩ := LeanExe.Dialect.repeatWhile_steps_stop I h0 hs hstop
     · obtain ⟨hx, hkM, htopM, φj, hg, heM, hacc⟩ := hS
       generalize LeanExe.repeatWhile _ _ _ _ = st at hx hkM htopM heM hacc hw hcond ⊢

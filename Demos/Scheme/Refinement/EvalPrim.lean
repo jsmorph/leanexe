@@ -147,7 +147,7 @@ theorem apply_callcc (names : Array UInt64) (src : LeanExe.Bytes)
       | true =>
         simp only [hpx, Bool.not_true, Bool.false_eq_true, ite_false]
         have hcost : stepCost pc (.apply (.proc tag (.prim .callcc)) [x] k s) =
-            8 * ([x].length + 1) + 4 * copyLen s [x] + pc .callcc [x] s := rfl
+            8 * ([x].length + 1) + 0 + pc .callcc [x] s := rfl
         have hE : Plain (kindByte (mkKind K_ESCAPE 0 0)) := by decide
         by_cases h1 : 0 < room m
         · let L := s.store.length

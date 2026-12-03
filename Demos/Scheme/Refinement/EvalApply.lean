@@ -191,11 +191,6 @@ theorem ArgList.one_inv {φ : LocMap} {h : Array Slot} {t : Nat} {T : TopRel} {w
   | cons ho hk _ hv hr =>
     exact ⟨_, ho.1, ho.lt, hv, by rw [ho.1]; exact isPair_ref ⟨rfl, ho.2⟩ hk, hr.nil_inv⟩
 
-theorem copyLen_two (s : State) (a b : Val) :
-    copyLen s [a, b] = ((s.elems? a).map List.length).getD 0 +
-      ((s.elems? b).map List.length).getD 0 := by
-  simp [copyLen]
-
 /-! ## `apply` -/
 
 /-- `apply` calls its procedure with the elements of its list (§6.9), on a fresh copy of the list
@@ -265,9 +260,12 @@ theorem apply_apply (names : Array UInt64) (src : LeanExe.Bytes)
       have hps : ps.length = is.length := by simpa using hlen'.symm
       have hn24 := hch.length_lt
       have hcost : stepCost pc (.apply (.proc tag (.prim .apply)) [f0, lst] k s) =
-          8 * ([f0, lst].length + 1) + 4 * copyLen s [f0, lst] + pc .apply [f0, lst] s := rfl
-      have hcl : (ps.map (Demos.Scheme.Semantics.carOf s)).length ≤ copyLen s [f0, lst] := by
-        rw [copyLen_two, elems_eq s lst, hq']; simp
+          8 * ([f0, lst].length + 1) + 4 * copyLen s .apply [f0, lst] + pc .apply [f0, lst] s :=
+        rfl
+      have hcl : (ps.map (Demos.Scheme.Semantics.carOf s)).length ≤
+          copyLen s .apply [f0, lst] := by
+        show _ ≤ ((s.elems? lst).map List.length).getD 0
+        rw [elems_eq s lst, hq']; simp
       rcases reverseOnto_spec hm he.live hch (acc := NILV) with
         ⟨h1, hx, hA, hsr, hfp, hhead⟩ | ⟨hcap, hst, hag, hr, _⟩
       · generalize reverseOnto m (m.heap[p]!).a NILV = M at h1 hx hA hsr hfp hhead
@@ -400,7 +398,7 @@ theorem apply_mapStart (names : Array UInt64) (src : LeanExe.Bytes)
     | a :: l, h2 => exact ⟨a, l, rfl, by simp at h2; omega⟩
   have hcost : 4 * lists.length + 2 ≤
       stepCost pc (.apply (.proc tag (.prim p)) (f :: lists) k s) := by
-    show _ ≤ 8 * ((f :: lists).length + 1) + 4 * copyLen s (f :: lists) + pc p (f :: lists) s
+    show _ ≤ 8 * ((f :: lists).length + 1) + _ + pc p (f :: lists) s
     simp only [List.length_cons]; omega
   unfold applyPrim
   simp only [har, hn, arityBounds_test hb hlen, hacc, Bool.not_true, Bool.false_eq_true,

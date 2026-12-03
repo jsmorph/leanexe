@@ -188,8 +188,8 @@ theorem simple_reverse {pc : Prim → List Val → State → Nat} {T : TopRel} {
       simp only [simpleRes, Demos.Scheme.Semantics.applySimple, elems_eq, hps, Option.map_some]
     rw [href, hpl, if_pos rfl]
     refine freshList_end hT he hk hch (PairAt.cars he.store hpa) ?_
-    show _ ≤ 8 * ([v].length + 1) + 4 * copyLen s [v] + _
-    simp [copyLen, elems_eq, hps]; omega
+    show _ ≤ 8 * ([v].length + 1) + 4 * copyLen s .reverse [v] + _
+    simp [copyLen, elemCount, elems_eq, hps]; omega
 
 /-! ## The numeric procedures -/
 

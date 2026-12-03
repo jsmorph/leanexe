@@ -252,7 +252,8 @@ theorem vec_rep {h H : Array Slot} {t T : Nat} {lst : UInt64} {es : List Datum}
     rw [e] at hw; exact hw
 
 /-- The invariants after allocations of slots that are no symbols, given the links of chunks
-after them and the padding of the new vectors. -/
+after them, the padding of the new vectors, and the ends of the chains of the new strings and
+vectors. -/
 theorem Glob.extV {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h t syms)
     (ht : t ≤ t') (hk : KeepsOther h t h')
     (hkind : ∀ i, 1 ≤ i → i < t → (h'[i]!).kind = (h[i]!).kind)
@@ -261,6 +262,8 @@ theorem Glob.extV {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h 
     (hpad : ∀ i cs, t ≤ i → i < t' → kindByte (h'[i]!).kind = K_VECTOR →
       cs.length = ((h'[i]!).a.toNat + 2) / 3 → ChunkList h' t' (fun _ => True) (h'[i]!).b cs →
       ∀ j, (h'[i]!).a.toNat ≤ j → j < 3 * cs.length → payload h' cs j = 0)
+    (hends : ∀ i, t ≤ i → i < t' →
+      (kindByte (h'[i]!).kind = K_STRING ∨ kindByte (h'[i]!).kind = K_VECTOR) → ChunkEndAt h' t' i)
     (hlinks : ChunkLinks h' t') : Glob h' t' syms := by
   have hsym : ∀ i, 1 ≤ i → i < t' → kindByte (h'[i]!).kind = K_SYMBOL → i < t ∧ h'[i]! = h[i]! := by
     intro i h1 h2 hs
@@ -277,7 +280,8 @@ theorem Glob.extV {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h 
     have : x = y := SymObj.unique ⟨i, hs⟩ ⟨i, hy'⟩
     subst this
     exact hy
-  refine ⟨fun i j x hi hj => hg.uniq i j x (hsymat i x hi) (hsymat j x hj), ?_, ?_, hlinks, ?_, ?_⟩
+  refine ⟨fun i j x hi hj => hg.uniq i j x (hsymat i x hi) (hsymat j x hj), ?_, ?_, hlinks, ?_, ?_,
+    fun i h1 h2 hkb cs hlen hcl => ?_⟩
   · intro i h1 h2 hkb
     obtain ⟨hit, e⟩ := hsym i h1 h2 hkb
     obtain ⟨y, hy, hk1, hk2, hk3⟩ := hg.symsOk i h1 hit (by rw [← e]; exact hkb)
@@ -313,6 +317,9 @@ theorem Glob.extV {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h 
       rw [payload_congr hcs hj2]
       exact hg.pad i cs h1 hit hkb' hlen hcl' j hj1 hj2
     · exact hpad i cs (by omega) h2 hkb hlen hcl j hj1 hj2
+  · by_cases hit : i < t
+    · exact Glob.ends_old hg hk hkind h1 hit hkb hlen hcl
+    · exact hends i (by omega) h2 hkb cs hlen hcl
 
 theorem keeps_of_eq {h h' : Array Slot} {t : Nat} (hk : ∀ x, x < t → h'[x]! = h[x]!) :
     KeepsOther h t h' := fun i hu _ _ => hk i hu.2.1
@@ -474,7 +481,8 @@ theorem vbuild_spec {m0 P : Machine} (hm : Inv P) (hf : P.free = NONE) (hl : P.s
         have hsy : st.1.syms = P.syms := by rw [hSr]
         rw [hsy]
         refine (ht ▸ hg).extV (by omega) (ht ▸ ev.keepsOther) (fun x _ hx => ev.kind x (ht ▸ hx))
-          (fun x h1 h2 => ?_) (fun x cs h1 h2 hkb hlen hcl j hj1 hj2 => ?_) hlinks
+          (fun x h1 h2 => ?_) (fun x cs h1 h2 hkb hlen hcl j hj1 hj2 => ?_)
+          (fun x h1 h2 hkb => ?_) hlinks
         · rcases hnewk x (ht ▸ h1) h2 with e | e <;> rw [e] <;>
             exact ⟨by decide, by unfold ReadKind; decide, by decide⟩
         · have hxC : x = t + C := by
@@ -494,6 +502,16 @@ theorem vbuild_spec {m0 P : Machine} (hm : Inv P) (hf : P.free = NONE) (hl : P.s
           rw [hlen, ← hC, e2] at e1
           subst e1
           rw [(hrep.2 j (by rw [spCs_length] at hj2; omega)), ite_eq_right (by omega)]
+        · have hxC : x = t + C := by
+            by_contra hne
+            obtain ⟨q, rfl⟩ : ∃ q, x = t + q := ⟨x - t, by omega⟩
+            have hc : kindByte ((st.1.heap.set! (t + C) hdr)[t + q]!).kind = K_CHUNK := by
+              rw [hqc q (by omega)]; exact kindByte_mkKind (by decide) (by decide)
+            rw [hc] at hkb; exact absurd hkb (by decide)
+          rw [hxC]
+          refine hrep.1.chunkEndAt ?_
+          rw [hh]
+          exact spCs_end (fun q hq => by rw [hqc q hq]; rfl) C le_rfl
       have hrepD : DatumRep (st.1.heap.set! (t + C) hdr) (t + C + 1) (ref (t + C))
           (.vec (Datum.list es)) := by
         refine .vec hrep.1 fun j hj => ?_

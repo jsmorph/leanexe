@@ -1286,8 +1286,16 @@ theorem newString_fresh {m : Machine} (hm : Inv m) (hl : m.status = 0) {n : Nat}
   · obtain ⟨q, hq', rfl⟩ := hal.newIn hi
     rcases hkind q hq' with e | e <;> rw [e] <;> decide
   · obtain ⟨q, hq', rfl⟩ := hal.newIn hi
-    rcases hkind q hq' with e | e <;>
-      exact NewSlot.Ok.of_kind (by rw [e]; decide) (by rw [e]; decide)
+    by_cases e : q = C
+    · rw [e]
+      have hsh := hf.shape hm hC hn (by omega) (fun q hq => hal.lt q (by omega))
+      refine NewSlot.Ok.of_str (cs := freshSlots m C) (by rw [hf.1]; exact kindByte_strHeader mu)
+        ?_ hsh.2.2.2.2.2 ?_
+      · rw [freshSlots_length, hsh.2.2.1, toNat_ofNat32 hn]
+      · rw [hf.2.2.1]; exact chunkEnd_fresh (fun q hq => (hf.2.2.2 q hq).2) C le_rfl
+    · have hk : kindByte (M.heap[Fresh m q]!).kind = K_CHUNK := by
+        rw [(hf.2.2.2 q (by omega)).1]; exact kindByte_strChunk mu
+      exact NewSlot.Ok.of_kind (by rw [hk]; decide) (by rw [hk]; decide) (by rw [hk]; decide)
   · intro p hp
     rw [freshSlots_length] at hp
     rw [freshSlots_get (by omega), chunkByte_strChunk (hq _ (by omega)) hn hb (by omega),

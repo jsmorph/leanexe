@@ -7,10 +7,11 @@ public import Demos.Scheme.Refinement.EvalCall
 /-! Steps that only allocate, and the rules of an operator's and an operand's value (§4.1.3).
 
 `Ext m m'` states that `m'` extends `m`: the slots in use in `m` and slot 0 unchanged, new slots
-that are no symbols, no code nodes, and, for a vector, with its padding 0 (`NewSlot.Ok`), no
-decided outcome, the registers that every step keeps, and the start of the chain of symbols.  Every
-relation and the invariants of evaluation survive it, so a rule that allocates several slots
-composes its allocations with `Ext.trans` and states the contents of the allocated slots alone.
+that are no symbols, no code nodes, for a string or a vector, with its chain of chunks ending at
+`NONE`, and for a vector, with its padding 0 (`NewSlot.Ok`), no decided outcome, the registers
+that every step keeps, and the start of the chain of symbols.  Every relation and the invariants
+of evaluation survive it, so a rule that allocates several slots composes its allocations with
+`Ext.trans` and states the contents of the allocated slots alone.
 
 The operator's value goes to the call when there are no operands, and otherwise to the first
 operand's evaluation under the frames `E_FNV` and `E_ARG`.  The value of an operand joins the
