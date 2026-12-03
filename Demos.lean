@@ -234,6 +234,7 @@ public import Demos.Scheme.Machine.Strings
 public import Demos.Scheme.Machine.Text
 public import Demos.Scheme.MachineResults
 public import Demos.Scheme.Refinement.Arena
+public import Demos.Scheme.Refinement.Collect
 public import Demos.Scheme.Refinement.EvalAppend
 public import Demos.Scheme.Refinement.EvalApply
 public import Demos.Scheme.Refinement.EvalArg

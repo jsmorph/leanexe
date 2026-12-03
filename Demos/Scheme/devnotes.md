@@ -731,6 +731,16 @@ The tests of the merge ran on an ARM64 host with 19 cores.
 | The file theorems | `make file-scheme` | exit 0 in 8 min 8 s |
 | The command line | `echo '(list 1 2)' \| Demos/Scheme/leanscheme` | prints `(1 2)`, exit 0 |
 
+## G4: the collector at the level of the machine
+
+`Demos/Scheme/Refinement/Collect.lean` proves what one collection does to the machine.  A slot is in use when its kind byte is not 0.  `PointsTo h t w j` states that the word `w` refers to slot `j`, in use from 1 below `t`; `Edge h t i j` that a traced field of slot `i`, in the sense of `tracedFields`, refers to slot `j`; and `Live m ys j` that slot `j` is reachable through edges from a root, which is a register of `rootWords m` (`k`; `x` and `env` in `EVAL`; `val` in `RETURN` and `APPLY`; `args` in `APPLY`) or a slot of the chain `ys` of interned symbols that is in use and carries the flag `ASSIGNED`.  `GcPre m ys` is the machine on which a collection runs: the shape of `Inv` without the free list, no kind word below `top` with the mark, and the chain `ys` from `syms` through field `c` (`Linked`).
+
+`collect_spec` states `Collected m ys (collect m)`: the registers but the arena, `out`, `syms`, `free`, and `nfree` are as they were; the output buffer, slot 0, and the slots from `top` are as they were; a slot from 1 below `top` is in use exactly when it is live; a live slot keeps its kind word and its fields, but field `c` of a slot of `ys`; every other slot from 1 below `top` is `⟨0, _, 0, 0, 0⟩` and on the free list from `free`, which holds exactly those slots in ascending order with `nfree` their number; the chain from `syms` holds the live slots of `ys` in their order; and no kind word below `top` carries the mark.  `collect_keeps_assigned` follows: the table keeps every symbol of the chain that is in use and carries `ASSIGNED`.  Both depend only on `propext`, `Classical.choice`, and `Quot.sound`.
+
+The proof follows the four phases.  `markRoots_spec` states that the roots end marked and on the stack; `markLoop_step` keeps the worklist invariant `MarkInv`, under which every marked slot is live, every root is marked, and every marked slot off the stack has its edges' targets marked, and lowers the measure of the slots in use that are not marked plus the depth by one, which starts at most `top - 1` and so fits the fuel `top`; `unlink_spec` states the chain of the marked members of `ys`, which reads each member's field `c` before any write to it; and `sweep_spec` states the swept arena and the free list.  The module has 1,421 lines and checks in 5.1 s with 2.4 GiB on an ARM64 host.
+
+An independent review of the statements, which saw the request, the machine's code, and the statements without proofs, found no false statement: the reachability is exactly what the collector marks, `GcPre` holds of the machines that runs produce, and `Collected` determines the arena below `top`, the free list, the table, and the registers, leaving open only the stack's words above `outCap`.  Its one change was to derive the chain's lack of repeats instead of assuming it.  The proof then found the first form of that lemma false: `ref (2 ^ 61)` is `NONE`, since the shift wraps, so with `t = 2^61 + 1` the chain `[1, 2^61, 1]` exists; `Linked.nodup_of_le` holds for `t ≤ 2^61`, which every machine meets.  The review also named three needs of part G6: that no slot in use refers to a free slot, the invariant of symbols without `ASSIGNED`, which part G5 adds to `EvalOk`, and `Keep` and `SymAt` with the flag, which G5 restates.
+
 ## Plan
 
 - [x] Stage 1: design report.
@@ -766,7 +776,7 @@ The tests of the merge ran on an ARM64 host with 19 cores.
 - [x] The merge of `scheme/gc-ports` into `scheme/gc`.
 - [x] G2: the collector in the machine.
 - [x] G3: the collector's tests, native and on the emitted module.
-- [ ] G4: the collector's proof at the level of the machine.
+- [x] G4: the collector's proof at the level of the machine.
 - [ ] G5: R1 to R3 on the free list.
 - [ ] G6: the relations' stability under a collection.
 - [ ] G7: the remaining forms of R2 on G5's statements.
