@@ -2,6 +2,8 @@ module
 
 public import LeanExe.Dialect.Loop
 public import LeanExe.Dialect.Build
+public import Library.Sorting.RadixSort.Program
+public import Library.Sorting.Find.Program
 
 @[expose] public section
 
@@ -26,5 +28,50 @@ def unkey (k : UInt64) : UInt64 :=
 
 /-- The key of a `Float`, from its bits. -/
 def keyOfFloat (x : Float) : UInt64 := key x.toBits
+
+/-! ### Sorting, selection, and binary search through the key -/
+
+/-- The keys of the encodings of an array, in the array's own block. -/
+def keyAll (xs : Array UInt64) : Array UInt64 :=
+  LeanExe.loop xs.size.toUInt64 xs fun i a => a.set! i.toNat (key a[i.toNat]!)
+
+/-- The encodings of an array of keys, in the array's own block. -/
+def unkeyAll (xs : Array UInt64) : Array UInt64 :=
+  LeanExe.loop xs.size.toUInt64 xs fun i a => a.set! i.toNat (unkey a[i.toNat]!)
+
+/-- The encodings in nondecreasing `totalOrder`: the keys, sorted by the library's radix sort, and
+mapped back to encodings. -/
+def sortF64 (xs : Array UInt64) : Array UInt64 :=
+  unkeyAll (Library.Sorting.RadixSort.radixSort (keyAll xs))
+
+/-- The encoding of rank `k` in `totalOrder`, by the library's FIND on the keys, and 0 when `k` is
+not a position of the array. -/
+def selectF64 (xs : Array UInt64) (k : UInt64) : UInt64 :=
+  if k < xs.size.toUInt64 then unkey (Library.Sorting.Find.select (keyAll xs) k) else 0
+
+/-- The library's binary search, `Library.Arrays.BinarySearch.search`, with the element at the
+midpoint read through `key`: on `[lo, hi)` of an array in nondecreasing `totalOrder`, the least
+index whose element's key is at least `kv`, or `hi` when there is none.  The program writes the
+midpoint out in each place, as the library's search does, because the compiler's termination proof
+of the loop matches the branch conditions syntactically. -/
+def searchF64 (xs : Array UInt64) (kv lo hi : UInt64) : UInt64 :=
+  if lo < hi then
+    if key xs[(lo + (hi - lo) / 2).toNat]! < kv then searchF64 xs kv (lo + (hi - lo) / 2 + 1) hi
+    else searchF64 xs kv lo (lo + (hi - lo) / 2)
+  else lo
+termination_by (hi - lo).toNat
+decreasing_by
+  all_goals
+    have hlt : lo < hi := by assumption
+    have := UInt64.toNat_lt lo
+    have := UInt64.toNat_lt hi
+    simp only [UInt64.lt_iff_toNat_lt, UInt64.toNat_sub, UInt64.toNat_add, UInt64.toNat_div,
+      UInt64.reduceToNat] at hlt ⊢
+    omega
+
+/-- Binary search for `v` in an array in nondecreasing `totalOrder`: the least index whose element
+is not before `v`, or the array's length when there is none. -/
+def lowerBoundF64 (xs : Array UInt64) (v : UInt64) : UInt64 :=
+  searchF64 xs (key v) 0 xs.size.toUInt64
 
 end Library.Sorting.FloatKeys
