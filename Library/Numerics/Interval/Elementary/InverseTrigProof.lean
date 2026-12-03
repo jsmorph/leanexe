@@ -1,6 +1,6 @@
 module
 
-public import Library.Numerics.Interval.Elementary.Outward
+public import Library.Numerics.Interval.Elementary.Accept
 public import Library.Numerics.Float64.Atan.AtanTheorem
 public import Library.Numerics.Float64.Asin.AsinTheorem
 public import Library.Numerics.Float64.Asin.AcosTheorem
@@ -86,11 +86,58 @@ theorem encloses_acosI {a : Interval} {x : ℝ} (ha : Encloses a x) :
   obtain ⟨sa, hc⟩ := acosI_sound h
   exact (hc x (ha sa)).2
 
+/-! ### Acceptance -/
+
+/-- `atanI` accepts every operand that contains a point. -/
+theorem atanI_accepted {a : Interval} {x : ℝ} (hx : Contains a x) : (atanI a).status = 0 := by
+  unfold atanI
+  refine increasing_accepted_on (f := Real.arctan) hx (Atan.AtanTheorem.atan_within_one _)
+    (Atan.AtanTheorem.atan_within_one _) fun t _ _ => small_le_top ?_
+  have := Real.pi_le_four
+  exact abs_le.mpr ⟨by linarith [Real.neg_pi_div_two_lt_arctan t],
+    by linarith [Real.arctan_lt_pi_div_two t]⟩
+
+/-- `asinI` accepts every operand within `[-1, 1]` that contains a point. -/
+theorem asinI_accepted {a : Interval} {x : ℝ} (hx : Contains a x)
+    (hd : -1 ≤ value a.lo.toBits ∧ value a.hi.toBits ≤ 1) : (asinI a).status = 0 := by
+  have hp : (-1.0 ≤ a.lo && a.hi ≤ 1.0) = true := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨(le_iff_value neg_one_value.1 hx.2.1).mpr (by rw [neg_one_value.2]; exact hd.1),
+      (le_iff_value hx.2.2.1 one_value.1).mpr (by rw [one_value.2]; exact hd.2)⟩
+  obtain ⟨-, -, al, au⟩ := unit_ends hx hp
+  unfold asinI
+  rw [ite_eq_left hp]
+  refine increasing_accepted_on (f := Real.arcsin) hx
+    (fun f => Asin.AsinTheorem.asin_within_one _ f al)
+    (fun f => Asin.AsinTheorem.asin_within_one _ f au) fun t _ _ => small_le_top ?_
+  have := Real.pi_le_four
+  exact abs_le.mpr ⟨by linarith [Real.neg_pi_div_two_le_arcsin t],
+    by linarith [Real.arcsin_le_pi_div_two t]⟩
+
+/-- `acosI` accepts every operand within `[-1, 1]` that contains a point. -/
+theorem acosI_accepted {a : Interval} {x : ℝ} (hx : Contains a x)
+    (hd : -1 ≤ value a.lo.toBits ∧ value a.hi.toBits ≤ 1) : (acosI a).status = 0 := by
+  have hp : (-1.0 ≤ a.lo && a.hi ≤ 1.0) = true := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨(le_iff_value neg_one_value.1 hx.2.1).mpr (by rw [neg_one_value.2]; exact hd.1),
+      (le_iff_value hx.2.2.1 one_value.1).mpr (by rw [one_value.2]; exact hd.2)⟩
+  obtain ⟨-, -, al, au⟩ := unit_ends hx hp
+  unfold acosI
+  rw [ite_eq_left hp]
+  refine decreasing_accepted_on (f := Real.arccos) hx
+    (fun f => Asin.AcosTheorem.acos_within_one _ f al)
+    (fun f => Asin.AcosTheorem.acos_within_one _ f au) fun t _ _ => small_le_top ?_
+  have := Real.pi_le_four
+  exact abs_le.mpr ⟨by linarith [Real.arccos_nonneg t], by linarith [Real.arccos_le_pi t]⟩
+
 #print axioms atanI_sound
 #print axioms encloses_atanI
 #print axioms asinI_sound
 #print axioms encloses_asinI
 #print axioms acosI_sound
 #print axioms encloses_acosI
+#print axioms atanI_accepted
+#print axioms asinI_accepted
+#print axioms acosI_accepted
 
 end Library.Numerics.Interval

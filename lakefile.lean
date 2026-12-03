@@ -248,6 +248,10 @@ lean_exe «verified-cases-attitude» where
   srcDir := "tests"
   root := `TestSupport.Attitude.CasesMain
 
+lean_exe «verified-cases-elementary» where
+  srcDir := "tests"
+  root := `TestSupport.Elementary.CasesMain
+
 lean_exe «verified-cases-qmethod» where
   srcDir := "tests"
   root := `TestSupport.Attitude.QCasesMain

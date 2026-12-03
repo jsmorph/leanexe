@@ -15,8 +15,8 @@ Enclosure of the tangent.  `Real.tan` increases on each interval between consecu
 it.  The first takes an operand of width at most 1.5 whose result has its ends in order: a pole
 inside such an operand puts the tangent above `0.07` at the lower end and below `-0.07` at the
 upper end, and words within three steps of those values have the signs of the values
-(`near_no_pole`).  The second takes an operand of width at most 3 whose tangent at the lower end
-lies at or below its tangent at the upper end, which a pole inside excludes, since the tangent
+(`near_no_pole`).  The second takes an operand of width less than `π` whose tangent at the lower
+end lies at or below its tangent at the upper end, which a pole inside excludes, since the tangent
 has period `π` and increases between poles (`far_no_pole`).
 -/
 
@@ -180,13 +180,19 @@ theorem lit_three_halves : Finite (1.5 : Float).toBits ∧ value (1.5 : Float).t
   push_cast
   norm_num
 
-theorem lit_three : Finite (3.0 : Float).toBits ∧ value (3.0 : Float).toBits = 3 := by
-  have hb : (3.0 : Float).toBits = 0x4008000000000000 := by decide +kernel
-  have hs : Wasm.IEEE64.scaledValue 0x4008000000000000 = 3 * 2 ^ 1074 := by decide +kernel
+/-- The double below `π`. -/
+theorem lit_pi_below : Finite (Float.ofBits 0x400921FB54442D18).toBits ∧
+    value (Float.ofBits 0x400921FB54442D18).toBits < Real.pi := by
+  have hb : (Float.ofBits 0x400921FB54442D18).toBits = 0x400921FB54442D18 :=
+    toBits_ofBits_of_finite (by decide)
+  have hs : Wasm.IEEE64.scaledValue 0x400921FB54442D18 = 7074237752028440 * 2 ^ 1023 := by
+    decide +kernel
+  have h1 := Real.pi_gt_d20
   refine ⟨by rw [hb]; unfold CodeLib.IEEE64.Finite; decide +kernel, ?_⟩
   simp only [hb, CodeLib.IEEE64.value, hs]
   push_cast
-  norm_num
+  norm_num at h1 ⊢
+  linarith
 
 /-- An accepted `tanI` comes from an operand that holds no pole of the tangent, and it contains
 the tangent of each of its points. -/
@@ -236,17 +242,16 @@ theorem tanI_sound {a : Interval} (h : (tanI a).status = 0) :
           have := abs_le.mp ph.2
           simp only [ite_true]
           omega
-      · by_cases t2 : ((outSub true a.hi a.lo).value ≤ 3.0 && (outward2 true tl).status == 0 &&
-            (outward2 false th).status == 0 &&
+      · by_cases t2 : ((outSub true a.hi a.lo).value ≤ Float.ofBits 0x400921FB54442D18 &&
+            (outward2 true tl).status == 0 && (outward2 false th).status == 0 &&
             (outward2 true tl).value ≤ (outward2 false th).value) = true
         · simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at t2
           obtain ⟨⟨⟨t3, su⟩, sd⟩, tle⟩ := t2
-          have w3 := (le_iff_value fw lit_three.1).mp t3
-          rw [lit_three.2] at w3
+          have w3 := (le_iff_value fw lit_pi_below.1).mp t3
+          have wp := lit_pi_below.2
           obtain ⟨fu, bu⟩ := outward2_upper (wl f1) su
           obtain ⟨fd, bd⟩ := outward2_lower (wh f2) sd
           have vle := (le_iff_value fu fd).mp tle
-          have pi3 := Real.pi_gt_three
           exact far_no_pole (by linarith) (by linarith) nolo nohi
         · rw [ite_eq_right t1, ite_eq_right t2] at h
           exact absurd h (by decide)

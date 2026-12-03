@@ -200,9 +200,9 @@ def powI (a b : Interval) : Interval := powIWith Pow.powLogTable Exp.expTable a 
 /-- The tangent on an interval that holds no pole `π/2 + kπ`, where it increases.  With `w` an
 upper bound of the width, the operand holds no pole when `w ≤ 1.5` and the result's ends are in
 order, since a pole within 1.5 of both ends makes the tangent at least `0.07` at the lower end and
-at most `-0.07` at the upper end; or when `w ≤ 3` and the upper bound of the tangent at the lower
-end lies at or below the lower bound at the upper end, since the tangent increases between poles
-and has period `π > 3`.  Any other operand is rejected. -/
+at most `-0.07` at the upper end; or when `w` is at most the double below `π` and the upper bound
+of the tangent at the lower end lies at or below the lower bound at the upper end, since the
+tangent increases between poles and has period `π`.  Any other operand is rejected. -/
 def tanIWith (inv half : Array UInt64) (a : Interval) : Interval :=
   let tl := Tan.tanWith inv half a.lo
   let th := Tan.tanWith inv half a.hi
@@ -212,7 +212,8 @@ def tanIWith (inv half : Array UInt64) (a : Interval) : Interval :=
   let lh := outward2 false th
   if r.status == 0 && w.status == 0 then
     if w.value ≤ 1.5 && r.lo ≤ r.hi then r
-    else if w.value ≤ 3.0 && ul.status == 0 && lh.status == 0 && ul.value ≤ lh.value then r
+    else if w.value ≤ Float.ofBits 0x400921FB54442D18 && ul.status == 0 && lh.status == 0 &&
+        ul.value ≤ lh.value then r
     else rejected
   else rejected
 

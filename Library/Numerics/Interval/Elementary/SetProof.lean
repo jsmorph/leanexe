@@ -213,6 +213,12 @@ theorem encloses_meet {a b : Interval} {x : ℝ} (ha : Encloses a x) (hb : Enclo
   · exact ha
   · exact hb
 
+/-- The intersection of two enclosures with a common point is accepted. -/
+theorem meet_accepted {a b : Interval} {x : ℝ} (ha : Contains a x) (hb : Contains b x) :
+    (meet a b).status = 0 := by
+  rw [meet_cases, ite_eq_left (Or.inl ha.1), ite_eq_left (Or.inl hb.1)]
+  exact intersection_accepted ha hb
+
 #print axioms hull_sound
 #print axioms hull_accepted
 #print axioms hull_empty_left
@@ -221,5 +227,6 @@ theorem encloses_meet {a b : Interval} {x : ℝ} (ha : Encloses a x) (hb : Enclo
 #print axioms intersection_accepted
 #print axioms encloses_intersection
 #print axioms encloses_meet
+#print axioms meet_accepted
 
 end Library.Numerics.Interval

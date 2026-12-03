@@ -1,6 +1,6 @@
 module
 
-public import Library.Numerics.Interval.Elementary.Outward
+public import Library.Numerics.Interval.Elementary.Accept
 public import Library.Numerics.Float64.Sinh.SinhTheorem
 public import Library.Numerics.Float64.Tanh.TanhMain
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
@@ -47,9 +47,36 @@ theorem encloses_tanhI {a : Interval} {x : ℝ} (ha : Encloses a x) :
   obtain ⟨sa, hc⟩ := tanhI_sound h
   exact hc x (ha sa)
 
+/-! ### Acceptance -/
+
+theorem abs_tanh_le_one (t : ℝ) : |Real.tanh t| ≤ 1 := by
+  rw [Real.tanh_eq_sinh_div_cosh, abs_div, abs_of_pos (Real.cosh_pos t),
+    div_le_one (Real.cosh_pos t)]
+  have h := Real.cosh_sq t
+  have hc := Real.cosh_pos t
+  exact abs_le.mpr ⟨by nlinarith, by nlinarith⟩
+
+/-- `sinhI` accepts an operand that contains a point and on which `sinh` stays at most
+`2 ^ 1023` in magnitude. -/
+theorem sinhI_accepted {a : Interval} {x : ℝ} (hx : Contains a x)
+    (hb : ∀ t, value a.lo.toBits ≤ t → t ≤ value a.hi.toBits → |Real.sinh t| ≤ 2 ^ 1023) :
+    (sinhI a).status = 0 := by
+  unfold sinhI sinhIWith
+  exact increasing4_accepted_on (f := Real.sinh) hx (Sinh.SinhTheorem.sinh_within_three _)
+    (Sinh.SinhTheorem.sinh_within_three _) hb
+
+/-- `tanhI` accepts every operand that contains a point. -/
+theorem tanhI_accepted {a : Interval} {x : ℝ} (hx : Contains a x) : (tanhI a).status = 0 := by
+  unfold tanhI
+  exact increasing4_accepted_on (f := Real.tanh) hx (Tanh.TanhMain.tanh_within_three _)
+    (Tanh.TanhMain.tanh_within_three _)
+    fun t _ _ => small_le_top ((abs_tanh_le_one t).trans (by norm_num))
+
 #print axioms sinhI_sound
 #print axioms encloses_sinhI
 #print axioms tanhI_sound
 #print axioms encloses_tanhI
+#print axioms sinhI_accepted
+#print axioms tanhI_accepted
 
 end Library.Numerics.Interval

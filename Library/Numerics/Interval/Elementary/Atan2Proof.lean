@@ -1,6 +1,6 @@
 module
 
-public import Library.Numerics.Interval.Elementary.Outward
+public import Library.Numerics.Interval.Elementary.Accept
 public import Library.Numerics.Float64.Atan.AtanTwoTheorem
 public import Library.Numerics.Float64.Atan.AtanTwoSpecial
 public import LeanExe.ProofKit.F64Exact
@@ -244,15 +244,6 @@ theorem atan2_corner_within (yc xc : Float) (fy : Finite yc.toBits) (fx : Finite
     exact within_zero_word 2 _ hw
   · exact Atan.AtanTwoTheorem.atan2_within_two yc xc fy fx hy0
 
-theorem nonneg_iff_value {u : Float} (f : Finite u.toBits) : 0 ≤ u ↔ 0 ≤ value u.toBits := by
-  rw [le_iff_value zero_value.1 f, zero_value.2]
-
-theorem pos_iff_value {u : Float} (f : Finite u.toBits) : 0 < u ↔ 0 < value u.toBits := by
-  rw [lt_iff_value zero_value.1 f, zero_value.2]
-
-theorem neg_iff_value {u : Float} (f : Finite u.toBits) : u < 0 ↔ value u.toBits < 0 := by
-  rw [lt_iff_value f zero_value.1, zero_value.2]
-
 /-- An accepted `atan2I` comes from accepted operands whose points `(t, s)` lie off the origin
 and the negative x-axis, and it contains the angle of each such point. -/
 theorem atan2I_sound {y x : Interval} (h : (atan2I y x).status = 0) :
@@ -358,6 +349,63 @@ theorem encloses_atan2I {y x : Interval} {s t : ℝ} (hy : Encloses y s) (hx : E
   obtain ⟨sy, sx, hc⟩ := atan2I_sound h
   exact (hc s t (hy sy) (hx sx)).2
 
+/-! ### Acceptance -/
+
+theorem abs_atan2_le (s t : ℝ) : |atan2 s t| ≤ 4 := by
+  unfold atan2
+  have h1 := Complex.abs_arg_le_pi ((t : ℂ) + (s : ℂ) * Complex.I)
+  have h2 := Real.pi_le_four
+  linarith
+
+/-- `atan2I` accepts every box that contains a point and lies right of the y-axis, above the
+x-axis, or below it. -/
+theorem atan2I_accepted {y x : Interval} {s t : ℝ} (hy : Contains y s) (hx : Contains x t)
+    (hd : 0 < value x.lo.toBits ∨ 0 < value y.lo.toBits ∨ value y.hi.toBits < 0) :
+    (atan2I y x).status = 0 := by
+  obtain ⟨sy, fy1, fy2, y1, y2⟩ := hy
+  obtain ⟨sx, fx1, fx2, x1, x2⟩ := hx
+  have bnd : ∀ u v : ℝ, |atan2 u v| ≤ 2 ^ 1023 := fun u v => small_le_top (abs_atan2_le u v)
+  unfold atan2I
+  rw [ite_eq_left (by simp [sy, sx])]
+  by_cases c1 : 0 < x.lo
+  · rw [ite_eq_left c1]
+    dsimp only
+    have p1 := (pos_iff_value fx1).mp c1
+    have p2 : 0 < value x.hi.toBits := by linarith
+    refine join_accepted_of rfl ?_ ?_ <;> split_ifs <;>
+      first
+      | exact outward3_accepted_of (atan2_corner_within _ _ fy1 fx1 (Or.inr p1)) (bnd _ _)
+      | exact outward3_accepted_of (atan2_corner_within _ _ fy1 fx2 (Or.inr p2)) (bnd _ _)
+      | exact outward3_accepted_of (atan2_corner_within _ _ fy2 fx1 (Or.inr p1)) (bnd _ _)
+      | exact outward3_accepted_of (atan2_corner_within _ _ fy2 fx2 (Or.inr p2)) (bnd _ _)
+  · rw [ite_eq_right c1]
+    have c1' : ¬ 0 < value x.lo.toBits := fun h => c1 ((pos_iff_value fx1).mpr h)
+    by_cases c2 : 0 < y.lo
+    · rw [ite_eq_left c2]
+      dsimp only
+      have p1 := (pos_iff_value fy1).mp c2
+      have p2 : 0 < value y.hi.toBits := by linarith
+      refine join_accepted_of rfl ?_ ?_ <;> (try split_ifs) <;>
+        first
+        | exact outward3_accepted_of (atan2_corner_within _ _ fy1 fx1 (Or.inl p1.ne')) (bnd _ _)
+        | exact outward3_accepted_of (atan2_corner_within _ _ fy1 fx2 (Or.inl p1.ne')) (bnd _ _)
+        | exact outward3_accepted_of (atan2_corner_within _ _ fy2 fx2 (Or.inl p2.ne')) (bnd _ _)
+    · rw [ite_eq_right c2]
+      have c2' : ¬ 0 < value y.lo.toBits := fun h => c2 ((pos_iff_value fy1).mpr h)
+      have n2 : value y.hi.toBits < 0 := by
+        rcases hd with h | h | h
+        · exact absurd h c1'
+        · exact absurd h c2'
+        · exact h
+      have n1 : value y.lo.toBits < 0 := by linarith
+      rw [ite_eq_left ((neg_iff_value fy2).mpr n2)]
+      dsimp only
+      refine join_accepted_of rfl ?_ ?_ <;> (try split_ifs) <;>
+        first
+        | exact outward3_accepted_of (atan2_corner_within _ _ fy1 fx2 (Or.inl n1.ne)) (bnd _ _)
+        | exact outward3_accepted_of (atan2_corner_within _ _ fy2 fx1 (Or.inl n2.ne)) (bnd _ _)
+        | exact outward3_accepted_of (atan2_corner_within _ _ fy2 fx2 (Or.inl n2.ne)) (bnd _ _)
+
 #print axioms atan2_of_pos
 #print axioms atan2_of_neg_of_nonneg
 #print axioms atan2_of_neg_of_neg
@@ -365,5 +413,6 @@ theorem encloses_atan2I {y x : Interval} {s t : ℝ} (hy : Encloses y s) (hx : E
 #print axioms atan2_zero_left_neg
 #print axioms atan2I_sound
 #print axioms encloses_atan2I
+#print axioms atan2I_accepted
 
 end Library.Numerics.Interval

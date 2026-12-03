@@ -1,6 +1,6 @@
 module
 
-public import Library.Numerics.Interval.Elementary.Outward
+public import Library.Numerics.Interval.Elementary.Accept
 public import Library.Numerics.Float64.Sinh.CoshTheorem
 public import Library.Numerics.Float64.Pow.PowTheorem
 public import LeanExe.ProofKit.Signed64Value
@@ -356,6 +356,167 @@ theorem encloses_powI {a b : Interval} {x y : ℝ} (ha : Encloses a x) (hb : Enc
   obtain ⟨sa, sb, hc⟩ := powI_sound h
   exact (hc x y (ha sa) (hb sb)).2
 
+/-! ### Acceptance -/
+
+/-- `coshI` accepts an operand that contains a point and on which `cosh` stays at most
+`2 ^ 1023`. -/
+theorem coshI_accepted {a : Interval} {x : ℝ} (hx : Contains a x)
+    (hb : ∀ t, value a.lo.toBits ≤ t → t ≤ value a.hi.toBits → |Real.cosh t| ≤ 2 ^ 1023) :
+    (coshI a).status = 0 := by
+  simp only [coshI, coshIWith]
+  obtain ⟨-, hab⟩ := abs_sound (abs_accepted hx.1)
+  exact increasing_accepted_on (f := Real.cosh) (hab x hx) (Sinh.CoshTheorem.cosh_within_one _)
+    (Sinh.CoshTheorem.cosh_within_one _) fun t t1 t2 => by
+      obtain ⟨s, s1, s2, rfl⟩ := abs_preimage hx t t1 t2
+      rw [Real.cosh_abs]
+      exact hb s s1 s2
+
+/-- The lower end of `abs a` lies above 0 when `a` lies above or below 0. -/
+theorem abs_lo_pos {a : Interval} {x : ℝ} (hx : Contains a x)
+    (hz : 0 < value a.lo.toBits ∨ value a.hi.toBits < 0) : 0 < (abs a).lo := by
+  obtain ⟨sa, f1, f2, x1, x2⟩ := hx
+  unfold abs
+  rw [ite_eq_left (beq_iff_eq.mpr sa)]
+  by_cases h1 : 0 ≤ a.lo
+  · rw [ite_eq_left h1]
+    rcases hz with hz | hz
+    · exact (pos_iff_value f1).mpr hz
+    · have := (nonneg_iff_value f1).mp h1; linarith
+  · rw [ite_eq_right h1]
+    by_cases h2 : a.hi ≤ 0
+    · rw [ite_eq_left h2]
+      show 0 < -a.hi
+      rw [pos_iff_value (neg_value f2).1, (neg_value f2).2]
+      rcases hz with hz | hz
+      · have := (le_iff_value f2 zero_value.1).mp h2; rw [zero_value.2] at this; linarith
+      · linarith
+    · exfalso
+      have l := lt_of_not_ge fun e => h1 ((nonneg_iff_value f1).mpr e)
+      have h := lt_of_not_ge fun e => h2 ((le_iff_value f2 zero_value.1).mpr
+        (by rw [zero_value.2]; exact e))
+      rcases hz with hz | hz <;> linarith
+
+/-- `pownI` accepts an operand that contains a point, for an exponent of magnitude at most
+`2 ^ 53`, a negative exponent only on an operand without 0, and a power that stays at most
+`2 ^ 1023` in magnitude on the operand. -/
+theorem pownI_accepted {a : Interval} {n : Int64} {x : ℝ} (hx : Contains a x)
+    (hn : n.toInt.natAbs ≤ 2 ^ 53)
+    (hz : n.toInt < 0 → 0 < value a.lo.toBits ∨ value a.hi.toBits < 0)
+    (hb : ∀ t, value a.lo.toBits ≤ t → t ≤ value a.hi.toBits → |t ^ n.toInt| ≤ 2 ^ 1023) :
+    (pownI a n).status = 0 := by
+  simp only [pownI, pownIWith]
+  obtain ⟨sa, f1, f2, x1, x2⟩ := id hx
+  have hc : (a.status == 0 && decide (-9007199254740992 ≤ n) &&
+      decide (n ≤ 9007199254740992)) = true := by
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
+    refine ⟨⟨sa, ?_⟩, ?_⟩
+    · rw [Int64.le_iff_toInt_le, int64_toInt_lit_lo]; omega
+    · rw [Int64.le_iff_toInt_le, int64_toInt_lit_hi]; omega
+  rw [ite_eq_left hc]
+  obtain ⟨fy, vy⟩ := Signed64Value.toFloat_exact n hn
+  have pos_iff : (0 < n) ↔ 0 < n.toInt := by
+    rw [Int64.lt_iff_toInt_lt]; rfl
+  by_cases hz0 : (n == 0) = true
+  · rw [ite_eq_left hz0]
+  · rw [ite_eq_right hz0]
+    by_cases hp : ((n.toUInt64 &&& 1) == 0) = true
+    · rw [ite_eq_left hp]
+      have he := even_of_low_bit (beq_iff_eq.mp hp)
+      obtain ⟨-, hab⟩ := abs_sound (abs_accepted sa)
+      have hxb := hab x hx
+      have l0 := abs_lo_nonneg (abs_accepted sa) hx
+      have bnd : ∀ t, value (abs a).lo.toBits ≤ t → t ≤ value (abs a).hi.toBits →
+          |t ^ n.toInt| ≤ 2 ^ 1023 := fun t t1 t2 => by
+        obtain ⟨s, s1, s2, rfl⟩ := abs_preimage hx t t1 t2
+        rw [Even.zpow_abs he]
+        exact hb s s1 s2
+      by_cases hpos : 0 < n
+      · rw [ite_eq_left hpos]
+        have np := pos_iff.mp hpos
+        exact increasing_accepted_on (f := fun t => t ^ n.toInt) hxb
+          (pown_within _ _ _ fy vy fun _ => np.le) (pown_within _ _ _ fy vy fun _ => np.le) bnd
+      · rw [ite_eq_right hpos]
+        have nn : n.toInt < 0 := by
+          have := mt pos_iff.mpr hpos
+          have : n.toInt ≠ 0 := fun e => hz0 (beq_iff_eq.mpr (Int64.toInt_inj.mp (by rw [e]; rfl)))
+          omega
+        have hl := abs_lo_pos hx (hz nn)
+        rw [ite_eq_left hl]
+        have lp := pos_of_lo hl hxb.2.1
+        have hp2 : 0 < value (abs a).hi.toBits := lp.trans_le (hxb.2.2.2.1.trans hxb.2.2.2.2)
+        exact decreasing_accepted_on (f := fun t => t ^ n.toInt) hxb
+          (pown_within _ _ _ fy vy fun e => absurd e (by linarith))
+          (pown_within _ _ _ fy vy fun e => absurd e (by linarith)) bnd
+    · rw [ite_eq_right hp]
+      by_cases hpos : 0 < n
+      · rw [ite_eq_left hpos]
+        have np := pos_iff.mp hpos
+        exact increasing_accepted_on (f := fun t => t ^ n.toInt) hx
+          (pown_within _ _ _ fy vy fun _ => np.le) (pown_within _ _ _ fy vy fun _ => np.le) hb
+      · rw [ite_eq_right hpos]
+        have nn : n.toInt < 0 := by
+          have := mt pos_iff.mpr hpos
+          have : n.toInt ≠ 0 := fun e => hz0 (beq_iff_eq.mpr (Int64.toInt_inj.mp (by rw [e]; rfl)))
+          omega
+        have hs : (0 < a.lo || a.hi < 0) = true := by
+          simp only [Bool.or_eq_true, decide_eq_true_eq]
+          rcases hz nn with h | h
+          · exact Or.inl ((pos_iff_value f1).mpr h)
+          · exact Or.inr ((neg_iff_value f2).mpr h)
+        rw [ite_eq_left hs]
+        have ne_lo : value a.lo.toBits ≠ 0 := by rcases hz nn with h | h <;> intro e <;> linarith
+        have ne_hi : value a.hi.toBits ≠ 0 := by rcases hz nn with h | h <;> intro e <;> linarith
+        exact decreasing_accepted_on (f := fun t => t ^ n.toInt) hx
+          (pown_within _ _ _ fy vy fun e => absurd e ne_lo)
+          (pown_within _ _ _ fy vy fun e => absurd e ne_hi) hb
+
+theorem extreme_accepted_of {up : Bool} {p q r s : Checked} (h1 : p.status = 0)
+    (h2 : q.status = 0) (h3 : r.status = 0) (h4 : s.status = 0) :
+    (extreme up p q r s).status = 0 := by
+  unfold extreme
+  rw [beq_iff_eq.mpr h1, beq_iff_eq.mpr h2, beq_iff_eq.mpr h3, beq_iff_eq.mpr h4]
+  cases up <;> rfl
+
+/-- `powI` accepts a box that contains a point, of bases at or above 0 and with bases above 0 or
+exponents above 0, on which the power stays at most `2 ^ 1023`. -/
+theorem powI_accepted {a b : Interval} {x y : ℝ} (hx : Contains a x) (hy : Contains b y)
+    (hd : 0 < value a.lo.toBits ∨ (0 ≤ value a.lo.toBits ∧ 0 < value b.lo.toBits))
+    (hb : ∀ s t, value a.lo.toBits ≤ s → s ≤ value a.hi.toBits → value b.lo.toBits ≤ t →
+      t ≤ value b.hi.toBits → |s ^ t| ≤ 2 ^ 1023) :
+    (powI a b).status = 0 := by
+  obtain ⟨sa, fa1, fa2, x1, x2⟩ := hx
+  obtain ⟨sb, fb1, fb2, y1, y2⟩ := hy
+  have ht : (0 < a.lo || (0 ≤ a.lo && 0 < b.lo)) = true := by
+    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+    rcases hd with h | ⟨h1, h2⟩
+    · exact Or.inl ((pos_iff_value fa1).mpr h)
+    · exact Or.inr ⟨(nonneg_iff_value fa1).mpr h1, (pos_iff_value fb1).mpr h2⟩
+  simp only [powI, powIWith]
+  rw [ite_eq_left ht]
+  have l0 : 0 ≤ value a.lo.toBits := by rcases hd with h | h; exact h.le; exact h.1
+  have zc : ∀ v : ℝ, value a.lo.toBits ≤ v → v = 0 → ∀ w, value b.lo.toBits ≤ w → 0 ≤ w := by
+    intro v hv hz w hw
+    rcases hd with h | h
+    · linarith
+    · linarith [h.2]
+  have xx := x1.trans x2
+  have yy := y1.trans y2
+  have w11 := pow_corner_within a.lo b.lo fa1 fb1 l0 fun e => zc _ le_rfl e _ le_rfl
+  have w12 := pow_corner_within a.lo b.hi fa1 fb2 l0 fun e => zc _ le_rfl e _ yy
+  have w21 := pow_corner_within a.hi b.lo fa2 fb1 (l0.trans xx) fun e => zc _ xx e _ le_rfl
+  have w22 := pow_corner_within a.hi b.hi fa2 fb2 (l0.trans xx) fun e => zc _ xx e _ yy
+  have k11 := hb _ _ le_rfl xx le_rfl yy
+  have k12 := hb _ _ le_rfl xx yy le_rfl
+  have k21 := hb _ _ xx le_rfl le_rfl yy
+  have k22 := hb _ _ xx le_rfl yy le_rfl
+  exact join_accepted_of (by simp [sa, sb])
+    (extreme_accepted_of (outward2_accepted_of (by norm_num) w11 k11)
+      (outward2_accepted_of (by norm_num) w12 k12) (outward2_accepted_of (by norm_num) w21 k21)
+      (outward2_accepted_of (by norm_num) w22 k22))
+    (extreme_accepted_of (outward2_accepted_of (by norm_num) w11 k11)
+      (outward2_accepted_of (by norm_num) w12 k12) (outward2_accepted_of (by norm_num) w21 k21)
+      (outward2_accepted_of (by norm_num) w22 k22))
+
 #print axioms coshI_sound
 #print axioms encloses_coshI
 #print axioms pownI_sound
@@ -363,5 +524,8 @@ theorem encloses_powI {a b : Interval} {x y : ℝ} (ha : Encloses a x) (hb : Enc
 #print axioms rpow_corners
 #print axioms powI_sound
 #print axioms encloses_powI
+#print axioms coshI_accepted
+#print axioms pownI_accepted
+#print axioms powI_accepted
 
 end Library.Numerics.Interval

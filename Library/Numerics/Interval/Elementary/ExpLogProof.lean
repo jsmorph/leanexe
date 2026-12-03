@@ -1,6 +1,6 @@
 module
 
-public import Library.Numerics.Interval.Elementary.Outward
+public import Library.Numerics.Interval.Elementary.Accept
 public import Library.Numerics.Float64.Exp.ExpTheorem
 public import Library.Numerics.Float64.Exp2.Exp2Theorem
 public import Library.Numerics.Float64.Exp2.Exp10Theorem
@@ -147,6 +147,74 @@ theorem encloses_log10I {a : Interval} {x : ℝ} (ha : Encloses a x) :
   obtain ⟨sa, hc⟩ := log10I_sound h
   exact (hc x (ha sa)).2
 
+/-! ### Acceptance -/
+
+/-- `expI` accepts an operand that contains a point and on which `exp` stays at most
+`2 ^ 1023`. -/
+theorem expI_accepted {a : Interval} {x : ℝ} (hx : Contains a x)
+    (hb : ∀ t, value a.lo.toBits ≤ t → t ≤ value a.hi.toBits → |Real.exp t| ≤ 2 ^ 1023) :
+    (expI a).status = 0 := by
+  unfold expI expIWith
+  exact increasing_accepted_on (f := Real.exp) hx (exp_within _) (exp_within _) hb
+
+theorem expm1I_accepted {a : Interval} {x : ℝ} (hx : Contains a x)
+    (hb : ∀ t, value a.lo.toBits ≤ t → t ≤ value a.hi.toBits → |Real.exp t - 1| ≤ 2 ^ 1023) :
+    (expm1I a).status = 0 := by
+  unfold expm1I
+  exact increasing_accepted_on (f := fun t => Real.exp t - 1) hx
+    (Tanh.Expm1Theorem.expm1_within_one _) (Tanh.Expm1Theorem.expm1_within_one _) hb
+
+theorem exp2I_accepted {a : Interval} {x : ℝ} (hx : Contains a x)
+    (hb : ∀ t, value a.lo.toBits ≤ t → t ≤ value a.hi.toBits → |(2 : ℝ) ^ t| ≤ 2 ^ 1023) :
+    (exp2I a).status = 0 := by
+  unfold exp2I exp2IWith
+  exact increasing_accepted_on (f := fun t => (2 : ℝ) ^ t) hx
+    (Exp2.Exp2Theorem.exp2_within _) (Exp2.Exp2Theorem.exp2_within _) hb
+
+theorem exp10I_accepted {a : Interval} {x : ℝ} (hx : Contains a x)
+    (hb : ∀ t, value a.lo.toBits ≤ t → t ≤ value a.hi.toBits → |(10 : ℝ) ^ t| ≤ 2 ^ 1023) :
+    (exp10I a).status = 0 := by
+  unfold exp10I exp10IWith
+  exact increasing_accepted_on (f := fun t => (10 : ℝ) ^ t) hx
+    (Exp2.Exp10Theorem.exp10_within _) (Exp2.Exp10Theorem.exp10_within _) hb
+
+/-- `log1pI` accepts an operand above -1 that contains a point and on which `log (1 + x)` stays
+at most `2 ^ 1023` in magnitude. -/
+theorem log1pI_accepted {a : Interval} {x : ℝ} (hx : Contains a x) (hd : -1 < value a.lo.toBits)
+    (hb : ∀ t, value a.lo.toBits ≤ t → t ≤ value a.hi.toBits → |Real.log (1 + t)| ≤ 2 ^ 1023) :
+    (log1pI a).status = 0 := by
+  have hp : -1.0 < a.lo := (lt_iff_value neg_one_value.1 hx.2.1).mpr (by rw [neg_one_value.2]; exact hd)
+  unfold log1pI
+  rw [ite_eq_left hp]
+  have hh : -1 < value a.hi.toBits := hd.trans_le (hx.2.2.2.1.trans hx.2.2.2.2)
+  exact increasing_accepted_on (f := fun t => Real.log (1 + t)) hx
+    (fun f => Log1p.Log1pTheorem.log1p_within_one _ f hd)
+    (fun f => Log1p.Log1pTheorem.log1p_within_one _ f hh) hb
+
+/-- `log2I` accepts an operand above 0 that contains a point and on which `logb 2` stays at most
+`2 ^ 1023` in magnitude. -/
+theorem log2I_accepted {a : Interval} {x : ℝ} (hx : Contains a x) (hd : 0 < value a.lo.toBits)
+    (hb : ∀ t, value a.lo.toBits ≤ t → t ≤ value a.hi.toBits → |Real.logb 2 t| ≤ 2 ^ 1023) :
+    (log2I a).status = 0 := by
+  have hp : 0 < a.lo := (lt_iff_value zero_value.1 hx.2.1).mpr (by rw [zero_value.2]; exact hd)
+  unfold log2I log2IWith
+  rw [ite_eq_left hp]
+  have hh : 0 < value a.hi.toBits := hd.trans_le (hx.2.2.2.1.trans hx.2.2.2.2)
+  exact increasing_accepted_on (f := Real.logb 2) hx
+    (fun f => Log2.Log2Theorem.log2_within_one _ f hd)
+    (fun f => Log2.Log2Theorem.log2_within_one _ f hh) hb
+
+theorem log10I_accepted {a : Interval} {x : ℝ} (hx : Contains a x) (hd : 0 < value a.lo.toBits)
+    (hb : ∀ t, value a.lo.toBits ≤ t → t ≤ value a.hi.toBits → |Real.logb 10 t| ≤ 2 ^ 1023) :
+    (log10I a).status = 0 := by
+  have hp : 0 < a.lo := (lt_iff_value zero_value.1 hx.2.1).mpr (by rw [zero_value.2]; exact hd)
+  unfold log10I
+  rw [ite_eq_left hp]
+  have hh : 0 < value a.hi.toBits := hd.trans_le (hx.2.2.2.1.trans hx.2.2.2.2)
+  exact increasing_accepted_on (f := Real.logb 10) hx
+    (fun f => Log10.Log10Theorem.log10_within_one _ f hd)
+    (fun f => Log10.Log10Theorem.log10_within_one _ f hh) hb
+
 #print axioms expI_sound
 #print axioms encloses_expI
 #print axioms expm1I_sound
@@ -161,5 +229,12 @@ theorem encloses_log10I {a : Interval} {x : ℝ} (ha : Encloses a x) :
 #print axioms encloses_log2I
 #print axioms log10I_sound
 #print axioms encloses_log10I
+#print axioms expI_accepted
+#print axioms expm1I_accepted
+#print axioms exp2I_accepted
+#print axioms exp10I_accepted
+#print axioms log1pI_accepted
+#print axioms log2I_accepted
+#print axioms log10I_accepted
 
 end Library.Numerics.Interval

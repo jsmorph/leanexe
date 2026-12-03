@@ -1,6 +1,6 @@
 module
 
-public import Library.Numerics.Interval.Elementary.Outward
+public import Library.Numerics.Interval.Elementary.Accept
 public import Library.Numerics.Float64.Erf.ErfOdd
 public import Library.Numerics.Float64.Erfc.ErfcTheorem
 
@@ -43,9 +43,35 @@ theorem encloses_erfcI {a : Interval} {x : ℝ} (ha : Encloses a x) :
   obtain ⟨sa, hc⟩ := erfcI_sound h
   exact hc x (ha sa)
 
+/-! ### Acceptance -/
+
+theorem abs_erf_le_one (t : ℝ) : |RealErf.erf t| ≤ 1 := by
+  have h1 := RealErf.erf_lt_one t
+  have h2 := RealErf.erf_lt_one (-t)
+  rw [RealErf.erf_neg] at h2
+  exact abs_le.mpr ⟨by linarith, h1.le⟩
+
+/-- `erfI` accepts every operand that contains a point. -/
+theorem erfI_accepted {a : Interval} {x : ℝ} (hx : Contains a x) : (erfI a).status = 0 := by
+  unfold erfI erfIWith
+  exact increasing_accepted_on (f := RealErf.erf) hx (Erf.ErfOdd.erfWith_within_one _)
+    (Erf.ErfOdd.erfWith_within_one _)
+    fun t _ _ => small_le_top ((abs_erf_le_one t).trans (by norm_num))
+
+/-- `erfcI` accepts every operand that contains a point. -/
+theorem erfcI_accepted {a : Interval} {x : ℝ} (hx : Contains a x) : (erfcI a).status = 0 := by
+  unfold erfcI erfcIWith
+  refine decreasing_accepted_on (f := RealErf.erfc) hx (Erfc.ErfcTheorem.erfc_within_one _)
+    (Erfc.ErfcTheorem.erfc_within_one _) fun t _ _ => small_le_top ?_
+  have := abs_le.mp (abs_erf_le_one t)
+  unfold RealErf.erfc
+  exact abs_le.mpr ⟨by linarith, by linarith⟩
+
 #print axioms erfI_sound
 #print axioms encloses_erfI
 #print axioms erfcI_sound
 #print axioms encloses_erfcI
+#print axioms erfI_accepted
+#print axioms erfcI_accepted
 
 end Library.Numerics.Interval

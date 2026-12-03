@@ -146,6 +146,15 @@ theorem neg_one_value : Finite (-1.0 : Float).toBits ∧ value (-1.0 : Float).to
   obtain ⟨f, v⟩ := neg_value one_value.1
   exact ⟨f, by rw [v, one_value.2]⟩
 
+theorem nonneg_iff_value {u : Float} (f : Finite u.toBits) : 0 ≤ u ↔ 0 ≤ value u.toBits := by
+  rw [le_iff_value zero_value.1 f, zero_value.2]
+
+theorem pos_iff_value {u : Float} (f : Finite u.toBits) : 0 < u ↔ 0 < value u.toBits := by
+  rw [lt_iff_value zero_value.1 f, zero_value.2]
+
+theorem neg_iff_value {u : Float} (f : Finite u.toBits) : u < 0 ↔ value u.toBits < 0 := by
+  rw [lt_iff_value f zero_value.1, zero_value.2]
+
 theorem pos_of_lo {a : Interval} (hp : 0 < a.lo) (f : Finite a.lo.toBits) :
     0 < value a.lo.toBits := by
   rw [← zero_value.2]; exact (lt_iff_value zero_value.1 f).mp hp
