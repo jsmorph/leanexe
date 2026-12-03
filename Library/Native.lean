@@ -88,6 +88,7 @@ public import Library.Sorting.Quicksort.Program
 public import Library.Sorting.Shellsort.Program
 public import Library.Sorting.RadixSort.Program
 public import Library.Sorting.Find.Program
+public import Library.Sorting.FloatKeys.Program
 public import Library.Trees.WordTree.Program
 public import Library.Trees.Search.Program
 public import Library.Trees.Avl.Program

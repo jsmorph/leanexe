@@ -109,6 +109,7 @@ Library.Sorting.Quicksort.Compiled:Library.Sorting.Quicksort.compiled.module:qui
 Library.Sorting.Shellsort.Compiled:Library.Sorting.Shellsort.compiled.module:shellsort
 Library.Sorting.RadixSort.Compiled:Library.Sorting.RadixSort.compiled.module:radixSort
 Library.Sorting.Find.Compiled:Library.Sorting.Find.compiled.module:find
+Library.Sorting.FloatKeys.Compiled:Library.Sorting.FloatKeys.compiled.module:floatKeys
 Library.Random.Sampling.Compiled:Library.Random.Sampling.compiled.module:sampling
 Library.Sorting.Insertion.Compiled:Library.Sorting.Insertion.compiled.module:libsort
 Library.Graphs.TopologicalSort.Compiled:Library.Graphs.TopologicalSort.compiled.module:topoSort
