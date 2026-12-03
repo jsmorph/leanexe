@@ -281,7 +281,16 @@ public import Demos.Scheme.Refinement.PortsSim
 public import Demos.Scheme.Refinement.PrintRef
 public import Demos.Scheme.Refinement.PrintSim
 public import Demos.Scheme.Refinement.Read
+public import Demos.Scheme.Refinement.ReadLex
+public import Demos.Scheme.Refinement.ReadSpec
+public import Demos.Scheme.Refinement.RefReach
+public import Demos.Scheme.Refinement.Render
+public import Demos.Scheme.Refinement.RenderRef
 public import Demos.Scheme.Refinement.Rep
+public import Demos.Scheme.Refinement.Restrict
+public import Demos.Scheme.Refinement.RunSpec
+public import Demos.Scheme.Refinement.Space
+public import Demos.Scheme.Refinement.SpaceBound
 public import Demos.Scheme.Refinement.Store
 public import Demos.Scheme.Refinement.StrBase
 public import Demos.Scheme.Refinement.StrBuilds
@@ -293,6 +302,7 @@ public import Demos.Scheme.Refinement.StrSim
 public import Demos.Scheme.Refinement.StrSymbols
 public import Demos.Scheme.Refinement.StrText
 public import Demos.Scheme.Refinement.StrVectors
+public import Demos.Scheme.Refinement.TopR
 public import Demos.Scheme.Report
 public import Demos.Scheme.ReportCheck
 public import Demos.Scheme.Semantics.Console

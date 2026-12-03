@@ -908,6 +908,83 @@ This round works on the branch `scheme/gc` after `6b43f24ad`.  It takes the deci
 
 `EvalOk.symsWf` and both clauses of `ChunkLinks` now range over the slots from 1, and `EvalOk.zero` is gone, since no relation treats slot 0 as an object and `NONE` names it.  Only proofs and internal lemmas changed, in 14 modules (151 lines added and 163 removed): `GcRel`'s `symsWf`, `linksTo_back`, and `chunkLinks` lost their hypothesis on slot 0, `pos_of_kind` went, and `EvalVector`'s helper `LinksUsed` starts at slot 1.  The internal facts `Ext.zero`, `PInv.zero`, `Allocs.zero`, and `allocSlot_zero` remain, unused outside their constructions.  All 57 modules build, and `collect_configRep`, `stepSpec_gc`, `stepSpec`, `stepSpec_families`, `topSpec`, and `expanderSpec` depend only on `propext`, `Classical.choice`, and `Quot.sound`.
 
+### Question 27: the literals of the expander's code on disjoint slots
+
+The reference's `prepare` allocates every compound literal of every expansion with fresh locations (`allocExpr`), and part R7 places those locations on the slots of the reader's data through the injective map `φ`, so two literals must occupy disjoint slots.  `TopSpec` and `ExpanderSpec` stated only that each constant's word represents its datum (`ExpConst`), which admits two constants that share an object.  The machine shares none: each constant comes from its own part of the form (the operand of `quote`, a self-evaluating string, the data of a `case` clause, an atom of a template), and the reader builds every datum as a tree.  The round restated the expander's main statements so: `ExpStart` assumes that the datum's representation is a tree (`footList` of `Foot.lean` without repeats), and `ExpanderSpec` and `TopSpec` conclude `LitsIn` and `TopLitsIn` (`CodeFoot.lean`): the slots of the literals of the code, listed by `codeFoot` and `topChainFoot` in the order of `allocExpr`, have no repeats and lie in the datum's representation.  The internal `XStart`, `XSpec`, `WalkAt`, and `WEnd` follow; `WEnd` takes the walk's element, rest, and word explicitly.  `TopSpec` also no longer assumes `datumSize d ≤ cap`: the walk of `allDefinitions` counts the footprints of the lists that remain, which the tree bounds by `top`.  That hypothesis had passed to `RunSound` as an arena of at least four slots for each byte of the program, which excluded the arenas of the space tests.
+
+Five tasks proved the restatement, one for the shared modules (`ExpandBase` to `ExpandForms`, with the new `CodeFootLemmas.lean` of the footprints' equations, sublists, and transports) and four for the forms.  Each form's proof unfolds `codeFoot` of its own nodes down to the codes of its subexpansions, whose `LitsIn` the induction gives, and shows the parts disjoint from the tree of its datum.  Quasiquotation needed an internal statement of its own (`QSpec` in `ExpandQQ.lean`): the hypothesis on the fresh list of a vector's elements places the literals in that list's footprint, which holds the fresh pairs, so `QSpec` adds that the literals lie off the template's list spine.
+
+| Module | Lines | Time of `lake env lean` | Peak |
+|---|---|---|---|
+| `CodeFootLemmas.lean` (new) | 552 | 2.3 s | 2.2 GB |
+| `ExpandGen.lean` | 676 | 2.0 s | 2.2 GB |
+| `ExpandList.lean` | 604 | 3.4 s | 2.3 GB |
+| `ExpandApp.lean` | 2,298 | 14.4 s | 2.4 GB |
+| `ExpandLambda.lean` | 1,389 | 4.7 s | 2.4 GB |
+| `ExpandLet.lean` | 4,389 | 10.7 s | 2.8 GB |
+| `ExpandCond.lean` | 2,841 | 7.9 s | 2.6 GB |
+| `ExpandCase.lean` | 3,395 | 18.2 s | 2.6 GB |
+| `ExpandQQ.lean` | 2,240 | 6.1 s | 2.4 GB |
+| `ExpandTop.lean` | 2,508 | 5.6 s | 2.5 GB |
+
+`expanderSpec` and `topSpec` depend only on `propext`, `Classical.choice`, and `Quot.sound`.
+
+
+### Questions 24 and 28: the collector's traced fields and the slots that a rule puts in use
+
+Lemma B bounds the slots that a collection keeps, those that the roots reach through traced fields, by the space of the reference's configuration.  Two facts were missing.  The collector traced fields of code nodes and of the evaluator's frames that no relation reads (field `d` of `E_FN`, fields `b` to `d` of `C_CONST`), and one chain cell of `case` keeps the expander's scope in such a field, so a reference there would keep a slot that no object of the reference accounts for (question 24).  And no statement said that the evaluator's rules allocate no code node, so the code in use had no bound by the program's size, nor that a vector's chunks hold 0 past its length (question 28).  The round decided: `tracedFields` (`Machine/Collect.lean`) traces only the fields that the evaluator reads in code nodes and in the evaluator's frames, a change of the machine that the module's table records; and `StepEnd` and `StepEndIO` state that every slot a rule puts in use meets `NewSlotOk`: no code node, and for a vector, the padding `VecPadAt`.
+
+The proofs carry `NewSlotOk` through `Ext`, which gains the field `newOk` (`NewSlot.Ok`, which adds the new vector's chain of chunks, so that a later extension keeps its padding), through `Plain`, which excludes code nodes, and through `Ext.write` and `StrVec.header_spec`, which state that the strings family's writes reach no fresh vector and that `make-vector` and `vector` write 0 past the length.  Twenty modules changed by 339 lines added and 82 removed; `Collect.lean` and `GcRel.lean` needed no change, since `GcRel`'s checks that every field a relation reads is traced hold under the narrower masks.  The compile of `Demos.Scheme.Verified` with the new table, with `Call`, `MachineResults`, `verified-cases-scheme`, and `scheme-space`, took 58 min 19 s with a largest process of 15.1 GB on an ARM64 host.  The case executable gave its 1,346 lines with exit 0 and nothing on the standard error in 69.4 s, and `make space-scheme` passed in 523 s, with the least arena of the tail loop 106 slots at every count and the wrapped loop of 10,000 iterations out of space, as before.
+
+### Part R4: statements
+
+`ReadSpec.lean` states the reader: from `initMachine H_RUN`, through steps from the reader's mode (`ReachOff`), the run reaches out of space only when fewer than `readCost src = 8 |src| + 16` slots are free, the reference's read error at its offset, the reference's restriction, or `ReadOk`: the mode `TOP` with no frame, the program's cells in `forms` with the reference's data (`ProgRep`), their representations as trees that share no slot (`progFoot`), the interned symbols without `ASSIGNED` with ASCII spellings and the initial top-level values of their spellings (`ReadSyms`), `SymChain`, `ChunkLinks`, the kinds of the slots in use (no code node), the padding of vectors, the empty free list, and at most `readCost src` slots in use.  `ReadLex.lean` relates the lexical functions of the machine and the reference: the atmosphere, a token's end, the first excluded byte, an identifier's bytes, the words of a folded spelling, and a numeral's value.
+
+An independent review of these statements ran the reader against `readProgram fixnum` and checked every clause of `ReadEnd` and `ReadOk` on 1,253,073 programs of 1 to 5 bytes over four alphabets, 4,757,545 programs of 6 bytes, 46,000 generated and mutated programs of up to 800 bytes, about 130 targeted programs, and 219,775 runs in arenas of 0 to 39 slots, with no failure, and the six lemmas of `ReadLex.lean` at every offset of 50,628 strings.  Every run used at most `3 |src| + 10` slots, so `readCost`'s eight slots a byte leave a wide margin.  The review found one fact that R7 needs and `ReadOk` does not give: the bytes of the program's strings are below 128, which the byte places of their literals need.  The lexical lemmas are proved (`ReadLex.lean`, 959 lines).
+
+### Part R7: the outcome's bytes and the data's size
+
+`Render.lean` and `RenderRef.lean` prove the end of a run, independently of the frames of the top level.  `render_halt` takes a machine that represents `.halt v s` with no frame and the console's world, and runs the printer (`ReachOff`) to a machine whose `finish` gives `Console.renderWith w.out (.halt v s)`, or the output limit `[7]` only when those bytes do not fit, or out of space only when the arena lacks the written form's length.  `render_fault` gives `finish` of a fault that `FaultRep` relates, `render_read` that of the reader's read error or restriction (`ReadEnd`), and `render_resource` the first bytes 5, 6, and 7 of the resource outcomes.  `FaultRep` admits a keyword error whose irritant is no keyword, for which the machine writes no irritant while the reference writes the spelling, so `render_fault` assumes `FaultKw`, which `expandTop_synKw` proves of the reference expander's errors.  Twelve kernel checks compare the table's texts with the reference's.  `readProgram_offset` bounds a read error's offset by the text's length, and `readProgram_size` (`RefReach.lean`) bounds each datum's constructors by `4 |src| + 1`.
+
+| Module | Lines | Time of `lake env lean` | Peak |
+|---|---|---|---|
+| `ReadLex.lean` | 959 | 5.8 s | 2.4 GB |
+| `RenderRef.lean` | 513 | 6.1 s | 0.8 GB |
+| `Render.lean` | 864 | 26.0 s | 2.7 GB |
+| `RefReach.lean` | 271 | 2.8 s | 2.2 GB |
+
+### Parts R7 and G8: statements
+
+`Space.lean` defines the locations that a configuration reaches (`RLoc`: from its expression's literals, its environment, its value, its arguments, its continuation with the pending forms' literals but without the later data, the closures' and escapes' environments, literals, and continuations, the top-level variables, and the standard procedures' identities, closed under the store) and the space of a configuration after Clinger's linked environments: the size of its registers and frames, 1 for each location it reaches, the length of each distinct symbol's spelling it holds, and the continuation of each distinct escape it holds, so that an object counts once however many values refer to it.  `RunSpec.lean` states `RunSound` (part R7: an outcome other than the resource outcomes 5, 6, 7 is the reference's, for a program below `2^22` bytes, whose data then have fewer than `2^24` constructors by `readProgram_size` of `RefReach.lean`), `StatementA`, and `LemmaB` (part G8), all under the numeric layer's hypothesis `NumSim`.  `StatementA` takes an arena of at least `c1 (N + |src| + |bs|) + c0` slots: the term `|bs|`, the outcome's length, counts the printer's frames, one for each list or vector written, which only the next collection reclaims, so that a program that writes a shared structure many times needs slots in proportion to its output.  `TopR.lean` gives the relation of the frames `E_TOP` and `E_TOPC` in mode 2, and `Restrict.lean` question 26's lemma.
+
+Reviews and the first proof attempts found these faults, which the statements now avoid.  `StatementA` concluded with a fuel bound `∃ F, ∀ fuel, F ≤ fuel.toNat → …`, which `F = 2^64` satisfies for any machine; it now states the run of `runStep` that stops with the bytes `bs`.  The first `space` counted a string's, a vector's, and a symbol's length and an escape's continuation at every occurrence of the value, so a list of `n` references to one vector of length `n` had space `n²`.  The first `RLoc` missed the identities of the standard procedures, which rules name without reading them (`primVal`, the expander's constants, the continuations of `equal?`, `member`, and `assoc`).
+
+### Question 31: the expansion of the remaining data at a re-entry
+
+The machine keeps the remaining data in the frames of the top level and expands a datum when it reaches it; the reference's `prepare` expands and allocates every datum once, before the first rule.  When an escape re-enters a continuation captured at the top level, the machine expands the later data again, while the reference reuses their prepared forms.  The outcomes agree, since both expansions take their literals from the same objects of the reader, but the two consequences block parts R7 and G8.  First, two expansions of one datum that stay live hold one literal location of the reference in two constant nodes, and `RunConst`'s clause for a literal places the location on one node's field `a`, so `ConfigRep` cannot hold after the second expansion while a closure of the first remains (the R7 task's example: a global closure `g` returning `'(1 2)`, defined again after a re-entry).  Second, statement A is false: each re-entry keeps a new copy of the code.
+
+A run of the machine (a program that captures an escape in a global, defines `f` as a closure and conses it onto a kept list, and re-enters the escape until `n` re-entries) shows the second consequence.
+
+| Re-entries | Least arena, `f` returns 1 | Least arena, `f` calls `list` on 30 numbers |
+|---|---|---|
+| 10 | 143 | 787 |
+| 20 | 193 | 1,447 |
+| 30 | 243 | 2,107 |
+| 40 | 293 | 2,767 |
+
+Each re-entry costs 5 slots with the small body and 66 with the large one, while the reference's space grows by the same constant for both, so no `c1` and `c0` bound the least arena by the space and the program's length.  The options are to change the machine so that it expands each datum once, either all data before the evaluation with each datum's code or syntax error recorded, as `prepare` does, or each datum at its first expansion with the code kept in its cell; or to restate `RunConst` with a place for a literal that names no node (the R7 task proposed a place `.word w`), which repairs R7 but leaves statement A false.  The recommendation is to expand all data before the evaluation: the machine then matches the reference's `prepare`, R7 places every literal at the start, before any rule can map its location, so question 26's lemma is no longer needed, and the code in use is bounded by the program.  The change touches the machine's top level (`startEval`, the frames `E_TOP`, `E_TOPX`, `E_TOPC`, and the report of a syntax error when the run reaches its datum), needs the compile and the case lines again, and needs the user's decision.
+
+### Other findings for the parts that wait
+
+| Finding | Part | Recommendation |
+|---|---|---|
+| `configRep_restrict` is false: `KontRep.branch` relates the condition of an `if` through the frame's chain, which the reference's frame `.branch t e ρ` does not hold, so `RLoc` misses the condition's literals (the program `(if '(1) 1 2)`) | R7, question 26 | `KontRep.branch` relates the arms only; not needed if question 31 is decided as recommended |
+| The last chunk's link of a string or a vector is a traced field that no statement fixes, so a link there could keep a slot that the reference does not account for | G8 | `NewSlotOk`, `ReadOk`, and `VecPadAt` state that the chain of chunks ends at `NONE` |
+| `SynErr` admits the keyword errors for spellings that are no keywords, whose irritant the machine does not write | R7, the outcome's bytes | a reference lemma that `expandTop`'s keyword irritants are keywords supplies the hypothesis |
+| `ReadOk` does not state that the bytes of the program's strings are below 128, which the byte places of their literals need | R7 | a reference lemma on `readProgram`, or a clause of `ReadOk` |
+| `readCost` charges eight slots a byte where the reader uses at most about three, which loosens the constants of statement A | G8 | keep eight while the proof of R4 needs the margin; a later restatement can lower it |
+| `stepCost` charges `copyLen` of every argument to every standard procedure, so `(list l l … l)` costs the lists' lengths times the arguments, more than any bound by the space | G8 | charge `copyLen` to `apply`, `append`, `reverse`, and `list->vector` only |
+
 ## Plan
 
 - [x] Stage 1: design report.
