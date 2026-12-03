@@ -146,6 +146,10 @@ theorem neg_one_value : Finite (-1.0 : Float).toBits ∧ value (-1.0 : Float).to
   obtain ⟨f, v⟩ := neg_value one_value.1
   exact ⟨f, by rw [v, one_value.2]⟩
 
+theorem pos_of_lo {a : Interval} (hp : 0 < a.lo) (f : Finite a.lo.toBits) :
+    0 < value a.lo.toBits := by
+  rw [← zero_value.2]; exact (lt_iff_value zero_value.1 f).mp hp
+
 /-- The image of an interval under a function that is increasing on it, from computed values
 within three steps of the nearest-even rounding of the function at the two ends. -/
 theorem increasing4_sound {a : Interval} {flo fhi : Float} {f : ℝ → ℝ}

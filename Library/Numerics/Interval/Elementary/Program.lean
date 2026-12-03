@@ -12,6 +12,7 @@ public import Library.Numerics.Float64.Asin.Program
 public import Library.Numerics.Float64.Sinh.Program
 public import Library.Numerics.Float64.Erf.Program
 public import Library.Numerics.Float64.Erfc.Program
+public import Library.Numerics.Float64.Pow.Program
 
 @[expose] public section
 
@@ -141,5 +142,56 @@ def erfcIWith (fastT accT cexpT asymT asymAccT expAccT excT : Array UInt64) (a :
 def erfcI (a : Interval) : Interval :=
   erfcIWith Erfc.fastTable Erfc.accTable Erfc.expTable Erfc.asymTable Erfc.asymAccTable
     Erfc.expAccTable Erfc.excTable a
+
+/-! ### Functions split at zero -/
+
+/-- `cosh x = cosh |x|`, and `cosh` increases on `[0, ∞)`. -/
+def coshIWith (tab : Array UInt64) (a : Interval) : Interval :=
+  let b := abs a
+  increasing b (Sinh.coshWith tab b.lo) (Sinh.coshWith tab b.hi)
+
+def coshI (a : Interval) : Interval := coshIWith Exp.expTable a
+
+/-- The integer power `x ^ n` for `|n| ≤ 2 ^ 53`, whose float `n.toFloat` is exact: `1` for
+`n = 0`; for even `n`, the power of `|x|`, which increases on `[0, ∞)` for `n > 0` and decreases
+on `(0, ∞)` for `n < 0`; for odd `n > 0`, a function increasing on every real; and for odd
+`n < 0`, a function decreasing on `(-∞, 0)` and on `(0, ∞)`.  A negative `n` rejects an operand
+that holds 0. -/
+def pownIWith (logTab expTab : Array UInt64) (a : Interval) (n : Int64) : Interval :=
+  if a.status == 0 && -9007199254740992 ≤ n && n ≤ 9007199254740992 then
+    let y := n.toFloat
+    if n == 0 then ⟨0, 1.0, 1.0⟩
+    else if (n.toUInt64 &&& 1) == 0 then
+      let b := abs a
+      if 0 < n then
+        increasing b (Pow.powWith logTab expTab b.lo y) (Pow.powWith logTab expTab b.hi y)
+      else if 0 < b.lo then
+        decreasing b (Pow.powWith logTab expTab b.lo y) (Pow.powWith logTab expTab b.hi y)
+      else rejected
+    else if 0 < n then
+      increasing a (Pow.powWith logTab expTab a.lo y) (Pow.powWith logTab expTab a.hi y)
+    else if 0 < a.lo || a.hi < 0 then
+      decreasing a (Pow.powWith logTab expTab a.lo y) (Pow.powWith logTab expTab a.hi y)
+    else rejected
+  else rejected
+
+def pownI (a : Interval) (n : Int64) : Interval := pownIWith Pow.powLogTable Exp.expTable a n
+
+/-- The real power `x ^ y` on a box of bases at or above 0 and exponents, for bases above 0 or
+exponents above 0: the smallest and the largest of the values at the four corners, each moved two
+steps outward, since the power is monotone in each argument. -/
+def powIWith (logTab expTab : Array UInt64) (a b : Interval) : Interval :=
+  if 0 < a.lo || (0 ≤ a.lo && 0 < b.lo) then
+    let p1 := Pow.powWith logTab expTab a.lo b.lo
+    let p2 := Pow.powWith logTab expTab a.lo b.hi
+    let p3 := Pow.powWith logTab expTab a.hi b.lo
+    let p4 := Pow.powWith logTab expTab a.hi b.hi
+    join (a.status == 0 && b.status == 0)
+      (extreme false (outward2 false p1) (outward2 false p2) (outward2 false p3)
+        (outward2 false p4))
+      (extreme true (outward2 true p1) (outward2 true p2) (outward2 true p3) (outward2 true p4))
+  else rejected
+
+def powI (a b : Interval) : Interval := powIWith Pow.powLogTable Exp.expTable a b
 
 end Library.Numerics.Interval

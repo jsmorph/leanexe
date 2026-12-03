@@ -101,10 +101,6 @@ theorem encloses_log1pI {a : Interval} {x : ℝ} (ha : Encloses a x) :
   obtain ⟨sa, hc⟩ := log1pI_sound h
   exact (hc x (ha sa)).2
 
-theorem pos_of_lo {a : Interval} (hp : 0 < a.lo) (f : Finite a.lo.toBits) :
-    0 < value a.lo.toBits := by
-  rw [← zero_value.2]; exact (lt_iff_value zero_value.1 f).mp hp
-
 /-- An accepted `log2I` comes from an operand above 0. -/
 theorem log2I_sound {a : Interval} (h : (log2I a).status = 0) :
     a.status = 0 ∧ ∀ x, Contains a x → 0 < x ∧ Contains (log2I a) (Real.logb 2 x) := by
