@@ -280,6 +280,9 @@ public import Demos.Scheme.Refinement.Lookup
 public import Demos.Scheme.Refinement.NumProof
 public import Demos.Scheme.Refinement.NumProofBase
 public import Demos.Scheme.Refinement.PortsSim
+public import Demos.Scheme.Refinement.PrepBase
+public import Demos.Scheme.Refinement.PrepProof
+public import Demos.Scheme.Refinement.PrepSpec
 public import Demos.Scheme.Refinement.PrintRef
 public import Demos.Scheme.Refinement.PrintSim
 public import Demos.Scheme.Refinement.Read
@@ -298,10 +301,17 @@ public import Demos.Scheme.Refinement.RefReach
 public import Demos.Scheme.Refinement.Render
 public import Demos.Scheme.Refinement.RenderRef
 public import Demos.Scheme.Refinement.Rep
+public import Demos.Scheme.Refinement.RunAll
 public import Demos.Scheme.Refinement.RunFrame
+public import Demos.Scheme.Refinement.RunProof
+public import Demos.Scheme.Refinement.RunRef
 public import Demos.Scheme.Refinement.RunSpec
+public import Demos.Scheme.Refinement.RunTop
 public import Demos.Scheme.Refinement.Space
 public import Demos.Scheme.Refinement.SpaceBound
+public import Demos.Scheme.Refinement.StartCode
+public import Demos.Scheme.Refinement.StartData
+public import Demos.Scheme.Refinement.StartProof
 public import Demos.Scheme.Refinement.Store
 public import Demos.Scheme.Refinement.StrBase
 public import Demos.Scheme.Refinement.StrBuilds
@@ -313,7 +323,9 @@ public import Demos.Scheme.Refinement.StrSim
 public import Demos.Scheme.Refinement.StrSymbols
 public import Demos.Scheme.Refinement.StrText
 public import Demos.Scheme.Refinement.StrVectors
+public import Demos.Scheme.Refinement.TopProof
 public import Demos.Scheme.Refinement.TopR
+public import Demos.Scheme.Refinement.TopStep
 public import Demos.Scheme.Report
 public import Demos.Scheme.ReportCheck
 public import Demos.Scheme.Semantics.Console
