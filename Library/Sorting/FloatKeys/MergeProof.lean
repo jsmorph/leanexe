@@ -136,7 +136,8 @@ theorem replay_spec (xs bounds pos : Array UInt64) (k : Nat) (hk : k < 2 ^ 63)
   by_cases hv0 : u / 2 = 0
   · have hu : u = 1 := by omega
     subst hu
-    rw [replay, ite_eq_right (by rw [UInt64.lt_iff_toNat_lt, hvt, hv0]; simp)]
+    rw [replay, ite_eq_right (by rw [UInt64.lt_iff_toNat_lt, hvt, hv0]; simp),
+      UInt64.toNat_zero]
     refine ⟨by rw [Array.size_set!]; exact hT, ?_, fun v hv1 hvk => ?_⟩
     · rw [get_set T 0 c 0 (by omega), ite_eq_left rfl]
       exact hc

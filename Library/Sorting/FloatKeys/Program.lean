@@ -45,9 +45,12 @@ def sortF64 (xs : Array UInt64) : Array UInt64 :=
   unkeyAll (Library.Sorting.RadixSort.radixSort (keyAll xs))
 
 /-- The encoding of rank `k` in `totalOrder`, by the library's FIND on the keys, and 0 when `k` is
-not a position of the array. -/
+not a position of the array.  The size is read before the keys replace the array, so that the
+array's last use is `keyAll` and the selection runs in the array's own block. -/
 def selectF64 (xs : Array UInt64) (k : UInt64) : UInt64 :=
-  if k < xs.size.toUInt64 then unkey (Library.Sorting.Find.select (keyAll xs) k) else 0
+  let n := xs.size.toUInt64
+  let r := Library.Sorting.Find.select (keyAll xs) k
+  if k < n then unkey r else 0
 
 /-- The library's binary search, `Library.Arrays.BinarySearch.search`, with the element at the
 midpoint read through `key`: on `[lo, hi)` of an array in nondecreasing `totalOrder`, the least
@@ -156,7 +159,7 @@ def replay (xs bounds pos : Array UInt64) (v c : UInt64) (tree : Array UInt64) :
     if beats xs bounds pos tree[v.toNat]! c then
       replay xs bounds pos (v / 2) tree[v.toNat]! (tree.set! v.toNat c)
     else replay xs bounds pos (v / 2) c tree
-  else tree.set! 0 c
+  else tree.set! (0 : UInt64).toNat c
 termination_by v.toNat
 decreasing_by
   all_goals
@@ -181,7 +184,7 @@ def initTree (xs bounds pos : Array UInt64) (k : UInt64) : Array UInt64 :=
       let b := winAt k (2 * v + 1) st.1
       if beats xs bounds pos a b then (st.1.set! v.toNat a, st.2.set! v.toNat b)
       else (st.1.set! v.toNat b, st.2.set! v.toNat a)
-  st.2.set! 0 (winAt k 1 st.1)
+  st.2.set! (0 : UInt64).toNat (winAt k 1 st.1)
 
 /-- The merge of the runs of `xs` that `bounds` delimits, run `r` from `bounds[r]` up to
 `bounds[r + 1]`: for each of the `n` positions of the result, the winner's next word is output, the
@@ -194,7 +197,7 @@ def mergeRuns (xs bounds : Array UInt64) : Array UInt64 :=
     let tree := initTree xs bounds pos k
     let r := LeanExe.loop xs.size.toUInt64 (LeanExe.build xs.size.toUInt64 fun _ => (0 : UInt64), pos, tree)
       fun t st =>
-        let w := st.2.2[0]!
+        let w := st.2.2[(0 : UInt64).toNat]!
         let p := st.2.1[w.toNat]!
         let pos' := st.2.1.set! w.toNat (p + 1)
         let tree' := replay xs bounds pos' ((k + w) / 2) w st.2.2

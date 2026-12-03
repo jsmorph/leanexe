@@ -117,6 +117,7 @@ quicksort:Library.Sorting.Quicksort.Compiled:Library/Sorting/Quicksort/File.lean
 shellsort:Library.Sorting.Shellsort.Compiled:Library/Sorting/Shellsort/File.lean
 radixSort:Library.Sorting.RadixSort.Compiled:Library/Sorting/RadixSort/File.lean
 find:Library.Sorting.Find.Compiled:Library/Sorting/Find/File.lean
+floatKeys:Library.Sorting.FloatKeys.Compiled:Library/Sorting/FloatKeys/File.lean
 sampling:Library.Random.Sampling.Compiled:Library/Random/Sampling/File.lean
 topoSort:Library.Graphs.TopologicalSort.Compiled:Library/Graphs/TopologicalSort/File.lean
 unionFind:Library.Graphs.UnionFind.Compiled:Library/Graphs/UnionFind/File.lean

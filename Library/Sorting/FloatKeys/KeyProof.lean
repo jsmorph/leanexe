@@ -437,4 +437,26 @@ theorem key_lt_of_real_lt {x y : UInt64} (hx : biasedExponent x ≠ 2047)
 /-- `-0` comes before `+0`. -/
 theorem key_negZero_lt_posZero : key 0x8000000000000000 < key 0 := by decide
 
+/-- The key of `x` is its rank: the number of encodings strictly before `x` in `totalOrder`. -/
+theorem key_toNat_eq_card (x : UInt64) : (key x).toNat = Nat.card {z : UInt64 // Before z x} := by
+  have hk := UInt64.toNat_lt (key x)
+  let e1 : {z : UInt64 // Before z x} ≃ {k : UInt64 // k < key x} :=
+    { toFun := fun z => ⟨key z.1, (key_lt_iff_before z.1 x).mpr z.2⟩
+      invFun := fun k => ⟨unkey k.1, by rw [← key_lt_iff_before, key_unkey]; exact k.2⟩
+      left_inv := fun z => Subtype.ext (unkey_key z.1)
+      right_inv := fun k => Subtype.ext (key_unkey k.1) }
+  let e2 : {k : UInt64 // k < key x} ≃ Fin (key x).toNat :=
+    { toFun := fun k => ⟨k.1.toNat, UInt64.lt_iff_toNat_lt.mp k.2⟩
+      invFun := fun i => ⟨UInt64.ofNat i.1, by
+        rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_ofNat_of_lt' (show i.1 < 2 ^ 64 by omega)]
+        exact i.2⟩
+      left_inv := fun k => Subtype.ext (UInt64.ofNat_toNat (x := k.1))
+      right_inv := fun i => Fin.ext (UInt64.toNat_ofNat_of_lt' (show i.1 < 2 ^ 64 by omega)) }
+  rw [Nat.card_congr (e1.trans e2), Nat.card_eq_fintype_card, Fintype.card_fin]
+
+/-- `unkey k` is the encoding with exactly `k` encodings strictly before it in `totalOrder`. -/
+theorem card_before_unkey (k : UInt64) :
+    Nat.card {z : UInt64 // Before z (unkey k)} = k.toNat := by
+  rw [← key_toNat_eq_card, key_unkey]
+
 end Library.Sorting.FloatKeys

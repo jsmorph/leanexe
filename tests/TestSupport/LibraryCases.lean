@@ -28,6 +28,7 @@ public import TestSupport.Modules.Quicksort
 public import TestSupport.Modules.Shellsort
 public import TestSupport.Modules.RadixSort
 public import TestSupport.Modules.Find
+public import TestSupport.Modules.FloatKeys
 public import TestSupport.Modules.PrimeFactors
 public import TestSupport.Modules.Sieve
 public import TestSupport.Modules.Sampling
@@ -47,6 +48,37 @@ public import TestSupport.Modules.Int64Text
 namespace TestSupport.LibraryCases
 
 open TestSupport.Host Library.Numerics.Bounds
+
+/-- The cases of the sorting of binary64 keys, with the results of the specification of
+`Library/Sorting/FloatKeys/Spec.lean` and, for the key and its inverse, of the bit forms of the
+case inputs. -/
+def floatKeyCases : IO Unit := do
+  let arr := fun (r : List UInt64) => s!"[{", ".intercalate (r.map toString)}]"
+  for x in Library.Sorting.FloatKeys.keyWords do
+    IO.println s!"floatKeys|key|i64|{u x}|{Library.Sorting.FloatKeys.keyBits x}|0|0"
+    IO.println s!"floatKeys|unkey|i64|{u x}|{Library.Sorting.FloatKeys.unkeyBits x}|0|0"
+  for x in Library.Sorting.FloatKeys.keyFloats do
+    IO.println s!"floatKeys|keyOfFloat|i64|{fl x}|{Library.Sorting.FloatKeys.keyBits x.toBits}|0|0"
+  for xs in Library.Sorting.FloatKeys.sortInputs do
+    IO.println s!"floatKeys|sortF64|array-u64|{arrU xs}|\
+      {arr (Library.Sorting.FloatKeys.sorted xs.toArray).toList}|1|3"
+    IO.println s!"floatKeys|argsortF64|array-u64|{arrU xs}|\
+      {arr (Library.Sorting.FloatKeys.argsorted xs.toArray).toList}|2|4"
+  for (xs, k) in Library.Sorting.FloatKeys.selectInputs do
+    IO.println s!"floatKeys|selectF64|i64|{arrU xs} {u k}|\
+      {Library.Sorting.FloatKeys.selected xs.toArray k}|0|1"
+  for (xs, v) in Library.Sorting.FloatKeys.searchInputs do
+    IO.println s!"floatKeys|lowerBoundF64|i64|{arrU xs} {u v}|\
+      {Library.Sorting.FloatKeys.position xs.toArray v}|1|1"
+  for (p, ys) in Library.Sorting.FloatKeys.gatherInputs do
+    IO.println s!"floatKeys|gather|array-u64|{arrU p} {arrU ys}|\
+      {arr (Library.Sorting.FloatKeys.gathered p.toArray ys.toArray).toList}|3|3"
+  for (xs, b) in Library.Sorting.FloatKeys.mergeInputs do
+    IO.println s!"floatKeys|mergeRuns|array-u64|{arrU xs} {arrU b}|\
+      {arr (Library.Sorting.FloatKeys.merged xs.toArray b.toArray).toList}|3|6"
+  for (xs, b) in Library.Sorting.FloatKeys.mergeF64Inputs do
+    IO.println s!"floatKeys|mergeF64|array-u64|{arrU xs} {arrU b}|\
+      {arr (Library.Sorting.FloatKeys.mergedTotal xs.toArray b.toArray).toList}|2|6"
 
 def checked (name : String) (args : List String) (result : Checked) : IO Unit :=
   line "libbounds" name "list:i64,f64" args s!"{result.status} {result.value.toBits}"
@@ -211,6 +243,7 @@ def cases : IO Unit := do
       {flag} [{", ".intercalate (ys.map toString)}]|1|1"
   for (xs, k) in Library.Sorting.Find.selectInputs do
     IO.println s!"find|select|i64|{arrU xs} {u k}|{Library.Sorting.Find.expected xs.toArray k}|0|1"
+  floatKeyCases
   for (x, t) in Library.Trees.Search.searchInputs do
     let r := Library.Trees.Search.algorithmT x t
     let n := (Library.Trees.Search.keys t).length

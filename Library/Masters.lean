@@ -75,6 +75,7 @@ public import Library.Random.SplitMix64.Master
 public import Library.Random.Xorshift.Master
 public import Library.Regex.Master
 public import Library.Sorting.Find.Master
+public import Library.Sorting.FloatKeys.Master
 public import Library.Sorting.Heapsort.Master
 public import Library.Sorting.Insertion.Master
 public import Library.Sorting.MergeSort.Master
@@ -285,6 +286,16 @@ master_registry [
   Library.Random.Xorshift.jump_master,
   Library.Regex.matchWith_master,
   Library.Sorting.Find.select_master,
+  Library.Sorting.FloatKeys.key_master,
+  Library.Sorting.FloatKeys.unkey_master,
+  Library.Sorting.FloatKeys.keyOfFloat_master,
+  Library.Sorting.FloatKeys.sortF64_master,
+  Library.Sorting.FloatKeys.selectF64_master,
+  Library.Sorting.FloatKeys.lowerBoundF64_master,
+  Library.Sorting.FloatKeys.argsortF64_master,
+  Library.Sorting.FloatKeys.gather_master,
+  Library.Sorting.FloatKeys.mergeRuns_master,
+  Library.Sorting.FloatKeys.mergeF64_master,
   Library.Sorting.Heapsort.heapsort_master,
   Library.Sorting.Insertion.sortInsert_master,
   Library.Sorting.MergeSort.mergeSort_master,
