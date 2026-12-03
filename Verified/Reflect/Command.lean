@@ -21,6 +21,7 @@ public meta import Verified.Reflect.TailDefinition
 public meta import Verified.Reflect.TailOptions
 public meta import Verified.Reflect.CommandOptions
 public meta import Verified.Reflect.ScalarProof
+public meta import Verified.Reflect.WasmToExpr
 public meta import Verified.Exports
 public meta import LeanExe.Native.Translate
 public meta import LeanExe.Native.Proof.Parts
@@ -588,6 +589,20 @@ meta def checkBeforeReflection (names exported : Array Name) : MetaM Unit := do
     try discard <| evalTable t catch e =>
       throwError "verified_compile: cannot evaluate the table {t}: {e.toMessageData}"
 
+/-- Adds `p.code_eq_k : p.module.funcs[k]? = some p.code_k` for the program `p` named `base`.  The
+proof is `rfl` on `p.moduleStated` (`p.module_eq_stated`), so the kernel computes the function once,
+in this check, and compares it with the literal `p.code_k`. -/
+meta def addCodeEq (base : Name) (k : Nat) : MetaM Unit := do
+  let lookup (m : Lean.Expr) : MetaM Lean.Expr := do
+    mkAppM ``GetElem?.getElem? #[← mkAppM ``Wasm.Module.funcs #[m], mkNatLit k]
+  let code ← mkAppM ``Option.some #[Lean.mkConst (codeName base k)]
+  let stated ← mkExpectedTypeHint (← mkEqRefl code)
+    (← mkEq (← lookup (Lean.mkConst (base ++ `moduleStated))) code)
+  let motive ← withLocalDeclD `m (Lean.mkConst ``Wasm.Module) fun m => do
+    mkLambdaFVars #[m] (← lookup m)
+  let proof ← mkEqTrans (← mkCongrArg motive (Lean.mkConst (base ++ `module_eq_stated))) stated
+  addTheorem (codeEqName base k) (← mkEq (← lookup (Lean.mkConst (base ++ `module))) code) proof
+
 /-- The kind of a function's theorem, from which `verified_compile` states its native one. -/
 inductive NativeKind where
   | plain
@@ -609,9 +624,11 @@ that holds the tables; for each definition `f` of a program without byte literal
 objects, and read regions are aligned, the run of the entry at every fuel from some bound on makes
 only aligned 64-bit accesses inside memory, and the final heap and the result's blocks are
 aligned; `p.initial`, that the store in which the module starts satisfies the allocator invariant
-and holds the tables; `p.inSubset`, that the module is in the subset that the translator to C
-accepts, when it is, from the theorems `p.native_part_k`, one per function, which also give the
-callees of each function's C function as `p.translation_infos` lists them; when the module
+and holds the tables; for each function `k` of the module, the literal `p.code_k` and
+`p.code_eq_k : p.module.funcs[k]? = some p.code_k`, on which the checks of one function evaluate;
+`p.inSubset`, that the module is in the subset that the translator to C accepts, when it is, from
+the theorems `p.native_part_k`, one per function, which also give the callees of each function's C
+function as `p.translation_infos` lists them; when the module
 translates, its translation `p.translation` to C, with `lx_mem` of `nativeCap` pages or of the
 `cap` that the option `(cap := C)` gives, the list
 `p.translation_funcs` of the functions that the translation contains, the equation
@@ -715,12 +732,21 @@ meta def elabVerifiedCompile : CommandElab
       addLiteral (base ++ `moduleStated) (Lean.mkConst ``Wasm.Module) stated
       let claim ← mkEq (Lean.mkConst (base ++ `module)) (Lean.mkConst (base ++ `moduleStated))
       addTheorem (base ++ `module_eq_stated) claim (← mkExpectedTypeHint eq claim)
+    -- Each function of the module as a literal, `p.code_k`, from compiled code, and
+    -- `p.code_eq_k`.  The checks by evaluation of one function, `p.func_ok_k`, `p.native_part_k`,
+    -- and `p.f.uniform`, evaluate the literal, where each computed the function again.
+    let evaluated ← try liftTermElabM (evalModule (base ++ `module)) catch e =>
+      throwError "verified_compile: cannot evaluate the module: {e.toMessageData}"
+    -- A literal of `n` instructions or bytes is a term nested `n` deep, which the kernel checks
+    -- recursively.
+    let literalOptions := maxRecDepth.set (← getOptions) 100000
+    for k in [0:evaluated.funcs.length] do
+      liftCoreM <| withReader (fun ctx => { ctx.setOptions literalOptions with maxRecDepth := 100000 }) do
+        addLiteral (codeName base k) (Lean.mkConst ``Wasm.Function) (toExpr evaluated.funcs[k]!)
+      liftTermElabM <| addCodeEq base k
     -- The proofs by evaluation of a statement about `p.module` and of one about the program's
     -- entries, `p.program.depthFuns`.
     let moduleDecide ← `(by rw [$moduleEqId:ident]; decide +kernel)
-    -- A function's encoding through `Wasm.Encoding.funcOkInto`, which the kernel evaluates in time
-    -- linear in the bytes (`LeanExe.Encoding.Completeness.Into`).
-    let funcDecide ← `(by rw [$moduleEqId:ident, Wasm.Encoding.funcOk_eq_into]; decide +kernel)
     let depthDecide ← `(by rw [Verified.Prog.depthFuns_eq_stated]; decide +kernel)
     -- The store in which the module starts.
     let initialProof ← if hasLiterals then
@@ -1073,8 +1099,6 @@ meta def elabVerifiedCompile : CommandElab
             |>.set! 9 (← instantiateMVars pre) |>.set! 10 (← instantiateMVars post))
           addTheorem (base ++ simple ++ `trapFree) claim proof
       j := j + 1
-    let evaluated ← try liftTermElabM (evalModule (base ++ `module)) catch e =>
-      throwError "verified_compile: cannot evaluate the module: {e.toMessageData}"
     -- The encoding, part by part: the native encoder gives the bytes of each part, and the kernel
     -- checks each function's body in its own theorem, so that one check holds one function.
     let parts ← match Wasm.Encoding.encodeParts evaluated with
@@ -1083,8 +1107,6 @@ meta def elabVerifiedCompile : CommandElab
     let (secs, bodies, data) := parts
     let bytesTy := mkApp (Lean.mkConst ``List [.zero]) (Lean.mkConst ``UInt8)
     let bytesListTy := mkApp (Lean.mkConst ``List [.zero]) bytesTy
-    -- A literal of `n` bytes is a term nested `n` deep, which the kernel checks recursively.
-    let literalOptions := maxRecDepth.set (← getOptions) 100000
     liftCoreM <| withReader (fun ctx => { ctx.setOptions literalOptions with maxRecDepth := 100000 }) do
       addLiteral (base ++ `sections) bytesListTy (toExpr secs)
       addLiteral (base ++ `bodies) bytesListTy (toExpr bodies)
@@ -1123,10 +1145,13 @@ meta def elabVerifiedCompile : CommandElab
     for k in [0:nb] do
       trace[Verified.reflect] "encode function {k}"
       let funcId := mkIdent (target.getId ++ Name.mkSimple s!"func_ok_{k}")
+      -- The encoding of the literal through `Wasm.Encoding.funcOkInto`, which the kernel evaluates
+      -- in time linear in the bytes (`LeanExe.Encoding.Completeness.Into`).
       elabCommand (← `(set_option maxRecDepth 100000 in
         theorem $funcId :
           Wasm.Encoding.funcOk ($moduleId).funcs[$(Lean.quote k)]! ($bodiesId)[$(Lean.quote k)]! =
-            true := $funcDecide))
+            true :=
+          Wasm.Encoding.funcOk_of_getElem? $(mkIdent (codeEqName base k)) (by decide +kernel)))
       chain ← `(Wasm.Encoding.forall_lt_succ (P := $P) (n := $(Lean.quote k)) $chain $funcId)
     let encodingId := mkIdent (target.getId ++ `encoding)
     let encodedId := mkIdent (target.getId ++ `encoded)
@@ -1168,7 +1193,8 @@ meta def elabVerifiedCompile : CommandElab
             theorem $partId :
                 LeanExe.Native.functionViolation $kq ($moduleId).funcs[$kq]! = none ∧
                   LeanExe.Native.callInfo $capTerm $moduleId $kq =
-                    ($infosId)[$kq]?.join := $moduleDecide))
+                    ($infosId)[$kq]?.join :=
+              LeanExe.Native.part_of_getElem? $(mkIdent (codeEqName base k)) $moduleDecide))
           nativeChain ← `(Wasm.Encoding.forall_lt_succ (P := $P) (n := $kq) $nativeChain $partId)
         let partsId := mkIdent (target.getId ++ `native_parts)
         elabCommand (← `(theorem $partsId : ∀ k < $(Lean.quote nb),
@@ -1251,7 +1277,9 @@ meta def elabVerifiedCompile : CommandElab
                 elabCommand (← `(set_option maxRecDepth 100000 in
                   theorem $partId :
                       LeanExe.Native.callInfo $capTerm $moduleId $kq true =
-                        ($infosAId)[$kq]?.join := $moduleDecide))
+                        ($infosAId)[$kq]?.join :=
+                    LeanExe.Native.callInfo_of_getElem? $(mkIdent (codeEqName base k))
+                      $moduleDecide))
                 chainA ← `(Wasm.Encoding.forall_lt_succ (P := $PA) (n := $kq) $chainA $partId)
               let partsAId := mkIdent (target.getId ++ `translationAligned_parts)
               elabCommand (← `(theorem $partsAId : ∀ k < $(Lean.quote nb),

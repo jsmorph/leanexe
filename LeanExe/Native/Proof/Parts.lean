@@ -14,7 +14,8 @@ module's shape, its memory, and each function's `functionViolation`.
 the test of alignment, from the guards of `translate` on the memory and the globals and from each
 function's `callInfo` with the same flag: the functions that its C function calls, or `none` when
 it has no C function.  `verified_compile` states the part of each function in its own theorem, as
-the encoding's theorems `func_ok_k` do.
+the encoding's theorems `func_ok_k` do, and proves it by `part_of_getElem?` from the function's
+literal `p.code_k`, on which the kernel evaluates `functionViolation` and `callInfoOf`.
 -/
 
 namespace LeanExe.Native
@@ -33,6 +34,28 @@ translating every function of `m` (`fdefsOf`) and reading the `k`-th, so the `ca
 def callInfos (cap : Nat) (m : Module) (alignedAccess : Bool := false) : List (Option (List Nat)) :=
   (fdefsOf cap m alignedAccess).map fun f? => f?.map fun f =>
     (callees f.fn_body).filterMap fun id => if id % 4 = 3 then some (id / 4) else none
+
+/-- `callInfo cap m k` of the function `f` at index `k` of `m`: the translation of `f` with the
+signatures and globals of `m`.  The kernel evaluates it on the literal of `f` that
+`verified_compile` states, where `callInfo` computes the module's function again. -/
+def callInfoOf (cap : Nat) (m : Module) (f : Function) (alignedAccess : Bool := false) :
+    Option (List Nat) :=
+  (trFunction cap (m.funcs.map signatureOf) m.globals.length f alignedAccess).map fun g =>
+    (callees g.fn_body).filterMap fun id => if id % 4 = 3 then some (id / 4) else none
+
+theorem callInfo_of_getElem? {cap : Nat} {m : Module} {k : Nat} {f : Function} {al : Bool}
+    {info : Option (List Nat)} (h : m.funcs[k]? = some f) (hf : callInfoOf cap m f al = info) :
+    callInfo cap m k al = info := by
+  rw [← hf]
+  simp [callInfo, callInfoOf, fdefsOf, h]
+
+/-- The claim of `p.native_part_k` from the function `f` at index `k` of `m`. -/
+theorem part_of_getElem? {cap : Nat} {m : Module} {k : Nat} {f : Function} {al : Bool}
+    {info : Option (List Nat)} (h : m.funcs[k]? = some f)
+    (hf : functionViolation k f = none ∧ callInfoOf cap m f al = info) :
+    functionViolation k m.funcs[k]! = none ∧ callInfo cap m k al = info := by
+  rw [List.getElem!_eq_getElem?_getD, h, Option.getD_some]
+  exact ⟨hf.1, callInfo_of_getElem? h hf.2⟩
 
 theorem callInfos_getElem? (cap : Nat) (m : Module) (k : Nat) (al : Bool) :
     (callInfos cap m al)[k]?.join = callInfo cap m k al := by
