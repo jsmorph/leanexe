@@ -320,6 +320,10 @@ lean_exe «verified-cases-bignum-calc» where
   srcDir := "tests"
   root := `TestSupport.BignumCalc.CasesMain
 
+lean_exe «verified-cases-errorfree» where
+  srcDir := "tests"
+  root := `TestSupport.ErrorFree.CasesMain
+
 -- The native comparison of the order book's program with its specification
 -- (tests/orderbook/run.sh); not a default target.
 lean_exe «orderbook-compare» where

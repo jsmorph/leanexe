@@ -43,6 +43,7 @@ public import Library.Numerics.Polynomial.Program
 public import Library.Numerics.Decimal.ParseFloat.Program
 public import Library.Numerics.Decimal.PrintFloat.Program
 public import Library.Numerics.Decimal.Int64Text.Program
+public import Library.Numerics.ErrorFree.Program
 public import Library.Numerics.Filters.Cic.Program
 public import Library.Numerics.Float64.Asin.Program
 public import Library.Numerics.Float64.Asinh.Program
