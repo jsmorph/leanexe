@@ -380,8 +380,9 @@ theorem erfcI_master :
 
 /-- The export `tanI`, called on an interval `a`, returns an interval that, when accepted, comes
 from an accepted `a` that holds no pole `π/2 + kπ` of the tangent and contains `tan x` for every
-`x` in `a`; it accepts every `a` of width at most 1 that contains a point, holds no pole, and keeps
-the tangent within `2 ^ 1023` in magnitude. -/
+`x` in `a`; it accepts every `a` that contains a point, holds no pole, has width at most 1 or lies
+within `[-c, c]` for the double `c` below `π / 2`, and keeps the tangent within `2 ^ 1023` in
+magnitude. -/
 theorem tanI_master :
     Verified.Master compiled.module compiled.tables "tanI" compiled.tanI.bound (fun _ => True)
       (fun (a : Interval) (r : Interval) =>
@@ -394,8 +395,9 @@ theorem tanI_master :
           r.status = 0)) :=
   .of_trapFree compiled.tanI.trapFree (Verified.tables_at [11, 12] (by decide) rfl) tanI_export
     (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ h => h) fun _ _ _ _ _ _ =>
-      ⟨tanI_status _, tanI_sound, fun _ hx hw hp hb => tanI_accepted hx hw (fun t t1 t2 => hp t ⟨t1, t2⟩)
-        fun t t1 t2 => hb t ⟨t1, t2⟩⟩
+      ⟨tanI_status _, tanI_sound,
+        fun _ hx hw hp hb => tanI_accepted hx hw (fun t t1 t2 => hp t ⟨t1, t2⟩)
+          fun t t1 t2 => hb t ⟨t1, t2⟩⟩
 
 #print axioms tanI_master
 
@@ -476,17 +478,20 @@ theorem hypotI_master :
 
 #print axioms hypotI_master
 
-/-- The export `hypotCore`, called on intervals `a` and `b`, returns an interval that, when
-accepted, contains `√(x² + y²)` for every `x` in `a` and `y` in `b`. -/
+/-- The export `hypotCore`, called on intervals `a` and `b`, returns status 0 or 1 and an interval
+that, when accepted, comes from accepted operands and contains `√(x² + y²)` for every `x` in `a`
+and `y` in `b`. -/
 theorem hypotCore_master :
     Verified.Master compiled.module compiled.tables "hypotCore" compiled.hypotCore.bound
       (fun _ => True)
       (fun (x : Interval × Interval) (r : Interval) =>
+        (r.status = 0 ∨ r.status = 1) ∧ (r.status = 0 → x.1.status = 0 ∧ x.2.status = 0) ∧
         ∀ s t, Contains x.1 s → Contains x.2 t → r.status = 0 →
           Contains r (Real.sqrt (s ^ 2 + t ^ 2))) :=
   .of_trapFree (.ofA compiled.hypotCore.trapFree) nofun hypotCore_export
     (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ h => h) fun _ _ _ _ _ _ =>
-      fun _ _ hs ht h => encloses_hypotCore (fun _ => hs) (fun _ => ht) h
+      ⟨hypotCore_status _ _, hypotCore_operands,
+        fun _ _ hs ht h => encloses_hypotCore (fun _ => hs) (fun _ => ht) h⟩
 
 #print axioms hypotCore_master
 
@@ -577,17 +582,19 @@ theorem outward3_master :
     Verified.Master compiled.module compiled.tables "outward3" compiled.outward3.bound
       (fun _ => True)
       (fun (x : Bool × Float) (c : Checked) =>
+        (c.status = 0 ∨ c.status = 1) ∧
         ∀ t, F64SignedRounding.WithinSteps 2 t x.2.toBits →
           (c.status = 0 → if x.1 then t ≤ value c.value.toBits else value c.value.toBits ≤ t) ∧
           (|t| ≤ 2 ^ 1023 → c.status = 0)) :=
   .of_trapFree (.ofA compiled.outward3.trapFree) nofun outward3_export
-    (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ h => h) fun _ _ _ x _ _ => fun _ hw =>
-      ⟨fun h => by
+    (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ h => h) fun _ _ _ x _ _ =>
+      ⟨outward3_status _ _,
+      fun _ hw => ⟨fun h => by
         rcases x with ⟨up, w⟩
         cases up
         · exact (outward3_lower hw h).2
         · exact (outward3_upper hw h).2,
-        fun hb => outward3_accepted_of hw hb⟩
+        fun hb => outward3_accepted_of hw hb⟩⟩
 
 #print axioms outward3_master
 
@@ -603,6 +610,7 @@ theorem increasing4_master :
         let a := x.1
         let flo := x.2.1.toBits
         let fhi := x.2.2.toBits
+        (r.status = 0 ∨ r.status = 1) ∧ (r.status = 0 → a.status = 0) ∧
         ∀ f : ℝ → ℝ,
           (Finite a.lo.toBits → F64SignedRounding.WithinSteps 3 (f (value a.lo.toBits)) flo) →
           (Finite a.hi.toBits → F64SignedRounding.WithinSteps 3 (f (value a.hi.toBits)) fhi) →
@@ -610,9 +618,10 @@ theorem increasing4_master :
             ∀ t, Contains a t → Contains r (f t)) ∧
           (∀ t, Contains a t → (∀ s, Within a s → |f s| ≤ 2 ^ 1023) → r.status = 0)) :=
   .of_trapFree (.ofA compiled.increasing4.trapFree) nofun increasing4_export
-    (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ h => h) fun _ _ _ _ _ _ => fun _ hlo hhi =>
-      ⟨fun h hf => (increasing4_sound h hf hlo hhi).2,
-        fun _ ht hb => increasing4_accepted_on ht hlo hhi fun s s1 s2 => hb s ⟨s1, s2⟩⟩
+    (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ h => h) fun _ _ _ _ _ _ =>
+      ⟨increasing4_status_01 _ _ _, increasing4_status,
+        fun _ hlo hhi => ⟨fun h hf => (increasing4_sound h hf hlo hhi).2,
+        fun _ ht hb => increasing4_accepted_on ht hlo hhi fun s s1 s2 => hb s ⟨s1, s2⟩⟩⟩
 
 #print axioms increasing4_master
 

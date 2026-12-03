@@ -125,7 +125,7 @@ No binary64 `hypot` of candidate FP3 is in this repository, so `hypotI` bounds `
 
 ### Theorems of the elementary functions
 
-Each function `fI` but `hypotI` has four theorems.  `fI_status` states that its status is 0 or 1, never the status 2 of the empty set, so that `hull` cannot drop a failure as an empty operand.  `fI_sound` takes an accepted result and gives the acceptance of the operands and, for every point of the operands, the domain fact that the function's test establishes and the inclusion of the function's value; `encloses_fI` states the inclusion with `Encloses`; and `fI_accepted` states that an operand that contains a point, lies in the domain, and keeps the function within `2 ^ 1023` in magnitude gives an accepted result, for `tanI` an operand of width at most 1 or within the principal branch, and for `pownI` an exponent of magnitude at most `2 ^ 53`.  [The master theorems](Elementary/Master.lean) state both for each export of the compiled module.
+Each function `fI` but `hypotI` has four theorems.  `fI_status` states that its status is 0 or 1, never the status 2 of the empty set, so that `hull` cannot drop a failure as an empty operand.  `fI_sound` takes an accepted result and gives the acceptance of the operands and, for every point of the operands, the domain fact that the function's test establishes and the inclusion of the function's value; `encloses_fI` states the inclusion with `Encloses` and drops the domain facts, which matter since Mathlib's functions are total, `Real.arcsin 2 = π / 2` among them; and `fI_accepted` states that an operand that contains a point, lies in the domain, and keeps the function within `2 ^ 1023` in magnitude gives an accepted result, for `tanI` an operand of width at most 1 or within the principal branch, and for `pownI` an exponent of magnitude at most `2 ^ 53`.  [The master theorems](Elementary/Master.lean) state both for each export of the compiled module.
 
 | Theorem | Module | Statement |
 |---|---|---|
@@ -137,7 +137,7 @@ Each function `fI` but `hypotI` has four theorems.  `fI_status` states that its 
 | `sinhI_sound`, `tanhI_sound` and their `accepted` forms | [`HyperbolicProof.lean`](Elementary/HyperbolicProof.lean) | The hyperbolic sine and tangent, from values within three steps; `tanh_monotone` supplies the monotonicity that Mathlib lacks. |
 | `erfI_sound`, `erfcI_sound` and their `accepted` forms | [`ErfProof.lean`](Elementary/ErfProof.lean) | The error functions of `LeanExe.ProofKit.RealErf`. |
 | `coshI_sound`, `pownI_sound`, `powI_sound` and their `accepted` forms | [`PowerProof.lean`](Elementary/PowerProof.lean) | `cosh`, `x ^ n` for every `Int64` exponent with `x ≠ 0` for `n < 0`, accepted for `\|n\| ≤ 2 ^ 53`, and `x ^ y` with `x ≥ 0` and `x > 0` or `y > 0`; `rpow_corners` bounds the real power over a box by its corners. |
-| `tanI_sound`, `tanI_accepted`, `tan_monotoneOn`, `not_pole_value` | [`TanProof.lean`](Elementary/TanProof.lean) | An accepted `tanI` comes from an operand without a pole and contains the tangent of each point; an operand of width at most 1 without a pole, on which the tangent stays within `2 ^ 1023`, is accepted; the tangent increases on an interval without a pole. |
+| `tanI_sound`, `tanI_accepted`, `tan_monotoneOn`, `not_pole_value`, `principal_no_pole` | [`TanProof.lean`](Elementary/TanProof.lean) | An accepted `tanI` comes from an operand without a pole and contains the tangent of each point; an operand without a pole, of width at most 1 or within the principal branch, on which the tangent stays within `2 ^ 1023`, is accepted; `principal_no_pole` clears the principal branch; the tangent increases on an interval without a pole. |
 | `atan2I_sound`, `atan2I_accepted`, `atan2_of_pos` and the other quadrant lemmas | [`Atan2Proof.lean`](Elementary/Atan2Proof.lean) | An accepted `atan2I` comes from a box off the origin and the negative x-axis and contains the angle of each point; every box right of the y-axis, above the x-axis, or below it that contains a point is accepted. |
 | `hypotI_sound`, `encloses_hypotI`, `hypot_scale` | [`HypotProof.lean`](Elementary/HypotProof.lean) | An accepted `hypotI` contains `√(x² + y²)` for every pair of points. |
 | `increasing4_sound`, `outward3_upper`, `outward4_upper` and their lower forms | [`Outward.lean`](Elementary/Outward.lean) | Three and four steps outward bound a value from a word within two and three steps of its rounding. |
@@ -189,7 +189,8 @@ function reject when its value on the operand exceeds `2 ^ 1023`, within a facto
 overflow threshold.  `tanI_accepted` covers operands of width at most 1, from the rounding bound
 of `LeanExe.ProofKit.F64ErrorTrack.sub_approx` on the width test, and `hypotI` has no acceptance
 theorem, since one would need such bounds for every product, sum, and square root of the scaled
-branches.  A record with `lo > hi` or a nonfinite end, which only a caller
+branches.  The cases check that `hypotI` accepts `(2 ^ 600, 0)`, `(2 ^ 1000, [1, 2])`, and
+`(2 ^ 1022, 2 ^ 1022)`, which the unscaled `hypotCore` rejects.  A record with `lo > hi` or a nonfinite end, which only a caller
 that skips `make` builds, passes through the monotone functions to a result that holds no real,
 as through `increasing`, and the theorems hold for it without content.
 

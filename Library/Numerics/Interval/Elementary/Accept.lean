@@ -176,6 +176,33 @@ theorem join_status_01 (ok : Bool) (l h : Checked) :
   · exact Or.inl rfl
   · exact Or.inr rfl
 
+/-- `endpoint`, `outward2`, and `outward3` return status 0 or 1. -/
+theorem endpoint_status_01 (up : Bool) (r : Float) :
+    (endpoint up r).status = 0 ∨ (endpoint up r).status = 1 := by
+  unfold endpoint
+  dsimp only
+  split_ifs <;> first | exact Or.inl rfl | exact Or.inr rfl
+
+theorem outward2_status_01 (up : Bool) (w : Float) :
+    (outward2 up w).status = 0 ∨ (outward2 up w).status = 1 := by
+  unfold outward2
+  dsimp only
+  split_ifs
+  · exact endpoint_status_01 _ _
+  · exact Or.inr rfl
+
+theorem outward3_status (up : Bool) (w : Float) :
+    (outward3 up w).status = 0 ∨ (outward3 up w).status = 1 := by
+  unfold outward3
+  dsimp only
+  split_ifs
+  · exact endpoint_status_01 _ _
+  · exact Or.inr rfl
+
+theorem increasing4_status_01 (a : Interval) (flo fhi : Float) :
+    (increasing4 a flo fhi).status = 0 ∨ (increasing4 a flo fhi).status = 1 := by
+  unfold increasing4; exact join_status_01 _ _ _
+
 theorem join_accepted_of {ok : Bool} {l h : Checked} (hok : ok = true) (hl : l.status = 0)
     (hh : h.status = 0) : (join ok l h).status = 0 := by
   unfold join

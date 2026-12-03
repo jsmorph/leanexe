@@ -404,8 +404,9 @@ theorem outSub_up_small {a b : Float} (fa : Finite a.toBits) (fb : Finite b.toBi
   rw [hsub] at hs hv
   exact ⟨hs, by rw [hv]; exact fn, by rw [hv]; exact vn⟩
 
-/-- `tanI` accepts an operand of width at most 1 that contains a point, holds no pole, and keeps
-the tangent within `2 ^ 1023` in magnitude. -/
+/-- `tanI` accepts an operand that contains a point, holds no pole, has width at most 1 or lies
+within `[-c, c]` for the double `c = 7074237752028440 / 2 ^ 52` below `π / 2`, and keeps the tangent
+within `2 ^ 1023` in magnitude. -/
 theorem tanI_accepted {a : Interval} {x : ℝ} (hx : Contains a x)
     (hw : value a.hi.toBits - value a.lo.toBits ≤ 1 ∨
       (-(7074237752028440 / 2 ^ 52) ≤ value a.lo.toBits ∧
