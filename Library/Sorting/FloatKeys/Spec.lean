@@ -28,15 +28,16 @@ as the definitions below state them:
 §3.4 a) asks only that `d1` tell a quiet NaN from a signaling one, and §6.2.1 recommends, without
 requiring it, `d1 = 1` in a quiet NaN and `d1 = 0` in a signaling NaN.  The specification follows
 that recommendation, which WebAssembly's canonical NaN and the x86-64 and AArch64 processors
-follow, and an implementation with the opposite polarity orders signaling and quiet NaNs the other
-way.  The payload is the other 51 bits of `T`, its `p - 2` least significant bits (§6.2.1).  Every
-binary64 value is a dyadic rational, so `finiteValue` computes the value of cases c), d), and e) in
-`ℚ`, and `value` adds the infinities of case b) as the bottom and top of `WithBot (WithTop ℚ)`,
-which order the values as the extended reals do.
+follow.  On encodings of the opposite polarity, which §3.4 a) permits, `quietBit` reads a signaling
+NaN as quiet, and `totalOrder` puts signaling and quiet NaNs in the reverse of the order that
+§5.10 d) 5) requires.  The payload is the other 51 bits of `T`, its `p - 2` least significant bits
+(§6.2.1).  Every binary64 value is a dyadic rational, so `finiteValue` computes the value of cases
+c), d), and e) in `ℚ`, and `value` adds the infinities of case b) as the bottom and top of
+`WithBot (WithTop ℚ)`, which order the values as the extended reals do.
 
 These statements of §3.4 and §6.2.1, and the statement of §5.10 in the docstring of `totalOrder`,
-give the clauses in the development's own words as the development and [its review](review.md)
-read them, without a copy of the standard, and they await a comparison with the standard's text. -/
+give the clauses in the development's own words, and [the review](review.md) records their
+comparison with the standard's text. -/
 
 namespace Library.Sorting.FloatKeys
 
@@ -101,27 +102,28 @@ canonical in binary64, by these rules:
   c) 3) orders two encodings of the same datum by the exponents of their representations: when
   both have the sign bit 1, the predicate holds exactly when the exponent of `x` is at least that
   of `y`, and otherwise exactly when it is at most that of `y`.
-* d) 1) and d) 2): a NaN with the sign bit 1 comes before every number, and every number comes
-  before a NaN with the sign bit 0.
-* d) 3): two NaNs are ordered first by sign, the sign bit 1 first, then by the quiet bit, signaling
-  before quiet when the sign bit is 0 and quiet before signaling when it is 1, and then by the
-  payload read as an integer, in increasing order when the sign bit is 0 and in decreasing order
-  when it is 1.
+* d) 1) to d) 4): a NaN with the sign bit 1 comes before every number, d) 1) and d) 2), and every
+  number comes before a NaN with the sign bit 0, d) 3) and d) 4).
+* d) 5): two NaNs are ordered first by sign, the sign bit 1 first, and then by the quiet bit,
+  signaling before quiet when the sign bit is 0 and quiet before signaling when it is 1.  The
+  clause leaves the order of two NaNs of the same sign and kind to the implementation, and the
+  definition orders them by the payload read as an integer, in increasing order when the sign
+  bit is 0 and in decreasing order when it is 1.
 * Two bitwise identical operands satisfy the predicate in both directions.
 
 The clause's requirement that each supported format provide the predicate, its statement that NaN
-operands signal no exception, and its remark on encodings that are not canonical have no
-counterpart in the definition.  The branches follow the rules in this order:
+operands signal no exception, its recommendation for unsigned NaNs, which binary64 does not have,
+and its remark on encodings that are not canonical have no counterpart in the definition.  The
+branches follow the rules in this order:
 
-* Two NaNs, d) 3): signs that differ put the NaN with the sign bit 1 first.  Two NaNs with the sign
+* Two NaNs, d) 5): signs that differ put the NaN with the sign bit 1 first.  Two NaNs with the sign
   bit 0 compare by the quiet bit and then by the payload, each in increasing order, and two NaNs
   with the sign bit 1 compare in the reverse order.  Two NaNs with the same sign, quiet bit, and
   payload are bitwise identical, and the predicate holds in both directions.
-* A NaN `x` and a number `y`, d) 1) and d) 2): `x` comes first exactly when its sign bit is 1.  For
-  the sign bit 0, d) 2) puts `y` first, and a total ordering, in which two operands that are not
-  bitwise identical are ordered in one direction only, excludes `totalOrder(x, y)`.
-* A number `x` and a NaN `y`: `x` comes first exactly when the sign bit of `y` is 0, by d) 2) and,
-  for the sign bit 1, by d) 1) in the same way.
+* A NaN `x` and a number `y`: `x` comes first exactly when its sign bit is 1, by d) 1) for the
+  sign bit 1 and by d) 4) for the sign bit 0.
+* A number `x` and a NaN `y`: `x` comes first exactly when the sign bit of `y` is 0, by d) 3) for
+  the sign bit 0 and by d) 2) for the sign bit 1.
 * Two numbers, a) and b), compare by `value`, the order of the extended reals.
 * Two numbers of equal value, c): two zeros of different signs follow c) 1) and c) 2).  Otherwise
   the two encodings have the same sign, exponent, and significand, so they encode the same datum,

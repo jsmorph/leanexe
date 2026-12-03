@@ -23,7 +23,8 @@ The results are exact, and the README states the kind of the results.
 - Transcribe totalOrder from IEEE 754-2019 section 5.10 as a predicate on binary64 words,
   independent of the key: the numeric order of the values for non-NaN operands, -0 before +0, a NaN
   with negative sign below every non-NaN and a NaN with positive sign above, and among NaNs the
-  order of sign, quiet bit, and payload that the clause states.  Record in the specification's
+  order of sign and quiet bit that the clause states, with the payload order, which the clause
+  leaves to the implementation, as the specification's choice.  Record in the specification's
   docstring the clause that each case follows, with the clause's rule stated in the development's
   own words: the repository quotes no text of the standard.
 - The key is a bijection of words, and for all words x and y, key x < key y exactly when

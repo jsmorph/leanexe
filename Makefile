@@ -137,8 +137,8 @@ module-cases: emit-euler emit-sums module-case-lines
 chunks: emit-insert
 	uv run tests/modules/chunks.py
 
-# The binary64 key module against a model of IEEE 754-2019's totalOrder written from the clause as
-# the development reads it.  Needs uv and the Wasmtime host.
+# The binary64 key module against a model of IEEE 754-2019's totalOrder written from the clause.
+# Needs uv and the Wasmtime host.
 floatkeys: emit-floatKeys
 	uv run tests/floatkeys/check.py
 
