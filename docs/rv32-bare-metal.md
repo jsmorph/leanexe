@@ -384,6 +384,22 @@ The programs talk through UART0 and its PL2303 cable, with requests at index 0 (
 | The system timer and the random number generator | Nothing in the theorems: the window pump's reads of them enter only as values of `σ`.  The period and the patterns' distribution, which no theorem states, depend on the timer's rate and the generator's noise | The window test's intervals of 0.999 to 1.003 s between lines and its patterns under each condition |
 | I2C0 and the display | I2C0 as TRM chapter 28 states, the display's controller as the SSD1306 datasheet states, and the bus at 20 kHz with the pads' pull-ups only | The display's runs, seen by the camera; an I2C read of the status `0x05`, which rules out an SH1106 |
 
+### Running the board's tests
+
+The board's tests are Make targets, after the NUCLEO-F767ZI's `tests/baremetal/m7-board.sh`.  On a host with Lean, `make esp32-images` writes with the built `rv32-windows` the images of the echo, the integer sum, the pump, the pump with its counts at the line bound, and the sliding-window pump to `build/baremetal/rv32-esp32c3`, each with its SHA-256 in `NAME.bin.sha256`.  The two files of each image go to the same directory of a checkout on the host with the board, which runs no Lean and needs `uv`.  The targets write the board's flash and back up nothing, so back up the flash once before the first run, for example with `uvx --from esptool==4.8.1 esptool.py --port PORT read_flash 0 0x400000 FILE` for a flash of 4 MB.
+
+| Target | Image | Far end |
+|---|---|---|
+| `esp32-board-echo` | `echo-esp32c3.bin` | `uart_echo.py --device` at 115,200 baud |
+| `esp32-board-int` | `int-sram-esp32c3.bin` | `esp32c3_int.py` with `LINES` lines, 120 unless set |
+| `esp32-board-pump-run`, `esp32-board-pump-burst`, `esp32-board-pump-invalid` | `pump-esp32c3.bin` | `esp32c3_pump.py` in the mode `run`, `burst`, or `invalid` |
+| `esp32-board-pump-bound` | `pump-bound-esp32c3.bin` | `esp32c3_pump.py` in the mode `bound` |
+| `esp32-board-pumpwin` | `pumpwin-esp32c3.bin` | `esp32c3_pumpwin.py` for `CYCLES` cycles, 400 unless set |
+
+`make esp32-board` runs the targets in this order, so that the sliding-window pump keeps running at the end.  Each target runs `tests/baremetal/esp32c3-board.sh`, which requires the image's SHA-256 to equal its `.sha256` file and writes the image at flash offset 0 with esptool 4.8.1 through `uvx`, whose output gives the chip's revision and MAC.  It requires revision v0.3 or later, which direct boot needs, resets the chip through the USB Serial/JTAG port with `tests/baremetal/esp32c3_reset.py`, which sets RTS with DTR clear (TRM Table 30.3-2), and starts the far end 2 s after the reset, or 0.3 s after it for the sliding-window pump, before its first line.  `ESP32_JTAG` and `ESP32_UART` name the board's USB Serial/JTAG port and the serial port wired to UART0 by their names in `/dev/serial/by-id`, and the script has no defaults for them.  `SEED`, 1 unless set, seeds the integers and the pump's patterns, and `OUT`, `build/baremetal/rv32-esp32c3/board/TEST` unless set, receives the logs.
+
+With `CAMERA` naming a V4L2 device, `ffmpeg` saves a frame of the board every `FRAMES` seconds, 20 unless set, and one at the end, with the input options `CAMERA_OPTS`, for example `-input_format mjpeg -video_size 1280x960`.  A capture that takes more than 30 s fails, and the target then fails after the far end.  On the host of the tests below, two captures stalled, both the last one of `esp32-board-pump-bound`, about 1 s after its first, once for 13 hours before the time limit existed.  24 captures in pairs 0 to 4 s apart and after resets of the board did not stall, and the cause is not known.  A capture delays the host's reads of the serial port by about a second, which shows in the reply times.  On a host whose USB serial ports pass no data from the device after their first close until a reset of the USB device, as on the host of the tests below, `JTAG_USBRESET` and `UART_USBRESET` name the two USB devices for `usbreset`, for example as `VVVV:PPPP`, and the script resets each before its session.  The run of every target is, for example, `make esp32-board ESP32_JTAG=/dev/serial/by-id/JTAG-PORT ESP32_UART=/dev/serial/by-id/UART-PORT`, with the two ports' names in `/dev/serial/by-id`.
+
 ### Tests on the board
 
 | Run | Result |
@@ -396,6 +412,7 @@ The programs talk through UART0 and its PL2303 cable, with requests at index 0 (
 | `nack-sram-esp32c3.bin`, the last line's program, whose first line transaction after the first drawing goes to the absent address `0x3D` (`OledNack.lean`) | The transaction ended with NACK; the driver cleared the bus, sent the flush, initialized the display, and drew the lines again, with one error, and the camera showed the line received; a second line took 3 more chunks |
 | `int-sram-esp32c3.bin`, 110,640 bytes, with the CPU halted over JTAG for 200 ms at 12 times from 300 to 1,400 ms after reset | 9 of the pauses caused an error, and 5 s after each pause the driver was idle with all lines drawn |
 | `int-sram-esp32c3.bin`, 110,640 bytes, seed 20261209 | 120 lines, every reply equal to the model's, count 101 and sum 31 at the end, shown on the camera's frame; 593 chunks, none with an error bit |
+| `make esp32-board` from a checkout of main on the host with the board, with the images of `make esp32-images`, `SEED` 20261223, and `CAMERA` | Every target passed in 846 s: the echo, 644 bytes in lockstep and bursts of 2, 16, 322, and 65,536 bytes; the integer sum, 120 lines; the pump's run, burst, and invalid modes and the bound image, every reply equal to the exact posterior; and the sliding-window pump, 400 lines, every line equal to the exact posterior over the last 32 patterns.  The display's last frames showed "ERR 251" for the bound image and "N400 111 L" for the sliding-window pump, which kept running |
 
 ### The integer sum and its theorem
 

@@ -380,6 +380,27 @@ rv32-pump:
 	uv run tests/baremetal/pump_model.py
 rv32-pumpwin:
 	uv run tests/baremetal/pumpwin_model.py
+
+# The ESP32-C3 board's images and their runs.  esp32-images, on a host with Lean, writes with the
+# built rv32-windows the images of the echo, the integer sum, the pump, the pump with its counts at
+# the line bound, and the sliding-window pump to build/baremetal/rv32-esp32c3, each with its
+# SHA-256 in NAME.bin.sha256.  esp32-board-TEST, on the host with the board, runs
+# tests/baremetal/esp32c3-board.sh TEST, which checks the image's SHA-256, writes it to the board,
+# resets the board, and checks UART0 against the test's Python reference, and esp32-board runs every
+# test in turn, the sliding-window pump last, which keeps running.  They need ESP32_JTAG and
+# ESP32_UART, and the script's comment names the options and the tools.
+ESP32IMG := echo-esp32c3 int-sram-esp32c3 pump-esp32c3 pump-bound-esp32c3 pumpwin-esp32c3
+ESP32BOARD := echo int pump-run pump-burst pump-invalid pump-bound pumpwin
+esp32-images:
+	mkdir -p build/baremetal/rv32-esp32c3
+	for n in $(ESP32IMG); do \
+	  lake env $(BIN)/rv32-windows image $$n build/baremetal/rv32-esp32c3/$$n.bin && \
+	  (cd build/baremetal/rv32-esp32c3 && sha256sum $$n.bin > $$n.bin.sha256) || exit 1; \
+	done
+esp32-board:
+	for t in $(ESP32BOARD); do $(MAKE) esp32-board-$$t || exit 1; done
+$(ESP32BOARD:%=esp32-board-%): esp32-board-%:
+	tests/baremetal/esp32c3-board.sh $*
 a64-fpvectors:
 	tests/baremetal/a64-fpvectors.sh $(SEED) $(COUNT)
 a64-fpexhaust:
@@ -798,4 +819,5 @@ build/tools/leanexe-cuda-host: hosts/cuda-host.c
   conjunction-benchmark conjunction-cara conjunction-accuracy conjunction-sweep drone-oracle rcv-native rcv-maine-native \
   a64-encode m7-encode rv32-encode delim-mirror m7-image m7 req usart3 m7-cosim a64-cosim rv32-cosim rv32-gen rv32-windows rv32-bounds rv32-pump rv32-pumpwin a64-fpvectors a64-fpexhaust \
   rocq clightn references $(SHA3:%=sha3-vectors-%) m7-board-dwt m7-board-diag m7-board-cosim-image \
-  m7-board-cosim-check m7-board-compare m7-board-replay
+  m7-board-cosim-check m7-board-compare m7-board-replay esp32-images esp32-board \
+  $(ESP32BOARD:%=esp32-board-%)
