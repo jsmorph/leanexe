@@ -41,7 +41,8 @@ def polys : List (List Float) :=
 /-- The points of the cases: zeros of both signs, ones, points near the root 1 of `(x - 1)^n`,
 larger points, a subnormal, a point near the overflow of the powers, and the nonfinite values. -/
 def points : List Float :=
-  [0.0, -0.0, 1.0, -1.0, 0.5, 1.0000001, 0.99999, 2.0, -3.5, 1e10, 1e-310, 1e300, inf, -inf, nan]
+  [0.0, -0.0, 1.0, -1.0, 0.5, 1.0000001, 0.99999, 1.00000095367431640625, 0.9999990463256836,
+    2.0, -3.5, 1e10, 1e-310, 1e300, inf, -inf, nan]
 
 /-- The intervals of the cases: points, narrow and wide intervals around 1, intervals that hold
 zero, wide intervals, a rejected interval, and records with a NaN or infinite end or with
@@ -77,6 +78,7 @@ def lines : IO Unit := do
       let d := hornerDeriv a.toArray x
       line "polynomial" "hornerDeriv" "list:f64,f64" [arrF a, fl x]
         s!"{d.1.toBits} {d.2.toBits}|1|1"
+      line "polynomial" "compHorner" "f64" [arrF a, fl x] s!"{(compHorner a.toArray x).toBits}|1|1"
     for X in intervals do
       line "polynomial" "hornerI" "list:i64,f64,f64" ([arrF a] ++ iv X)
         s!"{ivOut (hornerI a.toArray X)}|1|1"

@@ -3,6 +3,7 @@ module
 public import Library.Numerics.Polynomial.Compiled
 public import Library.Numerics.Polynomial.IntervalAccept
 public import Library.Numerics.Polynomial.ClenshawProof
+public import Library.Numerics.Polynomial.CompHornerProof
 public import Verified.Master
 
 @[expose] public section
@@ -50,6 +51,10 @@ theorem clenshaw_export :
     ({ name := "clenshaw", funcIdx := 25 } : Wasm.Export) ∈ compiled.module.exports := by
   decide +kernel
 
+theorem compHorner_export :
+    ({ name := "compHorner", funcIdx := 29 } : Wasm.Export) ∈ compiled.module.exports := by
+  decide +kernel
+
 theorem size_small {xs : Array Float} (h : (xs.map Float.toBits).size < 536870912) :
     xs.size < 2 ^ 64 ∧ 2 * degree xs * unit < 1 := by
   have h' : xs.size < 536870912 := by simpa using h
@@ -58,6 +63,14 @@ theorem size_small {xs : Array Float} (h : (xs.map Float.toBits).size < 53687091
   unfold unit
   have : (2 : ℝ) * degree xs * (1 / 2 ^ 53) ≤ 2 * 536870912 * (1 / 2 ^ 53) := by gcongr
   linarith [show (2 : ℝ) * 536870912 * (1 / 2 ^ 53) < 1 by norm_num]
+
+theorem size_four {xs : Array Float} (h : (xs.map Float.toBits).size < 536870912) :
+    4 * degree xs * unit ≤ 1 := by
+  have h' : xs.size < 536870912 := by simpa using h
+  have hd : (degree xs : ℝ) ≤ 536870912 := by unfold degree; exact_mod_cast (by omega)
+  unfold unit
+  have : (4 : ℝ) * degree xs * (1 / 2 ^ 53) ≤ 4 * 536870912 * (1 / 2 ^ 53) := by gcongr
+  linarith [show (4 : ℝ) * 536870912 * (1 / 2 ^ 53) ≤ 1 by norm_num]
 
 /-! ### Horner's rule -/
 
@@ -243,5 +256,32 @@ theorem clenshaw_master :
       exact ⟨clenshaw_error x.1 x.2 hs hn hy, clenshaw_finite x.1 x.2 hs hn hy⟩
 
 #print axioms clenshaw_master
+
+/-! ### Compensated Horner -/
+
+/-- The export `compHorner`, called on an array `a` of `n + 1` floats and a float `x`, returns a
+float `y`.  For finite coefficients and a finite `x` with `|x| ≤ 2^996` and
+`(1 + γ_{2n}) (Σᵢ |aᵢ| w^i + η Σ_{j<n} w^j) ≤ 2^996`, where `w = max(1, |x|)`, `y` is finite and
+lies within `u |p(x)| + γ_{2n}² Σᵢ |aᵢ| |x|^i + (1 + γ_{2n}) 2^-1071 Σ_{j<n} |x|^j` of `p(x)`. -/
+theorem compHorner_master :
+    Verified.Master compiled.module compiled.tables "compHorner" compiled.compHorner.bound
+      (fun _ : Array Float × Float => True)
+      (fun x (y : Float) => (∀ w ∈ x.1, Finite w.toBits) → Finite x.2.toBits →
+        |value x.2.toBits| ≤ 2 ^ 996 →
+        (1 + gamma (2 * degree x.1)) * (wSum x.1 (value x.2.toBits) +
+          eta * ∑ j ∈ Finset.range (degree x.1), max 1 |value x.2.toBits| ^ j) ≤ 2 ^ 996 →
+        Finite y.toBits ∧
+          |value y.toBits - (poly x.1).eval (value x.2.toBits)| ≤
+            unit * |(poly x.1).eval (value x.2.toBits)| +
+              gamma (2 * degree x.1) ^ 2 * absSum x.1 (value x.2.toBits) +
+              (1 + gamma (2 * degree x.1)) * (1 / 2 ^ 1071) *
+                ∑ j ∈ Finset.range (degree x.1), |value x.2.toBits| ^ j) :=
+  .of_trapFree (.ofA compiled.compHorner.trapFree) nofun compHorner_export
+    (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ h => h)
+    fun _ _ _ x ⟨_, _, _, ⟨_, _, hxs⟩, _⟩ _ ha hx hxb hT => by
+      obtain ⟨hs, -⟩ := size_small hxs.values.size_lt_memory32
+      exact compHorner_error x.1 x.2 hs (size_four hxs.values.size_lt_memory32) ha hx hxb hT
+
+#print axioms compHorner_master
 
 end Library.Numerics.Polynomial

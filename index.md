@@ -251,7 +251,7 @@ The integer-order theorems exclude `2 ≤ |x| < 2^302` with `|n| > |x|/2`.  That
 
 ### 6.2. Polynomials and Chebyshev series
 
-[The polynomial family](Library/Numerics/Polynomial/README.md) evaluates polynomials with binary64 coefficients, stored with the coefficient of `xⁱ` at index `i`, and Chebyshev series with weight 1 for `c₀`.  The value, the derivative, and the Chebyshev sum are single values with error bounds of Higham's form that hold when the result is finite, and the interval forms are enclosures.  Each master theorem also states input conditions under which the result is finite or accepted.
+[The polynomial family](Library/Numerics/Polynomial/README.md) evaluates polynomials with binary64 coefficients, stored with the coefficient of `xⁱ` at index `i`, and Chebyshev series with weight 1 for `c₀`.  The value, the derivative, the Chebyshev sum, and the compensated value are single values with error bounds, and the interval forms are enclosures.  Each master theorem also states input conditions under which the result is finite or accepted.
 
 | Entry | Forms | Implementation | Behavior | Theorems, claims, and limits |
 |---|---|---|---|---|
@@ -261,6 +261,7 @@ The integer-order theorems exclude `2 ≤ |x| < 2^302` with `|n| > |x|/2`.  That
 | `hornerDerivI` | WASM MASTER WASMF C | [Polynomials](Library/Numerics/Polynomial/README.md) | The paired recurrence in interval arithmetic: intervals of `p` and `p'` on the interval. | Master theorem: [`hornerDerivI_master`](Library/Numerics/Polynomial/Master.lean): each accepted interval contains `p(x)` or `p'(x)` for every `x` in the interval; a magnitude bound gives acceptance. |
 | `centered` | WASM MASTER WASMF C | [Polynomials](Library/Numerics/Polynomial/README.md) | The centered form `p(c) + p'(X)(X - c)` at the rounded midpoint `c` of `X`. | Master theorem: [`centered_master`](Library/Numerics/Polynomial/Master.lean): an accepted result contains `p(x)` for every `x` in the interval; for ordered ends a magnitude bound gives acceptance.  Narrower than `hornerI` on narrow intervals in the tests, wider on wide ones. |
 | `clenshaw` | WASM MASTER WASMF C | [Polynomials](Library/Numerics/Polynomial/README.md) | Clenshaw's recurrence for `Σₖ cₖ Tₖ(x)`, weight 1 for `c₀`. | Master theorem: [`clenshaw_master`](Library/Numerics/Polynomial/Master.lean): for `\|x\| ≤ 1` and `n ≤ 2^20`, a finite result lies within `(6n² + 3) u Σₖ \|cₖ\| + 2(n + 1) η` of the series; `(n + 1) Σₖ \|cₖ\| ≤ 2^1020` gives a finite result.  [`clenshaw_error_states`](Library/Numerics/Polynomial/ClenshawProof.lean): the bound by the computed states. |
+| `compHorner` | WASM MASTER WASMF C | [Polynomials](Library/Numerics/Polynomial/README.md) | Compensated Horner of Graillat, Langlois, and Louvet: Horner's rule with Dekker's TwoProduct and TwoSum of [the error-free family](Library/Numerics/ErrorFree/README.md), and the correction by Horner's rule on the errors. | Master theorem: [`compHorner_master`](Library/Numerics/Polynomial/Master.lean): for finite inputs below the stated magnitudes, a finite result within `u \|p(x)\| + γ_{2n}² Σᵢ \|aᵢ\| \|x\|ⁱ + (1 + γ_{2n}) 2^-1071 Σ_{j<n} \|x\|ʲ` of `p(x)`.  Not compared with the paper. |
 
 ## 7. Linear algebra
 

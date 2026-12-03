@@ -274,6 +274,7 @@ master_registry [
   Library.Numerics.Polynomial.hornerDerivI_master,
   Library.Numerics.Polynomial.centered_master,
   Library.Numerics.Polynomial.clenshaw_master,
+  Library.Numerics.Polynomial.compHorner_master,
   Library.Numerics.Reductions.Float64.total_master,
   Library.Numerics.Reductions.Float64.select_master,
   Library.Numerics.Reductions.Float64.largest_master,

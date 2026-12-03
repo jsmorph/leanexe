@@ -5,7 +5,9 @@
 
 Calls the exports of build/verified/polynomial.wasm in the Wasmtime host and compares each result with the exact value that Python's fractions compute from the binary64
 inputs: Horner's value and the derivative against the bounds of horner_master and
-hornerDeriv_master, Clenshaw's sum against the bound of clenshaw_master, and the interval forms
+hornerDeriv_master, compensated Horner against the bound of compHorner_master, also on the expanded
+(x - 1)^n and (x - 2)^n near their roots, with the relative errors of Horner's rule and of
+compensated Horner by condition number, Clenshaw's sum against the bound of clenshaw_master, and the interval forms
 against the range of the polynomial on the interval, which the values at the ends and at the real
 critical points give, the critical points isolated by Sturm sequences to a width of 2^-80 relative
 to the interval.  Each bound is checked when the result is finite, and finiteness is checked when
@@ -99,6 +101,20 @@ def horner_bounds(a: list[float], x: float):
         sum((i + 1) * mi * w**i for i, mi in enumerate(m)) +
         ETA * sum((j + 2) * w**j for j in range(n))) < THRESHOLD
     return value, deriv, value_ok, deriv_ok
+
+
+def comp_bound(a: list[float], x: float):
+    """The bound of compHorner_master without its term u |p(x)|, and its conditions."""
+    n = max(len(a) - 1, 0)
+    ax = abs(Fraction(x))
+    w = max(Fraction(1), ax)
+    m = [abs(Fraction(c)) for c in a]
+    g = gamma(2 * n)
+    bound = g * g * sum(mi * ax**i for i, mi in enumerate(m)) + \
+        (1 + g) * Fraction(1, 2**1071) * sum(ax**j for j in range(n))
+    ok = all(finite(c) for c in a) and finite(x) and ax <= 2**996 and \
+        (1 + g) * (sum(mi * w**i for i, mi in enumerate(m)) + ETA * sum(w**j for j in range(n))) <= 2**996
+    return bound, ok
 
 
 def clenshaw_bound(c: list[float]):
@@ -202,7 +218,19 @@ def main():
             xs += [-1.0 + k * 2.0 ** -20 for k in (-1, 1)]
         for x in xs:
             horner_cases.append((a, x, session.call("horner", a, [("f64", bits(x))], "f64"),
-                                 session.call("hornerDeriv", a, [("f64", bits(x))], "list:f64,f64")))
+                                 session.call("hornerDeriv", a, [("f64", bits(x))], "list:f64,f64"),
+                                 session.call("compHorner", a, [("f64", bits(x))], "f64")))
+
+    ill_cases = []
+    ill_rng = random.Random(20091208)
+    for root in (1, 2):
+        for n in (3, 5, 7, 10, 13, 16, 20, 25, 30, 36, 42):
+            a = [math.comb(n, i) * float((-root) ** (n - i)) for i in range(n + 1)]
+            for k in range(2, 53, 2):
+                for sign in (1, -1):
+                    x = root + sign * ill_rng.uniform(0.5, 1) * 2.0 ** -k
+                    ill_cases.append((a, x, session.call("horner", a, [("f64", bits(x))], "f64"),
+                                      session.call("compHorner", a, [("f64", bits(x))], "f64")))
 
     cheb_points = [-1.0, 1.0, 0.0, -0.0, 0.5, -0.75, 1e-310] + [rng.uniform(-1, 1) for _ in range(6)]
     series = [[], [3.0]] + [[0.5 ** k for k in range(n)] for n in (5, 20, 60)]
@@ -234,9 +262,24 @@ def main():
 
     results = session.run()
     failures = []
-    worst = {"value": Fraction(0), "derivative": Fraction(0), "clenshaw": Fraction(0)}
+    worst = {"value": Fraction(0), "derivative": Fraction(0), "clenshaw": Fraction(0),
+             "compensated": Fraction(0)}
 
-    for a, x, hv, hd in horner_cases:
+    def check_comp(a, x, got):
+        bound, ok = comp_bound(a, x)
+        if ok and not finite(got):
+            failures.append(f"compHorner not finite under the condition at {a} {x}")
+        if ok and finite(got):
+            p, _ = horner_exact([Fraction(c) for c in a], Fraction(x))
+            err = abs(Fraction(got) - p)
+            total = U * abs(p) + bound
+            if err > total:
+                failures.append(f"compHorner error {float(err)} above {float(total)} at {a} {x}")
+            elif total > 0:
+                worst["compensated"] = max(worst["compensated"], err / total)
+
+    for a, x, hv, hd, hc in horner_cases:
+        check_comp(a, x, unbits(results[hc][0]))
         y = unbits(results[hv][0])
         yd, dd = (unbits(w) for w in results[hd])
         value_bound, deriv_bound, value_ok, deriv_ok = horner_bounds(a, x)
@@ -290,6 +333,27 @@ def main():
 
     print(f"horner and hornerDeriv: {len(horner_cases)} cases, largest error over bound "
           f"{float(worst['value']):.3g} for the value and {float(worst['derivative']):.3g} for the derivative")
+    conditioned: dict[int, list[tuple[float, float]]] = {}
+    for a, x, kh, kc in ill_cases:
+        yh, yc = unbits(results[kh][0]), unbits(results[kc][0])
+        check_comp(a, x, yc)
+        p, _ = horner_exact([Fraction(c) for c in a], Fraction(x))
+        if p == 0 or not (finite(yh) and finite(yc)):
+            continue
+        cond = sum(abs(Fraction(c)) * abs(Fraction(x)) ** i for i, c in enumerate(a)) / abs(p)
+        decade = min(int(math.floor(math.log10(cond.numerator) - math.log10(cond.denominator))) // 4 * 4, 40)
+        conditioned.setdefault(decade, []).append(
+            (float(min(abs(Fraction(yh) - p) / abs(p), 1)), float(min(abs(Fraction(yc) - p) / abs(p), 1))))
+    print(f"compHorner: {len(horner_cases) + len(ill_cases)} cases, largest error over bound "
+          f"{float(worst['compensated']):.3g}")
+    print("compHorner on (x - 1)^n and (x - 2)^n near the root: median relative error by condition "
+          "number, 1 for an error of at least |p(x)|")
+    for decade in sorted(conditioned):
+        r = conditioned[decade]
+        hm = sorted(e[0] for e in r)[len(r) // 2]
+        cm = sorted(e[1] for e in r)[len(r) // 2]
+        span = f"1e{decade} to 1e{decade + 4}" if decade < 40 else "1e40 and above"
+        print(f"  condition {span}: horner {hm:.3g}, compHorner {cm:.3g} ({len(r)} cases)")
     print(f"clenshaw: {len(cheb_cases)} cases, largest error over bound {float(worst['clenshaw']):.3g}")
     print(f"interval forms: {len(interval_cases)} cases; median width over the range's width")
     for label, width in sorted(ratios):
