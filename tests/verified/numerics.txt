@@ -149,6 +149,7 @@ liblinalg32:Library.Numerics.LinearAlgebra.Binary32.Compiled:Library/Numerics/Li
 libceilsqrt:Library.Numerics.Arithmetic.CeilSqrt.Compiled:Library/Numerics/Arithmetic/CeilSqrt/File.lean
 libbounds:Library.Numerics.Bounds.Compiled:Library/Numerics/Bounds/File.lean
 libinterval:Library.Numerics.Interval.Compiled:Library/Numerics/Interval/File.lean
+polynomial:Library.Numerics.Polynomial.Compiled:Library/Numerics/Polynomial/File.lean
 libminmod:Library.Numerics.Limiters.Minmod.Compiled:Library/Numerics/Limiters/Minmod/File.lean
 libtrees:Library.Trees.WordTree.Compiled:Library/Trees/WordTree/File.lean
 treeSearch:Library.Trees.Search.Compiled:Library/Trees/Search/File.lean

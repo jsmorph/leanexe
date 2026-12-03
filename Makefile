@@ -31,11 +31,11 @@ build: build/tools/leanexe-wasmtime-host build/tools/leanexe-webgpu-host
 
 # The tests of make check, the longest first, since make -j starts them in this order.
 CHECK = clightn references bignum axioms emit file-theorems cases accuracy verified-checks drone gpt module-cases \
-  chunks errorfree floatkeys linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla rv32-isla \
-  running-sum running-sumfp pump wasi-process orderbook native-verified native-aligned-verified native-aligned native-run \
-  native-bytes native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image baremetal-verified \
-  m7-qemu m7-board wasi-checks wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks $(WASI:%=wasi-%) wasi-host \
-  random-histogram random-choice manifest-check bignum-native wgsl ptx gpt32-wasm gpt32-swiftshader \
+  chunks errorfree floatkeys linerating sgp4 regex polynomial conjunction talos script-host slew-edges isla m7-isla \
+  rv32-isla running-sum running-sumfp pump wasi-process orderbook native-verified native-aligned-verified native-aligned \
+  native-run native-bytes native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image \
+  baremetal-verified m7-qemu m7-board wasi-checks wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks $(WASI:%=wasi-%) \
+  wasi-host random-histogram random-choice manifest-check bignum-native wgsl ptx gpt32-wasm gpt32-swiftshader \
   gpt32-llvmpipe gpt32-cuda layout doc-links vkb rocq
 check: build
 	$(MAKE) $(CHECK)
@@ -166,6 +166,12 @@ sgp4:
 # The regular expression specification against Python's re.fullmatch.  Needs uv.
 regex:
 	$(BIN)/regex-python-cases | uv run tests/regex/python_check.py
+
+# The polynomial module's Horner, derivative, Clenshaw, and interval results in Wasmtime against
+# exact rational values, the proved bounds, and the range of each polynomial on each interval.
+# Needs uv and the Wasmtime host.
+polynomial: emit-polynomial
+	uv run tests/polynomial/check.py build/tools/leanexe-wasmtime-host build/verified/polynomial.wasm
 
 # The conjunction program's intervals in native Lean contain the probabilities that mpmath
 # computes at 50 digits.  Needs uv.
@@ -766,7 +772,8 @@ build/tools/leanexe-cuda-host: hosts/cuda-host.c
 
 .PHONY: build check axioms emit $(VERIFIED:%=emit-%) file-theorems $(FILES:%=file-%) case-lines module-case-lines \
   cases $(VERIFIED:%=cases-%) accuracy $(ACCURACY:%=accuracy-%) uscale verified-checks drone gpt module-cases chunks errorfree \
-  floatkeys linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla $(ISLA:%=isla-%) $(M7ISLA:%=m7-isla-%) \
+  floatkeys linerating sgp4 regex polynomial conjunction talos script-host slew-edges isla m7-isla $(ISLA:%=isla-%) \
+  $(M7ISLA:%=m7-isla-%) \
   rv32-isla $(RV32ISLA:%=rv32-isla-%) running-sum running-sumfp pump-build pump wasi-process orderbook native-verified \
   $(VERIFIED:%=native-verified-%) native-aligned-verified \
   native-aligned native-run \

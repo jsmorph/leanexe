@@ -64,6 +64,7 @@ public import Library.Numerics.Limiters.Minmod.Master
 public import Library.Numerics.LinearAlgebra.Binary32.Master
 public import Library.Numerics.LinearAlgebra.Float64.Master
 public import Library.Numerics.MultiPrecision.Master
+public import Library.Numerics.Polynomial.Master
 public import Library.Numerics.Reductions.Float64.Master
 public import Library.Numerics.Reductions.Word.Master
 public import Library.Numerics.Statistics.Mean.Master
@@ -269,6 +270,13 @@ master_registry [
   Library.Numerics.MultiPrecision.sub_master,
   Library.Numerics.MultiPrecision.mul_master,
   Library.Numerics.MultiPrecision.divide_master,
+  Library.Numerics.Polynomial.horner_master,
+  Library.Numerics.Polynomial.hornerDeriv_master,
+  Library.Numerics.Polynomial.hornerI_master,
+  Library.Numerics.Polynomial.hornerDerivI_master,
+  Library.Numerics.Polynomial.centered_master,
+  Library.Numerics.Polynomial.clenshaw_master,
+  Library.Numerics.Polynomial.compHorner_master,
   Library.Numerics.Reductions.Float64.total_master,
   Library.Numerics.Reductions.Float64.select_master,
   Library.Numerics.Reductions.Float64.largest_master,

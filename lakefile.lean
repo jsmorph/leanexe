@@ -312,6 +312,10 @@ lean_exe «verified-cases-bignum3» where
   srcDir := "tests"
   root := `TestSupport.Bignum.ThirdCasesMain
 
+lean_exe «verified-cases-polynomial» where
+  srcDir := "tests"
+  root := `TestSupport.Polynomial.CasesMain
+
 lean_exe «verified-cases-bignum-calc» where
   srcDir := "tests"
   root := `TestSupport.BignumCalc.CasesMain

@@ -1,0 +1,27 @@
+Add a library family for the evaluation of polynomials and Chebyshev series in binary64, candidate NA5,
+for calibration curves, sensor linearization, characteristic polynomials, and Chebyshev ephemeris
+segments.  Build Horner's rule of TAOCP section 4.6.4 for the value p(x) of a polynomial with binary64
+coefficients a0, ..., an at a binary64 x, and the value with its derivative by the paired recurrence;
+the interval value on an interval of the library's interval type, by Horner's rule in the library's
+outward-rounded arithmetic and by the centered form p(c) + p'(X)(X - c) with c a binary64 point of X,
+p(c) evaluated as an interval, and p'(X) by the interval form of the paired recurrence; Clenshaw's
+recurrence for a Chebyshev series sum_k c_k T_k(x), with the weight of the first coefficient stated and
+chosen 1 unless the proofs or the users favor 1/2; and, in a later stage, compensated Horner with the
+library's TwoSum and TwoProduct.
+
+The value, the derivative, the Chebyshev sum, and the compensated value are single values with proved
+error bounds, and the interval forms are enclosures.  State the values against Mathlib: Polynomial.eval
+of the polynomial of the coefficients' values, Polynomial.derivative, and Polynomial.Chebyshev.T.  The
+value's bound is Higham's of section 5.1, gamma_{2n} sum_i |a_i| |x|^i with gamma_k = k u / (1 - k u),
+u = 2^-53, and 2nu < 1, plus the underflow term of binary64 in the form of the repository's Horner
+bounds, under the hypothesis that no step overflows; the derivative's bound has the same form with
+|a_i| weighted by i, compared with Higham's.  The interval results enclose p(x) for every x in the
+interval, and their status follows the interval library's rules for invalid operands and overflow.
+Clenshaw's bound, for |x| <= 1, is K(n) u sum_k |c_k| plus underflow terms with K(n) stated, under the
+hypothesis that no step overflows, and may be derived from a bound by the intermediate values.  The compensated
+value's bound is Graillat, Langlois, and Louvet's, u |p(x)| + gamma_{2n}^2 sum_i |a_i| |x|^i, with the
+underflow terms of binary64 and the conditions of their theorem, from the error-free family's TwoSum
+and Dekker's TwoProduct.  Give
+every hypothesis the weakest form proved, and name each hypothesis that the references do not have.
+Provide the compiled module with its theorems, file theorems, the C form, cases, a check with exact
+rational arithmetic, and a README that compares the widths of the two interval forms from the tests.
