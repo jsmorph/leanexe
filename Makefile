@@ -31,7 +31,7 @@ build: build/tools/leanexe-wasmtime-host build/tools/leanexe-webgpu-host
 
 # The tests of make check, the longest first, since make -j starts them in this order.
 CHECK = clightn references bignum axioms emit file-theorems cases accuracy verified-checks drone gpt module-cases \
-  chunks linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla rv32-isla running-sum \
+  chunks floatkeys linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla rv32-isla running-sum \
   running-sumfp pump wasi-process orderbook native-verified native-aligned-verified native-aligned native-run \
   native-bytes native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image baremetal-verified \
   m7-qemu m7-board wasi-checks wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks $(WASI:%=wasi-%) wasi-host \
@@ -136,6 +136,11 @@ module-cases: emit-euler emit-sums module-case-lines
 # the Wasmtime host.
 chunks: emit-insert
 	uv run tests/modules/chunks.py
+
+# The binary64 key module against a model of IEEE 754-2019's totalOrder written from the standard's
+# text.  Needs uv and the Wasmtime host.
+floatkeys: emit-floatKeys
+	uv run tests/floatkeys/check.py
 
 # The line rating module against its Python mirror, the mirror against the console's tables, the
 # demo's figure, and the console's tests.  Needs uv, Node, and the Wasmtime host.
@@ -754,7 +759,7 @@ build/tools/leanexe-cuda-host: hosts/cuda-host.c
 
 .PHONY: build check axioms emit $(VERIFIED:%=emit-%) file-theorems $(FILES:%=file-%) case-lines module-case-lines \
   cases $(VERIFIED:%=cases-%) accuracy $(ACCURACY:%=accuracy-%) uscale verified-checks drone gpt module-cases chunks \
-  linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla $(ISLA:%=isla-%) $(M7ISLA:%=m7-isla-%) \
+  floatkeys linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla $(ISLA:%=isla-%) $(M7ISLA:%=m7-isla-%) \
   rv32-isla $(RV32ISLA:%=rv32-isla-%) running-sum running-sumfp pump-build pump wasi-process orderbook native-verified \
   $(VERIFIED:%=native-verified-%) native-aligned-verified \
   native-aligned native-run \

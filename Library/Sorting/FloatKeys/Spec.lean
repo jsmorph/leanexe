@@ -12,8 +12,8 @@ function of the program.
 
 A binary64 encoding is a word of 64 bits: the sign bit `S`, the biased exponent `E` of 11 bits, and
 the trailing significand `T` of 52 bits, from the most significant bit, with the format's
-parameters `p = 53`, `emax = 1023`, `emin = 1 - emax = -1022`, and `bias = 1023` (§3.3, Table 3.5,
-and §3.4).  §3.4 infers the value from the fields:
+parameters `p = 53`, `emax = 1023`, `emin = 1 - emax = -1022`, and `bias = 1023` (§3.4 and the
+binary interchange format parameters of §3.6).  §3.4 infers the value from the fields:
 
 > a) If E = 2^w − 1 and T ≠ 0, then r is qNaN or sNaN and v is NaN regardless of S and then d1
 > shall exclusively distinguish between qNaN and sNaN (see 6.2.1).
@@ -26,15 +26,24 @@ and §3.4).  §3.4 infers the value from the fields:
 > implicit leading significand bit of 0.
 > e) If E = 0 and T = 0, then r is (S, emin, 0) and v = (−1)^S × (+0) (signed zero, see 6.3).
 
-`d1` is the first bit of the trailing significand, the quiet bit of §6.2.1, which is 1 in a quiet
-NaN and 0 in a signaling NaN, and the other 51 bits of the trailing significand hold the payload.
+§3.4 a) requires only that `d1`, the first bit of the trailing significand, distinguish a quiet NaN
+from a signaling NaN, and §6.2.1 states the preferred encoding:
+
+> A quiet NaN bit string should be encoded with the first bit (d1) of the trailing significand
+> field T being 1.  A signaling NaN bit string should be encoded with the first bit of the trailing
+> significand field being 0.
+
+The specification follows this encoding, which WebAssembly's canonical NaN and the x86-64 and
+AArch64 processors use, and an implementation with the opposite polarity orders signaling and quiet
+NaNs the other way.  The payload is the other 51 bits of the trailing significand, its `p - 2`
+least significant bits (§6.2.1).
 Every binary64 value is a dyadic rational, so `finiteValue` computes the value of cases c), d), and
 e) in `ℚ`, and `value` adds the infinities of case b) as the bottom and top of
 `WithBot (WithTop ℚ)`, which order the values as the extended reals do.
 
-The quotations of §3.4 and §5.10 in this module were written from the standard's text without a
-copy of the document in the session that wrote them, and [the review](review.md) records their
-check. -/
+The quotations of §3.4, §5.10, and §6.2.1 in this module were written from the standard's text
+without a copy of the document, and [the review](review.md) records their comparison with an
+independent recollection of the text. -/
 
 namespace Library.Sorting.FloatKeys
 
@@ -49,7 +58,8 @@ def biasedExponent (x : UInt64) : Nat := x.toNat / 2 ^ 52 % 2 ^ 11
 /-- The trailing significand `T`, the low 52 bits. -/
 def trailingSignificand (x : UInt64) : Nat := x.toNat % 2 ^ 52
 
-/-- The quiet bit `d1`, the first bit of the trailing significand (§6.2.1). -/
+/-- The quiet bit `d1`, the first bit of the trailing significand, 1 in a quiet NaN and 0 in a
+signaling NaN by the preferred encoding of §6.2.1. -/
 def quietBit (x : UInt64) : Nat := trailingSignificand x / 2 ^ 51
 
 /-- The payload, the trailing significand without the quiet bit, as an integer (§6.2.1). -/
@@ -114,7 +124,9 @@ def exponentOf (x : UInt64) : ℤ :=
 > Neither signaling NaNs nor quiet NaNs signal an exception. For canonical x and y,
 > totalOrder(x, y) and totalOrder(y, x) are both true if x and y are bitwise identical.
 
-Every binary64 encoding is canonical.  The branches follow the clauses in this order:
+The quotation leaves out the clause's preamble, which requires the predicate for each supported
+arithmetic format, and its note on encodings that are not canonical, which binary64 does not have:
+every binary64 encoding is canonical.  The branches follow the clauses in this order:
 
 * Two NaNs, d) 3): signs that differ give the order of i), so the NaN with the sign bit 1 comes
   first.  Two NaNs with the sign bit 0 compare by ii) and then iii): the quiet bit, 0 for signaling

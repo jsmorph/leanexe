@@ -12,10 +12,11 @@ namespace Library.Sorting.FloatKeys
 
 open TestSupport.Host
 
-/-- Encodings of special values: quiet and signaling NaNs of both signs with the payloads 0 and 1,
-the largest payload, and a payload of one high bit; both zeros; both infinities; the least and the
-largest subnormal values and a subnormal with only its highest bit, of both signs; the least normal
-value of both signs; the largest finite value of both signs; and 1, -1, 2, 0.5, and -2. -/
+/-- Encodings of special values: of both signs, quiet NaNs with the payloads 0, 1, and `2^51 - 1`
+and signaling NaNs with the payloads 1, `2^50`, and `2^51 - 1`; both zeros; both infinities; the
+least and the largest subnormal values and a subnormal with only its highest bit, of both signs;
+the least normal value of both signs; the largest finite value of both signs; and 1, -1, 2, 0.5,
+and -2. -/
 def specials : List UInt64 :=
   [0x7FF8000000000000, 0x7FF8000000000001, 0x7FFFFFFFFFFFFFFF, 0x7FF0000000000001,
     0x7FF4000000000000, 0x7FF7FFFFFFFFFFFF, 0xFFF8000000000000, 0xFFF8000000000001,

@@ -7,7 +7,7 @@ The library groups reusable implementations and their proofs by algorithm family
 | Area | Forms | Contents |
 |---|---|---|
 | [Random generators](../index.md#3-pseudorandom-number-generators) | WASM SPEC WASMF C | LCG, Park–Miller, xorshift64, SplitMix64, word-to-float conversion, shared orbit lemmas, random shuffling, selection sampling, and reservoir sampling. |
-| [Sorting](Sorting/README.md) | WASM SPEC WASMF C CALIGN | Insertion sort, straight insertion, Shellsort, quicksort, selection, heapsort, merge sort, and radix sort on arrays of `UInt64`. |
+| [Sorting](Sorting/README.md) | WASM SPEC WASMF C CALIGN | Insertion sort, straight insertion, Shellsort, quicksort, selection, heapsort, merge sort, and radix sort on arrays of `UInt64`, and the sort, selection, binary search, stable argsort, gather, and merge with a tree of losers of binary64 encodings in IEEE 754-2019's `totalOrder`. |
 | [Arrays](Arrays/README.md) | WASM SPEC WASMF C | Counting, first-match search, binary search, ordered removal, bounded filtering, prefix clearing, repetition, and word scaling. |
 | [Lists](Lists/README.md) | WASM WASMF C | Word-list range, sum, reversal, and increment. |
 | [Trees](Trees/README.md) | WASM SPEC WASMF C | Binary tree of words, structural operations, search-tree insertion, tree search and insertion by Algorithm T, and balanced tree insertion by Algorithm A and deletion. |

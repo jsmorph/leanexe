@@ -1,0 +1,61 @@
+Add a library family for sorting binary64 keys and records in Library/Sorting/FloatKeys/, candidate
+CB2 of the library's candidate list: it extends the word sorts, selection, and binary search to
+binary64 keys, which quantiles, hulls, and statistics pipelines need.
+
+1. A word key: a function from the bits of a binary64 value (UInt64) to a word whose unsigned order
+   is IEEE 754-2019's totalOrder (section 5.10).  Work on the bits, so that NaN payloads, the quiet
+   bit, and signed zeros keep their order; a Float form may wrap it.  The inverse of the key, so
+   that sorted keys map back to the values.
+2. Sorting, selection, and binary search of binary64 values in totalOrder, through the key and the
+   library's existing word algorithms: a sort of an array of binary64 values (choose the library
+   sort that suits, and state why), selection of the value of rank k with Library/Sorting/Find, and
+   the binary search of Library/Arrays/BinarySearch on an array sorted in totalOrder.
+3. A stable argsort: for an array of binary64 keys, the permutation of the indices that sorts the
+   keys in totalOrder and keeps keys with the same bits in input order, and a gather that applies a
+   permutation to an array of words, so that records held in parallel arrays sort by key.  Design
+   the algorithm within the dialect (a stable merge sort of indices, or a radix sort that carries
+   the indices) and state the choice and its cost in the README.
+4. k-way merging of sorted runs of words with a tree of losers, TAOCP section 5.4.1: the runs given
+   as one array with their boundaries, the result one sorted array.  The binary64 form merges keys.
+
+The results are exact, and the README states the kind of the results.
+
+- Transcribe totalOrder from IEEE 754-2019 section 5.10 as a predicate on binary64 words,
+  independent of the key: the numeric order of the values for non-NaN operands, -0 before +0, a NaN
+  with negative sign below every non-NaN and a NaN with positive sign above, and among NaNs the
+  order of sign, quiet bit, and payload that the clause states.  Record in the specification's
+  docstring the clause's text that each case follows.
+- The key is a bijection of words, and for all words x and y, key x < key y exactly when
+  totalOrder x y holds and x != y, and key x <= key y exactly when totalOrder x y holds.  On values
+  other than NaN, value x < value y implies key x < key y (the key refines <= of the reals), with
+  -0 before +0.
+- The sort returns the array's elements in nondecreasing totalOrder, a permutation of the input,
+  equal to Lean's List.mergeSort of it with the comparison by totalOrder, as the library's sorts
+  state their results.  Selection returns the element of rank k of that sorted array; binary search
+  returns the position that the existing binary search's theorem gives, under totalOrder.
+- The argsort returns a permutation of 0, ..., n - 1 such that the keys taken in its order are in
+  nondecreasing totalOrder and, for two positions with keys of the same bits, the smaller index
+  comes first.  That permutation is unique, so the specification can name it, as the library's
+  sorts name their results through uniqueness (Library/Sorting/Sorted.lean).
+- The merge returns the sorted permutation of the concatenation of the runs when each run is
+  sorted.
+
+The family follows the library's other families: a specification in Lean against Mathlib, a
+program in the verified compiler's dialect, proofs, a compiled WebAssembly module with its theorems,
+file theorems, the C form through CompCert, cases run through the repository's mechanisms, a README
+with the table of theorems and the references, this file, and review.md with the statement review,
+and entries in the library's indexes.
+
+The cases cover arrays with NaNs of both signs, quiet and signaling, with several payloads, both
+zeros, both infinities, subnormals, the largest finite values, duplicates, already sorted and
+reversed arrays, and random bit patterns.  A check under uv run with a model of totalOrder written
+independently from the standard's text (Python's struct, no other dependency) compares the
+module's key order, sort, selection, and binary search with the model, the argsort's permutation
+and its stability on arrays with many equal keys, and the merge with 1 to 64 runs, empty runs among
+them.
+
+References: IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, IEEE, 2019, DOI
+10.1109/IEEESTD.2019.8766229, section 5.10, "Details of totalOrder predicate".  D. E. Knuth, The Art
+of Computer Programming, Vol. 3: Sorting and Searching, 2nd ed., Addison-Wesley, 1998, section 5.4.1
+(the tree of losers, Algorithm R, pp. 257-258, and Fig. 62, p. 253), and sections 5.2 and 5.2.5 for
+the existing sorts.

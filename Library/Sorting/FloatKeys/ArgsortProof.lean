@@ -1,6 +1,7 @@
 module
 
 public import Library.Sorting.FloatKeys.SortProof
+import all Init.Data.List.Sort.Basic
 
 @[expose] public section
 
@@ -529,6 +530,13 @@ theorem argsorted_isArgsort (xs : Array UInt64) (hn : xs.size < 2 ^ 64) :
   · exact ⟨h.1, fun e => absurd e h.2⟩
   · exact ⟨e ▸ totalOrder_refl _, fun _ => UInt64.lt_of_le_of_ne hab hne⟩
 
+/-- The indices of `argsorted xs` are in the order `ArgLe`. -/
+theorem argsorted_pairwise (xs : Array UInt64) : (argsorted xs).toList.Pairwise (ArgLe xs) := by
+  unfold argsorted
+  rw [List.toList_toArray]
+  exact (List.pairwise_mergeSort (argLe_trans xs) (argLe_total xs) (indices xs)).imp
+    fun h => by simpa using h
+
 /-- The stable argsort's permutation is unique: a list that `IsArgsort` describes is
 `argsorted xs`. -/
 theorem isArgsort_unique (xs : Array UInt64) {p : List UInt64} (h : IsArgsort xs p) :
@@ -608,5 +616,98 @@ theorem gather_argsort (xs : Array UInt64) (hn : xs.size < 2 ^ 64) :
     exact hs.imp fun h => h.1
   · rw [← indices_map xs hn]
     exact hp.map _
+
+/-- `sorted xs` is in nondecreasing `totalOrder` and a permutation of `xs`. -/
+theorem sorted_pairwise_perm (xs : Array UInt64) :
+    (sorted xs).toList.Pairwise totalOrder ∧ (sorted xs).toList.Perm xs.toList := by
+  unfold sorted
+  rw [List.toList_toArray]
+  exact ⟨(List.pairwise_mergeSort totalOrder_trans_decide totalOrder_total_decide _).imp
+    fun h => by simpa using h, List.mergeSort_perm _ _⟩
+
+/-- `mergedTotal xs bounds` is in nondecreasing `totalOrder` and a permutation of the
+concatenation of the runs. -/
+theorem mergedTotal_pairwise_perm (xs bounds : Array UInt64) :
+    (mergedTotal xs bounds).toList.Pairwise totalOrder ∧
+      (mergedTotal xs bounds).toList.Perm (runs xs bounds) := by
+  unfold mergedTotal
+  rw [List.toList_toArray]
+  exact ⟨(List.pairwise_mergeSort totalOrder_trans_decide totalOrder_total_decide _).imp
+    fun h => by simpa using h, List.mergeSort_perm _ _⟩
+
+/-- Records held in two parallel arrays, gathered by the stable argsort of the first, are the
+records sorted by their first fields in `totalOrder`, records with equal first fields in their
+input order, as Lean's stable `List.mergeSort` arranges them. -/
+theorem gathered_argsorted_zip (xs ys : Array UInt64) (h : ys.size = xs.size)
+    (hn : xs.size < 2 ^ 64) :
+    (gathered (argsorted xs) xs).toList.zip (gathered (argsorted xs) ys).toList =
+      (xs.toList.zip ys.toList).mergeSort fun a b => decide (totalOrder a.1 b.1) := by
+  let le : UInt64 × UInt64 → UInt64 × UInt64 → Bool := fun a b => decide (totalOrder a.1 b.1)
+  let l := xs.toList.zip ys.toList
+  let q := (argsorted xs).toList
+  let g : UInt64 → (UInt64 × UInt64) × Nat := fun i => ((xs[i.toNat]!, ys[i.toNat]!), i.toNat)
+  have hlhs : (gathered (argsorted xs) xs).toList.zip (gathered (argsorted xs) ys).toList =
+      (q.map g).map Prod.fst := by
+    unfold gathered
+    rw [Array.toList_map, Array.toList_map, List.zip_map', List.map_map]
+    rfl
+  have hl : l.length = xs.size := by simp [l, h]
+  have hidx : (indices xs).map g = l.zipIdx := by
+    apply List.ext_getElem (by simp [indices, hl])
+    intro i h1 h2
+    simp only [indices, List.length_map, List.length_range] at h1
+    simp only [indices, List.getElem_map, List.getElem_range, List.getElem_zipIdx,
+      Nat.zero_add, g, l, List.getElem_zip, Array.getElem_toList]
+    rw [UInt64.toNat_ofNat_of_lt' (show i < 2 ^ 64 by omega), getElem!_pos xs i h1,
+      getElem!_pos ys i (by omega)]
+  have hperm : (q.map g).Perm l.zipIdx := by
+    rw [← hidx]
+    exact (argsorted_isArgsort xs hn).1.map g
+  have htrans : ∀ a b c : UInt64 × UInt64, le a b = true → le b c = true → le a c = true :=
+    fun a b c => totalOrder_trans_decide a.1 b.1 c.1
+  have htotal : ∀ a b : UInt64 × UInt64, (le a b || le b a) = true :=
+    fun a b => totalOrder_total_decide a.1 b.1
+  have hsorted : (q.map g).Pairwise fun a b => List.zipIdxLE le a b = true := by
+    rw [List.pairwise_map]
+    refine (argsorted_pairwise xs).imp fun {i j} hij => ?_
+    simp only [List.zipIdxLE, g, le]
+    rcases hij with ⟨hb, hne⟩ | ⟨e, hle⟩
+    · have hn' : ¬ totalOrder xs[j.toNat]! xs[i.toNat]! := fun h' => hne (totalOrder_antisymm hb h')
+      simp [hb, hn']
+    · rw [e]
+      simp [totalOrder_refl, UInt64.le_iff_toNat_le.mp hle]
+  have heq : q.map g = l.zipIdx.mergeSort (List.zipIdxLE le) := by
+    refine List.Perm.eq_of_pairwise (le := fun a b => List.zipIdxLE le a b = true)
+      (fun a b ha hb h1 h2 => ?_) hsorted
+      ((List.pairwise_mergeSort (List.zipIdxLE_trans htrans) (List.zipIdxLE_total htotal) _).imp
+        fun h => h)
+      (hperm.trans (List.mergeSort_perm _ _).symm)
+    have ha' := hperm.subset ha
+    have hb' := (List.mergeSort_perm _ _).subset hb
+    obtain ⟨ra, ia⟩ := a
+    obtain ⟨rb, ib⟩ := b
+    obtain ⟨hia, hra⟩ := List.mem_zipIdx' ha'
+    obtain ⟨hib, hrb⟩ := List.mem_zipIdx' hb'
+    simp only [List.zipIdxLE] at h1 h2
+    have hab : ia = ib := by
+      by_cases e1 : le ra rb = true <;> by_cases e2 : le rb ra = true <;>
+        simp only [e1, e2, ite_true, ite_false, Bool.false_eq_true, decide_eq_true_eq] at h1 h2
+      omega
+    subst hab
+    rw [hra, hrb]
+  rw [hlhs, heq, List.mergeSort_zipIdx]
+
+/-- The program's form of `gathered_argsorted_zip`: the arrays that `gather` returns for the
+argsort of the keys sort the records stably by key. -/
+theorem gather_argsort_zip (xs ys : Array UInt64) (h : ys.size = xs.size) (hn : xs.size < 2 ^ 64) :
+    (gather (argsortF64 xs) xs).toList.zip (gather (argsortF64 xs) ys).toList =
+      (xs.toList.zip ys.toList).mergeSort fun a b => decide (totalOrder a.1 b.1) := by
+  have hsize : (argsorted xs).size = xs.size := by
+    unfold argsorted
+    rw [List.size_toArray, List.length_mergeSort]
+    simp [indices]
+  rw [argsortF64_eq xs hn, gather_eq _ _ (by rw [hsize]; exact hn),
+    gather_eq _ _ (by rw [hsize]; exact hn)]
+  exact gathered_argsorted_zip xs ys h hn
 
 end Library.Sorting.FloatKeys
