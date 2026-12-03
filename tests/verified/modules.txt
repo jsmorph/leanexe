@@ -150,6 +150,7 @@ Library.Numerics.LinearAlgebra.Binary32.Compiled:Library.Numerics.LinearAlgebra.
 Library.Numerics.Arithmetic.CeilSqrt.Compiled:Library.Numerics.Arithmetic.CeilSqrt.compiled.module:libceilsqrt
 Library.Numerics.Bounds.Compiled:Library.Numerics.Bounds.compiled.module:libbounds
 Library.Numerics.Interval.Compiled:Library.Numerics.Interval.compiled.module:libinterval
+Library.Numerics.Interval.Elementary.Compiled:Library.Numerics.Interval.Elementary.compiled.module:libelementary
 Library.Numerics.Polynomial.Compiled:Library.Numerics.Polynomial.compiled.module:polynomial
 Library.Numerics.Limiters.Minmod.Compiled:Library.Numerics.Limiters.Minmod.compiled.module:libminmod
 Library.Trees.WordTree.Compiled:Library.Trees.WordTree.compiled.module:libtrees

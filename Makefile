@@ -36,7 +36,7 @@ CHECK = clightn references bignum axioms emit file-theorems cases accuracy float
   native-aligned native-run native-bytes native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare \
   bignum-calc-image baremetal-verified m7-qemu m7-board wasi-checks wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks \
   $(WASI:%=wasi-%) wasi-host random-histogram random-choice manifest-check bignum-native wgsl ptx gpt32-wasm \
-  gpt32-swiftshader gpt32-llvmpipe gpt32-cuda layout doc-links vkb rocq
+  gpt32-swiftshader gpt32-llvmpipe gpt32-cuda layout doc-links vkb rocq elementary
 check: build
 	$(MAKE) $(CHECK)
 
@@ -573,6 +573,12 @@ gate:
 passivesafety:
 	$(BIN)/verified-cases-passivesafety --bits >build/passivesafety-cases.txt
 	uv run tests/passivesafety/reference.py build/passivesafety-cases.txt
+# The interval elementary functions of the module libelementary in Wasmtime against the exact
+# ranges over their operands that mpmath computes at 60 digits, with the widths of the results.
+# Needs uv and the Wasmtime host.
+elementary: emit-libelementary
+	$(BIN)/verified-cases-elementary >build/elementary-cases.txt
+	uv run tests/elementary/oracle.py <build/elementary-cases.txt
 frames:
 	uv run tests/frames/oracle.py inputs >build/frames-inputs.txt
 	$(BIN)/verified-cases-frames --serve <build/frames-inputs.txt >build/frames-results.txt
@@ -788,6 +794,7 @@ build/tools/leanexe-cuda-host: hosts/cuda-host.c
   wasi-checks wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks $(WASI:%=wasi-%) wasi-host random-histogram \
   random-choice manifest-check bignum bignum-native wgsl ptx ptx-nearest gpt32-wasm gpt32-swiftshader gpt32-llvmpipe \
   gpt32-cuda layout doc-links vkb orbit attitude attitude-q gate-assignment gate-distribution gate passivesafety frames \
+  elementary \
   conjunction-benchmark conjunction-cara conjunction-accuracy conjunction-sweep drone-oracle rcv-native rcv-maine-native \
   a64-encode m7-encode rv32-encode delim-mirror m7-image m7 req usart3 m7-cosim a64-cosim rv32-cosim rv32-gen rv32-windows rv32-bounds rv32-pump rv32-pumpwin a64-fpvectors a64-fpexhaust \
   rocq clightn references $(SHA3:%=sha3-vectors-%) m7-board-dwt m7-board-diag m7-board-cosim-image \

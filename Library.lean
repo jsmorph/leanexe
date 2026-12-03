@@ -288,6 +288,7 @@ public import Library.Numerics.LinearAlgebra.Binary32.Compiled
 public import Library.Numerics.Arithmetic.CeilSqrt.Compiled
 public import Library.Numerics.Bounds.Compiled
 public import Library.Numerics.Interval.Compiled
+public import Library.Numerics.Interval.Elementary.Compiled
 public import Library.Numerics.Polynomial.Compiled
 public import Library.Numerics.Limiters.Minmod.Compiled
 public import Library.Trees.WordTree.Compiled
@@ -306,6 +307,15 @@ public import Library.Numerics.Arithmetic.CeilSqrt.Proof
 public import Library.Numerics.Bounds.Proof
 public import Library.Numerics.Interval.Proof
 public import Library.Numerics.Interval.Enclose
+public import Library.Numerics.Interval.Elementary.SetProof
+public import Library.Numerics.Interval.Elementary.ExpLogProof
+public import Library.Numerics.Interval.Elementary.InverseTrigProof
+public import Library.Numerics.Interval.Elementary.HyperbolicProof
+public import Library.Numerics.Interval.Elementary.ErfProof
+public import Library.Numerics.Interval.Elementary.PowerProof
+public import Library.Numerics.Interval.Elementary.TanProof
+public import Library.Numerics.Interval.Elementary.Atan2Proof
+public import Library.Numerics.Interval.Elementary.HypotProof
 public import Library.Masters
 public import Library.Numerics.Fourier.RoundTrip
 public import Library.Numerics.Limiters.Minmod.Proof

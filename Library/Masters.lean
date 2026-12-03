@@ -66,6 +66,7 @@ public import Library.Numerics.Float64.Tgamma.Master
 public import Library.Numerics.Float64.Trig.Master
 public import Library.Numerics.Fourier.Master
 public import Library.Numerics.Interval.Master
+public import Library.Numerics.Interval.Elementary.Master
 public import Library.Numerics.Limiters.Minmod.Master
 public import Library.Numerics.LinearAlgebra.Binary32.Master
 public import Library.Numerics.LinearAlgebra.Float64.Master
@@ -279,6 +280,32 @@ master_registry [
   Library.Numerics.Interval.outward2_master,
   Library.Numerics.Interval.increasing_master,
   Library.Numerics.Interval.decreasing_master,
+  Library.Numerics.Interval.Elementary.hull_master,
+  Library.Numerics.Interval.Elementary.intersection_master,
+  Library.Numerics.Interval.Elementary.meet_master,
+  Library.Numerics.Interval.Elementary.expI_master,
+  Library.Numerics.Interval.Elementary.expm1I_master,
+  Library.Numerics.Interval.Elementary.exp2I_master,
+  Library.Numerics.Interval.Elementary.exp10I_master,
+  Library.Numerics.Interval.Elementary.log1pI_master,
+  Library.Numerics.Interval.Elementary.log2I_master,
+  Library.Numerics.Interval.Elementary.log10I_master,
+  Library.Numerics.Interval.Elementary.atanI_master,
+  Library.Numerics.Interval.Elementary.asinI_master,
+  Library.Numerics.Interval.Elementary.acosI_master,
+  Library.Numerics.Interval.Elementary.sinhI_master,
+  Library.Numerics.Interval.Elementary.coshI_master,
+  Library.Numerics.Interval.Elementary.tanhI_master,
+  Library.Numerics.Interval.Elementary.erfI_master,
+  Library.Numerics.Interval.Elementary.erfcI_master,
+  Library.Numerics.Interval.Elementary.tanI_master,
+  Library.Numerics.Interval.Elementary.pownI_master,
+  Library.Numerics.Interval.Elementary.powI_master,
+  Library.Numerics.Interval.Elementary.atan2I_master,
+  Library.Numerics.Interval.Elementary.hypotI_master,
+  Library.Numerics.Interval.Elementary.hypotCore_master,
+  Library.Numerics.Interval.Elementary.outward3_master,
+  Library.Numerics.Interval.Elementary.increasing4_master,
   Library.Numerics.Limiters.Minmod.minmod_master,
   Library.Numerics.LinearAlgebra.Binary32.scale32_master,
   Library.Numerics.LinearAlgebra.Binary32.axpyArray32_master,

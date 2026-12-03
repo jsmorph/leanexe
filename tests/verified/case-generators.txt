@@ -1,6 +1,7 @@
 arraytrees:verified-cases-arraytrees
 buffertrees:verified-cases-buffertrees
 attitude:verified-cases-attitude
+libelementary:verified-cases-elementary
 qmethod:verified-cases-qmethod
 screening:verified-cases-screening
 chisquare:verified-cases-chisquare
