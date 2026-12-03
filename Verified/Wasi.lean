@@ -25,5 +25,6 @@ public import Verified.Wasi.ResourceCoverage
 public import Verified.Wasi.ResourceNativePrefix
 public import Verified.Wasi.ResourcePrefixCoverage
 public import Verified.Wasi.ReturnCommand
+public import Verified.Wasi.ForeignBridge
 
 @[expose] public section

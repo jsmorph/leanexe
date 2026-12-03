@@ -141,12 +141,13 @@ def handlesMarked (marks : List Bool) : List Param → List Nat → Bool
 
 /-- Whether a `sys` command of `call` in `form` with the word arguments `args`, `inputs` input
 variables, and `buffers` buffer variables passes the check outside a bracket.  The call is one of
-the generated descriptions of `Call.table`, and so is its reporter when the form is `reported`, so
-that the call's `.handle` positions are the descriptor parameters of the witx whatever source
-produced the command. -/
+the generated descriptions of `Call.table` or a call of a C function (`Call.described`), and its
+reporter is one of the generated descriptions when the form is `reported`, so that the call's
+`.handle` positions are the descriptor parameters of the witx whatever source produced the
+command. -/
 def sysMarked (marks : List Bool) (call : Call) (form : SysForm) (args : List Nat)
     (inputs buffers : Nat) : Bool :=
-  Call.table.contains call && (form != .reported || Call.table.contains call.reporterCall) &&
+  call.described && (form != .reported || Call.table.contains call.reporterCall) &&
     !bracketCallNames.contains call.name && !bracketCallNames.contains call.reporterCall.name &&
     handlesMarked marks call.params args && inputs == call.inputCount &&
     buffers == call.bufferCount

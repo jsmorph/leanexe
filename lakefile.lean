@@ -64,6 +64,21 @@ lean_exe «running-sum-native» where
   root := `Demos.RunningSum.Native
   moreLinkObjs := #[`@/runningSumRead]
 
+-- The glue of the native executable of the programs that call C functions (tests/foreign/run.sh).
+target foreignGlue pkg : System.FilePath := do
+  let source ← inputTextFile (pkg.dir / "tests" / "foreign" / "native_glue.c")
+  buildO (pkg.buildDir / "native" / "foreign-glue.o") source
+    #["-I", (← getLeanIncludeDir).toString, "-I", (pkg.dir / "hosts" / "foreign").toString]
+    #["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror"] "cc" getLeanTrace
+
+-- The native executable of the programs that call C functions (tests/foreign/run.sh); not a
+-- default target.
+lean_exe «foreign-native» where
+  srcDir := "tests"
+  root := `TestSupport.Foreign.Native
+  moreLinkObjs := #[`@/foreignGlue]
+  moreLinkArgs := #["-ldl"]
+
 lean_exe «running-sumfp-native» where
   root := `Demos.RunningSumFp.Native
   moreLinkObjs := #[`@/runningSumRead]

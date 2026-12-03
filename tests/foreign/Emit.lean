@@ -1,50 +1,41 @@
-import Verified.Examples.Foreign
+import Verified.Examples.WasiForeign
 
 /-!
-The files of the foreign-call example, and its cases in Talos.  `lake env lean --run
-tests/foreign/Emit.lean CASES DIR` writes into `DIR` the C text of the translation of
-`compiled.module` (`program.c`), its bridge (`bridge.c`), and the bridge of a binding whose
-result type disagrees with the declaration of `toupper` in `ctype.h` (`bad-bridge.c`), which a C
-compiler must reject.  It then runs the export `classify` in Talos, with `upperModel` as the
-import, on the argument of each line of `CASES`, and fails unless the run returns the line's
-result or, for `trap`, traps.
+The files of the test of `Verified/Examples/WasiForeign.lean`.  `lake env lean --run
+tests/foreign/Emit.lean CASES DIR` writes into `DIR` the bridge of the example's C functions
+(`bridge.c`), the bridge of a binding of `toupper` whose result type is `long`, which disagrees
+with `ctype.h` (`bad-bridge.c`), and for each line `INPUT EXPECTED` of `CASES`, the standard input
+of `main`, the bytes of the hexadecimal `INPUT` (`main-K.in`), and its expected output, the text
+`EXPECTED` (`main-K.expected`).
 -/
 
-open Verified.Examples.Foreign Verified.Foreign Wasm
+open Verified.Examples.WasiForeign Verified.Wasi
 
-def fuel : Nat := 100000
+def hexDigit (c : Char) : Except String Nat :=
+  if '0' ≤ c && c ≤ '9' then pure (c.toNat - '0'.toNat)
+  else if 'a' ≤ c && c ≤ 'f' then pure (c.toNat - 'a'.toNat + 10)
+  else throw s!"not a hexadecimal digit: {c}"
 
-/-- The outcome of `classify` on the word `arg` in Talos: the result word, or `trap`. -/
-def talos (arg : UInt64) : Except String String := do
-  let some entry := compiled.module.exports.find? (·.name == "classify")
-    | throw "the module exports no classify"
-  match run fuel compiled.module entry.funcIdx compiled.module.initialStore [.i64 arg]
-      { funcs := [upperModel] } with
-  | .Success [.i64 result] _ => pure (toString result)
-  | .Trap _ _ => pure "trap"
-  | _ => throw s!"classify {arg}: the run neither returned one word nor trapped"
-
-def checkCase (line : String) : Except String Unit := do
-  match line.splitOn " " with
-  | [arg, expected] =>
-    let some word := arg.toNat? | throw s!"not a decimal word: {arg}"
-    let actual ← talos (UInt64.ofNat word)
-    unless actual == expected do
-      throw s!"classify {arg}: Talos gives {actual}, the case expects {expected}"
-  | _ => throw s!"malformed case: {line}"
+def hexBytes : List Char → Except String (List UInt8)
+  | [] => pure []
+  | high :: low :: rest => do
+    pure ((16 * (← hexDigit high) + (← hexDigit low)).toUInt8 :: (← hexBytes rest))
+  | _ => throw "an odd number of hexadecimal digits"
 
 def main : List String → IO Unit
   | [cases, dir] => do
     let dir : System.FilePath := dir
     IO.FS.createDirAll dir
-    let t ← IO.ofExcept compiled.translation
-    IO.FS.writeFile (dir / "program.c") (← IO.ofExcept (programText t compiled.bindings))
-    IO.FS.writeFile (dir / "bridge.c") (← IO.ofExcept (bridgeText compiled.bindings))
+    IO.FS.writeFile (dir / "bridge.c") (← IO.ofExcept (bridgeText functions))
     IO.FS.writeFile (dir / "bad-bridge.c")
-      (← IO.ofExcept (bridgeText [{ upper.binding with result := .long }]))
+      (← IO.ofExcept (bridgeText [{ toupperC with result := .word .long }]))
     let lines := (← IO.FS.lines cases).toList.filter fun line =>
       !line.isEmpty && !line.startsWith "#"
-    for line in lines do
-      IO.ofExcept (checkCase line)
-    IO.println s!"talos: {lines.length} cases"
+    for (line, k) in lines.zipIdx do
+      match line.splitOn " " with
+      | [input, expected] =>
+        let bytes ← IO.ofExcept (hexBytes (if input == "-" then [] else input.toList))
+        IO.FS.writeBinFile (dir / s!"main-{k}.in") ⟨bytes.toArray⟩
+        IO.FS.writeFile (dir / s!"main-{k}.expected") expected
+      | _ => throw (IO.userError s!"malformed case: {line}")
   | _ => throw (IO.userError "usage: Emit.lean CASES DIR")

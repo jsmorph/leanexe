@@ -429,10 +429,10 @@ $(WASI:%=wasi-%): wasi-%:
 wasi-host: wasi-bytes
 	tests/wasi/host.sh
 
-# The program of Verified/Examples/Foreign.lean, which calls the C library's toupper, on the cases
-# of tests/foreign/cases.txt in Talos, as a native executable, and under the Wasmtime host, and the
-# rejection of a bridge whose binding disagrees with ctype.h.  Needs a C compiler and the Wasmtime
-# host.
+# The programs of Verified/Examples/WasiForeign.lean, which call the C library's toupper, strnlen,
+# and memset, on the cases of tests/foreign as the native executable foreign-native and under the
+# Wasmtime host, and the rejection of a bridge whose binding disagrees with ctype.h.  Need a C
+# compiler and the Wasmtime host.
 foreign:
 	tests/foreign/run.sh
 

@@ -444,7 +444,8 @@ theorem Command.isOpen_handles (pureFuns : Funs pureSigs) (effectFuns : EffectFu
       handleArgs_sysArgs hEnv Call.pathOpen.params args [env.get path] [] hMarked
     refine And.intro (fun rejected => ⟨Call.pathOpen.reject _, 0, rfl, fun _ => rfl,
       fun zero => absurd zero rejected⟩) (fun _ => And.intro ?_ fun errno outputs fits => ?_)
-    · exact callAllowed_of_handles pathOpen_table (by decide) (by decide) handles
+    · exact callAllowed_of_handles (Call.described_of_table pathOpen_table) (by decide) (by decide)
+        handles
     · show ∃ errno' word, _ ∧
         (errno' ≠ 0 → callStack stack Call.pathOpen (.returned errno outputs) = stack) ∧
         (errno' = 0 → _ ∧ callStack stack Call.pathOpen (.returned errno outputs) = _)
@@ -494,7 +495,7 @@ theorem Command.isClose_handles (pureFuns : Funs pureSigs) (effectFuns : EffectF
     rw [held]
     refine And.intro (fun rejected => absurd accepted rejected)
       (fun _ => And.intro ?_ fun _ _ _ => ?_)
-    · exact callAllowed_close_top fdClose_table rfl
+    · exact callAllowed_close_top (Call.described_of_table fdClose_table) rfl
     · rw [callStack_close rfl]
       rfl
 
@@ -702,7 +703,8 @@ theorem Command.handles (pureFuns : Funs pureSigs) (effectFuns : EffectFuns effe
     | reported =>
       have reporterTable : Call.table.contains operation.reporterCall = true := by
         simpa using reporterMember
-      refine Action.Handles.sys_other reporterTable reporterClose reporterRenumber reporterOpen
+      refine Action.Handles.sys_other (Call.described_of_table reporterTable) reporterClose
+        reporterRenumber reporterOpen
         (by simp [handleArgs_nil]) fun sizes => ?_
       split
       · rfl

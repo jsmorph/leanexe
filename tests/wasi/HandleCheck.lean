@@ -10,11 +10,13 @@ a bracket nested in the body of another, whose inner open takes the outer handle
 `fd_read` and a `poll_oneoff` whose handle argument, the descriptor of the iovec call and the handle
 field of the read subscription, is a marked variable, and refuses both with an unmarked one.  It
 refuses `fd_renumber`, hand-written descriptions of `fd_write`, `fd_close`, and `poll_oneoff` that
-declare a descriptor a word, and brackets without the close, with the close of the directory, with a
+declare a descriptor a word, a call in the module `libc` named `fd_close` or with a `.word32`
+parameter, and brackets without the close, with the close of the directory, with a
 copied handle, with the handle used after the close, with the branches swapped, with a close inside
 the body, with the failed descriptor used in the error continuation, and with a last command that
 returns the body's result without the close's errno, pairs it with 0 or with the handle's word, or
-swaps the pair's components.  It accepts a bracket whose body returns bytes, whose pairs are `pair`,
+swaps the pair's components.  It accepts a call of a C function, which takes no descriptor
+(`Call.foreign`), and a bracket whose body returns bytes, whose pairs are `pair`,
 and `verified_compile_wasi` compiles a program with such a bracket and a program that opens a file
 under the preopened directory after `args`, and refuses one whose body returns `Unit`.  The theorems
 of the check, of `withOpen`'s reflection and its runs, of the compiled program, and of the trace
@@ -198,6 +200,37 @@ def fakePoll : Call :=
 example : (Command.bind (Command.ret (Expr.word 1))
     (Command.sys fakePoll .poll [.here] [] []) :
     Command [] [] [] (.value SysForm.poll.ty)).handleCheck [] .plain [] = false := by
+  decide +kernel
+
+/-- A call of a C function: a word and a result word, in the module `libc`. -/
+def foreignWord : Call :=
+  { name := "toupper", params := [.word64, .result64], «module» := "libc" }
+
+/-- F1: `foreignWord` with the word 1, which the check accepts, since a C function takes no
+descriptor. -/
+example : (Command.bind (Command.ret (Expr.word 1))
+    (Command.sys foreignWord (.flat 1 false) [.here] [] []) :
+    Command [] [] [] (.value (SysForm.flat 1 false).ty)).handleCheck [] .plain [] = true := by
+  decide +kernel
+
+/-- A description in the module `libc` named `fd_close`. -/
+def foreignClose : Call := { name := "fd_close", params := [.word64], «module» := "libc" }
+
+/-- F2: `foreignClose` with the word 1, refused, since a C function may not have the name of a
+call that opens, closes, or renumbers descriptors. -/
+example : (Command.bind (Command.ret (Expr.word 1))
+    (Command.sys foreignClose (.flat 0 false) [.here] [] []) :
+    Command [] [] [] (.value (SysForm.flat 0 false).ty)).handleCheck [] .plain [] = false := by
+  decide +kernel
+
+/-- A description in the module `libc` whose parameter is `.word32`, a kind that a C call does
+not have. -/
+def foreignWord32 : Call := { name := "f", params := [.word32, .result64], «module» := "libc" }
+
+/-- F3: `foreignWord32` with the word 1, refused. -/
+example : (Command.bind (Command.ret (Expr.word 1))
+    (Command.sys foreignWord32 (.flat 1 false) [.here] [] []) :
+    Command [] [] [] (.value (SysForm.flat 1 false).ty)).handleCheck [] .plain [] = false := by
   decide +kernel
 
 /-- W3: a bracket without the close. -/

@@ -20,6 +20,16 @@ the other flat calls, whose results are the structures below or a record's field
 
 namespace LeanExe.Wasi
 
+/-- The calls whose `.handle` positions the handle discipline knows: the descriptions of
+`Call.table`, which `tools/wasi-calls.py` generates from the witx, so that their `.handle`
+positions are the descriptor parameters of the witx, and the calls of C functions, which have
+none. -/
+def Call.described (call : Call) : Bool := Call.table.contains call || call.foreign
+
+theorem Call.described_of_table {call : Call} (member : Call.table.contains call = true) :
+    call.described = true := by
+  simp only [Call.described, member, Bool.true_or]
+
 structure ClockResult where
   errno : UInt64
   time : UInt64

@@ -65,12 +65,14 @@ inductive Param where
   | subscriptions (records : List (List Field))
   deriving Repr, DecidableEq
 
-/-- A flat function: its import name, its parameters, and the name of the call whose result words
-give the sizes of its `reported` regions. -/
+/-- A flat function: its import name, its parameters, the name of the call whose result words
+give the sizes of its `reported` regions, and the module of its import, `wasi_snapshot_preview1`
+for a function of WASI and the bridge's module for a C function. -/
 structure Call where
   name : String
   params : List Param
   reporter : Option String := none
+  «module» : String := "wasi_snapshot_preview1"
   deriving Repr, DecidableEq
 
 /-- An argument of a call: a word for `word32`, `word64`, `enum32`, `flags32`, `flags64`, and
@@ -270,7 +272,21 @@ def replyFitsOf : List Param → List Arg → List Bytes → Bool
       replyFitsOf params (args.drop (argFields records).length) outputs
   | _ :: _, _, [] => false
 
+/-- The parameters of a call of a C function through its bridge: words, inputs that the function
+reads, outputs that it fills, and result words. -/
+def Param.foreignKind : Param → Bool
+  | .word64 | .input | .output | .result64 => true
+  | _ => false
+
 namespace Call
+
+/-- A call of a C function through its bridge: its module is not `wasi_snapshot_preview1`, it has
+no reporter, its parameters are those of `Param.foreignKind`, so it takes no descriptor, and its
+name is none of the names of the calls that open, close, and renumber descriptors. -/
+def foreign (call : Call) : Bool :=
+  call.module != "wasi_snapshot_preview1" && call.reporter.isNone &&
+    call.params.all Param.foreignKind &&
+    !["path_open", "fd_close", "fd_renumber"].contains call.name
 
 /-- The errno that rejects `args` before the call, or 0 when the call runs. -/
 def reject (call : Call) (args : List Arg) : UInt64 := rejectArgs call.params args

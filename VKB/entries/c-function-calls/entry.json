@@ -1,0 +1,28 @@
+{
+  "id": "c-function-calls",
+  "goals": [
+    "outcome = .returned (spec c) ∧ final = world from Exec host (action c) world trace outcome final, where action calls Verified.Wasi.foreign",
+    "Exec host (Verified.Wasi.foreign call words inputs) world trace outcome final",
+    "a contract of a C function as a property of LeanExe.Wasi.Host.sys"
+  ],
+  "modules": [
+    "Verified.Examples.WasiForeign"
+  ],
+  "declarations": [
+    "Verified.Wasi.foreign",
+    "Verified.Wasi.foreignFill",
+    "Verified.Wasi.CFunction",
+    "LeanExe.Wasi.Call.foreign",
+    "LeanExe.Wasi.Exec.unbind",
+    "LeanExe.Wasi.Continue",
+    "LeanExe.Wasi.sysReply",
+    "Verified.Wasi.resultWords",
+    "Verified.Wasi.sysContract",
+    "LeanExe.Wasi.Host.TotalFor.satisfiableWith"
+  ],
+  "examples": [
+    "Verified.Examples.WasiForeign.classify_exec",
+    "Verified.Examples.WasiForeign.ToupperContract",
+    "Verified.Examples.WasiForeign.callable.classify.implements"
+  ]
+}

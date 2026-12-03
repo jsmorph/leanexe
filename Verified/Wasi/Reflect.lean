@@ -4,6 +4,7 @@ public import Verified.Wasi.ReflectDefinitions
 public import Verified.Wasi.EffectAnalysis
 public import Verified.Wasi.ReflectSysCalls
 public import Verified.Wasi.ReflectBracket
+public import Verified.Wasi.Foreign
 
 @[expose] public section
 
@@ -119,6 +120,8 @@ partial def reflect (context : Ctx) (expression : Lean.Expr) : MetaM Reflection 
     return ← fromEquation context result expression source equation
   if let some operation := sysOperation? function then
     return ← reflectSys operation expression
+  if function == ``Verified.Wasi.foreign || function == ``Verified.Wasi.foreignFill then
+    return ← reflectForeign (function == ``Verified.Wasi.foreignFill) expression
   match function, args with
   | ``cond, #[_, condition, yes, no] =>
     return ← reflectBranch condition yes no none expression
@@ -192,6 +195,79 @@ where
     let equation ← mkAppM operation.equation
       (#[context.pure.funs, context.funs, context.pure.env] ++ places.toArray ++ nativeArgs ++
         proofs.toArray)
+    let nativeType ← actionResultType (← inferType original)
+    fromEquation context (← resultShapeOf nativeType) original source equation
+
+  /-- A call of a C function, `foreign call words inputs` or `foreignFill call buffer words
+  inputs`, as one `sys` command of the flat form, which `foreign_eq` or `foreignFill_eq` relates to
+  it.  The words and the inputs are list literals, and an operand that is not a variable is bound
+  to one first. -/
+  reflectForeign (fill : Bool) (original : Lean.Expr) : MetaM Reflection := do
+    let nativeArgs := original.getAppArgs
+    let arity := if fill then 4 else 3
+    unless nativeArgs.size == arity do
+      throwError "verified_compile_wasi: {original.getAppFn} requires all {arity} arguments"
+    let call := nativeArgs[0]!
+    let some (wordType, words) := nativeArgs[arity - 2]!.listLit?
+      | throwError "verified_compile_wasi: the words of a C call must be a list literal"
+    let some (inputType, inputs) := nativeArgs[arity - 1]!.listLit?
+      | throwError "verified_compile_wasi: the inputs of a C call must be a list literal"
+    let buffers := if fill then [nativeArgs[1]!] else []
+    let operands := (buffers.map (0, ·)) ++ (words.map (1, ·)) ++ (inputs.map (2, ·))
+    let reflected ← operands.mapM fun (_, operand) => pureOperand context operand
+    let rebuild := fun (group index : Nat) (replacement : Lean.Expr) =>
+      match group with
+      | 0 => mkAppN original.getAppFn (nativeArgs.set! 1 replacement)
+      | 1 => mkAppN original.getAppFn
+          (nativeArgs.set! (arity - 2) (listExpr wordType (words.set index replacement)))
+      | _ => mkAppN original.getAppFn
+          (nativeArgs.set! (arity - 1) (listExpr inputType (inputs.set index replacement)))
+    let groupStart := fun (group : Nat) => if group == 0 then 0
+      else if group == 1 then buffers.length else buffers.length + words.length
+    for ((group, operand), (reflection, position)) in operands.zip (reflected.zipIdx) do
+      unless reflection.src.isAppOf ``Expr.var do
+        let body := rebuild group (position - groupStart group) (.bvar 0)
+        return ← reflectBind (← mkAppM ``Action.pure #[operand])
+          (Lean.mkLambda `x .default (← inferType operand) body) original (whole := true)
+    let places := reflected.map fun argument => argument.src.getAppArgs.back!
+    let proofs ← reflected.mapM (userProof context.pure)
+    let bufferPlaces := places.take buffers.length
+    let wordPlaces := (places.drop buffers.length).take words.length
+    let inputPlaces := places.drop (buffers.length + words.length)
+    let wordProofs := (proofs.drop buffers.length).take words.length
+    let inputProofs := proofs.drop (buffers.length + words.length)
+    let mapProof := fun (type : Ty) (valueType : Lean.Expr)
+        (places values proofs : List Lean.Expr) => do
+        let varType := mkApp2 (mkConst ``Var) context.pure.ctx (tyExpr type)
+        let mut placesExpr := listExpr varType []
+        let mut valuesExpr := listExpr valueType []
+        let mut proof ← mkAppM ``map_get_nil #[context.pure.env, tyExpr type]
+        for (place, value, h) in (places.zip (values.zip proofs)).reverse do
+          proof ← mkAppM ``map_get_cons
+            #[context.pure.env, place, placesExpr, value, valuesExpr, h, proof]
+          placesExpr := mkApp3 (mkConst ``List.cons [.zero]) varType place placesExpr
+          valuesExpr := mkApp3 (mkConst ``List.cons [.zero]) valueType value valuesExpr
+        return proof
+    let hWords ← mapProof .word wordType wordPlaces words wordProofs
+    let hInputs ← mapProof .bytes inputType inputPlaces inputs inputProofs
+    let wordVar := mkApp2 (mkConst ``Var) context.pure.ctx (tyExpr .word)
+    let bytesVar := mkApp2 (mkConst ``Var) context.pure.ctx (tyExpr .bytes)
+    let form := if fill then flatForm 0 true else flatForm 1 false
+    let source ← mkAppOptM ``Command.sys
+      #[some context.pure.sigs, some context.sigs, some context.pure.ctx, some call, some form,
+        some (listExpr wordVar wordPlaces), some (listExpr bytesVar inputPlaces),
+        some (listExpr bytesVar bufferPlaces)]
+    let wordsNative := nativeArgs[arity - 2]!
+    let inputsNative := nativeArgs[arity - 1]!
+    let equation ← if fill then
+        mkAppM ``foreignFill_eq
+          #[call, context.pure.funs, context.funs, context.pure.env, bufferPlaces[0]!,
+            listExpr wordVar wordPlaces, listExpr bytesVar inputPlaces, nativeArgs[1]!,
+            wordsNative, inputsNative, proofs[0]!, hWords, hInputs]
+      else
+        mkAppM ``foreign_eq
+          #[call, context.pure.funs, context.funs, context.pure.env, listExpr wordVar wordPlaces,
+            listExpr bytesVar inputPlaces, wordsNative, inputsNative, hWords, hInputs]
     let nativeType ← actionResultType (← inferType original)
     fromEquation context (← resultShapeOf nativeType) original source equation
 

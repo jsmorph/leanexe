@@ -58,7 +58,7 @@ def callType (call : Call) : FuncType :=
   { params := call.params.flatMap paramTypes, results := [.i32] }
 
 def callImport (call : Call) : ImportDecl :=
-  { «module» := "wasi_snapshot_preview1", name := call.name,
+  { «module» := call.module, name := call.name,
     params := (callType call).params, results := (callType call).results }
 
 /-- The imports of a module whose program uses the flat calls `calls`: the three stream imports,

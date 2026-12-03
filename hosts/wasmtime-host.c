@@ -62,6 +62,9 @@ static Runtime *active_runtime;
 static FILE *control_output;
 static bool owns_control_output;
 static bool outcome_recorded;
+/* The message of a trap that a function of --foreign raised, which check_outcome reports with the
+   status of a trap: Wasmtime returns such a trap from wasmtime_func_call as an error. */
+static const char *foreign_trap_message;
 
 typedef struct {
   uint64_t *items;
@@ -129,6 +132,18 @@ static void print_trap(wasm_trap_t *trap) {
 }
 
 static void check_outcome(wasmtime_error_t *error, wasm_trap_t *trap, int trap_status) {
+  if (error != NULL && foreign_trap_message != NULL) {
+    fprintf(stderr, "%s\n", foreign_trap_message);
+    wasmtime_error_delete(error);
+    if (trap != NULL) {
+      wasm_trap_delete(trap);
+    }
+    if (trap_status == 2 && options.wasi && options.control_records) {
+      fprintf(control_output, "trap\n");
+      outcome_recorded = true;
+    }
+    finish_host(trap_status);
+  }
   if (error != NULL) {
     int status = 0;
     if (options.wasi && wasmtime_error_exit_status(error, &status)) {
@@ -390,33 +405,74 @@ static wasmtime_error_t *define_random_file(wasmtime_linker_t *linker) {
   return error;
 }
 
-/* The most parameters of an import of the bridge of --foreign. */
-enum { foreign_max_arity = 16 };
+/* The most words, buffers, and result words of a call of the bridge of --foreign. */
+enum { foreign_max_params = 16 };
 
-/* An import of the bridge of --foreign: the arguments as words, then the bridge's result word, or
-   a trap when the bridge rejects a word outside its parameter's C type. */
+static wasm_trap_t *foreign_trap(const char *message) {
+  foreign_trap_message = message;
+  return new_trap(message);
+}
+
+/* A C function of the bridge of --foreign, called with the core arguments of its flat call, read
+   by its kinds: an i64 for a word, an i32 address and an i32 length for an input or an output,
+   and an i32 address for a result word.  Each buffer and result word must lie in the program's
+   memory, or the call traps.  The bridge's errno is the call's result, and on errno 0 each result
+   word is stored at its address in eight bytes, least significant first. */
 static wasm_trap_t *foreign_call(void *env, wasmtime_caller_t *caller,
                                  const wasmtime_val_t *args, size_t nargs,
                                  wasmtime_val_t *results, size_t nresults) {
-  (void)caller;
+  (void)nargs;
   (void)nresults;
   const lx_foreign_import *import = env;
-  unsigned long long words[foreign_max_arity];
-  for (size_t i = 0; i < nargs; i++) {
-    memcpy(&words[i], &args[i].of.i64, sizeof words[i]);
+  wasmtime_extern_t memory;
+  if (!wasmtime_caller_export_get(caller, "memory", 6, &memory) ||
+      memory.kind != WASMTIME_EXTERN_MEMORY) {
+    return foreign_trap("foreign call: the module exports no memory");
   }
-  unsigned long long result;
-  if (import->call(words, &result) != 0) {
-    return new_trap("foreign call: an argument lies outside its C type");
+  wasmtime_context_t *context = wasmtime_caller_context(caller);
+  uint8_t *data = wasmtime_memory_data(context, &memory.of.memory);
+  size_t size = wasmtime_memory_data_size(context, &memory.of.memory);
+  unsigned long long words[foreign_max_params];
+  unsigned char *buffers[foreign_max_params];
+  unsigned long long lengths[foreign_max_params];
+  unsigned long long values[foreign_max_params];
+  uint32_t places[foreign_max_params];
+  size_t arg = 0, word = 0, buffer = 0, result = 0;
+  for (const char *kind = import->kinds; *kind != '\0'; kind++) {
+    if (*kind == 'w') {
+      memcpy(&words[word++], &args[arg++].of.i64, sizeof words[0]);
+    } else if (*kind == 'i' || *kind == 'o') {
+      uint32_t address = (uint32_t)args[arg++].of.i32;
+      uint32_t length = (uint32_t)args[arg++].of.i32;
+      if (address > size || length > size - address) {
+        return foreign_trap("foreign call: a buffer lies outside memory");
+      }
+      buffers[buffer] = data + address;
+      lengths[buffer++] = length;
+    } else {
+      uint32_t address = (uint32_t)args[arg++].of.i32;
+      if (address > size || 8 > size - address) {
+        return foreign_trap("foreign call: a result word lies outside memory");
+      }
+      places[result++] = address;
+    }
   }
-  results[0].kind = WASMTIME_I64;
-  memcpy(&results[0].of.i64, &result, sizeof result);
+  int errno_value = import->call(words, buffers, lengths, values);
+  if (errno_value == 0) {
+    for (size_t i = 0; i < result; i++) {
+      for (size_t byte = 0; byte < 8; byte++) {
+        data[places[i] + byte] = (uint8_t)(values[i] >> (8 * byte));
+      }
+    }
+  }
+  results[0].kind = WASMTIME_I32;
+  results[0].of.i32 = errno_value;
   return NULL;
 }
 
 /* Loads the bridge of --foreign, a shared library with the table `lx_foreign_imports` of
-   `lx_foreign_import_count` imports, and defines each import in `linker` as a function of its
-   arity's i64 words to one i64 word. */
+   `lx_foreign_import_count` C functions, and defines each in `linker` as the function of its flat
+   call's core type: the core arguments of its kinds, and an i32 errno. */
 static wasmtime_error_t *define_foreign(wasmtime_linker_t *linker) {
   void *bridge = dlopen(options.foreign_file, RTLD_NOW | RTLD_LOCAL);
   if (bridge == NULL) {
@@ -429,17 +485,35 @@ static wasmtime_error_t *define_foreign(wasmtime_linker_t *linker) {
     die("the bridge of --foreign has no table of imports");
   }
   for (unsigned i = 0; i < *count; i++) {
-    if (imports[i].arity > foreign_max_arity) {
-      die("an import of the bridge of --foreign has more than 16 parameters");
+    size_t kinds = strlen(imports[i].kinds);
+    if (kinds > foreign_max_params) {
+      die("a C function of the bridge of --foreign has more than 16 parameters");
+    }
+    size_t core = 0;
+    for (size_t k = 0; k < kinds; k++) {
+      char kind = imports[i].kinds[k];
+      if (kind != 'w' && kind != 'i' && kind != 'o' && kind != 'r') {
+        die("a C function of the bridge of --foreign has an unknown parameter kind");
+      }
+      core += (kind == 'i' || kind == 'o') ? 2 : 1;
     }
     wasm_valtype_vec_t params;
-    wasm_valtype_vec_new_uninitialized(&params, imports[i].arity);
-    for (unsigned j = 0; j < imports[i].arity; j++) {
-      params.data[j] = wasm_valtype_new_i64();
+    wasm_valtype_vec_new_uninitialized(&params, core);
+    size_t position = 0;
+    for (size_t k = 0; k < kinds; k++) {
+      char kind = imports[i].kinds[k];
+      if (kind == 'w') {
+        params.data[position++] = wasm_valtype_new_i64();
+      } else if (kind == 'r') {
+        params.data[position++] = wasm_valtype_new_i32();
+      } else {
+        params.data[position++] = wasm_valtype_new_i32();
+        params.data[position++] = wasm_valtype_new_i32();
+      }
     }
     wasm_valtype_vec_t results;
     wasm_valtype_vec_new_uninitialized(&results, 1);
-    results.data[0] = wasm_valtype_new_i64();
+    results.data[0] = wasm_valtype_new_i32();
     wasm_functype_t *type = wasm_functype_new(&params, &results);
     wasmtime_error_t *error = wasmtime_linker_define_func(
         linker, imports[i].module, strlen(imports[i].module), imports[i].name,

@@ -1,0 +1,14 @@
+# Cases of the export classify of Verified/Examples/WasiForeign.lean: the argument word and the
+# result word.  toupper upper-cases a lower-case letter and leaves other bytes; on EOF, -1, it
+# returns -1, which classify gives to recover, so the result is 99; a word outside int is rejected
+# by the bridge with errno 61, so the result is 999.  Words inside int and outside the domain of
+# toupper are left out, since C11 7.4 leaves toupper undefined on them.
+97 65
+122 90
+123 123
+65 65
+0 0
+255 255
+18446744073709551615 99
+2147483648 999
+18446744071562067967 999
