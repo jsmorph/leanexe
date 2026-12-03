@@ -14,7 +14,7 @@ outgoing area give each test of `dec` its outcome, each with the result that `st
 
 namespace LeanExe.RV32
 
-open Wasm LeanExe.Pipeline
+open Wasm LeanExe.ProofKit LeanExe.Pipeline
 
 variable {P : Platform} {σ : Nat → UInt32} {code : UInt32 → Option UInt32}
 

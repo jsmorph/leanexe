@@ -469,6 +469,7 @@ public import LeanExe.ProofKit.Signed64Wasm
 public import LeanExe.ProofKit.TaylorCheck
 public import LeanExe.ProofKit.TaylorModel
 public import LeanExe.ProofKit.TaylorRemainder
+public import LeanExe.ProofKit.TestOutcome
 public import LeanExe.ProofKit.Typed
 public import LeanExe.ProofKit.Writes
 public import LeanExe.PTX.AddOne

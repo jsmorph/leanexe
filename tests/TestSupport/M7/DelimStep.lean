@@ -20,7 +20,7 @@ nonempty segment, which decodes and encodes 40 positions each, among them.
 
 namespace TestSupport.M7
 
-open Wasm LeanExe.M7 LeanExe.Pipeline TestSupport.M7.Delim
+open Wasm LeanExe.M7 LeanExe.ProofKit LeanExe.Pipeline TestSupport.M7.Delim
 
 /-- The module exports the steps under their names at indices 22 and 23. -/
 theorem dl_exports :

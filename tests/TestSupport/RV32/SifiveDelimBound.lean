@@ -19,7 +19,7 @@ a value outside `DlDecodes` by the largest of the path bounds.
 
 namespace TestSupport.RV32.SifiveDelim
 
-open Wasm LeanExe.RV32 TestSupport.M7.Delim
+open Wasm LeanExe.RV32 LeanExe.ProofKit TestSupport.M7.Delim
 
 /-- The static bound on the instructions of every run of the step. -/
 theorem dl_static : staticCost dlSifiveCompiled.module 22 = some 155289 := by

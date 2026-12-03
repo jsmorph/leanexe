@@ -25,7 +25,7 @@ instructions, and `bms_poll` bounds by it every run from a state and value outsi
 
 namespace TestSupport.M7
 
-open Wasm LeanExe.M7 LeanExe.Pipeline Demos.Bms.Program
+open Wasm LeanExe.M7 LeanExe.ProofKit LeanExe.Pipeline Demos.Bms.Program
 
 /-- The module exports the steps under their names at indices 56 and 57. -/
 theorem bms_exports :

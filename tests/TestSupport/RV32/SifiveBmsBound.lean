@@ -19,7 +19,7 @@ and `bms_poll` bounds by it every run from a state and value that `BmsDecodes` d
 
 namespace TestSupport.RV32.SifiveBms
 
-open Wasm LeanExe.RV32 Demos.Bms.Program
+open Wasm LeanExe.RV32 LeanExe.ProofKit Demos.Bms.Program
 
 /-- The static bound on the instructions of every run of the step. -/
 theorem bms_static : staticCost bmsSifiveCompiled.module 56 = some 207868 := by
