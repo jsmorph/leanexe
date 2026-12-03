@@ -187,6 +187,7 @@ master_registry [
   Library.Numerics.ErrorFree.split_master,
   Library.Numerics.ErrorFree.twoProduct_master,
   Library.Numerics.ErrorFree.twoProductFma_master,
+  Library.Numerics.ErrorFree.kahanSum_master,
   Library.Numerics.ErrorFree.sum2_master,
   Library.Numerics.ErrorFree.dot2_master,
   Library.Numerics.Filters.Cic.cic_master,

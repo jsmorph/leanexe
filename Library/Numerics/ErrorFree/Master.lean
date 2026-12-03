@@ -6,6 +6,7 @@ public import Library.Numerics.ErrorFree.TwoProductErr
 public import Library.Numerics.ErrorFree.TwoProductFma
 public import Library.Numerics.ErrorFree.Sum2
 public import Library.Numerics.ErrorFree.Dot2Dekker
+public import Library.Numerics.ErrorFree.Kahan
 public import Verified.Master
 
 @[expose] public section
@@ -14,9 +15,9 @@ public import Verified.Master
 The master theorems of the error-free transformations and compensated sums.  Each states, for an
 export of `compiled.module`, the specification of `Library.Numerics.ErrorFree.Spec` over the
 values of its arguments: the exact transformations of TwoSum, Fast2Sum, the splitting, and both
-TwoProducts, and the error bounds of Sum2 and Dot2.  The domains state the conditions on overflow
-and on `n u` in the specification's terms, and the results of the TwoProducts state the conditions
-on the exponents under which `p + e = a b`.
+TwoProducts, and the error bounds of Kahan's summation, Sum2, and Dot2.  The domains state the
+conditions on overflow and on `n u` in the specification's terms, and the results of the
+TwoProducts state the conditions on the exponents under which `p + e = a b`.
 -/
 
 namespace Library.Numerics.ErrorFree
@@ -124,6 +125,22 @@ theorem twoProductFma_master :
     fun _ _ _ x _ ⟨ha, hb, hp⟩ => TwoProductFmaProof.twoProductFma_spec x.1 x.2 ha hb hp
 
 #print axioms twoProductFma_master
+
+/-- The export `kahanSum`, called on an array of `n` finite floats with `n u ≤ 1/10` and
+`(1 + 8 u) Σ |x_i|` below the largest finite value, returns a finite float within
+`(5/2 u + 7 n u²) Σ |x_i|` of the exact sum.  The leading constant is `5/2`, where the bound that the
+request gives has `2`: five terms make Kahan's summation err by `2.25 u Σ |x_i|`. -/
+theorem kahanSum_master :
+    Verified.Master compiled.module compiled.tables "kahanSum" compiled.kahanSum.bound
+      (fun xs : Array Float => (∀ x ∈ xs, Finite x.toBits) ∧ xs.size * u ≤ 1 / 10 ∧
+        (1 + 8 * u) * absTotal xs < maxFinite)
+      (fun xs (y : Float) => Finite y.toBits ∧
+        |val y - total xs| ≤ (5 / 2 * u + 7 * xs.size * u ^ 2) * absTotal xs) :=
+  .of_trapFree (.ofA compiled.kahanSum.trapFree) nofun kahanSum_export
+    (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ h => h)
+    fun _ _ _ xs _ ⟨hf, hn, hov⟩ => KahanProof.kahan_bound xs hf hn hov
+
+#print axioms kahanSum_master
 
 /-- The export `sum2`, called on an array of `n` finite floats with `n u < 1` and
 `(1 + u) ^ (2 (n - 1)) Σ |x_i|` below the largest finite value, returns a finite float within
