@@ -90,7 +90,7 @@ def resourceCases : List (String × UInt64 × UInt64 × UInt64 × List UInt8) :=
     ("(1 2", 4096, 8, 100000, [7]),
     ("(+ 1 2)", 4096, 64, 0, [6]),
     ("(letrec ((loop (lambda (n) (if (= n 0) 'done (loop (- n 1)))))) (loop 100000))",
-      16777216, 64, 100000000, 0 :: bytes "done")]
+      1048576, 64, 100000000, 0 :: bytes "done")]
 
 /-- Prints the cases, and returns the number of programs whose native result differs from the
 reference's. -/

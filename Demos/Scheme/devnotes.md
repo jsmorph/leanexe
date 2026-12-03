@@ -709,7 +709,7 @@ The machine's change broke three assumptions of track R: that `allocSlot` takes 
 17. The test of every program in the design's Tests table asks for an arena of twice the most reachable slots, which fails for 74 programs because the reader and the expander allocate without collecting.  The recommendation is the arena that the case executable uses, twice the most slots in use after any step of a run that collects at every boundary, and the same bound in statement A's arithmetic, whose `stepCost` must also cover the allocations of the reader and the expander between two boundaries of the evaluator.
 18. `returnStep` reads field `a` of `()`, slot 2, as the first form when it returns to the frame `E_TOP` of a program without forms, and its value is unused.  The dialect returns the default slot for a read past the arena, while native Lean reports the read, which only an arena of 2 slots shows.  The recommendation is to leave the machine as it is.
 19. Where the mark stack lies: after the output buffer in `out`, as the round has it, in a third array field, which makes the compile many times slower until the verified compiler reflects such a record faster, or in slots after the arena's `cap` slots, which changes `Inv.size` and every step's reads past the arena.  The recommendation is `out`, and a separate task on the compiler's cost for records with three array fields, which a scratch record of the machine's shape with a write of one slot and a bump allocation reproduces in about a minute.
-20. The two case lines of `scheme` with an arena of 16,777,216 slots, which the native and the bare-metal checks cannot run in the module's 256 MiB.  The recommendation is to lower their arena to 1,048,576 slots, which holds both runs with the collector and keeps every check of the full check on them, rather than to raise the memory of the C translation for one module.
+20. Decided: lowered to 1,048,576 slots, as "Question 20: the case lines of 16,777,216 slots" records.  The question as it stood: the two case lines of `scheme` with an arena of 16,777,216 slots, which the native and the bare-metal checks cannot run in the module's 256 MiB.  The recommendation is to lower their arena to 1,048,576 slots, which holds both runs with the collector and keeps every check of the full check on them, rather than to raise the memory of the C translation for one module.
 
 ## The merge of `scheme/gc-ports` and question 14
 
@@ -730,6 +730,16 @@ The tests of the merge ran on an ARM64 host with 19 cores.
 | The module | `make emit-scheme`, `make cases-scheme` | exit 0, and the 1,346 lines agree on the emitted module in 3 min 10 s |
 | The file theorems | `make file-scheme` | exit 0 in 8 min 8 s |
 | The command line | `echo '(list 1 2)' \| Demos/Scheme/leanscheme` | prints `(1 2)`, exit 0 |
+
+## Question 20: the case lines of 16,777,216 slots
+
+The coordinator decided question 20 as recommended: the two `scheme` case lines with an arena of 16,777,216 slots, the `letrec` loop at 100,000 iterations (`Cases.resourceCases`) and `equal?` of two circular lists (`Cases.Strings.resourceCases`), take 1,048,576 slots, so the module's 256 MiB of memory holds their arenas.  Both keep their outcomes: `done` and status 6.
+
+| Test | Command | Result |
+|---|---|---|
+| The case executable | `.lake/build/bin/verified-cases-scheme` | exit 0, 1,346 lines, nothing on the standard error, 69.9 s and 128 MiB, against 683 MiB with the arenas of 2^24 slots; only the two lowered lines differ |
+| The native runs of the module | `make native-verified-scheme` | exit 0 in 17 min 35 s, with the case lines of every module and the C translation of 175 functions |
+| The module on bare metal | the build steps of `tests/baremetal/verified.sh scheme`, then `tests/baremetal/verified.py` on the 1,346 `scheme` lines in 15 disjoint slices at once, each with its own copy of `build/baremetal/verified/scheme` | the build passes, and every slice passes, in 97 s for the cases |
 
 ## G4: the collector at the level of the machine
 

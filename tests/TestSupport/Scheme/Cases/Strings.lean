@@ -143,7 +143,7 @@ def resourceCases : List (String × UInt64 × UInt64 × UInt64 × List UInt8) :=
       4096, 64, 100000, [6]),
     ("(let ((a (list 1 2)) (b (list 1 2)))
   (set-cdr! (cdr a) a) (set-cdr! (cdr b) b) (equal? a b))",
-      16777216, 64, 100000, [6]),
+      1048576, 64, 100000, [6]),
     ("(make-string 100000000)",
       4096, 64, 100000, [5]),
     ("(make-vector 100000000)",
