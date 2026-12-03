@@ -804,6 +804,22 @@ The reviews of G4 and G5 named what the parts after G5 need beyond these stateme
 
 The reader's failed allocation of a chunk after the first leaves the previous chunk linking to itself, with status `S_SPACE`.  Part R4 must not claim `ChunkLinks` at that end.
 
+### Tests of this round
+
+The tests ran on an ARM64 host in a tree of `d6a290031` with the round's files.
+
+| Test | Command | Result |
+|---|---|---|
+| The compile with the new table | `lake -R -K leanThreads=1 build Demos.Scheme.Verified Demos.Scheme.Call Demos.Scheme.MachineResults verified-cases-scheme scheme-space` | exit 0 in 58 min 19 s, largest process 15.1 GB |
+| The case executable | `.lake/build/bin/verified-cases-scheme` | exit 0, 1,346 lines, nothing on the standard error, 69.4 s |
+| The space checks | `make space-scheme` | exit 0 in 523 s; the tail loop's least arena 106 at every count |
+| The module | `make emit-scheme`, `make cases-scheme` | exit 0; the 1,346 lines agree on the emitted module in 203 s |
+| The file theorems | `make file-scheme` | exit 0 |
+| The command line | `echo '(list 1 2)' \| Demos/Scheme/leanscheme` | prints `(1 2)`, exit 0 |
+| Track R | `lake -R -K leanThreads=1 build` of the 79 modules of `Demos/Scheme/Refinement/` at 6 jobs | exit 0 |
+| Axioms | `Lean.collectAxioms` of every theorem of `Demos.Scheme.Refinement` | 4,070 theorems, none with an axiom other than `propext`, `Classical.choice`, and `Quot.sound` |
+| No gaps | a search for `sorry`, `admit`, `native_decide`, and `bv_decide` in `Demos/Scheme/Refinement/` | none |
+
 ### Questions of this round
 
 21. The stability of `T` under a collection.  The recommendation is a hypothesis `T.StableGc` beside `T.Stable`, stated with the restricted map and `Collected`, which part R7's `T` proves.
@@ -936,11 +952,25 @@ Lemma B bounds the slots that a collection keeps, those that the roots reach thr
 
 The proofs carry `NewSlotOk` through `Ext`, which gains the field `newOk` (`NewSlot.Ok`, which adds the new vector's chain of chunks, so that a later extension keeps its padding), through `Plain`, which excludes code nodes, and through `Ext.write` and `StrVec.header_spec`, which state that the strings family's writes reach no fresh vector and that `make-vector` and `vector` write 0 past the length.  Twenty modules changed by 339 lines added and 82 removed; `Collect.lean` and `GcRel.lean` needed no change, since `GcRel`'s checks that every field a relation reads is traced hold under the narrower masks.  The compile of `Demos.Scheme.Verified` with the new table, with `Call`, `MachineResults`, `verified-cases-scheme`, and `scheme-space`, took 58 min 19 s with a largest process of 15.1 GB on an ARM64 host.  The case executable gave its 1,346 lines with exit 0 and nothing on the standard error in 69.4 s, and `make space-scheme` passed in 523 s, with the least arena of the tail loop 106 slots at every count and the wrapped loop of 10,000 iterations out of space, as before.
 
-### Part R4: statements
+### Part R4: the reader
 
 `ReadSpec.lean` states the reader: from `initMachine H_RUN`, through steps from the reader's mode (`ReachOff`), the run reaches out of space only when fewer than `readCost src = 8 |src| + 16` slots are free, the reference's read error at its offset, the reference's restriction, or `ReadOk`: the mode `TOP` with no frame, the program's cells in `forms` with the reference's data (`ProgRep`), their representations as trees that share no slot (`progFoot`), the interned symbols without `ASSIGNED` with ASCII spellings and the initial top-level values of their spellings (`ReadSyms`), `SymChain`, `ChunkLinks`, the kinds of the slots in use (no code node), the padding of vectors, the empty free list, and at most `readCost src` slots in use.  `ReadLex.lean` relates the lexical functions of the machine and the reference: the atmosphere, a token's end, the first excluded byte, an identifier's bytes, the words of a folded spelling, and a numeral's value.
 
 An independent review of these statements ran the reader against `readProgram fixnum` and checked every clause of `ReadEnd` and `ReadOk` on 1,253,073 programs of 1 to 5 bytes over four alphabets, 4,757,545 programs of 6 bytes, 46,000 generated and mutated programs of up to 800 bytes, about 130 targeted programs, and 219,775 runs in arenas of 0 to 39 slots, with no failure, and the six lemmas of `ReadLex.lean` at every offset of 50,628 strings.  Every run used at most `3 |src| + 10` slots, so `readCost`'s eight slots a byte leave a wide margin.  The review found one fact that R7 needs and `ReadOk` does not give: the bytes of the program's strings are below 128, which the byte places of their literals need.  The lexical lemmas are proved (`ReadLex.lean`, 959 lines).
+
+`readSpec : ReadSpec` (`ReadAll.lean`) proves the part.  The reference reader is a recursive descent with fuel, and the machine reads one token a step, so `ReadRef.lean` restates `readProgram` as a small-step reader `rstep` over a stack of pending lists, vectors, and abbreviations (`readProgram_reaches`), and the machine's invariant `RS` relates the stack of frames from `k` to that stack, with the data read so far in each frame.  Each kind of token has its step theorem (`step_abb`, `step_char`, `step_hash`, `step_atom`, `step_string`, `step_vclose`, and the lists' parentheses and dots in `ReadStep.lean`), and `deliver_spec` closes the abbreviations on top and appends the datum.  The cost follows from the invariant `top - 1 + pot K ≤ 8 pos`, where the potential `pot` charges each pending frame for the pairs that closing it allocates: 3 for an abbreviation, `(n + 2) / 3 + 2` for a vector of `n` elements, and 1 for a list.
+
+| Module | Lines | Time of `lake env lean` | Peak |
+|---|---|---|---|
+| `ReadRef.lean` | 1,124 | 3.2 s | 2.3 GB |
+| `ReadHeap.lean` | 855 | 2.2 s | 2.2 GB |
+| `ReadDeliver.lean` | 1,407 | 4.4 s | 2.4 GB |
+| `ReadStep.lean` | 902 | 2.5 s | 2.3 GB |
+| `ReadSym.lean` | 1,147 | 3.8 s | 2.4 GB |
+| `ReadTok.lean` | 716 | 3.4 s | 2.3 GB |
+| `ReadStr.lean` | 883 | 3.6 s | 2.4 GB |
+| `ReadVec.lean` | 661 | 2.6 s | 2.3 GB |
+| `ReadAll.lean` | 284 | 1.9 s | 2.2 GB |
 
 ### Part R7: the outcome's bytes and the data's size
 
@@ -972,18 +1002,16 @@ A run of the machine (a program that captures an escape in a global, defines `f`
 | 30 | 243 | 2,107 |
 | 40 | 293 | 2,767 |
 
-Each re-entry costs 5 slots with the small body and 66 with the large one, while the reference's space grows by the same constant for both, so no `c1` and `c0` bound the least arena by the space and the program's length.  The options are to change the machine so that it expands each datum once, either all data before the evaluation with each datum's code or syntax error recorded, as `prepare` does, or each datum at its first expansion with the code kept in its cell; or to restate `RunConst` with a place for a literal that names no node (the R7 task proposed a place `.word w`), which repairs R7 but leaves statement A false.  The recommendation is to expand all data before the evaluation: the machine then matches the reference's `prepare`, R7 places every literal at the start, before any rule can map its location, so question 26's lemma is no longer needed, and the code in use is bounded by the program.  The change touches the machine's top level (`startEval`, the frames `E_TOP`, `E_TOPX`, `E_TOPC`, and the report of a syntax error when the run reaches its datum), needs the compile and the case lines again, and needs the user's decision.
+Each re-entry costs 5 slots with the small body and 66 with the large one, while the reference's space grows by the same constant for both, so no `c1` and `c0` bound the least arena by the space and the program's length.  The options are to change the machine so that it expands each datum once, either all data before the evaluation with each datum's code or syntax error recorded, as `prepare` does, or each datum at its first expansion with the code kept in its cell; or to restate `RunConst` with a place for a literal that names no node (the R7 task proposed a place `.word w`), which repairs R7 but leaves statement A false.  The recommendation is to expand all data before the evaluation (question 31): the machine then matches the reference's `prepare`, R7 places every literal at the start, before any rule can map its location, so question 26's lemma is no longer needed, and the code in use is bounded by the program.  The change touches the machine's top level (`startEval`, the frames `E_TOP`, `E_TOPX`, `E_TOPC`, and the report of a syntax error when the run reaches its datum), needs the compile and the case lines again, and needs the user's decision.
 
-### Other findings for the parts that wait
+### Questions of this round
 
-| Finding | Part | Recommendation |
-|---|---|---|
-| `configRep_restrict` is false: `KontRep.branch` relates the condition of an `if` through the frame's chain, which the reference's frame `.branch t e ρ` does not hold, so `RLoc` misses the condition's literals (the program `(if '(1) 1 2)`) | R7, question 26 | `KontRep.branch` relates the arms only; not needed if question 31 is decided as recommended |
-| The last chunk's link of a string or a vector is a traced field that no statement fixes, so a link there could keep a slot that the reference does not account for | G8 | `NewSlotOk`, `ReadOk`, and `VecPadAt` state that the chain of chunks ends at `NONE` |
-| `SynErr` admits the keyword errors for spellings that are no keywords, whose irritant the machine does not write | R7, the outcome's bytes | a reference lemma that `expandTop`'s keyword irritants are keywords supplies the hypothesis |
-| `ReadOk` does not state that the bytes of the program's strings are below 128, which the byte places of their literals need | R7 | a reference lemma on `readProgram`, or a clause of `ReadOk` |
-| `readCost` charges eight slots a byte where the reader uses at most about three, which loosens the constants of statement A | G8 | keep eight while the proof of R4 needs the margin; a later restatement can lower it |
-| `stepCost` charges `copyLen` of every argument to every standard procedure, so `(list l l … l)` costs the lists' lengths times the arguments, more than any bound by the space | G8 | charge `copyLen` to `apply`, `append`, `reverse`, and `list->vector` only |
+29. `stepCost` charges `copyLen`, the lengths of the proper lists among the arguments, to every standard procedure, so `(list l l … l)` costs the lists' lengths times the arguments, more than any bound by the space of the configurations before and after the rule, while the machine allocates one pair per argument.  Statement A's proof needs every rule's cost bounded by the space.  The recommendation is that `stepCost` charge `copyLen` to `apply`, `append`, `reverse`, and `list->vector` only, whose results the next configuration holds; the rules' proofs of the other procedures then need their smaller bounds.
+30. `configRep_restrict` (question 26's lemma) is false as stated: `KontRep.branch` relates the condition of an `if` through the frame's chain, which the reference's frame `.branch t e ρ` does not hold, so `RLoc` misses the condition's literals (the program `(if '(1) 1 2)`).  The recommendation is that `KontRep.branch` relate the arms only, which is all the machine reads after the push; the lemma is not needed if question 31 is decided as recommended.
+31. The expansion of the remaining data at a re-entry, which the section above describes, blocks parts R7 and G8.  The recommendation is that the machine expand all data before the evaluation.
+32. The last chunk's link of a string or a vector is a traced field that no statement fixes, so a link there could keep a slot that the reference does not account for (lemma B).  The machine's builders all end the chain at `NONE`.  The recommendation is that `NewSlotOk`, `ReadOk`, and `VecPadAt` state it.
+33. `ReadOk` does not state that the bytes of the program's strings are below 128, which the byte places of their literals need (R7).  The recommendation is a reference lemma on `readProgram`.
+34. `readCost` charges eight slots a byte where the reader uses at most about three (the R4 review's measurements), which loosens the constants of statement A.  The recommendation is to keep eight while R4's proof needs the margin.
 
 ## Plan
 
@@ -1024,4 +1052,11 @@ Each re-entry costs 5 slots with the small body and 66 with the large one, while
 - [x] G5: R1 to R3 on the free list, with question 16.
 - [x] G6: the relations' stability under a collection.
 - [x] G7: the remaining forms of R2 on G5's statements.
-- [ ] G8: proper tail recursion in space, statements B and A.
+- [x] Question 25: `symsWf` and `ChunkLinks` from slot 1, without `EvalOk.zero`.
+- [x] Question 27: the literals of the expander's code on disjoint slots of the datum's tree.
+- [x] Questions 24 and 28: the collector traces only the fields that the evaluator reads; a rule's new slots meet `NewSlotOk`.
+- [x] Track R, part R4: the reader against `readProgram` (`readSpec`).
+- [ ] Track R, part R7: the statements, the outcome's bytes (`Render`), and the data's size are done; the frames of the top level and `RunSound` wait for question 31.
+- [ ] G8: proper tail recursion in space: the space measure, `StatementA`, and `LemmaB` are stated; the proofs wait for question 31, which makes statement A false for the machine as it is.
+- [ ] Question 29: `stepCost` charges `copyLen` to `apply`, `append`, `reverse`, and `list->vector` only (for G8).
+- [ ] Part R5: the numeric layer (`NumSim`), a premise of `RunSound`, `StatementA`, and `LemmaB`.

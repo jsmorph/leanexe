@@ -281,8 +281,17 @@ public import Demos.Scheme.Refinement.PortsSim
 public import Demos.Scheme.Refinement.PrintRef
 public import Demos.Scheme.Refinement.PrintSim
 public import Demos.Scheme.Refinement.Read
+public import Demos.Scheme.Refinement.ReadAll
+public import Demos.Scheme.Refinement.ReadDeliver
+public import Demos.Scheme.Refinement.ReadHeap
 public import Demos.Scheme.Refinement.ReadLex
+public import Demos.Scheme.Refinement.ReadRef
 public import Demos.Scheme.Refinement.ReadSpec
+public import Demos.Scheme.Refinement.ReadStep
+public import Demos.Scheme.Refinement.ReadStr
+public import Demos.Scheme.Refinement.ReadSym
+public import Demos.Scheme.Refinement.ReadTok
+public import Demos.Scheme.Refinement.ReadVec
 public import Demos.Scheme.Refinement.RefReach
 public import Demos.Scheme.Refinement.Render
 public import Demos.Scheme.Refinement.RenderRef
