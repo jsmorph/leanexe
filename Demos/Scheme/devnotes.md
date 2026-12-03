@@ -804,22 +804,6 @@ The reviews of G4 and G5 named what the parts after G5 need beyond these stateme
 
 The reader's failed allocation of a chunk after the first leaves the previous chunk linking to itself, with status `S_SPACE`.  Part R4 must not claim `ChunkLinks` at that end.
 
-### Tests of this round
-
-The tests ran on an ARM64 host in a tree of `d6a290031` with the round's files.
-
-| Test | Command | Result |
-|---|---|---|
-| The compile with the new table | `lake -R -K leanThreads=1 build Demos.Scheme.Verified Demos.Scheme.Call Demos.Scheme.MachineResults verified-cases-scheme scheme-space` | exit 0 in 58 min 19 s, largest process 15.1 GB |
-| The case executable | `.lake/build/bin/verified-cases-scheme` | exit 0, 1,346 lines, nothing on the standard error, 69.4 s |
-| The space checks | `make space-scheme` | exit 0 in 523 s; the tail loop's least arena 106 at every count |
-| The module | `make emit-scheme`, `make cases-scheme` | exit 0; the 1,346 lines agree on the emitted module in 203 s |
-| The file theorems | `make file-scheme` | exit 0 |
-| The command line | `echo '(list 1 2)' \| Demos/Scheme/leanscheme` | prints `(1 2)`, exit 0 |
-| Track R | `lake -R -K leanThreads=1 build` of the 79 modules of `Demos/Scheme/Refinement/` at 6 jobs | exit 0 |
-| Axioms | `Lean.collectAxioms` of every theorem of `Demos.Scheme.Refinement` | 4,070 theorems, none with an axiom other than `propext`, `Classical.choice`, and `Quot.sound` |
-| No gaps | a search for `sorry`, `admit`, `native_decide`, and `bv_decide` in `Demos/Scheme/Refinement/` | none |
-
 ### Questions of this round
 
 21. The stability of `T` under a collection.  The recommendation is a hypothesis `T.StableGc` beside `T.Stable`, stated with the restricted map and `Collected`, which part R7's `T` proves.
@@ -987,7 +971,7 @@ An independent review of these statements ran the reader against `readProgram fi
 
 `Space.lean` defines the locations that a configuration reaches (`RLoc`: from its expression's literals, its environment, its value, its arguments, its continuation with the pending forms' literals but without the later data, the closures' and escapes' environments, literals, and continuations, the top-level variables, and the standard procedures' identities, closed under the store) and the space of a configuration after Clinger's linked environments: the size of its registers and frames, 1 for each location it reaches, the length of each distinct symbol's spelling it holds, and the continuation of each distinct escape it holds, so that an object counts once however many values refer to it.  `RunSpec.lean` states `RunSound` (part R7: an outcome other than the resource outcomes 5, 6, 7 is the reference's, for a program below `2^22` bytes, whose data then have fewer than `2^24` constructors by `readProgram_size` of `RefReach.lean`), `StatementA c1 c0`, and `LemmaB c1 c0` (part G8), all under the numeric layer's hypothesis `NumSim`.  `StatementA` takes an arena of at least `c1 (N + |src| + W) + c0` slots, where every rule of the reference's run writes at most `W` bytes and the final value's text has at most `W` bytes: the printer allocates a frame for each list or vector it writes, and no collection runs while one rule writes, so a rule that writes a shared structure needs slots in proportion to its output while the space stays small (a structure of depth 12 written once needs 4,785 slots).  `TopR.lean` gives the relation of the frames `E_TOP` and `E_TOPC` in mode 2, and `Restrict.lean` question 26's lemma.
 
-Reviews and the first proof attempts found these faults, which the statements now avoid.  `StatementA` concluded with a fuel bound `∃ F, ∀ fuel, F ≤ fuel.toNat → …`, which `F = 2^64` satisfies for any machine; it now states the run of `runStep` that stops with the bytes `bs`.  `StatementA` and `LemmaB` quantified their constants existentially, which `c1 = 0` with `c0` above the largest arena satisfies for any machine (a review proved both so in Lean); the constants are now parameters, to be proved at explicit numbers.  `StatementA` first took the outcome's length `|bs|` for the printer's frames, but the machine collects after each rule, so a loop that writes at every iteration keeps its least arena (166 slots for 1 to 80 writes of one structure) while `|bs|` grows; the term is now `W`, the most that one rule or the final value writes.  The first `space` counted a string's, a vector's, and a symbol's length and an escape's continuation at every occurrence of the value, so a list of `n` references to one vector of length `n` had space `n²`.  The first `RLoc` missed the identities of the standard procedures, which rules name without reading them (`primVal`, the expander's constants, the continuations of `equal?`, `member`, and `assoc`).
+Reviews and the first proof attempts found these faults, which the statements now avoid.  `StatementA` concluded with a fuel bound `∃ F, ∀ fuel, F ≤ fuel.toNat → …`, which `F = 2^64` satisfies for any machine; it now states the run of `runStep` that stops with the bytes `bs`.  `StatementA` and `LemmaB` quantified their constants existentially, which `c1 = 0` with `c0` above the largest arena satisfies for any machine (a review proved both so in Lean); the constants are now parameters, to be proved at explicit numbers.  `LemmaB`'s second disjunct, the configuration of the next step's machine, applied at every collection, so a collection before `(make-vector 100000)` could use the space after it; it now applies only at a machine that represents no configuration.  `StatementA` first took the outcome's length `|bs|` for the printer's frames, but the machine collects after each rule, so a loop that writes at every iteration keeps its least arena (166 slots for 1 to 80 writes of one structure) while `|bs|` grows; the term is now `W`, the most that one rule or the final value writes.  The first `space` counted a string's, a vector's, and a symbol's length and an escape's continuation at every occurrence of the value, so a list of `n` references to one vector of length `n` had space `n²`.  The first `RLoc` missed the identities of the standard procedures, which rules name without reading them (`primVal`, the expander's constants, the continuations of `equal?`, `member`, and `assoc`).
 
 ### Question 31: the expansion of the remaining data at a re-entry
 
@@ -1004,6 +988,24 @@ A run of the machine (a program that captures an escape in a global, defines `f`
 
 Each re-entry costs 5 slots with the small body and 66 with the large one, while the reference's space grows by the same constant for both, so no `c1` and `c0` bound the least arena by the space and the program's length.  The options are to change the machine so that it expands each datum once, either all data before the evaluation with each datum's code or syntax error recorded, as `prepare` does, or each datum at its first expansion with the code kept in its cell; or to restate `RunConst` with a place for a literal that names no node (the R7 task proposed a place `.word w`), which repairs R7 but leaves statement A false.  The recommendation is to expand all data before the evaluation (question 31): the machine then matches the reference's `prepare`, R7 places every literal at the start, before any rule can map its location, so question 26's lemma is no longer needed, and the code in use is bounded by the program.  The change touches the machine's top level (`startEval`, the frames `E_TOP`, `E_TOPX`, `E_TOPC`, and the report of a syntax error when the run reaches its datum), needs the compile and the case lines again, and needs the user's decision.
 
+A second review measured, without re-entries, the least arena against `N + |src| + B`, where `B` is the most that one rule writes, for the tail loop, the wrapped loop, a loop that writes, shared structures written, kept escapes at depth, quasiquoted nested vectors, kept symbols, kept closures, and `apply` and `append` on long lists: the ratio stayed below 1.4 (and approaches 1.9 for nested quasiquoted vectors), so with re-entries excluded no counterexample to statement A appeared.
+
+### Tests of this round
+
+The tests ran on an ARM64 host in a tree of `d6a290031` with the round's files.
+
+| Test | Command | Result |
+|---|---|---|
+| The compile with the new table | `lake -R -K leanThreads=1 build Demos.Scheme.Verified Demos.Scheme.Call Demos.Scheme.MachineResults verified-cases-scheme scheme-space` | exit 0 in 58 min 19 s, largest process 15.1 GB |
+| The case executable | `.lake/build/bin/verified-cases-scheme` | exit 0, 1,346 lines, nothing on the standard error, 69.4 s |
+| The space checks | `make space-scheme` | exit 0 in 523 s; the tail loop's least arena 106 at every count |
+| The module | `make emit-scheme`, `make cases-scheme` | exit 0; the 1,346 lines agree on the emitted module in 203 s |
+| The file theorems | `make file-scheme` | exit 0 |
+| The command line | `echo '(list 1 2)' \| Demos/Scheme/leanscheme` | prints `(1 2)`, exit 0 |
+| Track R | `lake -R -K leanThreads=1 build` of the 79 modules of `Demos/Scheme/Refinement/` at 6 jobs | exit 0 |
+| Axioms | `Lean.collectAxioms` of every theorem of `Demos.Scheme.Refinement` | 4,070 theorems, none with an axiom other than `propext`, `Classical.choice`, and `Quot.sound` |
+| No gaps | a search for `sorry`, `admit`, `native_decide`, and `bv_decide` in `Demos/Scheme/Refinement/` | none |
+
 ### Questions of this round
 
 29. `stepCost` charges `copyLen`, the lengths of the proper lists among the arguments, to every standard procedure, so `(list l l … l)` costs the lists' lengths times the arguments, more than any bound by the space of the configurations before and after the rule, while the machine allocates one pair per argument.  Statement A's proof needs every rule's cost bounded by the space.  The recommendation is that `stepCost` charge `copyLen` to `apply`, `append`, `reverse`, and `list->vector` only, whose results the next configuration holds; the rules' proofs of the other procedures then need their smaller bounds.
@@ -1014,7 +1016,7 @@ Each re-entry costs 5 slots with the small body and 66 with the large one, while
 34. `readCost` charges eight slots a byte where the reader uses at most about three (the R4 review's measurements), which loosens the constants of statement A.  The recommendation is to keep eight while R4's proof needs the margin.
 35. `render_fault` and `render_resource` assume `Inv m`, which no statement gives at an evaluator fault (`ConfigRep` of a fault is `FaultRep` alone), at `StepEndIO`'s ends of out of space and the output limit, or at the machines inside `ReachOff` and `RuleReach`, where a run with too little fuel may stop; `finish` of a stopped run needs at least `0 < m.out.size`.  A review found the fact true on 193,059 machines of 7,791 runs.  The recommendation is a frame lemma that `runStep` keeps `out.size`, `outCap`, and `cap`, and `outLen ≤ outCap`, with the two theorems restated on those facts, rather than `Inv` in every end of R2, R3, R4, and the families.
 36. `topCost d` grows with the square of the datum's size for vectors nested under quasiquote, since `datumCost` of a vector adds `datumSize` of its elements at each level, while the machine allocates one fresh pair for each element (least arenas 188 to 1,238 slots at depths 10 to 80); statement A's proof, which bounds the expansions by `Σ topCost`, then cannot reach `c1 |src| + c0`.  The recommendation is that `datumCost` charge a vector its length instead of its elements' sizes, a restatement of `TopSpec`'s and `ExpanderSpec`'s cost.
-37. `LiveBound`'s hypothesis that the map places only locations that the configuration reaches fails under the recommended decision of question 31, since R7 then places the literals of later data at the start, outside `RLoc`.  The bound needs either question 30's repair of the restriction lemma or a hypothesis that admits places on the program's slots.  The recommendation is the second, which keeps question 26's lemma unneeded.
+37. `LiveBound`, the intermediate statement of lemma B at one collection (`SpaceBound.lean`), is false as stated: its program's slots `P` hold the code nodes and the symbols with `ASSIGNED`, but not the data of the frame of the top level, so the program `0 '(0 1 … n-1)` keeps `n + 8` slots at its first collection while its space is 309 and `P` is empty.  Its hypothesis that the map places only locations that the configuration reaches also fails under the recommended decision of question 31, since R7 then places the literals of later data at the start, outside `RLoc`.  The recommendation is that `P` hold the reader's data and the program's symbols and spellings, and that the hypothesis on the map admit places on the slots of `P`, which keeps question 26's lemma unneeded.
 
 ## Plan
 

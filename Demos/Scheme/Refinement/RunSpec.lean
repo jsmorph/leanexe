@@ -88,7 +88,8 @@ def LemmaB (c1 c0 : Nat) : Prop :=
     RunReach names src n (initMachine H_RUN cap outCap 2) m → m.status = 0 →
     (m.mode = EVAL ∨ m.mode = RETURN ∨ m.mode = APPLY) → collectDue m = true →
     ∃ k φ, (ConfigRep φ TopR m (refConfig (srcBytes src) k) ∨
-        ConfigRep φ TopR (step names src (collect m)) (refConfig (srcBytes src) k)) ∧
+        ((∀ k' φ', ¬ ConfigRep φ' TopR m (refConfig (srcBytes src) k')) ∧
+          ConfigRep φ TopR (step names src (collect m)) (refConfig (srcBytes src) k))) ∧
       inUse (collect m) ≤ c1 * (space (refConfig (srcBytes src) k) + src.data.size) + c0
 
 end Demos.Scheme.Refinement

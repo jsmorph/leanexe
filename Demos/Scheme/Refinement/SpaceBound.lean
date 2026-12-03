@@ -30,9 +30,10 @@ open Demos.Scheme.Semantics (Datum Sym Var Expr Const TopForm Val Proc Frame Env
   SyntaxError)
 
 /-- The program's slots `P` in the machine `m`: every code node in use, and every symbol in use
-with the flag `ASSIGNED`, lies in `P`.  The task that proves `live_bound` may add fields that the
-run keeps (for the program's symbols and their spellings, and for the data of the frame of the top
-level), with the coordinator's agreement. -/
+with the flag `ASSIGNED`, lies in `P`.  As a review showed, these fields do not suffice: the data of
+the frame of the top level (the program `0 '(0 1 … n-1)` keeps `n + 8` slots at its first
+collection while its space is 309), the program's symbols, and their spellings must lie in `P`
+too, so `LiveBound` is false as stated until fields for them are added. -/
 structure ProgSlots (m : Machine) (P : List Nat) : Prop where
   code : ∀ i, Used m.heap m.top.toNat i → kindByte (m.heap[i]!).kind = K_CODE → i ∈ P
   assigned : ∀ i, Used m.heap m.top.toNat i → kindByte (m.heap[i]!).kind = K_SYMBOL →
