@@ -93,11 +93,11 @@ function provenance() {
   const sources = app.calls.sources();
   let text;
   if (!app.host) {
-    text = `The module did not load (${app.loadError}).  Every rating, limit, short-term duration, and network check on this page is a result of the page's JavaScript reference model of the programs.  The grid, weather and sensors are simulated in this page.`;
+    text = `The module did not load (${app.loadError}).  Every rating, limit, short-term duration, and network check on this page is a result of the page's JavaScript reference model of the programs.`;
   } else if (sources.assess === "module") {
-    text = "Ratings, limits, network checks and short-term durations are return values of the verified WebAssembly module, which decides each window with one call of assess.  The grid, weather and sensors are simulated in this page.";
+    text = "Ratings, limits, network checks, and short-term durations are return values of the verified WebAssembly module, which decides each window with one call of assess.";
   } else {
-    text = "Short-term durations are return values of the verified WebAssembly module.  The module has no export assess, so each window's ratings, limits, and network check are results of this page's JavaScript reference model of assessWith, marked as such.  The grid, weather and sensors are simulated in this page.";
+    text = "Short-term durations are return values of the verified WebAssembly module.  The module has no export assess, so each window's ratings, limits, and network check are results of this page's JavaScript reference model of assessWith, marked as such.";
   }
   text += "  The dispatcher's 2 % planning margin runs in this page and can only reject candidates that assess accepted.";
   $("provenance").textContent = text;
