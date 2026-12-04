@@ -15,7 +15,10 @@ relation of the reader's data therefore survives a step whose arena keeps the sl
 no pairs and no frames (`KeepsOther`) and the slots of the relation's own representation, which
 `footList` lists for a datum.  `PL` is a list under construction, `FrRep` the stack of frames, and
 `PRep` the program's data, each with the list of its slots; `Glob` collects the invariants of the
-whole arena that `ReadOk` states. -/
+whole arena that `ReadOk` states.  One of them is that every slot in use is fixed (`SlotFixed`):
+the reader allocates no cell and no kind with the flag `MUTABLE`, and each word that it writes
+into a traced field refers to no slot or to a slot in use.  `fixed_tr` carries the property over a
+step whose new and changed slots are fixed after it. -/
 
 namespace Demos.Scheme.Refinement
 
@@ -757,11 +760,221 @@ theorem chunkList_back {h h' : Array Slot} {t t' : Nat} {ok : UInt64 → Prop} :
     rw [← e]
     exact chunkList_back hrest fun i hi => hf i (List.mem_cons_of_mem _ hi)
 
+/-! ## Fixed slots -/
+
+theorem Anchored.mono {h h' : Array Slot} {t t' : Nat} {w : UInt64}
+    (hu : ∀ j, Used h t j → Used h' t' j) (ha : Anchored h t w) : Anchored h' t' w :=
+  fun j h1 h2 e => hu j (ha j h1 h2 e)
+
+/-- A word whose tag is not 1 refers to no slot. -/
+theorem anchored_tag (h : Array Slot) (t : Nat) {w : UInt64} (hw : w &&& 7 ≠ 1) :
+    Anchored h t w :=
+  fun _ _ h2 e => absurd e (ne_ref_of_tag hw h2)
+
+theorem anchored_none (h : Array Slot) (t : Nat) : Anchored h t NONE :=
+  fun _ h1 h2 e => absurd e.symm (ref_ne_none h1 h2)
+
+theorem anchored_nil (h : Array Slot) (t : Nat) : Anchored h t NILV := anchored_tag h t (by decide)
+
+theorem anchored_zero (h : Array Slot) (t : Nat) : Anchored h t 0 := anchored_tag h t (by decide)
+
+theorem anchored_ref {h : Array Slot} {t i : Nat} (hi : i < 2 ^ 61) (hu : Used h t i) :
+    Anchored h t (ref i) := fun j _ h2 e => by
+  rw [← (ref_inj hi h2).mp e]; exact hu
+
+/-- A link of a chain of chunks: `NONE`, or a slot in use. -/
+theorem anchored_link {h : Array Slot} {t i : Nat} (c : Prop) [Decidable c] (hi : i < 2 ^ 61)
+    (hu : ¬ c → Used h t i) : Anchored h t (if c then NONE else ref i) := by
+  split
+  · exact anchored_none h t
+  · next hc => exact anchored_ref hi (hu hc)
+
+/-- A link of a chain of chunks, built from the first: a slot in use, or `NONE`. -/
+theorem anchored_link' {h : Array Slot} {t i : Nat} (c : Prop) [Decidable c] (hi : i < 2 ^ 61)
+    (hu : c → Used h t i) : Anchored h t (if c then ref i else NONE) := by
+  split
+  · next hc => exact anchored_ref hi (hu hc)
+  · exact anchored_none h t
+
+/-- The word of a datum refers to no slot or to a slot in use. -/
+theorem datumRep_anchored {h : Array Slot} {t : Nat} {w : UInt64} {d : Datum}
+    (hd : DatumRep h t w d) : Anchored h t w := by
+  cases hd with
+  | bool b => exact anchored_tag h t (by rw [tag_boolV]; decide)
+  | int _ _ => exact anchored_tag h t (by rw [tag_fixWord]; decide)
+  | char _ => exact anchored_tag h t (by rw [tag_charWord]; decide)
+  | nil => exact anchored_tag h t (by decide)
+  | sym hs =>
+    obtain ⟨i, ho, hk, -⟩ := hs
+    rw [ho.1]
+    exact anchored_ref ho.lt (ho.used (by rw [hk.kindByte]; decide))
+  | str hs _ =>
+    rw [hs.1.1]
+    refine anchored_ref hs.1.lt (hs.1.used ?_)
+    rw [hs.2.1, kindByte_flagged _ _ (by decide)]; decide
+  | pair ho hk _ _ =>
+    rw [ho.1]
+    exact anchored_ref ho.lt (ho.used (by rw [hk, kindByte_mkKind (by decide) (by decide)]; decide))
+  | vec hs _ =>
+    rw [hs.1.1]
+    refine anchored_ref hs.1.lt (hs.1.used ?_)
+    rw [hs.2.1, kindByte_flagged _ _ (by decide)]; decide
+
+/-- A kind with neither the byte of a pair, of a cell, nor of a chunk is fixed. -/
+theorem fixedKind_byte {k : UInt64} (hp : kindByte k ≠ K_PAIR) (hc : kindByte k ≠ K_CELL)
+    (hch : kindByte k ≠ K_CHUNK) : FixedKind k := by
+  intro f hf
+  simp only [storeField, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, hp, hc, hch, false_and,
+    false_or, or_false] at hf
+  exact ⟨hf.1, Fin.ext hf.2⟩
+
+/-- A kind without the flag `MUTABLE` and without the byte of a cell is fixed. -/
+theorem fixedKind_mut {k : UInt64} (hm : k &&& MUTABLE = 0) (hc : kindByte k ≠ K_CELL) :
+    FixedKind k := by
+  intro f hf
+  simp only [storeField, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, hm, hc, bne_self_eq_false,
+    Bool.false_eq_true, and_false, false_and, false_or, or_false] at hf
+  exact ⟨hf.1, Fin.ext hf.2⟩
+
+theorem fixedKind_pair (n : UInt64) : FixedKind (mkKind K_PAIR 0 n) :=
+  fixedKind_mut (mkKind_and_mutable (by decide) (by decide))
+    (by rw [kindByte_mkKind (by decide) (by decide)]; decide)
+
+theorem fixedKind_values : FixedKind (mkKind K_CHUNK CH_VALUES 0) :=
+  fixedKind_mut (mkKind_and_mutable (by decide) (by decide)) (by decide)
+
+theorem fixedKind_frame {k : UInt64} (hk : kindByte k = K_FRAME) : FixedKind k :=
+  fixedKind_byte (by rw [hk]; decide) (by rw [hk]; decide) (by rw [hk]; decide)
+
+/-- A slot whose kind is fixed and whose traced fields refer to no slot or to slots in use is
+fixed. -/
+theorem slotFixed_of {h : Array Slot} {t i : Nat} (hk : FixedKind (h[i]!).kind)
+    (ha : ∀ f, Traced (h[i]!).kind f → Anchored h t ((h[i]!).field f)) : SlotFixed h t i :=
+  ⟨hk, fun f hf _ => ha f hf⟩
+
+/-- A slot whose kind is fixed and whose four fields refer to no slot or to slots in use is
+fixed. -/
+theorem slotFixed_all {h : Array Slot} {t i : Nat} {s : Slot} (hi : h[i]! = s)
+    (hk : FixedKind s.kind) (ha : Anchored h t s.a) (hb : Anchored h t s.b)
+    (hc : Anchored h t s.c) (hd : Anchored h t s.d) : SlotFixed h t i := by
+  refine slotFixed_of (by rw [hi]; exact hk) fun f _ => ?_
+  rw [hi]
+  match f with
+  | 0 => exact ha
+  | 1 => exact hb
+  | 2 => exact hc
+  | 3 => exact hd
+
+theorem tracedFields_sym {k : UInt64} (hk : kindByte k = K_SYMBOL) : tracedFields k = 3 := by
+  unfold tracedFields; rw [hk]; rfl
+
+/-- A chunk of bytes whose link refers to no slot or to a slot in use is fixed. -/
+theorem slotFixed_bytes {h : Array Slot} {t i : Nat} {s : Slot} (hi : h[i]! = s)
+    (hk : s.kind = mkKind K_CHUNK CH_BYTES 0) (ha : Anchored h t s.a) : SlotFixed h t i := by
+  have hfk : FixedKind (mkKind K_CHUNK CH_BYTES 0) :=
+    fixedKind_mut (mkKind_and_mutable (by decide) (by decide)) (by decide)
+  refine slotFixed_of (by rw [hi, hk]; exact hfk) fun f hf => ?_
+  rw [hi] at hf ⊢
+  rw [hk] at hf
+  match f, hf with
+  | 0, _ => exact ha
+  | 1, hf => exact absurd hf (by unfold Traced; decide)
+  | 2, hf => exact absurd hf (by unfold Traced; decide)
+  | 3, hf => exact absurd hf (by unfold Traced; decide)
+
+/-- The header of a string or a vector whose chunks' link refers to no slot or to a slot in use is
+fixed. -/
+theorem slotFixed_head {h : Array Slot} {t i : Nat} {s : Slot} (hi : h[i]! = s)
+    (hk : s.kind = mkKind K_STRING 0 0 ∨ s.kind = mkKind K_VECTOR 0 0) (hb : Anchored h t s.b) :
+    SlotFixed h t i := by
+  have hfk : FixedKind s.kind := by
+    rcases hk with hk | hk <;> rw [hk] <;> exact fixedKind_byte (by decide) (by decide) (by decide)
+  rcases hk with hk | hk <;>
+  · refine slotFixed_of (by rw [hi]; exact hfk) fun f hf => ?_
+    rw [hi] at hf ⊢
+    rw [hk] at hf
+    match f, hf with
+    | 0, hf => exact absurd hf (by unfold Traced; decide)
+    | 1, _ => exact hb
+    | 2, hf => exact absurd hf (by unfold Traced; decide)
+    | 3, hf => exact absurd hf (by unfold Traced; decide)
+
+/-- A symbol whose spelling refers to a slot in use is fixed. -/
+theorem slotFixed_sym {h : Array Slot} {t i : Nat} {s : Slot} (hi : h[i]! = s)
+    (hk : kindByte s.kind = K_SYMBOL) (ha : Anchored h t s.a) : SlotFixed h t i := by
+  have hfk : FixedKind s.kind :=
+    fixedKind_byte (by rw [hk]; decide) (by rw [hk]; decide) (by rw [hk]; decide)
+  refine ⟨by rw [hi]; exact hfk, fun f hf hn => ?_⟩
+  rw [hi] at hf hn ⊢
+  unfold Traced at hf
+  rw [tracedFields_sym hk] at hf
+  match f, hf with
+  | 0, _ => exact ha
+  | 1, _ => exact absurd ⟨hk, rfl⟩ hn
+  | 2, hf => exact absurd hf (by decide)
+  | 3, hf => exact absurd hf (by decide)
+
+/-- A fixed slot written with its kind kept, and each field kept or a word that refers to no slot
+or to a slot in use, stays fixed. -/
+theorem SlotFixed.write {h h' : Array Slot} {t t' i : Nat} (hf : SlotFixed h t i)
+    (hk : (h'[i]!).kind = (h[i]!).kind)
+    (hfld : ∀ f, (h'[i]!).field f = (h[i]!).field f ∨ Anchored h' t' ((h'[i]!).field f))
+    (hu : ∀ j, Used h t j → Used h' t' j) : SlotFixed h' t' i := by
+  refine ⟨by rw [hk]; exact hf.1, fun f htr hns => ?_⟩
+  rcases hfld f with e | ha
+  · rw [e]; exact Anchored.mono hu (hf.2 f (by rw [← hk]; exact htr) (by rw [← hk]; exact hns))
+  · exact ha
+
+/-- `SlotFixed.write` with the slot after the write given field by field. -/
+theorem SlotFixed.write4 {h h' : Array Slot} {t t' i : Nat} (hf : SlotFixed h t i) {s : Slot}
+    (hs : h'[i]! = s) (hk : s.kind = (h[i]!).kind) (ha : s.a = (h[i]!).a ∨ Anchored h' t' s.a)
+    (hb : s.b = (h[i]!).b ∨ Anchored h' t' s.b) (hc : s.c = (h[i]!).c ∨ Anchored h' t' s.c)
+    (hd : s.d = (h[i]!).d ∨ Anchored h' t' s.d) (hu : ∀ j, Used h t j → Used h' t' j) :
+    SlotFixed h' t' i := by
+  refine SlotFixed.write hf (by rw [hs, hk]) (fun f => ?_) hu
+  rw [hs]
+  match f with
+  | 0 => exact ha
+  | 1 => exact hb
+  | 2 => exact hc
+  | 3 => exact hd
+
+/-- The slots in use stay fixed after allocations from `t` and writes that keep the kinds of the
+slots below `t`, when every new slot and every slot that changes is fixed after them. -/
+theorem fixed_tr {h h' : Array Slot} {t t' : Nat} (hf : ∀ i, Used h t i → SlotFixed h t i)
+    (ht : t ≤ t') (hkind : ∀ i, 1 ≤ i → i < t → (h'[i]!).kind = (h[i]!).kind)
+    (hnew : ∀ i, Used h' t' i → (t ≤ i ∨ h'[i]! ≠ h[i]!) → SlotFixed h' t' i) :
+    ∀ i, Used h' t' i → SlotFixed h' t' i := by
+  have hu : ∀ j, Used h t j → Used h' t' j := fun j hj =>
+    ⟨hj.1, by have := hj.2.1; omega, by rw [hkind j hj.1 hj.2.1]; exact hj.2.2⟩
+  intro i hi
+  by_cases hti : t ≤ i
+  · exact hnew i hi (Or.inl hti)
+  by_cases e : h'[i]! = h[i]!
+  · have hui : Used h t i := ⟨hi.1, by omega, by rw [← e]; exact hi.2.2⟩
+    exact SlotFixed.write (hf i hui) (by rw [e]) (fun f => Or.inl (by rw [e])) hu
+  · exact hnew i hi (Or.inr e)
+
+/-- The word of a stack of frames refers to no slot or to a frame in use. -/
+theorem FrRep.anchored {h : Array Slot} {t : Nat} {w : UInt64} {K : List RF} {F : List Nat}
+    (hr : FrRep h t w K F) : Anchored h t w := by
+  have hfr : ∀ {i : Nat} {sub n : UInt64}, Obj t w i → (h[i]!).kind = mkKind K_FRAME sub n →
+      sub < 65536 → Anchored h t w := fun {i sub n} ho hk hs => by
+    have hkb : kindByte (h[i]!).kind = K_FRAME := by rw [hk]; exact kindByte_mkKind (by decide) hs
+    rw [ho.1]; exact anchored_ref ho.lt (ho.used (by rw [hkb]; decide))
+  cases hr with
+  | nil => exact anchored_none h t
+  | lst ho hk _ _ _ => exact hfr ho hk (by decide)
+  | dot ho hk _ _ _ => exact hfr ho hk (by decide)
+  | tl ho hk _ _ _ => exact hfr ho hk (by decide)
+  | vec ho hk _ _ => exact hfr ho hk (by decide)
+  | abb ho hk _ _ => exact hfr ho hk (by decide)
+
 /-! ## The invariants of the whole arena -/
 
 /-- The invariants of the arena that `ReadOk` states: interned symbols with their spellings, kinds,
 and initial values, the chain of symbols from `syms`, the links of chunks, the kinds of the slots
-in use, the padding of the vectors, and the ends of the chains of chunks. -/
+in use, the padding of the vectors, the ends of the chains of chunks, and the fixed slots. -/
 structure Glob (h : Array Slot) (t : Nat) (syms : UInt64) : Prop where
   uniq : SymsUnique h t
   symsOk : ReadSyms h t
@@ -770,16 +983,20 @@ structure Glob (h : Array Slot) (t : Nat) (syms : UInt64) : Prop where
   kinds : ∀ i, 1 ≤ i → i < t → kindByte (h[i]!).kind ≠ 0 ∧ ReadKind (kindByte (h[i]!).kind)
   pad : VecPad h t
   ends : ChunkEnds h t
+  fixed : ∀ i, Used h t i → SlotFixed h t i
 
 theorem Glob.used {h : Array Slot} {t : Nat} {syms : UInt64} (hg : Glob h t syms) {i : Nat}
     (h1 : 1 ≤ i) (h2 : i < t) : Used h t i := ⟨h1, h2, (hg.kinds i h1 h2).1⟩
 
-/-- The invariants survive writes and allocations of pairs and frames that keep every kind. -/
+/-- The invariants survive writes and allocations of pairs and frames that keep every kind, when
+every new slot and every slot that changes is fixed after them. -/
 theorem Glob.tr {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h t syms)
     (ht : t ≤ t') (hk : KeepsOther h t h')
     (hkind : ∀ i, 1 ≤ i → i < t → (h'[i]!).kind = (h[i]!).kind)
     (hnew : ∀ i, t ≤ i → i < t' → kindByte (h'[i]!).kind = K_PAIR ∨
-      kindByte (h'[i]!).kind = K_FRAME) : Glob h' t' syms := by
+      kindByte (h'[i]!).kind = K_FRAME)
+    (hfix : ∀ i, Used h' t' i → (t ≤ i ∨ h'[i]! ≠ h[i]!) → SlotFixed h' t' i) :
+    Glob h' t' syms := by
   have hold : ∀ i, 1 ≤ i → i < t' → kindByte (h'[i]!).kind ≠ K_PAIR →
       kindByte (h'[i]!).kind ≠ K_FRAME → i < t ∧ h'[i]! = h[i]! := by
     intro i h1 h2 hp hf
@@ -802,7 +1019,7 @@ theorem Glob.tr {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h t 
     subst this
     exact hy
   refine ⟨fun i j x hi hj => hg.uniq i j x (hsymat i x hi) (hsymat j x hj), ?_, ?_, ?_, ?_, ?_,
-    ?_⟩
+    ?_, fixed_tr hg.fixed ht hkind hfix⟩
   · intro i h1 h2 hkb
     obtain ⟨hit, e⟩ := hsym i h1 h2 hkb
     obtain ⟨y, hy, hk1, hk2, hk3⟩ := hg.symsOk i h1 hit (by rw [← e]; exact hkb)

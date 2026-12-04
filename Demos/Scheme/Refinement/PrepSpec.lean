@@ -3,6 +3,7 @@ module
 public import Demos.Scheme.Refinement.TopR
 public import Demos.Scheme.Refinement.CodeFoot
 public import Demos.Scheme.Refinement.RefReach
+public import Demos.Scheme.Refinement.Fixed
 
 @[expose] public section
 
@@ -66,7 +67,7 @@ def PrepRegs (m m' : Machine) : Prop :=
 with its slots `F` disjoint, and the facts of the reading that the evaluation needs (`EvalOk`):
 interned symbols, the reader's symbols with their initial top-level words and ASCII spellings, the
 chain of interned symbols, the links of chunks, the padding of vectors, and the ends of the chains
-of chunks. -/
+of chunks.  Every slot in use is fixed (`SlotsFixed`), as lemma B needs. -/
 structure PrepOk (m : Machine) (ds : List Datum) (F : List Nat) : Prop where
   inv : Inv m
   live : m.status = 0
@@ -78,6 +79,7 @@ structure PrepOk (m : Machine) (ds : List Datum) (F : List Nat) : Prop where
   links : ChunkLinks m.heap m.top.toNat
   pad : VecPad m.heap m.top.toNat
   ends : ChunkEnds m.heap m.top.toNat
+  fixed : SlotsFixed m
 
 /-- The statement of the preparation (part R7): from the end of the reading of `src` in mode 2,
 with the data `ds`, each smaller than `2^24` constructors, the run reaches through steps of

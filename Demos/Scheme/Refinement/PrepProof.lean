@@ -15,7 +15,13 @@ the chain of forms in `TOPCODE`, or `prepError` after a syntax error in `PREPERR
 allocates the node `C_SYNERR`.  The induction over the data (`prep_loop`) runs from a datum to the
 end of the list.  Its conclusion holds the evolution of the arena over that run (`PrepEv`), which
 writes only the pairs of the data from that datum on, so the entries of the earlier data, the
-representations of the data, and the facts of the reading survive it. -/
+representations of the data, and the facts of the reading survive it.
+
+Every slot in use stays fixed (`PrepAt.fixed`).  The reading leaves its slots fixed
+(`ReadOk.fixed`), and `TopEnd` states that the expansion's new slots are fixed and that it keeps
+the slots in use before it.  `prepAdd` writes the word of a code node in use, or `NONE`, into field
+`a` of an immutable pair.  The node `C_SYNERR` traces its fields `a`, a duplicate's symbol or
+`NONE`, and `b`, `NONE`. -/
 
 namespace Demos.Scheme.Refinement
 
@@ -85,10 +91,73 @@ theorem prepCost_cons (d : Datum) (ds : List Datum) :
     prepCost (d :: ds) = topCost d + 1 + prepCost ds := by
   simp [prepCost]
 
+/-! ## Fixed slots -/
+
+/-- The word of a chain of top-level forms refers to its first cell, or to no slot. -/
+theorem TopChainRep.anchored {h h' : Array Slot} {t t' : Nat} {N : Nat → Prop}
+    {K : Nat → UInt64 → Const → Prop} {w : UInt64} {fs : List TopForm}
+    (hc : TopChainRep h t N K w fs) (hN : ∀ i, N i → Used h' t' i) : Anchored h' t' w := by
+  cases hc with
+  | nil => exact Anchored.none
+  | cons hat _ _ => rw [hat.1]; exact anchored_ref (hN _ hat.2.2.1) (by have := hat.2.2.2.1; omega)
+
+/-- Steps that keep the slots in use, do not decrease `top`, and leave the slots they allocate
+fixed keep every slot in use fixed. -/
+theorem SlotsFixed.extend {m m' : Machine} (hS : SlotsFixed m) (htop : m.top.toNat ≤ m'.top.toNat)
+    (hag : ∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!)
+    (hnew : ∀ i, NewIn m m' i → SlotFixed m'.heap m'.top.toNat i) : SlotsFixed m' := by
+  have hU : ∀ j, Used m.heap m.top.toNat j → Used m'.heap m'.top.toNat j := fun j hj =>
+    ⟨hj.1, by have := hj.2.1; omega, by rw [hag j hj]; exact hj.2.2⟩
+  intro i hi
+  by_cases hm : Used m.heap m.top.toNat i
+  · exact (hS i hm).mono hU (hag i hm)
+  · exact hnew i ⟨hm, hi⟩
+
+/-- A write of a fixed slot with the same kind word over a slot keeps every slot in use fixed. -/
+theorem fixed_set {h : Array Slot} {t p : Nat} {s : Slot} (hS : ∀ i, Used h t i → SlotFixed h t i)
+    (hsz : p < h.size) (hk : s.kind = (h[p]!).kind) (hs : FixedSlot h t s) :
+    ∀ i, Used (h.set! p s) t i → SlotFixed (h.set! p s) t i := by
+  have hget := set_get hsz s
+  have hkind : ∀ j : Nat, ((h.set! p s)[j]!).kind = (h[j]!).kind := fun j => by
+    by_cases e : j = p
+    · rw [hget, ite_eq_left e, e, hk]
+    · rw [hget, ite_eq_right e]
+  have hU : ∀ j, Used h t j → Used (h.set! p s) t j := fun j hj =>
+    ⟨hj.1, hj.2.1, by rw [hkind]; exact hj.2.2⟩
+  intro i hi
+  have hi0 : Used h t i := ⟨hi.1, hi.2.1, by rw [← hkind]; exact hi.2.2⟩
+  by_cases e : i = p
+  · have hs' : FixedSlot (h.set! p s) t (h.set! p s)[i]! := by
+      rw [hget, ite_eq_left e]; exact hs.mono hU
+    exact hs'
+  · exact (hS i hi0).mono hU (by rw [hget, ite_eq_right e])
+
+/-- The irritant of a duplicate refers to its symbol, a slot in use. -/
+theorem SynErr.anchored_dup {h : Array Slot} {t : Nat} {st d : UInt64} {e : SyntaxError}
+    (hs : SynErr h t st d e) (hd : st = S_SYNTAX + M_DUPLICATE) : Anchored h t d := by
+  cases e with
+  | duplicate _ => exact hs.2.anchored
+  | keyword _ | badForm _ | unsupported _ | misplaced _ =>
+    rw [hs.1] at hd; exact absurd hd (by decide)
+  | _ => rw [show st = _ from hs] at hd; exact absurd hd (by decide)
+
+/-- The node `C_SYNERR` that `prepError` allocates is fixed: it traces its fields `a`, the irritant
+of a duplicate or `NONE`, and `b`, `NONE`. -/
+theorem FixedSlot.synErr {h : Array Slot} {t : Nat} {l st d : UInt64}
+    (hd : st = S_SYNTAX + M_DUPLICATE → Anchored h t d) :
+    FixedSlot h t ⟨mkKind K_CODE C_SYNERR l,
+      if st == S_SYNTAX + M_DUPLICATE then d else NONE, NONE, st, d⟩ := by
+  refine FixedSlot.mk' (FixedKind.codeAt C_SYNERR l) (fun _ => ?_) (fun _ => Anchored.none)
+    (fun hf => absurd ((traced_count (by decide) (by decide)).mp hf) (by unfold Traced; decide))
+    (fun hf => absurd ((traced_count (by decide) (by decide)).mp hf) (by unfold Traced; decide))
+  split
+  · exact hd (beq_iff_eq.mp ‹_›)
+  · exact Anchored.none
+
 /-! ## The machine in the mode `PREP` -/
 
 /-- A machine of the preparation in the mode `PREP` above no frame, with the symbols of the program
-below `t0` and none from `t0`. -/
+below `t0` and none from `t0`, and every slot in use fixed. -/
 structure PrepAt (t0 : Nat) (M : Machine) : Prop where
   inv : Inv M
   live : M.status = 0
@@ -99,6 +168,7 @@ structure PrepAt (t0 : Nat) (M : Machine) : Prop where
   t0_le : t0 ≤ M.top.toNat
   noSyms : ∀ i, t0 ≤ i → i < M.top.toNat → kindByte (M.heap[i]!).kind ≠ K_SYMBOL
   syms : SymsUnique M.heap M.top.toNat
+  fixed : SlotsFixed M
 
 theorem prepAdd_eq {M : Machine} {p : Nat} (hf : M.forms = ref p) (hp : p < 2 ^ 61)
     (v : UInt64) :
@@ -107,14 +177,15 @@ theorem prepAdd_eq {M : Machine} {p : Nat} (hf : M.forms = ref p) (hp : p < 2 ^ 
   simp only [prepAdd, hf, setA_eq M hp, fb_ref_eq M.heap hp]
 
 /-- The end of a datum's preparation: from a machine `M2` whose arena keeps the slots in use at
-`M` and holds the datum's entry at `M2.val`, `prepAdd` writes the entry into field `a` of the pair
-`p` and returns to `PREP` at the next pair. -/
+`M`, with every slot in use fixed, and holds the datum's entry at `M2.val`, `prepAdd` writes the
+entry into field `a` of the pair `p` and returns to `PREP` at the next pair. -/
 theorem prep_finish {t0 : Nat} {M M2 : Machine} {p : Nat} {d : Datum} (hM : PrepAt t0 M)
     (hu : Used M.heap M.top.toNat p) (hpair : kindByte (M.heap[p]!).kind = K_PAIR)
     (hp61 : p < 2 ^ 61) (hd : DatumRep M.heap M.top.toNat (M.heap[p]!).a d)
     (hp : p ∉ footList M.heap (M.heap[p]!).a d) (hinv2 : Inv M2) (hst2 : M2.status = 0)
     (hk2 : M2.k = NONE) (hrm2 : M2.runMode = 2) (hf2 : M2.forms = ref p)
     (hev : PrepEv (fun _ => False) M.heap M.top.toNat M2.heap M2.top.toNat)
+    (hfix2 : SlotsFixed M2) (hva : Anchored M2.heap M2.top.toNat M2.val)
     (hx : PrepXEntry M2.heap M2.top.toNat M2.val (M.heap[p]!).a d) :
     PrepAt t0 (prepAdd M2 M2.val) ∧ (prepAdd M2 M2.val).forms = (M.heap[p]!).b ∧
       room (prepAdd M2 M2.val) = room M2 ∧
@@ -137,7 +208,8 @@ theorem prep_finish {t0 : Nat} {M M2 : Machine} {p : Nat} {d : Datum} (hM : Prep
     inv_set hinv2 (not_free_of_kind hinv2 hu2.2.2) fun hlt => hinv2.unmarked p hlt
   have hevA : PrepEv (· = p) M2.heap M2.top.toNat (M2.heap.set! p ⟨(M2.heap[p]!).kind, M2.val,
       (M2.heap[p]!).b, (M2.heap[p]!).c, (M2.heap[p]!).d⟩) M2.top.toNat := by
-    refine ⟨le_rfl, fun i _ hi => by rw [hget, ite_eq_right hi], fun i _ hi => ?_, fun i hu' hn => ?_⟩
+    refine ⟨le_rfl, fun i _ hi => by rw [hget, ite_eq_right hi], fun i _ hi => ?_,
+      fun i hu' hn => ?_⟩
     · subst hi; rw [hget, ite_eq_left rfl]; exact ⟨rfl, rfl⟩
     · have hi : i ≠ p := fun e => hn (e ▸ hu2)
       have hk := hu'.2.2
@@ -156,7 +228,8 @@ theorem prep_finish {t0 : Nat} {M M2 : Machine} {p : Nat} {d : Datum} (hM : Prep
   have hfe : footList M2.heap (M.heap[p]!).a d = footList M.heap (M.heap[p]!).a d :=
     hd.footList_congr hagd
   refine ⟨⟨hinv1.of_eq rfl rfl rfl rfl rfl rfl, hst2, rfl, hk2, hrm2, hM.t0_pos,
-    le_trans hM.t0_le hevT.top, hevT.noSyms hM.t0_pos hM.noSyms, hevT.symsUnique hP hM.syms⟩,
+    le_trans hM.t0_le hevT.top, hevT.noSyms hM.t0_pos hM.noSyms, hevT.symsUnique hP hM.syms,
+    fixed_set hfix2 hsz rfl (((hfix2 p hu2).of_eq rfl).setA hva)⟩,
     by rw [e2], rfl, hevT, ?_, hreg, hargs⟩
   have hx' := PrepXEntry.move hevA hP2 hd2 (fun j hj e => hp (by rw [← hfe]; exact e ▸ hj)) hx
   show PrepXEntry _ _ ((M2.heap.set! p _)[p]!).a _ d
@@ -218,11 +291,14 @@ theorem prep_datum (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {M : 
   have hevx : (∀ i, Used M.heap M.top.toNat i → M'.heap[i]! = M.heap[i]!) →
       PrepEv (fun _ => False) M.heap M.top.toNat M'.heap M'.top.toNat := fun hag =>
     ⟨hend.top_le, fun i hu _ => hag i hu, fun _ _ h => h.elim, fun i hu hn => hend.plain i ⟨hn, hu⟩⟩
-  rcases hend.out with ⟨hsp, hroom⟩ | ⟨fs, hr, hst', hmode', hk', hroom, hag, hc⟩ |
-      ⟨err, hr, hroom, hag, hsyn⟩
-  · exact ⟨n1 + 1, M', hrun0, hpr, hargs', Or.inl ⟨hsp, by change room M < topCost d at hroom; omega⟩⟩
+  rcases hend.out with ⟨hsp, hroom⟩ | ⟨fs, hr, hst', hmode', hk', hroom, hag, hnew, hc⟩ |
+      ⟨err, hr, hroom, hag, hnew, hsyn⟩
+  · exact ⟨n1 + 1, M', hrun0, hpr, hargs',
+      Or.inl ⟨hsp, by change room M < topCost d at hroom; omega⟩⟩
   · -- The chain of the datum's forms in `TOPCODE`.
     have hev := hevx hag
+    have hfix' : SlotsFixed M' := SlotsFixed.extend (m := { M with loc := l }) hM.fixed
+      hend.top_le hag hnew
     have hsym : ∀ w s, SymObj M'.heap M.top.toNat w s → SymObj M'.heap M'.top.toNat w s :=
       fun _ _ hs => hs.mono hend.top_le
     have hfe : footList M'.heap (M.heap[p]!).a d = footList M.heap (M.heap[p]!).a d :=
@@ -242,7 +318,7 @@ theorem prep_datum (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {M : 
         rw [hfe]; exact hin j hj⟩
     have hstep' : step names src M' = prepAdd M' M'.val := step_TOPCODE names src hmode' hrm'
     obtain ⟨hA, hB, hC, hD, hE, hF, hG⟩ := prep_finish hM hu hpair hp61 hd hp hend.inv hst'
-      (hk'.trans hM.k) hrm' (hf'.trans ho.1) hev hx
+      (hk'.trans hM.k) hrm' (hf'.trans ho.1) hev hfix' (hc.anchored fun _ hi => hi.2) hx
     refine ⟨n1 + 1 + 1, prepAdd M' M'.val, hrun0.trans (by
         rw [← hstep']
         exact ReachOff.one hst' (by rw [hmode']; decide)
@@ -256,6 +332,8 @@ theorem prep_datum (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {M : 
       · exact absurd hrm' hne
       · exact ⟨h1, h2, h3⟩
     have hev := hevx hag
+    have hfix' : SlotsFixed M' := SlotsFixed.extend (m := { M with loc := l }) hM.fixed
+      hend.top_le hag hnew
     have hstep' : step names src M' = prepError M' := step_PREPERR names src hmode'
     have hrun1 : ReachOff names src (n1 + 1 + 1) M (prepError M') :=
       hrun0.trans (by
@@ -292,8 +370,8 @@ theorem prep_datum (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {M : 
         (if M'.val == S_SYNTAX + M_DUPLICATE then M'.detail else NONE) NONE M'.val M'.detail
       have hroomA := allocSlot_room hinvk hpos (mkKind K_CODE C_SYNERR M'.loc)
         (if M'.val == S_SYNTAX + M_DUPLICATE then M'.detail else NONE) NONE M'.val M'.detail
-      have hinvA := allocSlot_inv hinvk (mkKind_and_marked (k := K_CODE) (s := C_SYNERR) (n := M'.loc) (by decide)
-        (by decide))
+      have hinvA := allocSlot_inv hinvk
+        (mkKind_and_marked (k := K_CODE) (s := C_SYNERR) (n := M'.loc) (by decide) (by decide))
         (if M'.val == S_SYNTAX + M_DUPLICATE then M'.detail else NONE) NONE M'.val M'.detail
       have htopA := allocSlot_top_le hinvk (mkKind K_CODE C_SYNERR M'.loc)
         (if M'.val == S_SYNTAX + M_DUPLICATE then M'.detail else NONE) NONE M'.val M'.detail
@@ -327,8 +405,21 @@ theorem prep_datum (names : Array UInt64) (src : LeanExe.Bytes) {t0 : Nat} {M : 
           by_cases hc : M'.val = S_SYNTAX + M_DUPLICATE <;> simp [hc]
         · rw [hget, ite_eq_left rfl]
           exact hse.transfer fun _ _ hs => hev2.symObj (fun _ h _ => h.elim) hs
+      have hUA : ∀ j, Used M'.heap M'.top.toNat j → Used A.heap A.top.toNat j := fun _ hj =>
+        hev2.used hj
+      have hqA : Used A.heap A.top.toNat q := (hused q).mpr (Or.inr rfl)
+      have hfixA : SlotsFixed A := by
+        intro i hi
+        rcases (hused i).mp hi with hi0 | e
+        · exact (hfix' i hi0).mono hUA (hev2.same i hi0 id)
+        · have hs : FixedSlot A.heap A.top.toNat A.heap[q]! := by
+            rw [hget, ite_eq_left rfl]
+            exact (FixedSlot.synErr fun hd => hse.anchored_dup hd).mono hUA
+          rw [e]; exact hs
+      have hvA : Anchored A.heap A.top.toNat A.val := by
+        rw [hval]; exact anchored_ref hqA (by have := hend.inv.cap_le; omega)
       obtain ⟨hA1, hB1, hC1, hD1, hE1, hF1, hG1⟩ := prep_finish hM hu hpair hp61 hd hp hinvA hstA
-        hkA hrmA hfA hevA hx
+        hkA hrmA hfA hevA hfixA hvA hx
       refine ⟨_, _, hrun1, hpr.trans (hregA.trans hF1),
         hG1.trans (hargsA.trans hargs'), Or.inr ⟨hA1, hB1, ?_, hD1, hE1⟩⟩
       rw [hC1, hroomA]
@@ -437,7 +528,8 @@ theorem prep_loop (names : Array UInt64) (src : LeanExe.Bytes) (t0 : Nat) :
       Or.inr ⟨hM', hf', ?_, hev, ?_⟩⟩
     · rw [prepCost_cons]; omega
     · rw [hfoot, hw]
-      have hpx' := PrepX.cons (w := ref p) (n := n) ((show Obj M.top.toNat (ref p) p from hw ▸ ho).mono hev.top)
+      have hpx' := PrepX.cons (w := ref p) (n := n)
+        ((show Obj M.top.toNat (ref p) p from hw ▸ ho).mono hev.top)
         (by rw [e2, ek1, hkind]) hd' (by rw [e2]; exact hx') (by rw [e2, eb1]; exact hpx)
       rw [hfe] at hpx'
       exact hpx'
@@ -450,7 +542,7 @@ theorem prepSpec : PrepSpec := by
   have hstep : step names src m = prepStart m := step_TOP names src hread.mode hrm
   have hM0 : PrepAt m.top.toNat (prepStart m) :=
     ⟨hinv.of_eq rfl rfl rfl rfl rfl rfl, hread.live, rfl, hread.k, hrm, hinv.top_pos, le_rfl,
-      fun _ h1 h2 => absurd h2 (by change ¬ _ < m.top.toNat; omega), hread.syms⟩
+      fun _ h1 h2 => absurd h2 (by change ¬ _ < m.top.toNat; omega), hread.syms, hread.fixed⟩
   obtain ⟨n, M', hrun, hregs, hargs, hout⟩ :=
     prep_loop names src m.top.toNat ds (prepStart m) hM0 hread.forms hread.tree hsize
   refine ⟨n + 1, M', .next hread.live (by rw [hread.mode]; decide)
@@ -465,7 +557,7 @@ theorem prepSpec : PrepSpec := by
     refine Or.inr ⟨hM'.mode, hf', hM'.k, hroom, progFoot m.heap m.forms ds,
       ⟨hM'.inv, hM'.live, ?_, hread.tree, hev.symsUnique hP hread.syms,
         hev.readSyms hP hread.symsOk, ?_, hev.chunkLinks hP hread.links, hev.vecPad hP hread.pad,
-        hev.chunkEnds hP hread.ends⟩⟩
+        hev.chunkEnds hP hread.ends, hM'.fixed⟩⟩
     · rw [hargs]; exact hpx
     · rw [hsyms]; exact hev.symChain hP hread.chain
 

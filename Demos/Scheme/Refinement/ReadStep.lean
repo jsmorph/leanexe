@@ -157,7 +157,9 @@ theorem _root_.Demos.Scheme.Refinement.Inv.lt_size_readM {m : Machine} (hm : Inv
 
 /-- A frame pushed at `top`: the frames below and the data stay, and the frame's slot is fresh. -/
 theorem push_gen {M : Machine} {K : List RF} {prog : List Datum} {F G : List Nat}
-    (hH : Holds M K prog F G) (hc : M.top < M.cap) (sub n b c d : UInt64) (hsub : sub < 256) :
+    (hH : Holds M K prog F G) (hc : M.top < M.cap) (sub n b c d : UInt64) (hsub : sub < 256)
+    (hb : Anchored M.heap M.top.toNat b) (hcc : Anchored M.heap M.top.toNat c)
+    (hd : Anchored M.heap M.top.toNat d) :
     Inv (pushFrameN M sub n b c d) ∧
       (pushFrameN M sub n b c d).top.toNat = M.top.toNat + 1 ∧
       (pushFrameN M sub n b c d).k = ref M.top.toNat ∧
@@ -190,9 +192,15 @@ theorem push_gen {M : Machine} {K : List RF} {prog : List Datum} {F G : List Nat
   have hget : (M.heap.set! M.top.toNat ⟨mkKind K_FRAME sub n, M.k, b, c, d⟩)[M.top.toNat]! =
       ⟨mkKind K_FRAME sub n, M.k, b, c, d⟩ := by rw [set_get hsz, ite_eq_left rfl]
   refine ⟨hinv, htop, rfl, hget, rfl, ?_, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · exact hH.glob.tr (by omega) hko (fun x _ hx => ev.kind x hx) fun x h1 h2 => by
+  · refine hH.glob.tr (by omega) hko (fun x _ hx => ev.kind x hx) (fun x h1 h2 => by
       rw [show x = M.top.toNat by omega, hget]
-      exact Or.inr (frameKind_byte _ _ hsub)
+      exact Or.inr (frameKind_byte _ _ hsub)) fun x hu hx => ?_
+    rcases ev.changed hx with hx | hx
+    · rw [show x = M.top.toNat by have := hu.2.1; omega]
+      exact slotFixed_all hget (fixedKind_frame (frameKind_byte _ _ hsub))
+        (Anchored.mono (fun _ => ev.used) hH.frames.anchored) (Anchored.mono (fun _ => ev.used) hb)
+        (Anchored.mono (fun _ => ev.used) hcc) (Anchored.mono (fun _ => ev.used) hd)
+    · exact absurd hx List.not_mem_nil
   · exact hH.frames.tr hko (by omega) fun x hx =>
       ev.keep x (hlt x (List.mem_append_left _ hx)).2 List.not_mem_nil
   · exact hH.prog.tr hko (by omega) fun x hx =>
@@ -284,7 +292,7 @@ theorem step_end {src : LeanExe.Bytes} {m0 M : Machine} {prog : List Datum} {F G
       exact ⟨h1, by rw [h2]; exact hnd⟩
   exact ⟨hH.live, rfl, hk, by show src.size ≤ UInt64.ofNat q; exact hge, hprog.1, hprog.2, hg.uniq,
     hg.symsOk, hg.chain, hg.links, hg.kinds, hg.pad, hg.ends, hH.free,
-    by show M.top.toNat ≤ readCost src + 1; unfold readCost; omega⟩
+    by show M.top.toNat ≤ readCost src + 1; unfold readCost; omega, hg.fixed⟩
 
 /-! ## The dispatch on the token's first byte -/
 
@@ -630,7 +638,8 @@ theorem step_open {src : LeanExe.Bytes} {m0 M : Machine} {K : List RF} {prog : L
   have hlt := hc.holds.lt
   by_cases hcap : M.top < M.cap
   · obtain ⟨hinv, htop, hk, hget, hregs, hglob, hfr, hpr, hfo, hau, hsy, hpo, hst, hfr'⟩ :=
-      push_gen hH hcap R_LIST tl NONE NONE 0 (by decide)
+      push_gen hH hcap R_LIST tl NONE NONE 0 (by decide) (anchored_none _ _) (anchored_none _ _)
+        (anchored_zero _ _)
     have htop' : (pushFrameN { M with pos := UInt64.ofNat (q + 1) } R_LIST tl NONE NONE 0).top.toNat =
         M.top.toNat + 1 := htop
     have hle := hc.le
@@ -821,7 +830,8 @@ theorem step_vec {src : LeanExe.Bytes} {m0 M : Machine} {K : List RF} {prog : Li
   have hle := hc.le
   by_cases hcap : M.top < M.cap
   · obtain ⟨hinv, htop, hk, hget, hregs, hglob, hfr, hpr, hfo, hau, hsy, hpo, hst, hfr'⟩ :=
-      push_gen hH hcap R_VEC 0 NONE NONE 0 (by decide)
+      push_gen hH hcap R_VEC 0 NONE NONE 0 (by decide) (anchored_none _ _) (anchored_none _ _)
+        (anchored_zero _ _)
     have htop' : (pushFrameN { M with pos := UInt64.ofNat (q + 2) } R_VEC 0 NONE NONE 0).top.toNat =
         M.top.toNat + 1 := htop
     refine next_of (M := M) (K := K) (F' := M.top.toNat :: ([] ++ F)) (G' := G) hc.regs
@@ -886,10 +896,16 @@ theorem step_dot {src : LeanExe.Bytes} {m0 M : Machine} {a : Datum} {acc : List 
   have hrest' := hrest.tr hko le_rfl fun x hx => hkeep x (by simp [hx])
   have hprog' := hH.prog.tr hko le_rfl fun x hx => hkeep x (by simp [hx])
   have hinv' := inv_write hm hH.free hit Y rfl
+  have hglob' : Glob (M.heap.set! i Y) M.top.toNat M.syms := by
+    refine hH.glob.tr le_rfl hko (fun x _ hx => ev.kind x hx) (fun x h1 h2 =>
+      absurd h2 (show ¬ x < M.top.toNat by omega)) fun x hu hx => ?_
+    rcases ev.changed hx with hx | hx
+    · have := hu.2.1; omega
+    rw [List.mem_singleton.mp hx]
+    exact SlotFixed.write4 (hH.glob.fixed i (hH.glob.used ho.2.1 hit)) hgi rfl (Or.inl rfl)
+      (Or.inl rfl) (Or.inl rfl) (Or.inr (anchored_none _ _)) fun _ => ev.used
   refine next_of (M := M) (K := .lst (a :: acc) :: K2) (F' := i :: (Gf ++ F2)) (G' := G) hc.regs
-    rfl ⟨hinv'.of_eq rfl rfl rfl rfl rfl rfl, hH.live, hH.free, ?_, hprog', hH.nodup,
-      hH.glob.tr le_rfl hko (fun x _ hx => ev.kind x hx) fun x h1 h2 =>
-        absurd h2 (show ¬ x < M.top.toNat by omega)⟩
+    rfl ⟨hinv'.of_eq rfl rfl rfl rfl rfl rfl, hH.live, hH.free, ?_, hprog', hH.nodup, hglob'⟩
     hc.mode hc.flags (toNat_succ (by have := hc.hs; omega)) (by omega)
     (by have := hc.wf; exact fun f hf => this f hf) hc.cost (by omega)
     (by simp only [pot]; omega) hm.top_pos

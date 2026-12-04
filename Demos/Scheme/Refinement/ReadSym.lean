@@ -344,8 +344,8 @@ theorem Glob.ends_old {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glo
   exact (ChunkEnd.congr fun c hc => by rw [hcs c hc]).mpr (hg.ends i h1 hit hkb' cs hlen hcl')
 
 /-- The invariants after writes of pairs and frames and allocations of slots that are no symbols
-and no vectors, given the links of chunks after them and the ends of the chains of the new
-strings. -/
+and no vectors, given the links of chunks after them, the ends of the chains of the new strings,
+and the new and the changed slots fixed. -/
 theorem Glob.ext {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h t syms)
     (ht : t ≤ t') (hk : KeepsOther h t h')
     (hkind : ∀ i, 1 ≤ i → i < t → (h'[i]!).kind = (h[i]!).kind)
@@ -353,7 +353,9 @@ theorem Glob.ext {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h t
       ReadKind (kindByte (h'[i]!).kind) ∧ kindByte (h'[i]!).kind ≠ K_SYMBOL ∧
       kindByte (h'[i]!).kind ≠ K_VECTOR)
     (hends : ∀ i, t ≤ i → i < t' → kindByte (h'[i]!).kind = K_STRING → ChunkEndAt h' t' i)
-    (hlinks : ChunkLinks h' t') : Glob h' t' syms := by
+    (hlinks : ChunkLinks h' t')
+    (hfix : ∀ i, Used h' t' i → (t ≤ i ∨ h'[i]! ≠ h[i]!) → SlotFixed h' t' i) :
+    Glob h' t' syms := by
   have hsym : ∀ i, 1 ≤ i → i < t' → kindByte (h'[i]!).kind = K_SYMBOL → i < t ∧ h'[i]! = h[i]! := by
     intro i h1 h2 hs
     have hit : i < t := by
@@ -370,7 +372,7 @@ theorem Glob.ext {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h t
     subst this
     exact hy
   refine ⟨fun i j x hi hj => hg.uniq i j x (hsymat i x hi) (hsymat j x hj), ?_, ?_, hlinks, ?_, ?_,
-    ?_⟩
+    ?_, fixed_tr hg.fixed ht hkind hfix⟩
   · intro i h1 h2 hkb
     obtain ⟨hit, e⟩ := hsym i h1 h2 hkb
     obtain ⟨y, hy, hk1, hk2, hk3⟩ := hg.symsOk i h1 hit (by rw [← e]; exact hkb)
@@ -451,7 +453,7 @@ theorem glob_sym {h : Array Slot} {t : Nat} {syms : UInt64} (hg : Glob h t syms)
     subst this
     exact hz
   refine ⟨⟨fun i j x hi hj => ?_, fun i h1 h2 hkb => ?_, ?_, ?_, fun i h1 h2 => ?_,
-    fun i cs' h1 h2 hkb hlen hcl k hk1 hk2 => ?_, fun i h1 h2 hkb cs' hlen hcl => ?_⟩, hnew⟩
+    fun i cs' h1 h2 hkb hlen hcl k hk1 hk2 => ?_, fun i h1 h2 hkb cs' hlen hcl => ?_, ?_⟩, hnew⟩
   · by_cases hit : i = t <;> by_cases hjt : j = t
     · rw [hit, hjt]
     · subst hit
@@ -523,6 +525,19 @@ theorem glob_sym {h : Array Slot} {t : Nat} {syms : UInt64} (hg : Glob h t syms)
   · have hit : i ≠ t := by
       rintro rfl; rw [hget, ite_eq_left rfl, kindByte_symK] at hkb; exact absurd hkb (by decide)
     exact Glob.ends_old hg hko (fun x _ hx => by rw [hold x (by omega)]) h1 (by omega) hkb hlen hcl
+  · have hjt : jx < t := hstr.1.2.2.1
+    have hkj : kindByte ((h.set! t S)[jx]!).kind ≠ 0 := by
+      rw [hold jx (by omega), hstr.2.1, kindByte_flagged _ _ (by decide)]; decide
+    have hsp : Anchored (h.set! t S) (t + 1) sp := by
+      rw [hstr.1.1]; exact anchored_ref hstr.1.lt ⟨hstr.1.2.1, by omega, hkj⟩
+    refine fixed_tr hg.fixed (by omega) (fun x _ hx => by rw [hold x (by omega)])
+      fun x hu hc => ?_
+    have hxt : x = t := by
+      rcases hc with hc | hc
+      · have := hu.2.1; omega
+      · by_contra hne; exact hc (hold x hne)
+    rw [hxt]
+    exact slotFixed_sym (by rw [hget, ite_eq_left rfl]) (kindByte_symK y) hsp
 
 /-! ## The spelling of a new symbol -/
 
@@ -887,9 +902,11 @@ theorem intern_spec {m0 m : Machine} (hm : Inv m) (hf : m.free = NONE) (hl : m.s
           by_cases h0 : C = 0
           · simp [h0]
           · simp only [h0, ite_false]; congr 1; omega
+      have husedN : ∀ x, t ≤ x → x < t + C + 1 → Used M1.heap (t + C + 1) x := fun x h1 h2 =>
+        ⟨by have := hm.top_pos; omega, h2, by rcases hnewk x h1 h2 with e | e <;> rw [e] <;> decide⟩
       have hglob1 : Glob M1.heap (t + C + 1) m.syms := by
         refine hg.ext (by omega) ev1.keepsOther (fun x _ hx => ev1.kind x hx) (fun x h1 h2 => ?_)
-          (fun x h1 h2 hk => ?_) hlinks1
+          (fun x h1 h2 hk => ?_) hlinks1 (fun x hu hc => ?_)
         · rcases hnewk x h1 h2 with e | e <;> rw [e] <;>
             exact ⟨by decide, by unfold ReadKind; decide, by decide, by decide⟩
         · by_cases hxC : x = t + C
@@ -901,6 +918,18 @@ theorem intern_spec {m0 m : Machine} (hm : Inv m) (hf : m.free = NONE) (hl : m.s
             have hc : kindByte (M1.heap[t + q]!).kind = K_CHUNK := by
               rw [hq1' q (by omega)]; exact kindByte_mkKind (by decide) (by decide)
             rw [hc] at hk; exact absurd hk (by decide)
+        · have hxt : t ≤ x := by
+            rcases ev1.changed hc with hc | hc
+            · exact hc
+            · exact absurd hc List.not_mem_nil
+          have hx2 := hu.2.1
+          by_cases hxC : x = t + C
+          · rw [hxC]
+            exact slotFixed_head hh1' (Or.inl rfl)
+              (anchored_link (C = 0) (by omega) fun _ => husedN _ (by omega) (by omega))
+          · obtain ⟨q, rfl⟩ : ∃ q, x = t + q := ⟨x - t, by omega⟩
+            exact slotFixed_bytes (hq1' q (by omega)) rfl
+              (anchored_link (q = 0) (by omega) fun _ => husedN _ (by omega) (by omega))
       have hnoM1 : ∀ i, ¬ SymAt M1.heap (t + C + 1) (ref i) i y := by
         intro i hs
         have hkb : kindByte (M1.heap[i]!).kind = K_SYMBOL := hs.2.1.kindByte
@@ -1133,9 +1162,12 @@ theorem step_abb {src : LeanExe.Bytes} {m0 M : Machine} {K : List RF} {prog : Li
     intro I i c hI hval hsym htop hc3 hreg hmo hfl
     have hI' := holds_pos hI (UInt64.ofNat (q + len))
     have hcapI : I.cap = M.cap := regs_cap hreg
+    have hab : Anchored I.heap I.top.toNat I.val := by
+      rw [hval]; exact anchored_ref hsym.1.lt (hsym.1.used (by rw [hsym.2.1.kindByte]; decide))
     by_cases hcap : I.top < I.cap
     · obtain ⟨hinv, htop', hk, hget, hregs, hglob, hfr, hpr, hfo, hau, hsy, hpo, hst, hfr'⟩ :=
-        push_gen hI' hcap R_ABBREV tl I.val 0 0 (by decide)
+        push_gen hI' hcap R_ABBREV tl I.val 0 0 (by decide) hab (anchored_zero _ _)
+          (anchored_zero _ _)
       have htop'' : (pushFrameN { I with pos := UInt64.ofNat (q + len) } R_ABBREV tl I.val 0 0).top.toNat
           = M.top.toNat + c + 1 := by rw [htop']; show I.top.toNat + 1 = _; rw [htop]
       have hItop : I.top.toNat < 2 ^ 24 := by

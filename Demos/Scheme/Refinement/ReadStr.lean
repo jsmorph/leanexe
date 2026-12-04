@@ -795,7 +795,7 @@ theorem build_spec {m0 M : Machine} (hm : Inv M) (hf : M.free = NONE) (hl : M.st
         have hsy : st.1.syms = M.syms := by rw [hSr]
         rw [hsy]
         refine (ht ▸ hg).ext (by omega) (ht ▸ ev.keepsOther) (fun x _ hx => ev.kind x (ht ▸ hx))
-          (fun x h1 h2 => ?_) (fun x h1 h2 hkb => ?_) hlinks
+          (fun x h1 h2 => ?_) (fun x h1 h2 hkb => ?_) hlinks (fun x hu hc => ?_)
         · rcases hnewk x (ht ▸ h1) h2 with e | e <;> rw [e] <;>
             exact ⟨by decide, by unfold ReadKind; decide, by decide, by decide⟩
         · have hxC : x = t + C := by
@@ -810,6 +810,21 @@ theorem build_spec {m0 M : Machine} (hm : Inv M) (hf : M.free = NONE) (hl : M.st
           rw [show t + C - C = t by omega] at hend
           rw [hh]
           exact hend
+        · have hxt : t ≤ x := by
+            rcases ev.changed hc with hc | hc
+            · exact hc
+            · exact absurd hc List.not_mem_nil
+          have hx2 := hu.2.1
+          have husedN : ∀ y, t ≤ y → y < t + C + 1 →
+              Used (st.1.heap.set! (t + C) hdr) (t + C + 1) y := fun y h1 h2 =>
+            ⟨by omega, h2, by rcases hnewk y h1 h2 with e | e <;> rw [e] <;> decide⟩
+          by_cases hxC : x = t + C
+          · rw [hxC]
+            exact slotFixed_head hh (Or.inl rfl)
+              (anchored_link (C = 0) (by omega) fun _ => husedN _ (by omega) (by omega))
+          · obtain ⟨q, rfl⟩ : ∃ q, x = t + q := ⟨x - t, by omega⟩
+            exact slotFixed_bytes (hqc q (by omega)) rfl
+              (anchored_link' (q + 1 < C) (by omega) fun _ => husedN _ (by omega) (by omega))
       refine Or.inl ⟨by omega, hinv1, hSs, hSf, by show (st.1.top + 1).toNat = _; rw [top_succ_toNat hSi hc, hSt],
         by unfold PRegs at hSr ⊢; rw [hSr], rfl, ev, hglob, .str hrep.1 hrep.2, ?_⟩
       · show footList _ (ref (t + C)) _ = _

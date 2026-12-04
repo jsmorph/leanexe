@@ -697,7 +697,7 @@ the owner's frame `K` with the chain of the initializers' codes from the cell `c
 in use at the walk's start unchanged but the frame `f`, and the literals of the chain on disjoint
 slots of the representations of the initializer `a` and the bindings `rest` at `wrest`.  At every
 end but out of space the walk has allocated at most `cost` slots, less eight for each of the `nb`
-bindings. -/
+bindings, and every slot allocated since the owner's start is fixed. -/
 structure BEnd (t0 tc : Nat) (m0 W W' : Machine) (f c : Nat) (K wrest : UInt64) (a rest : Datum)
     (σ : List Var) (cost nb : Nat) (r : Except SyntaxError (List Sym × List Expr)) : Prop where
   inv : Inv W'
@@ -713,7 +713,8 @@ structure BEnd (t0 tc : Nat) (m0 W W' : Machine) (f c : Nat) (K wrest : UInt64) 
       (chainFoot W'.heap (ref c) es).Nodup ∧
       ∀ j ∈ chainFoot W'.heap (ref c) es, j ∈ footList W.heap W.x a ++ footList W.heap wrest rest) ∨
     (∃ err, r = .error err ∧ room W + 8 * nb ≤ room W' + cost ∧
-      (∀ i, Used m0.heap m0.top.toNat i → W'.heap[i]! = m0.heap[i]!) ∧ SynEnd W' err)
+      (∀ i, Used m0.heap m0.top.toNat i → W'.heap[i]! = m0.heap[i]!) ∧
+      (∀ i, NewIn m0 W' i → SlotFixed W'.heap W'.top.toNat i) ∧ SynEnd W' err)
 
 theorem bindNext_eq {M : Machine} {f c : Nat} {K wrest envw kwc : UInt64} (hk : M.k = ref f)
     (hf : M.heap[f]! = ⟨mkKind K_FRAME X_BIND kwc, K, wrest, ref c, envw⟩) (hfc : f ≠ c)
@@ -748,7 +749,7 @@ theorem bindNext_pair {m0 W1 : Machine} {tc f c : Nat} {K wrest envw kwc : UInt6
     (hc : (W1.heap[c]!).kind = codeKind C_CHAIN) (hfc : f ≠ c) (hfn : NewIn m0 W1 f)
     (hcn : NewIn m0 W1 c) (htc : tc ≤ W1.top.toNat)
     (hrest : DatumRep (cellSet W1 c).heap tc wrest (.pair (.pair (.sym v) (.pair a .nil)) r))
-    (hv : isKeyword v = false) (hsp : 0 < room W1) :
+    (hv : isKeyword v = false) (hsp : 0 < room W1) (hval : Anchored W1.heap W1.top.toNat W1.val) :
     ∃ W2, bindNext W1 = W2 ∧ XExt m0 W2 ∧ W1.top.toNat ≤ W2.top.toNat ∧
       room W2 = room W1 - 1 ∧ NewIn m0 W2 (Fresh W1 0) ∧
       W2.mode = EXPAND ∧ W2.k = ref f ∧ W2.env = envw ∧
@@ -792,7 +793,7 @@ theorem bindNext_pair {m0 W1 : Machine} {tc f c : Nat} {K wrest envw kwc : UInt6
     rw [bindNext_eq hk hf hfc hf61 hc61 hcsz hkw, hne, hgood, hkwv]
     subst hM5 hM4 hM3 hM2 hM1; rfl
   -- the cell's code
-  have X1 : XExt m0 M1 := hM1 ▸ hx.cellSet hcn (by rw [hc]; exact NewKind.code _)
+  have X1 : XExt m0 M1 := hM1 ▸ hx.cellSet hcn (by rw [hc]; exact NewKind.code _) hval
   have hM1h : M1.heap = W1.heap.set! c ⟨(W1.heap[c]!).kind, W1.val, (W1.heap[c]!).b,
       (W1.heap[c]!).c, (W1.heap[c]!).d⟩ := by rw [hM1]; rfl
   have hM1t : M1.top = W1.top := by rw [hM1]; rfl
@@ -806,6 +807,7 @@ theorem bindNext_pair {m0 W1 : Machine} {tc f c : Nat} {K wrest envw kwc : UInt6
   have hsp1 : 0 < room M1 := by rw [hroom1]; exact hsp
   have X2 : XExt m0 M2 := by
     rw [hM2]; exact X1.alloc hsp1 (NewKind.code C_CHAIN) 0 NONE 0 0
+      (FixedSlot.all (FixedKind.code _) Anchored.zero Anchored.none Anchored.zero Anchored.zero)
   have hg2 : ∀ i, M2.heap[i]! = if i = Fresh W1 0 then ⟨codeKind C_CHAIN, 0, NONE, 0, 0⟩
       else M1.heap[i]! := fun i => by
     rw [hM2, ← hF1]; exact allocSlot_get X1.inv hsp1 _ _ _ _ _ i
@@ -831,7 +833,10 @@ theorem bindNext_pair {m0 W1 : Machine} {tc f c : Nat} {K wrest envw kwc : UInt6
   have hM3e : M3 = { M2 with heap := M2.heap.set! c ⟨codeKind C_CHAIN, W1.val, ref (Fresh W1 0),
       (W1.heap[c]!).c, (W1.heap[c]!).d⟩ } := by
     rw [hM3, setB_eq _ hc61, hc2, hM2v]
-  have X3 : XExt m0 M3 := by rw [hM3e]; exact X2.write hcn2 _ (NewKind.code _)
+  have X3 : XExt m0 M3 := by
+    rw [hM3e]
+    exact X2.write hcn2 _ (NewKind.code _)
+      (FixedSlot.setB ((X2.fixed c hcn2).of_eq hc2) (anchored_used X2.inv hT2.2))
   have hcsz2 : c < M2.heap.size := by rw [hsz2]; exact hcsz
   have hg3 : ∀ i, M3.heap[i]! = if i = c then ⟨codeKind C_CHAIN, W1.val, ref (Fresh W1 0),
       (W1.heap[c]!).c, (W1.heap[c]!).d⟩ else M2.heap[i]! := fun i => by
@@ -888,7 +893,11 @@ theorem bindNext_pair {m0 W1 : Machine} {tc f c : Nat} {K wrest envw kwc : UInt6
   have hM4e : M4 = { M3 with heap := M3.heap.set! f ⟨mkKind K_FRAME X_BIND kwc, K,
       fb (cellSet W1 c).heap wrest, ref c, envw⟩ } := by
     rw [hM4, hfb, setB_eq _ hf61, hf3, hf]
-  have X4 : XExt m0 M4 := by rw [hM4e]; exact X3.write hfn3 _ (NewKind.frame _ _)
+  have X4 : XExt m0 M4 := by
+    rw [hM4e]
+    exact X3.write hfn3 _ (NewKind.frame _ _)
+      (FixedSlot.setB ((X3.fixed f hfn3).of_eq (hf3.trans hf))
+        ((hrw.same hds3).anchored.mono fun j hj => hj.mono (by rw [hM3t]; omega)))
   have hg4 : ∀ i, M4.heap[i]! = if i = f then ⟨mkKind K_FRAME X_BIND kwc, K,
       fb (cellSet W1 c).heap wrest, ref c, envw⟩ else M3.heap[i]! := fun i => by
     rw [hM4e]; exact set_get hfsz3 _ i
@@ -903,7 +912,13 @@ theorem bindNext_pair {m0 W1 : Machine} {tc f c : Nat} {K wrest envw kwc : UInt6
   have hM5e : M5 = { M4 with heap := M4.heap.set! f ⟨mkKind K_FRAME X_BIND kwc, K,
       fb (cellSet W1 c).heap wrest, ref (Fresh W1 0), envw⟩ } := by
     rw [hM5, setC_eq _ hf61, hf4, hM2v]
-  have X5 : XExt m0 M5 := by rw [hM5e]; exact X4.write hfn4 _ (NewKind.frame _ _)
+  have hTU4 : Used M4.heap M4.top.toNat (Fresh W1 0) :=
+    ⟨hT2.2.1, by rw [hM4t]; exact hT2.2.2.1, by
+      rw [hg4, ite_eq_right (Ne.symm hfT), hg3, ite_eq_right (Ne.symm hcT)]; exact hT2.2.2.2⟩
+  have X5 : XExt m0 M5 := by
+    rw [hM5e]
+    exact X4.write hfn4 _ (NewKind.frame _ _)
+      (FixedSlot.setC ((X4.fixed f hfn4).of_eq hf4) (anchored_used X4.inv hTU4))
   have hg5 : ∀ i, M5.heap[i]! = if i = f then ⟨mkKind K_FRAME X_BIND kwc, K,
       fb (cellSet W1 c).heap wrest, ref (Fresh W1 0), envw⟩ else M4.heap[i]! := fun i => by
     rw [hM5e]; exact set_get hfsz4 _ i
@@ -1033,7 +1048,7 @@ theorem bend_error {t0 tc : Nat} {m0 W M : Machine} {f c : Nat} {K wrest : UInt6
   rw [e] at hend ⊢
   exact ⟨hx.inv.of_eq rfl rfl rfl rfl rfl rfl, hx.regs.trans rfl, hx.top,
     fun i h1 h2 => hx.noSyms ht0 hns i h1 h2, hx.plain,
-    Or.inr (Or.inr ⟨err, hr, hroom, hx.agree, hend⟩)⟩
+    Or.inr (Or.inr ⟨err, hr, hroom, hx.agree, hx.fixed, hend⟩)⟩
 
 /-- One binding of the walk: the expansion of its initializer, then `bindNext`. -/
 theorem bind_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m0 : Machine}
@@ -1060,18 +1075,20 @@ theorem bind_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
   have hstart : XStart t0 tc W a σ := hs0.subNodup hx (.dat hw.x) (fun _ => hw.x) hw.scope
     (by omega) (fun h => absurd (hw.mode.symm.trans h) (by decide))
     (hw.tree.sublist (List.sublist_append_left _ _))
+    (by rw [hw.k]; exact anchored_used hW hw.f_new.2)
   obtain ⟨n1, W1, hr1, he1, hlit1⟩ := IH a (by simp only [datumSize] at hN; omega) names src t0 tc
     W σ _ hstart (modeResult_expand hw.mode a)
   have htle := he1.top_le
   rcases he1.out with ⟨hst, hlt⟩ | ⟨e, hea, hst, hmode, hk1, hroom1, hag1, hkinds1, hcode⟩ |
-      ⟨err, hea, hroomE, hag1, hsyn⟩
+      ⟨err, hea, hroomE, hag1, hfix, hsyn⟩
   · refine ⟨n1, W1, hr1, he1.inv, hx.regs.trans he1.regs, by omega, he1.noSyms,
       hx.plain_trans he1.plain, Or.inl ⟨hst, ?_⟩⟩
     unfold expCost at hlt; omega
   rotate_left
   · refine ⟨n1, W1, hr1, he1.inv, hx.regs.trans he1.regs, by omega, he1.noSyms,
       hx.plain_trans he1.plain,
-      Or.inr (Or.inr ⟨err, bindings_err hv hea, ?_, fun i hi => ?_, hsyn⟩)⟩
+      Or.inr (Or.inr ⟨err, bindings_err hv hea, ?_, fun i hi => ?_,
+        hx.fixed_end he1.top_le hag1 hfix, hsyn⟩)⟩
     · unfold expCost at hroomE; omega
     · rw [hag1 i (hx.used hi), hx.agree i hi]
   -- the code of `a` returns to the frame `X_BIND`
@@ -1142,8 +1159,9 @@ theorem bind_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
       (∀ i, Used W1.heap W1.top.toNat i → i ≠ c → i ≠ f → W'.heap[i]! = W1.heap[i]!) →
       codeFoot W'.heap W1.val e = codeFoot W1.heap W1.val e := fun W' hag' =>
     hcode.codeFoot_same (hsame' W' hag').1 (hsame' W' hag').2
+  have hv1 : Anchored W1.heap W1.top.toNat W1.val := hcode.anchored fun i hi => hi.2
   have hcx : XExt m0 (cellSet W1 c) :=
-    hx1.cellSet hcn1 (by rw [hc1, hw.cell]; exact NewKind.code _)
+    hx1.cellSet hcn1 (by rw [hc1, hw.cell]; exact NewKind.code _) hv1
   have hS : (cellSet W1 c).heap[c]! = ⟨(W.heap[c]!).kind, W1.val, NONE, (W.heap[c]!).c,
       (W.heap[c]!).d⟩ := by rw [cellSet_heap hcsz, ite_eq_left rfl, hc1, hw.cellb]
   have hS' : ∀ i, i ≠ c → (cellSet W1 c).heap[i]! = W1.heap[i]! := fun i hi => by
@@ -1221,7 +1239,7 @@ theorem bind_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     by_cases hsp : 0 < room W1
     · obtain ⟨W2, hln, hx2, htop2, hroom2, hT2, hmode2, hk2, henv2, hf2, hc2, hT2h, hoth2, hx2x,
           hr2, hW2x⟩ := bindNext_pair hx1 hk1' hf1 hkwc (by rw [hc1]; exact hw.cell) hw.fc hfn1 hcn1
-          (by omega) hrest1 hv'' hsp
+          (by omega) hrest1 hv'' hsp hv1
       rw [hln] at hreach1
       have hTn : ¬ Used W1.heap W1.top.toNat (Fresh W1 0) := fresh_not_used hW1 0
       have hagW : ∀ i, Used W.heap W.top.toNat i → i ≠ c → i ≠ f → W2.heap[i]! = W.heap[i]! :=
@@ -1267,7 +1285,7 @@ theorem bind_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
         hwe.plain, ?_⟩
       rcases hwe.out with ⟨hst', hlt'⟩ |
           ⟨vs, es, hres, hx', hm', hk', hv', htop', hroom', hun', hch', hfN', hfS'⟩ |
-          ⟨err, hres, hroomE, hag', hsyn'⟩
+          ⟨err, hres, hroomE, hag', hfix', hsyn'⟩
       · refine Or.inl ⟨hst', ?_⟩
         rw [hroom2] at hlt'; unfold expCost at hroom1; rw [hdcs]; omega
       · have hU2 : ∀ i, Used W1.heap W1.top.toNat i → i ≠ c → i ≠ f →
@@ -1306,7 +1324,7 @@ theorem bind_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
           rcases hj with hj | hj
           · exact List.mem_append_left _ (hL1.2 j hj)
           · exact List.mem_append_right _ (s2 j hj)
-      · refine Or.inr (Or.inr ⟨err, bindings_err2 hv hea hres, ?_, hag', hsyn'⟩)
+      · refine Or.inr (Or.inr ⟨err, bindings_err2 hv hea hres, ?_, hag', hfix', hsyn'⟩)
         rw [hroom2] at hroomE; unfold expCost at hroom1; rw [hdcs, hbvs]; omega
     · have hsp0 : Spent t0 m0 (node (cellSet W1 c) C_CHAIN 0 NONE 0) :=
         Spent.of_full hcx ht0 hs0.noSyms (by show room W1 = 0; omega) _ _ _ _ _
@@ -1403,7 +1421,10 @@ theorem scope_alloc {m0 M : Machine} {w key : UInt64} {σ : List Var} {s : Sym} 
     rw [e]; exact ⟨fun i hi => allocSlot_get_used hm _ _ _ _ _ hi, allocSlot_top_le hm _ _ _ _ _⟩
   have hkb : kindByte (mkKind K_FRAME X_SCOPE 0) ≠ 0 :=
       by rw [kindByte_frame _ _ (by decide)]; decide
-  refine ⟨by rw [e]; exact hx.alloc h (NewKind.frame _ _) _ _ _ _, by
+  refine ⟨by
+    rw [e]
+    exact hx.alloc h (NewKind.frame _ _) _ _ _ _
+      (FixedSlot.frame (by decide) hsc.anchored hs.anchored Anchored.zero Anchored.zero), by
     rw [e, allocSlot_room hm h]; omega, ?_, hag, by rw [e]; exact Regs.alloc hm h _ _ _ _ _⟩
   have hU := (allocSlot_used hm h hkb w key 0 0 (Fresh M 0)).mpr (Or.inr rfl)
   have hF := allocSlot_get hm h (mkKind K_FRAME X_SCOPE 0) w key 0 0 (Fresh M 0)
@@ -1574,7 +1595,10 @@ theorem startBindings_good {tc : Nat} {m0 M : Machine} {f : Nat} {sub a1 b1 c1 d
       { M3 with x := fa M3.heap (fb M3.heap (fa M.heap wb)), mode := EXPAND } := by
     rw [startBindings_eq hd hv]; subst hM3 hM2 hM1; rfl
   -- the cell
-  have X1 : XExt m0 M1 := by rw [hM1]; exact hx.alloc hsp (NewKind.code C_CHAIN) 0 NONE 0 0
+  have X1 : XExt m0 M1 := by
+    rw [hM1]
+    exact hx.alloc hsp (NewKind.code C_CHAIN) 0 NONE 0 0
+      (FixedSlot.all (FixedKind.code _) Anchored.zero Anchored.none Anchored.zero Anchored.zero)
   have hg1 : ∀ i, M1.heap[i]! = if i = Fresh M 0 then ⟨codeKind C_CHAIN, 0, NONE, 0, 0⟩
       else M.heap[i]! := fun i => by rw [hM1]; exact allocSlot_get hm hsp _ _ _ _ _ i
   have hM1v : M1.val = ref (Fresh M 0) := by rw [hM1]; exact allocSlot_val hm hsp _ _ _ _ _
@@ -1600,7 +1624,10 @@ theorem startBindings_good {tc : Nat} {m0 M : Machine} {f : Nat} {sub a1 b1 c1 d
       by
     have : M2 = setC M1 (ref f) M1.val := by rw [hM2, hM1k]
     rw [this, setC_eq _ hf61, hf1]
-  have X2 : XExt m0 M2 := by rw [hM2e]; exact X1.write hfn1 _ hKf
+  have X2 : XExt m0 M2 := by
+    rw [hM2e]
+    exact X1.write hfn1 _ hKf (FixedSlot.setC ((X1.fixed f hfn1).of_eq hf1)
+      (by rw [hM1v]; exact anchored_used X1.inv hT1.2))
   have hfsz1 : f < M1.heap.size := by rw [hsz1]; exact hfsz
   have hg2 : ∀ i, M2.heap[i]! = if i = f then ⟨mkKind K_FRAME sub 0, a1, b1, ref (Fresh M 0), d1⟩
       else M1.heap[i]! := fun i => by rw [hM2e, set_get hfsz1, hM1v]
@@ -1617,9 +1644,6 @@ theorem startBindings_good {tc : Nat} {m0 M : Machine} {f : Nat} {sub a1 b1 c1 d
       (ref (Fresh M 0)) M.env with k := ref (Fresh M 1) } := by
     rw [hM3, hM1v, hM2env]; unfold pushFrameN; simp only [hM2k]
     rw [allocSlot_val X2.inv hsp2, hF2]
-  have X3' : XExt m0 (allocSlot M2 (mkKind K_FRAME X_BIND kwc) (ref f) (fb M2.heap wb)
-      (ref (Fresh M 0)) M.env) := X2.alloc hsp2 (NewKind.frame _ _) _ _ _ _
-  have X3 : XExt m0 M3 := by rw [hM3e]; exact X3'.upd _ _ _ _ _ _
   have hg3 : ∀ i, M3.heap[i]! = if i = Fresh M 1 then
       ⟨mkKind K_FRAME X_BIND kwc, ref f, fb M2.heap wb, ref (Fresh M 0), M.env⟩
       else M2.heap[i]! := fun i => by
@@ -1690,6 +1714,25 @@ theorem startBindings_good {tc : Nat} {m0 M : Machine} {f : Nat} {sub a1 b1 c1 d
       rw [hkj, kindByte_mkKind (by decide) (by decide)]; decide)).mono htc)
     rw [hg2, ite_eq_right hjf, hg1, ite_eq_right hj0]
   have hfb2 : fb M2.heap wb = fb M.heap wb := by rw [hoj.1, fb_at _ hoj.lt, fb_at _ hoj.lt, hj2]
+  -- the frame `X_BIND` is fixed
+  have hU2 : ∀ j, Used M.heap M.top.toNat j → Used M2.heap M2.top.toNat j := fun j hj =>
+    ⟨hj.1, by rw [hM2t]; have := hj.2.1; omega, by
+      rw [hg2]
+      by_cases e : j = f
+      · rw [ite_eq_left e]; exact hKf.ne_zero
+      · rw [ite_eq_right e, hg1, ite_eq_right (fun (e' : j = Fresh M 0) => hTn (e' ▸ hj))]
+        exact hj.2.2⟩
+  have hfU2 : Used M2.heap M2.top.toNat f := hU2 f hfn.2
+  have hTU2 : Used M2.heap M2.top.toNat (Fresh M 0) :=
+    ⟨hT1.2.1, by rw [hM2t]; exact hT1.2.2.1, by
+      rw [hg2, ite_eq_right (Ne.symm hfT)]; exact hT1.2.2.2⟩
+  have X3' : XExt m0 (allocSlot M2 (mkKind K_FRAME X_BIND kwc) (ref f) (fb M2.heap wb)
+      (ref (Fresh M 0)) M.env) :=
+    X2.alloc hsp2 (NewKind.frame _ _) _ _ _ _ (FixedSlot.frame (by decide)
+      (anchored_used X2.inv hfU2)
+      (by rw [hfb2]; exact (pair_words hd).2.1.anchored.mono fun j hj => hU2 j (hj.mono htc))
+      (anchored_used X2.inv hTU2) (hsc.anchored.mono hU2))
+  have X3 : XExt m0 M3 := by rw [hM3e]; exact X3'.upd _ _ _ _ _ _
   have hM3env : M3.env = M.env := by
     rw [hM3e]; show (allocSlot M2 _ _ _ _ _).env = _; rw [allocSlot_ok X2.inv hsp2]; exact hM2env
   have hM3k : M3.k = ref (Fresh M 1) := by rw [hM3e]
@@ -1752,7 +1795,16 @@ theorem startBindings_full {t0 tc : Nat} {m0 M : Machine} {f : Nat} {Kf a1 b1 c1
   · exact (((Spent.of_full hx ht0 hns h0 _ _ _ _ _).setC _ _).pushFrameN _ _ _ _ _).upd _ _ _ _ _ _
   · have hsp : 0 < room M := by omega
     have X1 : XExt m0 (node M C_CHAIN 0 NONE 0) := hx.alloc hsp (NewKind.code C_CHAIN) 0 NONE 0 0
+      (FixedSlot.all (FixedKind.code _) Anchored.zero Anchored.none Anchored.zero Anchored.zero)
     have hTn : ¬ Used M.heap M.top.toNat (Fresh M 0) := fresh_not_used hm 0
+    have hT1 : Used (node M C_CHAIN 0 NONE 0).heap (node M C_CHAIN 0 NONE 0).top.toNat
+        (Fresh M 0) :=
+      (allocSlot_used hm hsp (by rw [kindByte_codeKind _ (by decide)]; decide) _ _ _ _ _).mpr
+        (Or.inr rfl)
+    have hv1 : Anchored (node M C_CHAIN 0 NONE 0).heap (node M C_CHAIN 0 NONE 0).top.toNat
+        (node M C_CHAIN 0 NONE 0).val := by
+      rw [show (node M C_CHAIN 0 NONE 0).val = ref (Fresh M 0) from allocSlot_val hm hsp _ _ _ _ _]
+      exact anchored_used X1.inv hT1
     have hfT : f ≠ Fresh M 0 := fun e => hTn (e ▸ hfn.2)
     have hf1 : (node M C_CHAIN 0 NONE 0).heap[f]! = ⟨Kf, a1, b1, c1, d1⟩ := by
       unfold node; rw [allocSlot_get hm hsp, ite_eq_right hfT, hf]
@@ -1763,7 +1815,8 @@ theorem startBindings_full {t0 tc : Nat} {m0 M : Machine} {f : Nat} {Kf a1 b1 c1
     have hf61 : f < 2 ^ 61 := by have := hfn.2.2.1; have := hm.top_lt; omega
     have X2 : XExt m0 (setC (node M C_CHAIN 0 NONE 0) (node M C_CHAIN 0 NONE 0).k
         (node M C_CHAIN 0 NONE 0).val) := by
-      rw [hk1, setC_eq _ hf61, hf1]; exact X1.write hfn1 _ hKf
+      rw [hk1, setC_eq _ hf61, hf1]
+      exact X1.write hfn1 _ hKf (FixedSlot.setC ((X1.fixed f hfn1).of_eq hf1) hv1)
     have hr2 : room (setC (node M C_CHAIN 0 NONE 0) (node M C_CHAIN 0 NONE 0).k
         (node M C_CHAIN 0 NONE 0).val) = 0 := by
       rw [hk1, setC_eq _ hf61]; show room (node M C_CHAIN 0 NONE 0) = 0
@@ -1805,11 +1858,11 @@ theorem startBody_bad {M : Machine} {tc : Nat} {lam wbody kw : UInt64} {body : D
   unfold startBody; rw [this]; rfl
 
 /-- A body `(e . more)` into the chain of the lambda node at slot `L`, with the owner's frame `f`
-on top: a cell for the chain in field `c` of the node, a frame `X_LIST` above the owner's, and the
-expansion of `e`.  The representations of `e` and `more` form a sublist of the body's. -/
+in use on top: a cell for the chain in field `c` of the node, a frame `X_LIST` above the owner's,
+and the expansion of `e`.  The representations of `e` and `more` form a sublist of the body's. -/
 theorem startBody_good {tc : Nat} {m0 M : Machine} {f L : Nat} {la lb lc ld wbody kwc : UInt64}
     {e more : Datum} {σ : List Var}
-    (hx : XExt m0 M) (hk : M.k = ref f) (hLn : NewIn m0 M L)
+    (hx : XExt m0 M) (hk : M.k = ref f) (hfU : Used M.heap M.top.toNat f) (hLn : NewIn m0 M L)
     (hL : M.heap[L]! = ⟨codeKind C_LAMBDA, la, lb, lc, ld⟩) (htc : tc ≤ M.top.toNat)
     (hd : DatumRep M.heap tc wbody (.pair e more))
     (hsc : ScopeRep M.heap M.top.toNat M.env σ) (hroom : 2 ≤ room M)
@@ -1835,7 +1888,10 @@ theorem startBody_good {tc : Nat} {m0 M : Machine} {f L : Nat} {la lb lc ld wbod
   obtain ⟨M2, hM2⟩ : ∃ M', M' = setC M1 (ref L) M1.val := ⟨_, rfl⟩
   obtain ⟨M3, hM3⟩ : ∃ M', M' = pushFrame M2 X_LIST (fb M2.heap wbody) M1.val M2.env := ⟨_, rfl⟩
   -- the cell
-  have X1 : XExt m0 M1 := by rw [hM1]; exact hx.alloc hsp (NewKind.code C_CHAIN) 0 NONE 0 0
+  have X1 : XExt m0 M1 := by
+    rw [hM1]
+    exact hx.alloc hsp (NewKind.code C_CHAIN) 0 NONE 0 0
+      (FixedSlot.all (FixedKind.code _) Anchored.zero Anchored.none Anchored.zero Anchored.zero)
   have hg1 : ∀ i, M1.heap[i]! = if i = Fresh M 0 then ⟨codeKind C_CHAIN, 0, NONE, 0, 0⟩
       else M.heap[i]! := fun i => by rw [hM1]; exact allocSlot_get hm hsp _ _ _ _ _ i
   have hM1v : M1.val = ref (Fresh M 0) := by rw [hM1]; exact allocSlot_val hm hsp _ _ _ _ _
@@ -1858,7 +1914,10 @@ theorem startBody_good {tc : Nat} {m0 M : Machine} {f L : Nat} {la lb lc ld wbod
   -- the node's field `c`
   have hM2e : M2 = { M1 with heap := M1.heap.set! L ⟨codeKind C_LAMBDA, la, lb, M1.val, ld⟩ } := by
     rw [hM2, setC_eq _ hL61, hL1]
-  have X2 : XExt m0 M2 := by rw [hM2e]; exact X1.write hLn1 _ hKL
+  have X2 : XExt m0 M2 := by
+    rw [hM2e]
+    exact X1.write hLn1 _ hKL (FixedSlot.setC ((X1.fixed L hLn1).of_eq hL1)
+      (by rw [hM1v]; exact anchored_used X1.inv hT1.2))
   have hLsz1 : L < M1.heap.size := by rw [hsz1]; exact hLsz
   have hg2 : ∀ i, M2.heap[i]! = if i = L then ⟨codeKind C_LAMBDA, la, lb, ref (Fresh M 0), ld⟩
       else M1.heap[i]! := fun i => by rw [hM2e, set_get hLsz1, hM1v]
@@ -1875,9 +1934,6 @@ theorem startBody_good {tc : Nat} {m0 M : Machine} {f L : Nat} {la lb lc ld wbod
       (ref (Fresh M 0)) M.env with k := ref (Fresh M 1) } := by
     rw [hM3, hM1v, hM2env, pushFrame_eq]; simp only [hM2k]
     rw [allocSlot_val X2.inv hsp2, hF2]
-  have X3' : XExt m0 (allocSlot M2 (mkKind K_FRAME X_LIST 0) (ref f) (fb M2.heap wbody)
-      (ref (Fresh M 0)) M.env) := X2.alloc hsp2 (NewKind.frame _ _) _ _ _ _
-  have X3 : XExt m0 M3 := by rw [hM3e]; exact X3'.upd _ _ _ _ _ _
   have hg3 : ∀ i, M3.heap[i]! = if i = Fresh M 1 then
       ⟨mkKind K_FRAME X_LIST 0, ref f, fb M2.heap wbody, ref (Fresh M 0), M.env⟩
       else M2.heap[i]! := fun i => by
@@ -1940,6 +1996,24 @@ theorem startBody_good {tc : Nat} {m0 M : Machine} {f L : Nat} {la lb lc ld wbod
     rw [hg2, ite_eq_right (hnL j hjp), hg1, ite_eq_right hj0]
   have hfb2 : fb M2.heap wbody = fb M.heap wbody :=
       by rw [hoj.1, fb_at _ hoj.lt, fb_at _ hoj.lt, hj2]
+  -- the frame `X_LIST` is fixed
+  have hU2 : ∀ j, Used M.heap M.top.toNat j → Used M2.heap M2.top.toNat j := fun j hj =>
+    ⟨hj.1, by rw [hM2t]; have := hj.2.1; omega, by
+      rw [hg2]
+      by_cases e : j = L
+      · rw [ite_eq_left e]; exact hKL.ne_zero
+      · rw [ite_eq_right e, hg1, ite_eq_right (fun (e' : j = Fresh M 0) => hTn (e' ▸ hj))]
+        exact hj.2.2⟩
+  have hTU2 : Used M2.heap M2.top.toNat (Fresh M 0) :=
+    ⟨hT1.2.1, by rw [hM2t]; exact hT1.2.2.1, by
+      rw [hg2, ite_eq_right (Ne.symm hLT)]; exact hT1.2.2.2⟩
+  have X3' : XExt m0 (allocSlot M2 (mkKind K_FRAME X_LIST 0) (ref f) (fb M2.heap wbody)
+      (ref (Fresh M 0)) M.env) :=
+    X2.alloc hsp2 (NewKind.frame _ _) _ _ _ _ (FixedSlot.frame (by decide)
+      (anchored_used X2.inv (hU2 f hfU))
+      (by rw [hfb2]; exact (pair_words hd).2.1.anchored.mono fun j hj => hU2 j (hj.mono htc))
+      (anchored_used X2.inv hTU2) (hsc.anchored.mono hU2))
+  have X3 : XExt m0 M3 := by rw [hM3e]; exact X3'.upd _ _ _ _ _ _
   have hfb3 : fb M3.heap wbody = fb M.heap wbody := by
     rw [hoj.1, fb_at _ hoj.lt, fb_at _ hoj.lt, hag j hju (hnL j hjp)]
   have hM3env : M3.env = M.env := by
@@ -2002,14 +2076,24 @@ theorem startBody_full {t0 tc : Nat} {m0 M : Machine} {L : Nat} {la lb lc ld wbo
   · have hsp : 0 < room M := by omega
     have hL61 : L < 2 ^ 61 := by have := hLn.2.2.1; have := hm.top_lt; omega
     have X1 : XExt m0 (node M C_CHAIN 0 NONE 0) := hx.alloc hsp (NewKind.code C_CHAIN) 0 NONE 0 0
+      (FixedSlot.all (FixedKind.code _) Anchored.zero Anchored.none Anchored.zero Anchored.zero)
     have hTn : ¬ Used M.heap M.top.toNat (Fresh M 0) := fresh_not_used hm 0
+    have hT1 : Used (node M C_CHAIN 0 NONE 0).heap (node M C_CHAIN 0 NONE 0).top.toNat
+        (Fresh M 0) :=
+      (allocSlot_used hm hsp (by rw [kindByte_codeKind _ (by decide)]; decide) _ _ _ _ _).mpr
+        (Or.inr rfl)
+    have hv1 : Anchored (node M C_CHAIN 0 NONE 0).heap (node M C_CHAIN 0 NONE 0).top.toNat
+        (node M C_CHAIN 0 NONE 0).val := by
+      rw [show (node M C_CHAIN 0 NONE 0).val = ref (Fresh M 0) from allocSlot_val hm hsp _ _ _ _ _]
+      exact anchored_used X1.inv hT1
     have hLT : L ≠ Fresh M 0 := fun e => hTn (e ▸ hLn.2)
     have hL1 : (node M C_CHAIN 0 NONE 0).heap[L]! = ⟨codeKind C_LAMBDA, la, lb, lc, ld⟩ := by
       unfold node; rw [allocSlot_get hm hsp, ite_eq_right hLT, hL]
     have hLn1 : NewIn m0 (node M C_CHAIN 0 NONE 0) L :=
       hLn.mono (allocSlot_top_le hm _ _ _ _ _) (by rw [hL1, hL])
     have X2 : XExt m0 (setC (node M C_CHAIN 0 NONE 0) (ref L) (node M C_CHAIN 0 NONE 0).val) := by
-      rw [setC_eq _ hL61, hL1]; exact X1.write hLn1 _ (NewKind.code _)
+      rw [setC_eq _ hL61, hL1]
+      exact X1.write hLn1 _ (NewKind.code _) (FixedSlot.setC ((X1.fixed L hLn1).of_eq hL1) hv1)
     have hr2 : room (setC (node M C_CHAIN 0 NONE 0) (ref L) (node M C_CHAIN 0 NONE 0).val) = 0 := by
       rw [setC_eq _ hL61]; show room (node M C_CHAIN 0 NONE 0) = 0
       unfold node; rw [allocSlot_room hm hsp]; omega
@@ -2038,9 +2122,15 @@ theorem startBody_full {t0 tc : Nat} {m0 M : Machine} {L : Nat} {la lb lc ld wbo
 
 /-! ## The lambda node of a body -/
 
-/-- A successful allocation of a code node. -/
+/-- A lambda node whose field `c`, its one traced field, refers to no slot or to a slot in use. -/
+theorem lam_fixed {h : Array Slot} {t : Nat} {na c : UInt64} (hc : Anchored h t c) :
+    FixedSlot h t ⟨codeKind C_LAMBDA, na, 0, c, 0⟩ :=
+  FixedSlot.mk' (FixedKind.code _) (fun ht => absurd ht (by unfold Traced; decide))
+    (fun _ => Anchored.zero) (fun _ => hc) (fun _ => Anchored.zero)
+
+/-- A successful allocation of a code node, a fixed slot. -/
 theorem node_spec {m0 M : Machine} (hx : XExt m0 M) (h : 0 < room M) (sub a b c : UInt64)
-    (hsub : sub < 256) :
+    (hsub : sub < 256) (hf : FixedSlot M.heap M.top.toNat ⟨codeKind sub, a, b, c, 0⟩) :
     XExt m0 (node M sub a b c) ∧ (node M sub a b c).val = ref (Fresh M 0) ∧
       (node M sub a b c).heap[Fresh M 0]! = ⟨codeKind sub, a, b, c, 0⟩ ∧
       NewIn m0 (node M sub a b c) (Fresh M 0) ∧ Agree M (node M sub a b c) ∧
@@ -2051,7 +2141,7 @@ theorem node_spec {m0 M : Machine} (hx : XExt m0 M) (h : 0 < room M) (sub a b c 
   have hm := hx.inv
   have hs' : sub < 65536 := by have : sub.toNat < 256 := hsub; show sub.toNat < 65536; omega
   have hkb : kindByte (codeKind sub) ≠ 0 := by rw [kindByte_codeKind _ hs']; decide
-  refine ⟨hx.alloc h (NewKind.code _ hs') _ _ _ _, allocSlot_val hm h _ _ _ _ _, by
+  refine ⟨hx.alloc h (NewKind.code _ hs') _ _ _ _ hf, allocSlot_val hm h _ _ _ _ _, by
     show (allocSlot M _ _ _ _ _).heap[Fresh M 0]! = _; rw [allocSlot_get hm h, ite_eq_left rfl],
     ⟨fun hu => fresh_not_used hm 0 (hx.used hu), (allocSlot_used hm h hkb _ _ _ _ _).mpr (Or.inr
         rfl)⟩,
@@ -2118,7 +2208,7 @@ theorem ExpRegs.of_common {m P W : Machine} (h1 : ExpRegs m P) (h2 : ExpRegs m W
 /-- A walk restated from a later start `P` of the same expansion, which holds every slot in use
 that the walk keeps and none of the walk's two slots. -/
 theorem walkAt_rebase {tc : Nat} {m0 P W : Machine} {g C : Nat} {K wrest : UInt64} {e more : Datum}
-    {σ : List Var} (hw : WalkAt tc m0 W g C K wrest e more σ) (hxP : XExt m0 P)
+    {σ : List Var} (hw : WalkAt tc m0 W g C K wrest e more σ) (hxP : XExtK m0 P)
     (hag : ∀ i, Used P.heap P.top.toNat i → W.heap[i]! = P.heap[i]!)
     (htop : P.top.toNat ≤ W.top.toNat) (hgP : ¬ Used P.heap P.top.toNat g)
     (hCP : ¬ Used P.heap P.top.toNat C) : WalkAt tc P W g C K wrest e more σ :=
@@ -2131,17 +2221,83 @@ theorem walkAt_rebase {tc : Nat} {m0 P W : Machine} {g C : Nat} {K wrest : UInt6
 def rebaseM (M : Machine) (L : Nat) (s : Slot) (X E : UInt64) : Machine :=
   { M with heap := M.heap.set! L s, x := X, env := E }
 
+/-- The rebased start `P` of a walk extends `m` along successful steps but for the lambda node at
+slot `L`, whose field `c` refers to the walk's first cell `C`, which is not in use at `P`: the
+other slots allocated since `m` are fixed, and the lambda node is fixed in every arena in which `C`
+is in use. -/
+structure RebaseExt (m P : Machine) (L C : Nat) : Prop where
+  ext : XExtK m P
+  fixed : ∀ i, NewIn m P i → i ≠ L → SlotFixed P.heap P.top.toNat i
+  lam : ∀ h t, Used h t C → FixedSlot h t P.heap[L]!
+
+/-- The slots allocated since `m` at a machine `W` after the rebased start `P` are fixed when `W`
+keeps the slots in use at `P`, its own new slots are fixed, and `C` is in use. -/
+theorem RebaseExt.fixed_end {m P W : Machine} {L C : Nat} (hr : RebaseExt m P L C)
+    (htop : P.top.toNat ≤ W.top.toNat)
+    (hag : ∀ i, Used P.heap P.top.toNat i → W.heap[i]! = P.heap[i]!)
+    (hfix : ∀ i, NewIn P W i → SlotFixed W.heap W.top.toNat i) (hC : Used W.heap W.top.toNat C) :
+    ∀ i, NewIn m W i → SlotFixed W.heap W.top.toNat i := by
+  have hU : ∀ j, Used P.heap P.top.toNat j → Used W.heap W.top.toNat j := fun j hj =>
+    ⟨hj.1, by have := hj.2.1; omega, by rw [hag j hj]; exact hj.2.2⟩
+  intro i hi
+  by_cases hP : Used P.heap P.top.toNat i
+  · by_cases e : i = L
+    · subst e
+      show FixedSlot _ _ _
+      rw [hag i hP]; exact hr.lam _ _ hC
+    · exact (hr.fixed i ⟨hi.1, hP⟩ e).mono hU (hag i hP)
+  · exact hfix i ⟨hP, hi.2⟩
+
+/-- A machine that extends the rebased start `P` along successful steps, with `C` in use, extends
+`m`. -/
+theorem RebaseExt.trans {m P W : Machine} {L C : Nat} (hr : RebaseExt m P L C) (hx : XExt P W)
+    (hC : Used W.heap W.top.toNat C) : XExt m W := by
+  refine ⟨hx.inv, hx.live, le_trans hr.ext.top hx.top, fun i hi => ?_, fun i hi => ⟨?_,
+    hr.fixed_end hx.top hx.agree hx.fixed hC i hi⟩, hr.ext.regs.trans hx.regs⟩
+  · rw [hx.agree i (hr.ext.used hi), hr.ext.agree i hi]
+  · by_cases hP : Used P.heap P.top.toNat i
+    · rw [hx.agree i hP]; exact hr.ext.kinds i ⟨hi.1, hP⟩
+    · exact (hx.kinds i ⟨hP, hi.2⟩).1
+
+/-- A slot in use in `M` that has no new kind was in use at the start, with the same contents. -/
+theorem backUsedK {m M : Machine} (hx : XExtK m M) {i : Nat} (hU : Used M.heap M.top.toNat i)
+    (hk : ¬ NewKind (M.heap[i]!).kind) : Used m.heap m.top.toNat i ∧ M.heap[i]! = m.heap[i]! := by
+  by_cases hu : Used m.heap m.top.toNat i
+  · exact ⟨hu, hx.agree i hu⟩
+  · exact absurd (hx.kinds i ⟨hu, hU⟩) hk
+
+/-- A symbol in use after steps that extend `m` (`XExtK`) was in use at `m`. -/
+theorem symAt_backK {m M : Machine} (hx : XExtK m M) {w : UInt64} {i : Nat} {s : Sym}
+    (hs : SymAt M.heap M.top.toNat w i s) : SymAt m.heap m.top.toNat w i s := by
+  obtain ⟨hu, e⟩ := backUsedK hx hs.used
+    (not_newKind hs.2.1.kindByte (by decide) (by decide) (by decide))
+  refine hs.transfer ⟨hu.2.1, by rw [e], by rw [← e]; exact hs.2.1⟩ fun k hk hkk => ?_
+  obtain ⟨hu', e'⟩ := backUsedK hx hk (by
+    rcases hkk with hkk | hkk
+    · exact not_newKind hkk (by decide) (by decide) (by decide)
+    · exact not_newKind (k := K_CHUNK)
+        (by rw [hkk]; exact kindByte_mkKind (by decide) (by decide)) (by decide) (by decide)
+        (by decide))
+  exact ⟨hu'.2.1, e'.symm⟩
+
+/-- `SymsUnique.ext` for steps that extend `m` in the sense of `XExtK`. -/
+theorem symsUnique_extK {m M : Machine} (hu : SymsUnique m.heap m.top.toNat) (hx : XExtK m M) :
+    SymsUnique M.heap M.top.toNat :=
+  fun i j s hi hj => hu i j s (symAt_backK hx hi) (symAt_backK hx hj)
+
 /-- The lambda node of a body at the slot of the next allocation, the frame `f` with the count 1
-and the fields `c'` and `d'`, the scope `e'`, then the start of the body, whose representation
-has no repeats. -/
+and the fields `c'` and `d'`, which refer to no slot or to slots in use after the node, the scope
+`e'`, then the start of the body, whose representation has no repeats. -/
 theorem lam_body {t0 tc : Nat} {m0 M1 : Machine} {f : Nat}
     {sub a1 b1 c1 d1 c' d' na e' wbody kwc : UInt64} {body : Datum} {σ' : List Var} (ht0 : 1 ≤ t0)
     (hns : ∀ i, t0 ≤ i → i < m0.top.toNat → kindByte (m0.heap[i]!).kind ≠ K_SYMBOL)
     (hx : XExt m0 M1) (hk : M1.k = ref f) (hfn : NewIn m0 M1 f)
     (hf : M1.heap[f]! = ⟨mkKind K_FRAME sub 0, a1, b1, c1, d1⟩) (hsub : sub < 256)
     (hsubs : sub ≠ X_SCOPE) (htc : tc ≤ M1.top.toNat) (hwbody : DatumRep M1.heap tc wbody body)
-    (hsc : ScopeRep M1.heap M1.top.toNat e' σ') (hsp1 : 0 < room M1) (M3 : Machine)
-    (hM3 : M3 = { node M1 C_LAMBDA na 0 NONE with
+    (hsc : ScopeRep M1.heap M1.top.toNat e' σ') (hsp1 : 0 < room M1)
+    (hc' : Anchored (node M1 C_LAMBDA na 0 NONE).heap (node M1 C_LAMBDA na 0 NONE).top.toNat c')
+    (hd' : Anchored (node M1 C_LAMBDA na 0 NONE).heap (node M1 C_LAMBDA na 0 NONE).top.toNat d')
+    (M3 : Machine) (hM3 : M3 = { node M1 C_LAMBDA na 0 NONE with
       heap := (node M1 C_LAMBDA na 0 NONE).heap.set! f ⟨mkKind K_FRAME sub 1, a1, b1, c', d'⟩ })
     (htree : (footList M1.heap wbody body).Nodup) :
     (Spent t0 m0 (startBody { M3 with env := e' } (ref (Fresh M1 0)) wbody kwc) ∧ room M1 < 3) ∨
@@ -2159,7 +2315,11 @@ theorem lam_body {t0 tc : Nat} {m0 M1 : Machine} {f : Nat}
       (∀ i, Used M1.heap M1.top.toNat i → i ≠ f → W.heap[i]! = M1.heap[i]!) ∧
       (∀ i, Used M1.heap M1.top.toNat i → i ≠ C ∧ i ≠ g ∧ i ≠ Fresh M1 0) ∧
       M1.top.toNat ≤ W.top.toNat ∧ room W + 3 = room M1 ∧
-      ∀ X E, XExt m0 (rebaseM M3 (Fresh M1 0) ⟨codeKind C_LAMBDA, na, 0, ref C, 0⟩ X E) ∧
+      ∀ X E, RebaseExt m0 (rebaseM M3 (Fresh M1 0) ⟨codeKind C_LAMBDA, na, 0, ref C, 0⟩ X E)
+          (Fresh M1 0) C ∧
+        Anchored (rebaseM M3 (Fresh M1 0) ⟨codeKind C_LAMBDA, na, 0, ref C, 0⟩ X E).heap
+          (rebaseM M3 (Fresh M1 0) ⟨codeKind C_LAMBDA, na, 0, ref C, 0⟩ X E).top.toNat
+          (rebaseM M3 (Fresh M1 0) ⟨codeKind C_LAMBDA, na, 0, ref C, 0⟩ X E).k ∧
         WalkAt tc (rebaseM M3 (Fresh M1 0) ⟨codeKind C_LAMBDA, na, 0, ref C, 0⟩ X E) W g C (ref f)
           (fb M1.heap wbody) e more σ') := by
   have hm1 := hx.inv
@@ -2168,12 +2328,16 @@ theorem lam_body {t0 tc : Nat} {m0 M1 : Machine} {f : Nat}
   have hTn : ¬ Used M1.heap M1.top.toNat (Fresh M1 0) := fresh_not_used hm1 0
   have hfT : f ≠ Fresh M1 0 := fun e => hTn (e ▸ hfn.2)
   obtain ⟨X2, hM2v, hg2L, hL2, hag12, hrg12, hroom2, -, hoth2, hLpos, hL24⟩ :=
-    node_spec hx hsp1 C_LAMBDA na 0 NONE (by decide)
+    node_spec hx hsp1 C_LAMBDA na 0 NONE (by decide) (lam_fixed Anchored.none)
   generalize hM2 : node M1 C_LAMBDA na 0 NONE = M2 at *
   have hf2 : M2.heap[f]! = ⟨mkKind K_FRAME sub 0, a1, b1, c1, d1⟩ := by rw [hoth2 f hfT, hf]
   have hfn2 : NewIn m0 M2 f := hfn.mono hag12.2 (by rw [hf2, hf])
   have hfsz2 : f < M2.heap.size := lt_size_of_kind hfn2.2.2.2
-  have X3 : XExt m0 M3 := by rw [hM3]; exact X2.write hfn2 _ (NewKind.frame _ _ hsub')
+  have X3 : XExt m0 M3 := by
+    rw [hM3]
+    exact X2.write hfn2 _ (NewKind.frame _ _ hsub') (FixedSlot.setD (FixedSlot.setC
+      (FixedSlot.recount (by decide) hsub (by decide) (FixedKind.frame _ _ hsub')
+        ((X2.fixed f hfn2).of_eq hf2)) hc') hd')
   have hg3 : ∀ i, M3.heap[i]! = if i = f then ⟨mkKind K_FRAME sub 1, a1, b1, c', d'⟩
       else M2.heap[i]! := fun i => by rw [hM3]; exact set_get hfsz2 _ i
   have hroom3 : room M3 = room M2 := by rw [hM3]; rfl
@@ -2230,7 +2394,7 @@ theorem lam_body {t0 tc : Nat} {m0 M1 : Machine} {f : Nat}
       hwbody.footList_same (hds _ htc)
     by_cases hr5 : 2 ≤ room M5
     · obtain ⟨W, hW, hwalk, hWL, hagW, htopW, hroomW, henvW, hLC, hLg, hsubW⟩ :=
-        startBody_good (kwc := kwc) X5 hM5k hLn5 hL5 htc5 hwbody5 hsc5 hr5
+        startBody_good (kwc := kwc) X5 hM5k hfu5 hLn5 hL5 htc5 hwbody5 hsc5 hr5
           (by rw [hfoot5]; exact htree)
       have hfr : ∀ i, Used M1.heap M1.top.toNat i → i ≠ Fresh M5 0 ∧ i ≠ Fresh M5 1 ∧
           i ≠ Fresh M1 0 := by
@@ -2274,7 +2438,7 @@ theorem lam_body {t0 tc : Nat} {m0 M1 : Machine} {f : Nat}
             X E).top = M5.top := by rw [hM5]; rfl
         have hL3n : NewIn m0 M3 (Fresh M1 0) := by
           have := hLn5; unfold NewIn at this ⊢; rw [hM5h, hM5t] at this; rw [htop3]; exact this
-        have hxP : XExt m0 (rebaseM M3 (Fresh M1 0) ⟨codeKind C_LAMBDA, na, 0, ref (Fresh M5 0), 0⟩
+        have hxP : XExtK m0 (rebaseM M3 (Fresh M1 0) ⟨codeKind C_LAMBDA, na, 0, ref (Fresh M5 0), 0⟩
             X E) := by
           refine ⟨(inv_set X3.inv (not_free_of_kind X3.inv hL3n.2.2.2)
             (fun _ => (NewKind.code C_LAMBDA).2)).of_eq rfl rfl rfl rfl rfl rfl, X3.live,
@@ -2287,11 +2451,38 @@ theorem lam_body {t0 tc : Nat} {m0 M1 : Machine} {f : Nat}
             by_cases e : i = Fresh M1 0
             · rw [ite_eq_left e]; exact NewKind.code C_LAMBDA
             · rw [ite_eq_right e]
-              refine X3.kinds i ⟨hi.1, hi.2.1, hi.2.2.1, ?_⟩
+              refine (X3.kinds i ⟨hi.1, hi.2.1, hi.2.2.1, ?_⟩).1
               have := hi.2.2.2
               change kindByte ((M3.heap.set! _ _)[i]!).kind ≠ 0 at this
               rwa [set_get hLsz, ite_eq_right e] at this
-        refine ⟨hxP, walkAt_rebase (hfb5 ▸ hwalk) hxP (fun i hi => ?_) (by rw [hPt]; exact htopW)
+        have hC61 : Fresh M5 0 < 2 ^ 61 := by
+          have := hwalk.c_new.2.2.1; have := hwalk.ext.inv.top_lt; omega
+        have hU3 : ∀ j, Used M3.heap M3.top.toNat j → Used (rebaseM M3 (Fresh M1 0)
+            ⟨codeKind C_LAMBDA, na, 0, ref (Fresh M5 0), 0⟩ X E).heap (rebaseM M3 (Fresh M1 0)
+            ⟨codeKind C_LAMBDA, na, 0, ref (Fresh M5 0), 0⟩ X E).top.toNat j := fun j hj => by
+          refine ⟨hj.1, hj.2.1, ?_⟩
+          show kindByte ((M3.heap.set! _ _)[j]!).kind ≠ 0
+          rw [set_get hLsz]
+          by_cases e : j = Fresh M1 0
+          · rw [ite_eq_left e]; exact (NewKind.code C_LAMBDA).ne_zero
+          · rw [ite_eq_right e]; exact hj.2.2
+        have hrP : RebaseExt m0
+            (rebaseM M3 (Fresh M1 0) ⟨codeKind C_LAMBDA, na, 0, ref (Fresh M5 0), 0⟩ X E)
+            (Fresh M1 0) (Fresh M5 0) := by
+          refine ⟨hxP, fun i hi hiL => ?_, fun h t hu => ?_⟩
+          · have h3 := hi.2.2.2
+            change kindByte ((M3.heap.set! _ _)[i]!).kind ≠ 0 at h3
+            rw [set_get hLsz, ite_eq_right hiL] at h3
+            exact (X3.fixed i ⟨hi.1, hi.2.1, hi.2.2.1, h3⟩).mono hU3
+              (by show (M3.heap.set! _ _)[i]! = _; rw [set_get hLsz, ite_eq_right hiL])
+          · show FixedSlot h t ((M3.heap.set! _ _)[Fresh M1 0]!)
+            rw [set_get hLsz, ite_eq_left rfl]
+            exact lam_fixed (anchored_ref hu hC61)
+        have hfu3 : Used M3.heap M3.top.toNat f :=
+          ⟨hfn.2.1, by rw [htop3]; have := hfn2.2.2.1; omega, by
+            rw [hg3, ite_eq_left rfl, kindByte_frame _ _ hsub']; decide⟩
+        refine ⟨hrP, by show Anchored _ _ M3.k; rw [hM3k]; exact anchored_used hxP.inv (hU3 f hfu3),
+          walkAt_rebase (hfb5 ▸ hwalk) hxP (fun i hi => ?_) (by rw [hPt]; exact htopW)
           (fun hu => ?_) (fun hu => ?_)⟩
         · by_cases e : i = Fresh M1 0
           · rw [e, hWL, hgP, ite_eq_left rfl]
@@ -2390,8 +2581,9 @@ theorem retLet_zero {t0 tc : Nat} {m0 M : Machine} {f : Nat} {link form cw env0 
   have hsp1 : 0 < room M1 := by omega
   have hM1k : M1.k = ref f := by obtain ⟨_, _, _, _, _, e⟩ := hR1; rw [e]; exact hk
   -- the lambda node and the frame's count and field `d`
-  obtain ⟨-, hM2v, -, -, -, -, -, -, hoth2, -, -⟩ :=
+  obtain ⟨X2, hM2v, -, hnL2, hag2, -, -, -, hoth2, -, -⟩ :=
     node_spec X1 hsp1 C_LAMBDA (UInt64.ofNat (bindVars bs).length) 0 NONE (by decide)
+      (lam_fixed Anchored.none)
   have hf2 : (node M1 C_LAMBDA (UInt64.ofNat (bindVars bs).length) 0 NONE).heap[f]! =
       ⟨mkKind K_FRAME X_LET 0, link, form, cw, env0⟩ := by rw [hoth2 f hfT, hf1, hf]
   have hfsz : f < (node M1 C_LAMBDA (UInt64.ofNat (bindVars bs).length) 0 NONE).heap.size :=
@@ -2401,8 +2593,14 @@ theorem retLet_zero {t0 tc : Nat} {m0 M : Machine} {f : Nat} {link form cw env0 
   have hfoot1 : footList M1.heap wbody body = footList M.heap wbody body :=
     hwbody.footList_same (DataSame.of_agree fun i hi => hag1.1 i (hi.mono htc))
   have hf1' : M1.heap[f]! = ⟨mkKind K_FRAME X_LET 0, link, form, cw, env0⟩ := by rw [hf1]; exact hf
-  rcases lam_body (kwc := KW_LET) ht0 hns X1 hM1k hfn1 hf1' (by decide) (by decide)
-      (by have := hag1.2; omega) hwbody1 hsc1 hsp1 _ rfl (by rw [hfoot1]; exact htreeB) with
+  have hcw1 : Anchored M1.heap M1.top.toNat cw :=
+    ((X1.fixed f hfn1).of_eq hf1').2 2
+      (show Traced (mkKind K_FRAME X_LET 0) 2 by unfold Traced; decide)
+      (fun h => absurd h.2 (by decide))
+  rcases lam_body (kwc := KW_LET) (na := UInt64.ofNat (bindVars bs).length) (c' := cw)
+      (d' := ref (Fresh M1 0)) ht0 hns X1 hM1k hfn1 hf1' (by decide) (by decide)
+      (by have := hag1.2; omega) hwbody1 hsc1 hsp1 (hcw1.mono fun _ hj => hag2.used hj)
+      (anchored_used X2.inv hnL2.2) _ rfl (by rw [hfoot1]; exact htreeB) with
       ⟨hsp5, hlt⟩ | ⟨Mx, hMx, hxx, hnp, hrx⟩ |
       ⟨e, more, W, g, C, rfl, hW, hwalk, hsubW, hWf, hWL, hLn, hLC, hLg, hLf, hagW, hfrW, htopW,
         hroomW, -⟩
@@ -2562,10 +2760,11 @@ theorem xend_of_wend_error {t0 tc : Nat} {m W W' : Machine} {f c : Nat} {K wr : 
     {R : Except SyntaxError Expr} (hwe : WEnd t0 tc m W W' f c K σ' cost' r wr a0 r0)
     {err : SyntaxError}
     (hR : R = .error err) (hroom : room m ≤ room W' + cost)
-    (hag : ∀ i, Used m.heap m.top.toNat i → W'.heap[i]! = m.heap[i]!) (hsyn : SynEnd W' err) :
+    (hag : ∀ i, Used m.heap m.top.toNat i → W'.heap[i]! = m.heap[i]!)
+    (hfix : ∀ i, NewIn m W' i → SlotFixed W'.heap W'.top.toNat i) (hsyn : SynEnd W' err) :
     XEnd t0 tc m W' σ cost R :=
   ⟨hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms, hwe.plain,
-    Or.inr (Or.inr ⟨err, hR, hroom, hag, hsyn⟩)⟩
+    Or.inr (Or.inr ⟨err, hR, hroom, hag, hfix, hsyn⟩)⟩
 
 /-- `let` after its bindings: the frame `X_LET` at slot `f` receives `LISTDONE`, with the chain of
 the initializers' codes `cw` in its field `c`, whose literals take disjoint slots of the
@@ -2651,13 +2850,14 @@ theorem let_tail {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     (by simp only [List.length_append, List.length_map]; omega) hwalk
   rcases hwe.out with ⟨hst, hlt⟩ |
       ⟨es, p, hres, hx3, hm3, hk3, hv3, ht3, hroom3, hun3, hch3, hfN3, hfS3⟩ |
-      ⟨err, hres, hroomE, hag3, hsyn⟩
+      ⟨err, hres, hroomE, hag3, hfix3, -, hsyn⟩
   · refine ⟨_, W3, hreach1.trans hr2, ⟨hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms, hwe.plain,
       Or.inl ⟨hst, ?_⟩⟩, lits_fail (by rw [hst]; decide)⟩
     unfold expCost at hcost ⊢; omega
   rotate_left
   · exact ⟨_, W3, hreach1.trans hr2, xend_of_wend_error hwe
-      (by rw [expandBody_of_list.1 err hres]; rfl) (by unfold expCost at hcost ⊢; omega) hag3 hsyn,
+      (by rw [expandBody_of_list.1 err hres]; rfl) (by unfold expCost at hcost ⊢; omega) hag3 hfix3
+      hsyn,
       fun _ h => by rw [expandBody_of_list.1 err hres] at h; cases h⟩
   -- the frame and the lambda node after the body
   have hfWb' : Used Wb'.heap Wb'.top.toNat f := by rw [hWb'h, hWb't]; exact hfn.2
@@ -2742,9 +2942,6 @@ theorem let_tail {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     have hW5h : W5.heap = W3.heap := by rw [← hW5, hW4h]
     have hW5t : W5.top = W3.top := by rw [← hW5, hW4t]
     have hW5k : W5.k = m.k := by rw [← hW5]
-    have hxn : XExt m (node W5 C_APP (ref L) cw 0) := hx5.alloc hsp (NewKind.code C_APP) _ _ _ _
-    have hxf : XExt m (expanded (node W5 C_APP (ref L) cw 0) (node W5 C_APP (ref L) cw 0).val) :=
-      hxn.upd _ _ _ _ _ _
     -- the code
     have hTn5 : ¬ Used W5.heap W5.top.toNat (Fresh W5 0) := fresh_not_used hm5 0
     have hgF : ∀ i, (expanded (node W5 C_APP (ref L) cw 0) (node W5 C_APP (ref L) cw
@@ -2794,6 +2991,22 @@ theorem let_tail {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
       rw [hag3F i hi3, hun3 i hiW hiC hig, hagW i hi' hif, hWb'h]
     have hag3F' : ∀ i, Used W3.heap W3.top.toNat i → i ≠ f → (expanded (node W5 C_APP (ref L) cw 0)
         (node W5 C_APP (ref L) cw 0).val).heap[i]! = W3.heap[i]! := fun i hi _ => hag3F i hi
+    -- the application node is fixed
+    have hUb3 : ∀ j, Used Wb.heap Wb.top.toNat j → Used W3.heap W3.top.toNat j := fun j hj => by
+      by_cases hjf : j = f
+      · rw [hjf]; exact hf3u
+      · have hj' : Used Wb'.heap Wb'.top.toNat j := by rw [hWb'h, hWb't]; exact hj
+        obtain ⟨hjC, hjg, -⟩ := hfrW j hj'
+        have hjW : Used W.heap W.top.toNat j :=
+          ⟨hj.1, by have := hj'.2.1; omega, by rw [hagW j hj' hjf]; exact hj'.2.2⟩
+        exact ⟨hj.1, by have := hjW.2.1; omega, by rw [hun3 j hjW hjC hjg]; exact hjW.2.2⟩
+    have hxn : XExt m (node W5 C_APP (ref L) cw 0) :=
+      hx5.alloc hsp (NewKind.code C_APP) _ _ _ _ (by
+        rw [hW5h, hW5t]
+        exact FixedSlot.code (by decide) (anchored_used hx3.inv hL3u)
+          ((hinits.anchored fun i hi => hi.2).mono hUb3) Anchored.zero)
+    have hxf : XExt m (expanded (node W5 C_APP (ref L) cw 0) (node W5 C_APP (ref L) cw 0).val) :=
+      hxn.upd _ _ _ _ _ _
     have hfk : kindByte (mkKind K_FRAME X_LET 1) = K_FRAME := kindByte_frame _ _ (by decide)
     have hfks : mkKind K_FRAME X_LET 1 ≠ mkKind K_FRAME X_SCOPE 0 := fun e => by
       have := congrArg subOf e
@@ -2878,9 +3091,9 @@ theorem expandLet_pair {M : Machine} {tc : Nat} {form : UInt64} {b body : Datum}
     | _ => simp [datumKind, K_PAIR, K_SYMBOL, K_STRING, K_VECTOR]
   unfold expandLet; simp only [hp, hk, Bool.and_false, Bool.false_eq_true, ite_false, ite_true]
 
-/-- The frame of a form pushed by its first step: the frame's slot and contents. -/
+/-- The frame of a form pushed by its first step, a fixed slot: the frame's slot and contents. -/
 theorem push_spec {m0 M : Machine} (hx : XExt m0 M) (h : 0 < room M) (sub n b c d : UInt64)
-    (hs : sub < 256) :
+    (hs : sub < 256) (hf : FixedSlot M.heap M.top.toNat ⟨mkKind K_FRAME sub n, M.k, b, c, d⟩) :
     XExt m0 (pushFrameN M sub n b c d) ∧ (pushFrameN M sub n b c d).k = ref (Fresh M 0) ∧
       (pushFrameN M sub n b c d).heap[Fresh M 0]! = ⟨mkKind K_FRAME sub n, M.k, b, c, d⟩ ∧
       NewIn m0 (pushFrameN M sub n b c d) (Fresh M 0) ∧ room (pushFrameN M sub n b c d) + 1 = room
@@ -2891,7 +3104,7 @@ theorem push_spec {m0 M : Machine} (hx : XExt m0 M) (h : 0 < room M) (sub n b c 
   have hs' : sub < 65536 := by have : sub.toNat < 256 := hs; show sub.toNat < 65536; omega
   have hkb : kindByte (mkKind K_FRAME sub n) ≠ 0 := by rw [kindByte_frame _ _ hs']; decide
   have X : XExt m0 (allocSlot M (mkKind K_FRAME sub n) M.k b c d) :=
-    hx.alloc h (NewKind.frame _ _ hs') _ _ _ _
+    hx.alloc h (NewKind.frame _ _ hs') _ _ _ _ hf
   have e : pushFrameN M sub n b c d =
       { allocSlot M (mkKind K_FRAME sub n) M.k b c d with k := ref (Fresh M 0) } := by
     unfold pushFrameN; dsimp only; rw [allocSlot_val hm h]
@@ -3038,7 +3251,7 @@ def setStep (n : UInt64) (j : UInt64) (st : Machine × UInt64) : Machine × UInt
   (m, v)
 
 /-- The loop of `letrec`'s assignments: a chain of `(set! v temp)` for the `n` variables, from the
-last. -/
+last, whose word refers to no slot or to a slot in use. -/
 theorem sets_spec {t0 tc : Nat} {m0 M : Machine} {vs : List Sym} {σ : List Var} (ht0 : 1 ≤ t0)
     (hns : ∀ i, t0 ≤ i → i < m0.top.toNat → kindByte (m0.heap[i]!).kind ≠ K_SYMBOL)
     (hx : XExt m0 M) (htc : tc ≤ m0.top.toNat) (hn : vs.length < 2 ^ 23) :
@@ -3054,6 +3267,11 @@ theorem sets_spec {t0 tc : Nat} {m0 M : Machine} {vs : List Sym} {σ : List Var}
           vs.length))).1 ∧
       Regs M (LeanExe.loop (UInt64.ofNat vs.length) (M, NONE) (setStep (UInt64.ofNat vs.length))).1
           ∧
+      Anchored
+        (LeanExe.loop (UInt64.ofNat vs.length) (M, NONE) (setStep (UInt64.ofNat vs.length))).1.heap
+        (LeanExe.loop (UInt64.ofNat vs.length) (M, NONE)
+          (setStep (UInt64.ofNat vs.length))).1.top.toNat
+        (LeanExe.loop (UInt64.ofNat vs.length) (M, NONE) (setStep (UInt64.ofNat vs.length))).2 ∧
       (firstDup vs = none → ChainRep
         (LeanExe.loop (UInt64.ofNat vs.length) (M, NONE) (setStep (UInt64.ofNat vs.length))).1.heap
         m0.top.toNat (NewIn m0 (LeanExe.loop (UInt64.ofNat vs.length) (M, NONE)
@@ -3070,12 +3288,13 @@ theorem sets_spec {t0 tc : Nat} {m0 M : Machine} {vs : List Sym} {σ : List Var}
   let P : Nat → Machine × UInt64 → Prop := fun k st =>
     (room M < 3 * k ∧ Spent t0 m0 st.1) ∨
     (3 * k ≤ room M ∧ XExt m0 st.1 ∧ room st.1 + 3 * k = room M ∧ Agree M st.1 ∧ Regs M st.1 ∧
+      Anchored st.1.heap st.1.top.toNat st.2 ∧
       (firstDup vs = none → ChainRep st.1.heap m0.top.toNat (NewIn m0 st.1) (ExpConst st.1.heap tc)
         ((List.range vs.length).map Var.temp ++ (vs.map Var.id ++ σ)) st.2
         ((setsOf vs).drop (vs.length - k))))
   have hfin := LeanExe.Dialect.loop_induction (n := UInt64.ofNat vs.length) (init := (M, NONE))
     (f := setStep (UInt64.ofNat vs.length)) P
-    (Or.inr ⟨Nat.zero_le _, hx, rfl, Agree.refl M, Regs.refl M, fun _ => by
+    (Or.inr ⟨Nat.zero_le _, hx, rfl, Agree.refl M, Regs.refl M, Anchored.none, fun _ => by
       rw [Nat.sub_zero, List.drop_eq_nil_of_le (by rw [hsl])]; exact .nil⟩)
     (fun k st hk hPk => by
       rw [hN] at hk
@@ -3086,33 +3305,42 @@ theorem sets_spec {t0 tc : Nat} {m0 M : Machine} {vs : List Sym} {σ : List Var}
         rw [ofNat_add' (by omega)]; congr 1; omega
       unfold setStep
       simp only [hi, hni]
-      rcases hPk with ⟨hlt, hsp⟩ | ⟨hle, hxs, hroom, hag, hreg, hch⟩
+      rcases hPk with ⟨hlt, hsp⟩ | ⟨hle, hxs, hroom, hag, hreg, han, hch⟩
       · exact Or.inl ⟨by omega, ((hsp.node _ _ _ _).node _ _ _ _).node _ _ _ _⟩
       by_cases h0 : room st.1 = 0
       · exact Or.inl
           ⟨by omega, (((Spent.of_full hxs ht0 hns h0 _ _ _ _ _).node _ _ _ _).node _ _ _ _)⟩
       obtain ⟨Xa, hva, hga, hna, haga, hrga, hra, hfa, hoa, hpa, hlta⟩ :=
         node_spec hxs (by omega) C_LREF (UInt64.ofNat (vs.length - 1 - k)) 0 0 (by decide)
+          (FixedSlot.mk' (FixedKind.code _) (fun ht => absurd ht (by unfold Traced; decide))
+            (fun _ => Anchored.zero) (fun _ => Anchored.zero) (fun _ => Anchored.zero))
       generalize hMa : node st.1 C_LREF (UInt64.ofNat (vs.length - 1 - k)) 0 0 = Ma at *
       by_cases h1 : room Ma = 0
       · exact Or.inl ⟨by omega, ((Spent.of_full Xa ht0 hns h1 _ _ _ _ _).node _ _ _ _)⟩
       obtain ⟨Xb, hvb, hgb, hnb, hagb, hrgb, hrb, hfb, hob, hpb, hltb⟩ :=
         node_spec Xa (by omega) C_LSET (UInt64.ofNat ((vs.length - 1 - k) + vs.length)) Ma.val 0
-          (by decide)
+          (by decide) (FixedSlot.mk' (FixedKind.code _)
+            (fun ht => absurd ht (by unfold Traced; decide))
+            (fun _ => by rw [hva]; exact anchored_used Xa.inv hna.2) (fun _ => Anchored.zero)
+            (fun _ => Anchored.zero))
       generalize hMb : node Ma C_LSET (UInt64.ofNat ((vs.length - 1 - k) + vs.length)) Ma.val 0 =
           Mb at *
       by_cases h2 : room Mb = 0
       · exact Or.inl ⟨by omega, Spent.of_full Xb ht0 hns h2 _ _ _ _ _⟩
       obtain ⟨Xc, hvc, hgc, hnc, hagc, hrgc, hrc, hfc, hoc, hpc, hltc⟩ :=
         node_spec Xb (by omega) C_CHAIN Mb.val st.2 0 (by decide)
+          (FixedSlot.code (by decide) (by rw [hvb]; exact anchored_used Xb.inv hnb.2)
+            (han.mono fun _ hj => hagb.used (haga.used hj)) Anchored.zero)
       generalize hMc : node Mb C_CHAIN Mb.val st.2 0 = Mc at *
       show (room M < 3 * (k + 1) ∧ Spent t0 m0 Mc) ∨ (3 * (k + 1) ≤ room M ∧ XExt m0 Mc ∧
         room Mc + 3 * (k + 1) = room M ∧ Agree M Mc ∧ Regs M Mc ∧
+        Anchored Mc.heap Mc.top.toNat Mc.val ∧
         (firstDup vs = none → ChainRep Mc.heap m0.top.toNat (NewIn m0 Mc) (ExpConst Mc.heap tc)
           ((List.range vs.length).map Var.temp ++ (vs.map Var.id ++ σ)) Mc.val
           ((setsOf vs).drop (vs.length - (k + 1)))))
       refine Or.inr ⟨by omega, Xc, by omega, (hag.trans haga).trans (hagb.trans hagc),
-        (hreg.trans hrga).trans (hrgb.trans hrgc), fun hnd => ?_⟩
+        (hreg.trans hrga).trans (hrgb.trans hrgc), by rw [hvc]; exact anchored_used Xc.inv hnc.2,
+        fun hnd => ?_⟩
       -- the slots of the three nodes in the last machine
       have hRu : Used Ma.heap Ma.top.toNat (Fresh st.1 0) := hna.2
       have hSu : Used Mb.heap Mb.top.toNat (Fresh Ma 0) := hnb.2
@@ -3145,9 +3373,9 @@ theorem sets_spec {t0 tc : Nat} {m0 M : Machine} {vs : List Sym} {σ : List Var}
   rw [hN] at hfin
   rcases hfin with h | h
   · exact Or.inl h
-  · obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
-    exact Or.inr ⟨h1, h2, h3, h4, h5, fun hnd => by
-      have := h6 hnd; rwa [Nat.sub_self, List.drop_zero] at this⟩
+  · obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
+    exact Or.inr ⟨h1, h2, h3, h4, h5, h6, fun hnd => by
+      have := h7 hnd; rwa [Nat.sub_self, List.drop_zero] at this⟩
 
 /-- The step of the loop of `letrec`'s undefined values. -/
 def undefStep (_j : UInt64) (st : Machine × UInt64) : Machine × UInt64 :=
@@ -3188,11 +3416,14 @@ theorem undefs_spec {t0 tc : Nat} {m0 M : Machine} {n : Nat} {σ : List Var} (ht
       · exact Or.inl ⟨by omega, (Spent.of_full hxs ht0 hns h0 _ _ _ _ _).node _ _ _ _⟩
       obtain ⟨Xa, hva, hga, hna, haga, hrga, hra, hfa, hoa, hpa, hlta⟩ :=
         node_spec hxs (by omega) C_CONST UNDEF 0 0 (by decide)
+          (FixedSlot.code (by decide) (Anchored.of_tag (by decide)) Anchored.zero Anchored.zero)
       generalize hMa : node st.1 C_CONST UNDEF 0 0 = Ma at *
       by_cases h1 : room Ma = 0
       · exact Or.inl ⟨by omega, Spent.of_full Xa ht0 hns h1 _ _ _ _ _⟩
       obtain ⟨Xb, hvb, hgb, hnb, hagb, hrgb, hrb, hfb, hob, hpb, hltb⟩ :=
         node_spec Xa (by omega) C_CHAIN Ma.val st.2 0 (by decide)
+          (FixedSlot.code (by decide) (by rw [hva]; exact anchored_used Xa.inv hna.2)
+            ((hch.anchored fun _ hi => hi.2).mono fun _ hj => haga.used hj) Anchored.zero)
       generalize hMb : node Ma C_CHAIN Ma.val st.2 0 = Mb at *
       show (room M < 2 * (k + 1) ∧ Spent t0 m0 Mb) ∨ (2 * (k + 1) ≤ room M ∧ XExt m0 Mb ∧
         room Mb + 2 * (k + 1) = room M ∧ Agree M Mb ∧ Regs M Mb ∧
@@ -3285,36 +3516,38 @@ theorem KeepEx.used {M M' : Machine} {f : Nat} (h : KeepEx M M' f) {i : Nat}
 
 /-- Code moved from the end of a walk rebased on `P` to a later machine of the expansion from `m`,
 which keeps the code slots of the walk's nodes. -/
-theorem chain_rebase {m P W W' : Machine} {tc : Nat} (hxP : XExt m P) (hxW : XExt P W)
-    (hx' : XExt m W')
+theorem chain_rebase {m P W W' : Machine} {tc : Nat} (hxW : XExt m W)
+    (htP : P.top.toNat ≤ W.top.toNat) (hx' : XExt m W')
     (hcode : ∀ i, NewIn P W i → kindByte (W.heap[i]!).kind = K_CODE → W'.heap[i]! = W.heap[i]!)
     (hdat : DataSame W.heap W'.heap tc) (hN : ∀ i, NewIn P W i → NewIn m W' i)
     {σ : List Var} {w : UInt64} {es : List Expr}
     (hc : ChainRep W.heap P.top.toNat (NewIn P W) (ExpConst W.heap tc) σ w es) :
     ChainRep W'.heap m.top.toNat (NewIn m W') (ExpConst W'.heap tc) σ w es :=
   ChainRep.frame hN (fun i _ hi hk => hcode i hi hk)
-    (fun _ _ hs => (((hs.keep (Keep.refl (fun _ => none) _ _) hxW.top).back hxW).back hxP).ext hx'
-      le_rfl) (fun _ _ _ _ hk => hk.same hdat) hc
+    (fun _ _ hs => ((hs.keep (Keep.refl (fun _ => none) _ _) htP).back hxW).ext hx' le_rfl)
+    (fun _ _ _ _ hk => hk.same hdat) hc
 
 /-- The end of an expansion from `m` from the end of a walk rebased on `P`. -/
 theorem xend_of_wend {t0 tc : Nat} {m P W W' : Machine} {g C : Nat} {K wr : UInt64}
     {a0 r0 : Datum} {σ σ' : List Var} {cost cost' : Nat} {r : Except SyntaxError (List Expr × Bool)}
-    {R : Except SyntaxError Expr} (hxP : XExt m P)
+    {R : Except SyntaxError Expr} (hxP : XExtK m P)
     (hwe : WEnd t0 tc P W W' g C K σ' cost' r wr a0 r0)
     (hout : (W'.status = S_SPACE ∧ room m < cost) ∨
       (∃ err, R = .error err ∧ room m ≤ room W' + cost ∧
-        (∀ i, Used P.heap P.top.toNat i → W'.heap[i]! = P.heap[i]!) ∧ SynEnd W' err)) :
+        (∀ i, Used P.heap P.top.toNat i → W'.heap[i]! = P.heap[i]!) ∧
+        (∀ i, NewIn m W' i → SlotFixed W'.heap W'.top.toNat i) ∧ SynEnd W' err)) :
     XEnd t0 tc m W' σ cost R := by
   refine ⟨hwe.inv, hxP.regs.trans hwe.regs, le_trans hxP.top hwe.top_le, hwe.noSyms,
     hxP.plain_trans hwe.plain, ?_⟩
-  rcases hout with h | ⟨err, h1, h2, h3, h4⟩
+  rcases hout with h | ⟨err, h1, h2, h3, h4, h5⟩
   · exact Or.inl h
-  · exact Or.inr (Or.inr ⟨err, h1, h2, fun i hi => by rw [h3 i (hxP.used hi), hxP.agree i hi], h4⟩)
+  · exact Or.inr (Or.inr ⟨err, h1, h2, fun i hi => by rw [h3 i (hxP.used hi), hxP.agree i hi], h4,
+      h5⟩)
 
 /-- A count of allocations from `M0`: out of space with fewer than `j` slots at `M0`, or every
 allocation served. -/
 def Cnt (t0 : Nat) (m0 M0 M : Machine) (j : Nat) : Prop :=
-  (Spent t0 m0 M ∧ room M0 < j) ∨ (XExt m0 M ∧ room M + j = room M0)
+  (Spent t0 m0 M ∧ room M0 < j) ∨ (XExtK m0 M ∧ room M + j = room M0)
 
 theorem Cnt.node {t0 : Nat} {m0 M0 M : Machine} {j : Nat} (ht0 : 1 ≤ t0)
     (hns : ∀ i, t0 ≤ i → i < m0.top.toNat → kindByte (m0.heap[i]!).kind ≠ K_SYMBOL)
@@ -3323,9 +3556,11 @@ theorem Cnt.node {t0 : Nat} {m0 M0 M : Machine} {j : Nat} (ht0 : 1 ≤ t0)
   rcases h with ⟨hs, hlt⟩ | ⟨hx, hr⟩
   · exact Or.inl ⟨hs.node _ _ _ _, by omega⟩
   · by_cases h0 : room M = 0
-    · exact Or.inl ⟨Spent.of_full hx ht0 hns h0 _ _ _ _ _, by omega⟩
-    · obtain ⟨X, -, -, -, -, -, hr', -⟩ := node_spec hx (by omega) sub a b c hsub
-      exact Or.inr ⟨X, by omega⟩
+    · exact Or.inl ⟨Spent.of_fullK hx ht0 hns h0 _ _ _ _ _, by omega⟩
+    · have hs' : sub < 65536 := by have : sub.toNat < 256 := hsub; show sub.toNat < 65536; omega
+      refine Or.inr ⟨hx.alloc (by omega) (NewKind.code _ hs') _ _ _ _, ?_⟩
+      show room (allocSlot M _ _ _ _ _) + _ = _
+      rw [allocSlot_room hx.inv (by omega)]; omega
 
 theorem Cnt.spent {t0 : Nat} {m0 M0 M : Machine} {j : Nat} (h : Cnt t0 m0 M0 M j)
     (hlt : room M0 < j) : Spent t0 m0 M := by
@@ -3353,9 +3588,10 @@ theorem letrecCore_cons {vs : List Sym} (h : vs ≠ []) (inits : List Expr) (cs 
 the frame after it: the walk's out of space and its errors end the expansion, and its end, with
 the body's chain and the footprint of its literals, continues with `retLetrec`. -/
 theorem letrec_body {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 cost : Nat}
-    {m P W : Machine} {σ σ' : List Var} {d e more : Datum} {g C f : Nat} {wmore : UInt64}
+    {m P W : Machine} {σ σ' : List Var} {d e more : Datum} {g C f L : Nat} {wmore : UInt64}
     {Ff : Slot} {R : Except SyntaxError Expr} {U : Nat → Prop}
-    (IH : XBelow N) (hsP : XStart t0 tc P d σ) (hxP : XExt m P) (hN' : datumSize (.pair e more) < N)
+    (IH : XBelow N) (hsP : XStart t0 tc P d σ) (hrP : RebaseExt m P L C)
+    (hN' : datumSize (.pair e more) < N)
     (hlen' : σ'.length + datumSize (.pair e more) < 2 ^ 24) (hreach : ReachOff names src n0 m W)
     (hwalk : WalkAt tc P W g C (ref f) wmore e more σ') (hfW : W.heap[f]! = Ff)
     (hfC : f ≠ C) (hfg : f ≠ g) (hfu : Used W.heap W.top.toNat f) (hsubf : subOf Ff.kind = X_LETREC)
@@ -3363,6 +3599,7 @@ theorem letrec_body {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 cos
     (herr : ∀ err, expandList (.pair e more) = .error err → R = .error err)
     (hok : ∀ W4 es p n4, ReachOff names src n4 m (retLetrec W4) →
       expandList (.pair e more) = .ok (es, p) → XExt m W4 → XExt P W4 →
+      Used W4.heap W4.top.toNat C →
       W4.val = (if p then LISTDONE else LISTIMPROPER) → W4.k = ref f → W4.heap[f]! = Ff →
       (∀ i, Used W.heap W.top.toNat i → i ≠ C → i ≠ g → W4.heap[i]! = W.heap[i]!) →
       W.top.toNat ≤ W4.top.toNat → room W ≤ room W4 + 32 * (datumCost e + datumCost more) →
@@ -3375,24 +3612,28 @@ theorem letrec_body {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 cos
     ∃ n m', ReachOff names src n m m' ∧ XEnd t0 tc m m' σ cost R ∧
       ∀ e', R = .ok e' → m'.status = 0 → LitsIn m'.heap m'.val e' U := by
   have hf61 : f < 2 ^ 61 := by have := hfu.2.1; have := hwalk.ext.inv.top_lt; omega
+  have hC61 : C < 2 ^ 61 := by have := hwalk.c_new.2.2.1; have := hwalk.ext.inv.top_lt; omega
   obtain ⟨n2, W3, hr2, hwe⟩ := list_walk IH hsP more e W g C (ref f) wmore σ' hN' hlen' hwalk
   rcases hwe.out with ⟨hst, hlt⟩ |
       ⟨es, p, hres, hx3, hm3, hk3, hv3, ht3, hroom3, hun3, hch3, hfN3, hfS3⟩ |
-      ⟨err, hres, hroomE, hag3, hsyn⟩
-  · exact ⟨_, W3, hreach.trans hr2, xend_of_wend hxP hwe (Or.inl ⟨hst, by omega⟩),
+      ⟨err, hres, hroomE, hag3, hfix3, hU3, hsyn⟩
+  · exact ⟨_, W3, hreach.trans hr2, xend_of_wend hrP.ext hwe (Or.inl ⟨hst, by omega⟩),
       lits_fail (by rw [hst]; decide)⟩
   rotate_left
-  · exact ⟨_, W3, hreach.trans hr2, xend_of_wend hxP hwe (Or.inr ⟨err, herr err hres, by omega,
-      hag3, hsyn⟩), fun _ h => nomatch (herr err hres).symm.trans h⟩
+  · exact ⟨_, W3, hreach.trans hr2, xend_of_wend hrP.ext hwe (Or.inr ⟨err, herr err hres, by omega,
+      hag3, hrP.fixed_end hwe.top_le hag3 hfix3 (hU3 C hwalk.c_new.2), hsyn⟩),
+      fun _ h => nomatch (herr err hres).symm.trans h⟩
   have hf3 : W3.heap[f]! = Ff := by rw [hun3 f hfu hfC hfg, hfW]
   obtain ⟨W4, hret4, hW4⟩ := expandReturn_letrec hk3 hf61 hf3 hsubf
   have hx4P : XExt P W4 := by rw [hW4]; exact XExt.loc hx3 _
+  have hC4 : Used W4.heap W4.top.toNat C := by
+    rw [hW4]; exact (hch3.anchored fun _ hi => hi.2) C hwalk.c_new.2.1 hC61 rfl
   have hreach4 : ReachOff names src (n0 + n2 + 1) m (retLetrec W4) := by
     refine (hreach.trans hr2).trans ?_
     rw [← hret4, ← step_EXPANDED names src hm3]
     exact ReachOff.one hx3.live (by rw [hm3]; decide)
       ⟨by rw [hm3]; decide, by rw [hm3]; decide, by rw [hm3]; decide⟩
-  exact hok W4 es p _ hreach4 hres (hxP.trans hx4P) hx4P (by rw [hW4]; exact hv3)
+  exact hok W4 es p _ hreach4 hres (hrP.trans hx4P hC4) hx4P hC4 (by rw [hW4]; exact hv3)
       (by rw [hW4]; exact hk3)
     (by rw [hW4]; exact hf3) (fun i hi hiC hig => by rw [hW4]; exact hun3 i hi hiC hig)
     (by rw [hW4]; exact ht3) (by rw [show room W4 = room W3 by rw [hW4]; rfl]; exact hroom3)
@@ -3400,12 +3641,20 @@ theorem letrec_body {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 cos
 
 /-- The start of a rebased walk: the form's datum in `x` and the scope in `env`. -/
 theorem xstart_rebase {t0 tc : Nat} {m P : Machine} {d : Datum} {σ : List Var}
-    (hs : XStart t0 tc m d σ) (hmode0 : m.mode = EXPAND) (hxP : XExt m P) (hPx : P.x = m.x)
-    (hPe : P.env = m.env) (hPm : P.mode ≠ EXP_QQ) : XStart t0 tc P d σ := by
+    (hs : XStart t0 tc m d σ) (hmode0 : m.mode = EXPAND) (hxP : XExtK m P) (hPx : P.x = m.x)
+    (hPe : P.env = m.env) (hPm : P.mode ≠ EXP_QQ) (hPk : Anchored P.heap P.top.toNat P.k) :
+    XStart t0 tc P d σ := by
   have hdat : DatumRep m.heap tc m.x d := hs.datum (by rw [hmode0]; decide)
-  have hdatP : DatumRep P.heap tc P.x d := by rw [hPx]; exact hdat.ext hxP hs.tc_le
-  exact hs.subNodup hxP (.dat hdatP) (fun _ => hdatP) (by rw [hPe]; exact hs.scope.ext hxP) hs.len
-    (fun h => absurd h hPm) (by rw [hPx, hs.footList_ext hxP]; exact hs.tree)
+  have hdatP : DatumRep P.heap tc P.x d := by
+    rw [hPx]; exact hdat.same (DataSame.of_agree fun i hi => hxP.agree i (hi.mono hs.tc_le))
+  refine ⟨hxP.inv, hxP.live, hs.t0_pos, hs.t0_le, le_trans hs.tc_le hxP.top,
+    hxP.noSyms hs.t0_pos hs.noSyms, symsUnique_extK hs.syms hxP, .dat hdatP, fun _ => hdatP, ?_,
+    hs.len, fun h => absurd h hPm, ?_, hPk⟩
+  · rw [hPe]
+    exact (hs.scope.same (DataSame.of_agree hxP.agree)).keep (Keep.refl (fun _ => none) _ _)
+      hxP.top
+  · rw [hPx, hs.data.footList_congr fun j hj => hxP.agree j (hs.data.foot_used hs.tc_le j hj)]
+    exact hs.tree
 
 /-- `letrec` without bindings after its bindings: the frame `X_LETREC` at slot `f` receives
 `LISTDONE`. -/
@@ -3454,7 +3703,7 @@ theorem letrec_nil {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : Na
       (by unfold expCost at hcost ⊢; omega)⟩
   have hsp : 0 < room M := by omega
   obtain ⟨X2, hM2v, hg2L, hL2, hag12, -, -, hfr2, hoth2, -, -⟩ :=
-    node_spec hx hsp C_LAMBDA 0 0 NONE (by decide)
+    node_spec hx hsp C_LAMBDA 0 0 NONE (by decide) (lam_fixed Anchored.none)
   have hfT : f ≠ Fresh M 0 := fun e => hfr2 (e ▸ hfn.2)
   have hf2 : (node M C_LAMBDA 0 0 NONE).heap[f]! = ⟨mkKind K_FRAME X_LETREC 0, m.k, m.x, cw,
       scope⟩ := by
@@ -3462,8 +3711,10 @@ theorem letrec_nil {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : Na
   rw [hM2v, frame_writes hf61 (lt_size_of_kind
       (by rw [hf2, kindByte_frame _ _ (by decide)]; decide))
     hf2] at hreach
-  rcases lam_body (kwc := KW_LETREC) ht0 hns hx hk hfn hf (by decide) (by decide)
-      (by have := hx.top; omega) hwbody hscope hsp _ rfl
+  rcases lam_body (kwc := KW_LETREC) (na := 0) (c' := ref (Fresh M 0)) (d' := ref (Fresh M 0))
+      ht0 hns hx hk hfn hf (by decide) (by decide)
+      (by have := hx.top; omega) hwbody hscope hsp (anchored_used X2.inv hL2.2)
+      (anchored_used X2.inv hL2.2) _ rfl
       (hs.tree.sublist (by rw [← hfootM]; exact hbsub)) with ⟨hsp5, hlt⟩ |
       ⟨Mx, hMx, hxx, hnp, hrx⟩ |
       ⟨e, more, W, g, C, rfl, hW, -, hsubB, hWf, hWL, hLn, hLC, hLg, hLf, hagW, hfrW, htopW,
@@ -3474,7 +3725,8 @@ theorem letrec_nil {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : Na
     exact ⟨XEnd.error ht0 hns hxx M_BADFORM KW_LETREC (by decide) ⟨rfl, by rw [kwCode_letrec]⟩
       (by unfold expCost at hcost ⊢; omega), lits_error⟩
   rw [hW] at hreach
-  obtain ⟨hxP, hwalkP⟩ := hreb m.x m.env
+  obtain ⟨hrP, hkP, hwalkP⟩ := hreb m.x m.env
+  have hxP := hrP.ext
   have hfu : Used W.heap W.top.toNat f :=
     ⟨hfn.2.1, by have := hfn.2.2.1; omega, by rw [hWf, kindByte_frame _ _ (by decide)]; decide⟩
   have hfC : f ≠ C := fun e => (hfrW f hfn.2).1 e
@@ -3483,11 +3735,11 @@ theorem letrec_nil {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : Na
   have hszb : datumSize (.pair e more) = datumSize e + datumSize more + 1 := rfl
   refine letrec_body IH (xstart_rebase hs hmode0 hxP rfl rfl (by
       show (node M C_LAMBDA 0 0 NONE).mode ≠ EXP_QQ
-      unfold node; rw [allocSlot_ok hm hsp, hmM]; decide)) hxP (by omega)
+      unfold node; rw [allocSlot_ok hm hsp, hmM]; decide) hkP) hrP (by omega)
     (by omega) hreach hwalkP hWf hfC hfg hfu
     (subOf_frame _ _) (by unfold expCost at hcost ⊢; omega)
     (fun err hres => by rw [expandBody_of_list.1 err hres]; rfl) ?_
-  intro W4 es p n4 hreach4 hres hx4 hx4P hv4 hk4 hf4 hun4 ht4 hroom4 hch4 hfN4 hfS4
+  intro W4 es p n4 hreach4 hres hx4 hx4P hC4 hv4 hk4 hf4 hun4 ht4 hroom4 hch4 hfN4 hfS4
   have hdat4 : DatumRep W4.heap tc m.x (.pair (.sym (kw "letrec")) (.pair .nil (.pair e more))) :=
     (hs.datum (by rw [hmode0]; decide)).ext hx4 htc
   obtain ⟨-, hrb4, -⟩ := pair_words hdat4
@@ -3528,8 +3780,13 @@ theorem letrec_nil {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : Na
     have hW5h : W5.heap = W4.heap := by rw [← hW5]
     have hW5t : W5.top = W4.top := by rw [← hW5]
     have hroom5 : room W5 = room W4 := by rw [← hW5]; rfl
+    have hLu : Used W4.heap W4.top.toNat (Fresh M 0) :=
+      ⟨hLn.2.1, by have := hLn.2.2.1; omega, by
+        rw [hun4 _ hLn.2 hLC hLg, hWL]; exact (NewKind.code C_LAMBDA).ne_zero⟩
     obtain ⟨Xn, hvn, hgA, hAn, hagn, hrgn, hrn, hAf, hothn, hApos, hA24⟩ :=
       node_spec hx5 hsp5 C_APP (ref (Fresh M 0)) NONE 0 (by decide)
+        (FixedSlot.code (by decide) (by rw [hW5h, hW5t]; exact anchored_used hx4.inv hLu)
+          Anchored.none Anchored.zero)
     have hxf := Xn.upd (node W5 C_APP (ref (Fresh M 0)) NONE 0).x (node W5 C_APP (ref (Fresh M 0))
         NONE 0).env
       (node W5 C_APP (ref (Fresh M 0)) NONE 0).val (node W5 C_APP (ref (Fresh M 0)) NONE 0).nargs
@@ -3549,9 +3806,6 @@ theorem letrec_nil {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : Na
     have hgA' : (expanded (node W5 C_APP (ref (Fresh M 0)) NONE 0)
         (node W5 C_APP (ref (Fresh M 0)) NONE 0).val).heap[Fresh W5 0]! =
         ⟨codeKind C_APP, ref (Fresh M 0), NONE, 0, 0⟩ := by rw [hFh]; exact hgA
-    have hLu : Used W4.heap W4.top.toNat (Fresh M 0) :=
-      ⟨hLn.2.1, by have := hLn.2.2.1; omega, by
-        rw [hun4 _ hLn.2 hLC hLg, hWL]; exact (NewKind.code C_LAMBDA).ne_zero⟩
     have hgL : (expanded (node W5 C_APP (ref (Fresh M 0)) NONE 0)
         (node W5 C_APP (ref (Fresh M 0)) NONE 0).val).heap[Fresh M 0]! =
         ⟨codeKind C_LAMBDA, 0, 0, ref C, 0⟩ := by rw [hag4F _ hLu, hun4 _ hLn.2 hLC hLg, hWL]
@@ -3580,9 +3834,9 @@ theorem letrec_nil {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : Na
       rw [hgL]
       simp only [List.nil_append, Option.toList_none]
       rw [← hes]
-      exact chain_rebase hxP hx4P hxf (fun i hi _ => hag4F i hi.2) (fun i hi _ => hag4F i (hi.mono
-        (by have := hx4.top; omega))) (fun i hi => ⟨fun hu => hi.1 (hxP.used hu), husedF i hi.2⟩)
-        hch4
+      exact chain_rebase hx4 hx4P.top hxf (fun i hi _ => hag4F i hi.2) (fun i hi _ => hag4F i
+        (hi.mono (by have := hx4.top; omega))) (fun i hi => ⟨fun hu => hi.1 (hxP.used hu),
+          husedF i hi.2⟩) hch4
     -- the literals: those of the body's chain
     intro e' he' _
     cases he'
@@ -3672,7 +3926,7 @@ theorem letrec_cons {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : N
   have hsets := sets_spec (σ := σ) (tc := tc) ht0 hns hx htc hn23
   generalize hST : LeanExe.loop (UInt64.ofNat (bindVars bs).length) (M, NONE)
     (setStep (UInt64.ofNat (bindVars bs).length)) = ST at hreach hsets
-  rcases hsets with ⟨hlt, hsp⟩ | ⟨hle, X1, hroom1, hag1, hrg1, hch1⟩
+  rcases hsets with ⟨hlt, hsp⟩ | ⟨hle, X1, hroom1, hag1, hrg1, hST2, hch1⟩
   · exact ⟨_, _, hreach, spent_xendL (spent_startBody ((((((((hsp.node _ _ _ _).node _ _ _
       _).node _ _ _ _).node _ _ _ _).node _ _ _ _).setCount _ _ _).setC _ _).setD _ _ |>.upd _ _ _
       _ _ _) _ _ _) (by unfold expCost at hcost ⊢; omega)⟩
@@ -3681,7 +3935,7 @@ theorem letrec_cons {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : N
   generalize hIA : node MIL C_APP MIL.val cw 0 = MIA at hreach
   generalize hC0 : node MIA C_CHAIN MIA.val NONE 0 = MC0 at hreach
   generalize hO : node MC0 C_LAMBDA (UInt64.ofNat (bindVars bs).length) 0 MC0.val = MO at hreach
-  have k0 : Cnt t0 m ST.1 ST.1 0 := Or.inr ⟨X1, rfl⟩
+  have k0 : Cnt t0 m ST.1 ST.1 0 := Or.inr ⟨X1.weak, rfl⟩
   have k1 : Cnt t0 m ST.1 MIL 1 := hIL ▸ k0.node ht0 hns _ _ _ _ (by decide)
   have k2 : Cnt t0 m ST.1 MIA 2 := hIA ▸ k1.node ht0 hns _ _ _ _ (by decide)
   have k3 : Cnt t0 m ST.1 MC0 3 := hC0 ▸ k2.node ht0 hns _ _ _ _ (by decide)
@@ -3691,15 +3945,22 @@ theorem letrec_cons {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : N
       _).setC _ _ |>.setD _ _ |>.upd _ _ _ _ _ _) _ _ _) (by unfold expCost at hcost ⊢; omega)⟩
   obtain ⟨XIL, hvIL, hgIL, hnIL, hagIL, hrgIL, hrIL, hfrIL, hoIL, hpIL, hltIL⟩ :=
     node_spec X1 (by omega) C_LAMBDA (UInt64.ofNat (bindVars bs).length) 0 ST.2 (by decide)
+      (lam_fixed hST2)
   rw [hIL] at XIL hvIL hgIL hnIL hagIL hrgIL hrIL hoIL
   obtain ⟨XIA, hvIA, hgIA, hnIA, hagIA, hrgIA, hrIA, hfrIA, hoIA, hpIA, hltIA⟩ :=
     node_spec XIL (by omega) C_APP MIL.val cw 0 (by decide)
+      (FixedSlot.code (by decide) (by rw [hvIL]; exact anchored_used XIL.inv hnIL.2)
+        ((hinits.anchored fun _ hi => hi.2).mono fun _ hj => hagIL.used (hag1.used hj))
+        Anchored.zero)
   rw [hIA] at XIA hvIA hgIA hnIA hagIA hrgIA hrIA hoIA
   obtain ⟨XC0, hvC0, hgC0, hnC0, hagC0, hrgC0, hrC0, hfrC0, hoC0, hpC0, hltC0⟩ :=
     node_spec XIA (by omega) C_CHAIN MIA.val NONE 0 (by decide)
+      (FixedSlot.code (by decide) (by rw [hvIA]; exact anchored_used XIA.inv hnIA.2) Anchored.none
+        Anchored.zero)
   rw [hC0] at XC0 hvC0 hgC0 hnC0 hagC0 hrgC0 hrC0 hoC0
   obtain ⟨XO, hvO, hgO, hnO, hagO, hrgO, hrO, hfrO, hoO, hpO, hltO⟩ :=
     node_spec XC0 (by omega) C_LAMBDA (UInt64.ofNat (bindVars bs).length) 0 MC0.val (by decide)
+      (lam_fixed (by rw [hvC0]; exact anchored_used XC0.inv hnC0.2))
   rw [hO] at XO hvO hgO hnO hagO hrgO hrO hoO
   have hagMO : Agree M MO := hag1.trans (hagIL.trans (hagIA.trans (hagC0.trans hagO)))
   have hfO : MO.heap[f]! = ⟨mkKind K_FRAME X_LETREC 0, m.k, m.x, cw, scope⟩ := by
@@ -3717,7 +3978,8 @@ theorem letrec_cons {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : N
       _).setCount _ _ _).setC _ _).setD _ _ |>.upd _ _ _ _ _ _) _ _ _)
       (by unfold expCost at hcost ⊢; omega)⟩
   have hspO : 0 < room MO := by omega
-  obtain ⟨-, hvH, -, -, -, -, -, hfrH, hoH, -, -⟩ := node_spec XO hspO C_LAMBDA 0 0 NONE (by decide)
+  obtain ⟨XH, hvH, -, hnH, hagH, -, -, hfrH, hoH, -, -⟩ :=
+    node_spec XO hspO C_LAMBDA 0 0 NONE (by decide) (lam_fixed Anchored.none)
   have hfH : f ≠ Fresh MO 0 := fun e => hfrH (e ▸ hfnO.2)
   have hfH2 : (node MO C_LAMBDA 0 0 NONE).heap[f]! =
       ⟨mkKind K_FRAME X_LETREC 0, m.k, m.x, cw, scope⟩ := by rw [hoH f hfH, hfO]
@@ -3732,8 +3994,10 @@ theorem letrec_cons {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : N
       footList M.heap (fb M.heap (fb M.heap m.x)) body :=
     hwbody.footList_same (DataSame.of_agree fun i hi => hagMO.1 i (hi.mono (by
       have := hx.top; omega)))
-  rcases lam_body (kwc := KW_LETREC) ht0 hns XO hkO hfnO hfO (by decide) (by decide)
-      (by have := hx.top; have := hagMO.2; omega) hwbodyO hscO hspO _ rfl
+  rcases lam_body (kwc := KW_LETREC) (na := 0) (c' := ref (Fresh MO 0)) (d' := ref (Fresh MC0 0))
+      ht0 hns XO hkO hfnO hfO (by decide) (by decide)
+      (by have := hx.top; have := hagMO.2; omega) hwbodyO hscO hspO (anchored_used XH.inv hnH.2)
+      (anchored_used XH.inv (hagH.used hnO.2)) _ rfl
       (by rw [hfootO]; exact hs.tree.sublist (by rw [← hfootM]; exact hbsub)) with ⟨hsp5, hlt⟩ |
       ⟨Mx, hMx, hxx, hnp, hrx⟩ |
       ⟨e, more, W, g, C, rfl, hW, -, hsubB, hWf, hWL, hLn, hLC, hLg, hLf, hagW, hfrW, htopW, hroomW,
@@ -3744,7 +4008,8 @@ theorem letrec_cons {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : N
     exact ⟨XEnd.error ht0 hns hxx M_BADFORM KW_LETREC (by decide) ⟨rfl, by rw [kwCode_letrec]⟩
       (by unfold expCost at hcost ⊢; omega), lits_error⟩
   rw [hW] at hreach
-  obtain ⟨hxP, hwalkP⟩ := hreb m.x m.env
+  obtain ⟨hrP, hkP, hwalkP⟩ := hreb m.x m.env
+  have hxP := hrP.ext
   have hfu : Used W.heap W.top.toNat f :=
     ⟨hfn.2.1, by have := hfnO.2.2.1; omega, by rw [hWf, kindByte_frame _ _ (by decide)]; decide⟩
   have hfC : f ≠ C := fun e => (hfrW f hfnO.2).1 e
@@ -3754,11 +4019,11 @@ theorem letrec_cons {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : N
   have hbl := bindVars_lt bs
   refine letrec_body IH (xstart_rebase hs hmode0 hxP rfl rfl (by
       show (node MO C_LAMBDA 0 0 NONE).mode ≠ EXP_QQ
-      unfold node; rw [allocSlot_ok XO.inv hspO, hmO]; decide)) hxP (by omega)
+      unfold node; rw [allocSlot_ok XO.inv hspO, hmO]; decide) hkP) hrP (by omega)
     (by simp only [List.length_append, List.length_map]; omega) hreach hwalkP hWf hfC hfg hfu
     (subOf_frame _ _) (by unfold expCost at hcost ⊢; omega)
     (fun err hres => by rw [expandBody_of_list.1 err hres]; rfl) ?_
-  intro W4 es p n4 hreach4 hres hx4 hx4P hv4 hk4 hf4 hun4 ht4 hroom4 hch4 hfN4 hfS4
+  intro W4 es p n4 hreach4 hres hx4 hx4P hC4 hv4 hk4 hf4 hun4 ht4 hroom4 hch4 hfN4 hfS4
   have hdat4 : DatumRep W4.heap tc m.x (.pair (.sym (kw "letrec")) (.pair bs (.pair e more))) :=
     (hs.datum (by rw [hmode0]; decide)).ext hx4 htc
   obtain ⟨-, hrb4, -⟩ := pair_words hdat4
@@ -3834,6 +4099,9 @@ theorem letrec_cons {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : N
   have hx5 : XExt m { W4 with k := m.k } := hx4.upd W4.x W4.env W4.val W4.nargs W4.mode m.k
   have XMb : XExt m { W4 with k := m.k, heap := W4.heap.set! (Fresh MIA 0) S0 } :=
     hx5.write (i := Fresh MIA 0) ⟨hnC0.1, hc0u4⟩ _ (by rw [hS0]; exact NewKind.code C_CHAIN)
+      (by
+        rw [hS0]
+        exact FixedSlot.setB ((hx5.fixed _ ⟨hnC0.1, hc0u4⟩).of_eq hc04) (anchored_used hx5.inv hC4))
   generalize hMbg : ({ W4 with k := m.k, heap := W4.heap.set! (Fresh MIA 0) S0 } : Machine) = Mb
     at hreach4 XMb
   have hMbh : ∀ i, Mb.heap[i]! = if i = Fresh MIA 0 then S0 else W4.heap[i]! := fun i => by
@@ -3853,8 +4121,15 @@ theorem letrec_cons {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : N
   · exact ⟨_, _, hreach4, spent_xendL ((Spent.of_full XU ht0 hns hU0 _ _ _ _ _).upd _ _ _ _ _ _)
       (by unfold expCost at hcost ⊢; omega)⟩
   have hspU : 0 < room U.1 := by omega
+  have hOuU : Used U.1.heap U.1.top.toNat (Fresh MC0 0) := by
+    refine hagU.used ⟨hnO.2.1, ?_, ?_⟩
+    · rw [hMbt]; have := hnO.2.2.1; have := htopW; have := ht4; omega
+    · rw [hMbh, ite_eq_right (fun (e : Fresh MC0 0 = Fresh MIA 0) => hfrO (e ▸ hnC0.2)), hO4]
+      exact (NewKind.code C_LAMBDA).ne_zero
   obtain ⟨XA, hvA, hgA, hnA, hagA, hrgA, hrA, hfrA, hoA, hpA, hltA⟩ :=
     node_spec XU hspU C_APP (ref (Fresh MC0 0)) U.2 0 (by decide)
+      (FixedSlot.code (by decide) (anchored_used XU.inv hOuU)
+        (hchU.anchored fun _ hi => hi.2) Anchored.zero)
   have hxf : XExt m (expanded (node U.1 C_APP (ref (Fresh MC0 0)) U.2 0)
       (node U.1 C_APP (ref (Fresh MC0 0)) U.2 0).val) := XA.upd _ _ _ _ _ _
   -- the slots of the code in the last machine
@@ -3957,7 +4232,6 @@ theorem letrec_cons {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : N
   -- the cell of the inner call is in use at the walk's start
   have hc0node : Used (node MO C_LAMBDA 0 0 NONE).heap (node MO C_LAMBDA 0 0 NONE).top.toNat
       (Fresh MIA 0) := by
-    obtain ⟨-, -, -, -, hagH, -⟩ := node_spec XO hspO C_LAMBDA 0 0 NONE (by decide)
     exact hagH.used (hagO.used hnC0.2)
   have hc0f : Fresh MIA 0 ≠ f := fun e => hc0MIA f (hagIA.used (hagIL.used (hag1.used hfuM))) e.symm
   have hc0H : Fresh MIA 0 ≠ Fresh MO 0 := fun e => hfrH (e ▸ hagO.used hnC0.2)
@@ -4003,7 +4277,7 @@ theorem letrec_cons {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N n0 : N
                 (by rw [hf]; exact kindByte_frame _ _ (by decide))
             (by rw [hf]; exact hfks0) hfkF hinits
       · rw [hc0F, ← hes]
-        exact chain_rebase hxP hx4P hxf
+        exact chain_rebase hx4 hx4P.top hxf
           (fun i hi _ => hkeepF i hi.2 (fun e => hi.1 (e ▸ hc0P _ _ _ _)))
           (fun i hi hk' => hkeepF i (hi.mono (by have := hx4.top; omega)) (fun e => by
             rw [e, hc04, kindByte_codeKind _ (by decide)] at hk'
@@ -4150,6 +4424,9 @@ theorem formSpec_let : FormSpec (kw "let") := by
       _) _ _) (by unfold expCost; omega)⟩
   obtain ⟨X2, hk2, hf2, hfn2, hroom2, hag2, henv2, -, -⟩ :=
     push_spec hx1 (by omega) X_LET 0 m.x NONE m1.env (by decide)
+      (FixedSlot.frame (by decide) (by rw [hm1k]; exact hx1.anchored hs.k)
+        (hx1.anchored (hdat.anchored.mono fun _ hj => hj.mono htc)) Anchored.none
+        (by rw [hm1e]; exact hx1.anchored hs.scope.anchored))
   generalize hM2 : pushFrameN m1 X_LET 0 m.x NONE m1.env = M2 at *
   generalize hf : Fresh m1 0 = f at *
   have hm1t : m1.top = m.top := by rw [hm1]
@@ -4208,7 +4485,7 @@ theorem formSpec_let : FormSpec (kw "let") := by
     (by simp only [datumSize] at hN ⊢; omega) (by omega) hbat
   rcases hbe.out with ⟨hst, hlt⟩ |
       ⟨vs, es, hres, hxb, hmb, hkb, hvb, htb, hroomb, hunb, hchb, hfNb, hfSb⟩ |
-      ⟨err, hres, hroomE, hagb, hsyn⟩
+      ⟨err, hres, hroomE, hagb, hfixb, hsyn⟩
   · exact ⟨_, Wb, hreach1.trans hr2', ⟨hbe.inv, hbe.regs, hbe.top_le, hbe.noSyms, hbe.plain,
       Or.inl ⟨hst, by unfold expCost; omega⟩⟩, lits_fail (by rw [hst]; decide)⟩
   · have hfW : Used W.heap W.top.toNat f :=
@@ -4221,7 +4498,7 @@ theorem formSpec_let : FormSpec (kw "let") := by
       hres hchb hfNb (fun j hj => by have := hsubW.subset (hfSb j hj); rwa [hfootbs] at this)
       (by unfold expCost; omega)
   · refine ⟨_, Wb, hreach1.trans hr2', ⟨hbe.inv, hbe.regs, hbe.top_le, hbe.noSyms, hbe.plain,
-      Or.inr (Or.inr ⟨err, by rw [hres]; rfl, by unfold expCost; omega, hagb, hsyn⟩)⟩,
+      Or.inr (Or.inr ⟨err, by rw [hres]; rfl, by unfold expCost; omega, hagb, hfixb, hsyn⟩)⟩,
       fun _ h => by rw [hres] at h; cases h⟩
 
 
@@ -4292,6 +4569,8 @@ theorem formSpec_letrec : FormSpec (kw "letrec") := by
       _) _ _) (by unfold expCost; omega)⟩
   obtain ⟨X2, hk2, hf2, hfn2, hroom2, hag2, henv2, -, -⟩ :=
     push_spec X1' (by show 0 < room M1; omega) X_LETREC 0 m.x NONE M1.val (by decide)
+      (FixedSlot.frame (by decide) (by show Anchored _ _ M1.k; rw [hM1k]; exact X1.anchored hs.k)
+        (X1.anchored (hdat.anchored.mono fun _ hj => hj.mono htc)) Anchored.none hsc1.anchored)
   generalize hM2 : pushFrameN { M1 with env := M1.val } X_LETREC 0 m.x NONE M1.val = M2 at *
   generalize hf : Fresh { M1 with env := M1.val } 0 = f at *
   have hag2' : Agree M1 M2 := hag2
@@ -4361,12 +4640,12 @@ theorem formSpec_letrec : FormSpec (kw "letrec") := by
     (by simp only [List.length_append, List.length_map]; omega) hbat
   rcases hbe.out with ⟨hst, hlt⟩ |
       ⟨vs, es, hres, hxb, hmb, hkb, hvb, htb, hroomb, hunb, hchb, hfNb, hfSb⟩ |
-      ⟨err, hres, hroomE, hagb, hsyn⟩
+      ⟨err, hres, hroomE, hagb, hfixb, hsyn⟩
   · exact ⟨_, Wb, hreach1.trans hr2', ⟨hbe.inv, hbe.regs, hbe.top_le, hbe.noSyms, hbe.plain,
       Or.inl ⟨hst, by unfold expCost; omega⟩⟩, lits_fail (by rw [hst]; decide)⟩
   rotate_left
   · refine ⟨_, Wb, hreach1.trans hr2', ⟨hbe.inv, hbe.regs, hbe.top_le, hbe.noSyms, hbe.plain,
-      Or.inr (Or.inr ⟨err, by rw [hres]; rfl, by unfold expCost; omega, hagb, hsyn⟩)⟩,
+      Or.inr (Or.inr ⟨err, by rw [hres]; rfl, by unfold expCost; omega, hagb, hfixb, hsyn⟩)⟩,
       fun _ h => by rw [hres] at h; cases h⟩
   obtain ⟨hvs, hil, hpl⟩ := expandBindings_ok hres
   subst hvs

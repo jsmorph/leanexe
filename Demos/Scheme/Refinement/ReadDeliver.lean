@@ -83,6 +83,20 @@ theorem write (h : Array Slot) (t : Nat) {j : Nat} (s : Slot) (hk : s.kind = (h[
     · rw [set_get_out hsz]
   · rw [List.mem_singleton] at hW; subst hW; exact hpf hi
 
+theorem used (e : Evo h t h' t' W) {j : Nat} (hj : Used h t j) : Used h' t' j :=
+  ⟨hj.1, by have := hj.2.1; have := e.le; omega, by rw [e.kind j hj.2.1]; exact hj.2.2⟩
+
+/-- A slot that is new or changes is new or written. -/
+theorem changed (e : Evo h t h' t' W) {i : Nat} (hc : t ≤ i ∨ h'[i]! ≠ h[i]!) :
+    t ≤ i ∨ i ∈ W := by
+  rcases hc with hc | hc
+  · exact Or.inl hc
+  · by_cases hit : i < t
+    · by_cases hW : i ∈ W
+      · exact Or.inr hW
+      · exact absurd (e.keep i hit hW) hc
+    · exact Or.inl (by omega)
+
 end Evo
 
 /-! ## The machine's reading state -/
@@ -240,6 +254,9 @@ theorem inv_write {m : Machine} (hm : Inv m) (hf : m.free = NONE) {k : Nat} (hk 
 theorem pairKind_byte (l : UInt64) : kindByte (mkKind K_PAIR 0 l) = K_PAIR :=
   kindByte_mkKind (by decide) (by decide)
 
+theorem pairKind_ne (l : UInt64) : kindByte (mkKind K_PAIR 0 l) ≠ 0 := by
+  rw [pairKind_byte]; decide
+
 theorem frameKind_byte (sub l : UInt64) (hs : sub < 256) : kindByte (mkKind K_FRAME sub l) = K_FRAME :=
   kindByte_mkKind (by decide) (by show sub.toNat < 65536; have : sub.toNat < 256 := hs; omega)
 
@@ -269,9 +286,15 @@ theorem append_prog {m0 m : Machine} {prog : List Datum} {G : List Nat} {w : UIn
     have hinv1 := inv_alloc hm hfree hc (kind := mkKind K_PAIR 0 (datumLoc m.heap m.tloc w))
       (mkKind_and_marked (by decide) (by decide)) w NILV 0 0
     have hglob1 : Glob (m.heap.set! t s) (t + 1) m.syms :=
-      hH.glob.tr (by omega) e1.keepsOther (fun i _ hi => e1.kind i hi) fun i h1 h2 => by
+      hH.glob.tr (by omega) e1.keepsOther (fun i _ hi => e1.kind i hi) (fun i h1 h2 => by
         rw [show i = t by omega, hget]
-        exact Or.inl (pairKind_byte _)
+        exact Or.inl (pairKind_byte _)) fun i hu hc => by
+        rcases e1.changed hc with hc | hc
+        · rw [show i = t by have := hu.2.1; omega]
+          exact slotFixed_all hget (fixedKind_pair _)
+            (Anchored.mono (fun _ => e1.used) (datumRep_anchored hfl.rep)) (anchored_nil _ _)
+            (anchored_zero _ _) (anchored_zero _ _)
+        · exact absurd hc List.not_mem_nil
     rcases hH.prog with ⟨hnil, hforms, hG⟩ | hpl
     · have hprog : prog = [] := List.reverse_eq_nil_iff.mp hnil
       subst hprog hG
@@ -326,7 +349,16 @@ theorem append_prog {m0 m : Machine} {prog : List Datum} {G : List Nat} {w : UIn
         hok hnd (fun i hi hik => by
           rw [hget2, ite_eq_right hik, set_get hsz, ite_eq_right (by have := (hG i hi).2; omega)])
       have hglob2 : Glob ((m.heap.set! t s).set! k s2) (t + 1) m.syms :=
-        hglob1.tr le_rfl e2.keepsOther (fun i _ hi => e2.kind i hi) fun i h1 h2 => by omega
+        hglob1.tr le_rfl e2.keepsOther (fun i _ hi => e2.kind i hi) (fun i h1 h2 => by omega)
+          fun i hu hc => by
+          rcases e2.changed hc with hc | hc
+          · have := hu.2.1; omega
+          rw [List.mem_singleton.mp hc]
+          exact SlotFixed.write4 (hglob1.fixed k (hglob1.used hok.2.1 (by omega))) (s := s2)
+            (by rw [hget2, ite_eq_left rfl]) rfl (Or.inl rfl)
+            (Or.inr (anchored_ref (by omega) (e2.used (hglob1.used (i := t)
+              (by have := hm.top_pos; omega) (by omega)))))
+            (Or.inl rfl) (Or.inl rfl) fun _ => e2.used
       refine ⟨⟨?_, hH.live, hfree, ?_, Or.inr ?_, ?_, ?_⟩, htop, rfl⟩
       · have := inv_write hinv1 hfree (k := k) (by show k < (m.top + 1).toNat; omega) s2 rfl
         exact this.of_eq rfl rfl rfl rfl rfl rfl
@@ -523,8 +555,20 @@ theorem frame_push {m : Machine} {i : Nat} {ds : List Datum} {Gf F2 G Fd : List 
       (by show (m.heap[i]!).kind = (((m.heap.set! t s).set! i X)[i]!).kind; rw [hgi2])
     refine ⟨hinv3.of_eq rfl rfl rfl rfl rfl rfl, rfl, htop, ?_, by rw [hgi], by rw [hgi],
       by rw [hgi], Or.inr ?_, fun x hx => ?_, hko⟩
-    · exact hglob.tr (by omega) hko (fun x _ hx => e.kind x hx) fun x h1 h2 => by
-        rw [show x = t by omega, hgt]; exact Or.inl (pairKind_byte _)
+    · have hut : Used (((m.heap.set! t s).set! i X).set! i Y) (t + 1) t :=
+        ⟨by omega, by omega, by rw [hgt]; exact pairKind_ne _⟩
+      refine hglob.tr (by omega) hko (fun x _ hx => e.kind x hx) (fun x h1 h2 => by
+        rw [show x = t by omega, hgt]; exact Or.inl (pairKind_byte _)) fun x hu hc => ?_
+      rcases e.changed hc with hc | hc
+      · rw [show x = t by have := hu.2.1; omega]
+        exact slotFixed_all hgt (fixedKind_pair _)
+          (Anchored.mono (fun _ => e.used) (datumRep_anchored hd)) (anchored_nil _ _)
+          (anchored_zero _ _) (anchored_zero _ _)
+      have hxi : x = i := by simpa using hc
+      rw [hxi]
+      exact SlotFixed.write4 (hglob.fixed i (hglob.used hi1 hit)) hgi rfl (Or.inl rfl)
+        (Or.inr (anchored_ref (by omega) hut)) (Or.inr (anchored_ref (by omega) hut)) (Or.inl rfl)
+        fun _ => e.used
     · rw [hgi, List.nil_append, ← hfd']
       exact LRep.single (by omega) (by omega) h24 hgt hd'
     · have hxt := hall x hx
@@ -587,8 +631,21 @@ theorem frame_push {m : Machine} {i : Nat} {ds : List Datum} {Gf F2 G Fd : List 
     have hGlt := hpl.foot_lt
     refine ⟨hinv3.of_eq rfl rfl rfl rfl rfl rfl, rfl, htop, ?_, by rw [hgi], by rw [hgi],
       by rw [hgi], Or.inr ?_, fun x hx => ?_, hko⟩
-    · exact hglob.tr (by omega) hko (fun x _ hx => e.kind x hx) fun x h1 h2 => by
-        rw [show x = t by omega, hgt]; exact Or.inl (pairKind_byte _)
+    · have hut : Used (((m.heap.set! t s).set! k X).set! i Y) (t + 1) t :=
+        ⟨by omega, by omega, by rw [hgt]; exact pairKind_ne _⟩
+      refine hglob.tr (by omega) hko (fun x _ hx => e.kind x hx) (fun x h1 h2 => by
+        rw [show x = t by omega, hgt]; exact Or.inl (pairKind_byte _)) fun x hu hc => ?_
+      rcases e.changed hc with hc | hc
+      · rw [show x = t by have := hu.2.1; omega]
+        exact slotFixed_all hgt (fixedKind_pair _)
+          (Anchored.mono (fun _ => e.used) (datumRep_anchored hd)) (anchored_nil _ _)
+          (anchored_zero _ _) (anchored_zero _ _)
+      have hxki : x = k ∨ x = i := by simpa using hc
+      rcases hxki with ex | ex <;> rw [ex]
+      · exact SlotFixed.write4 (hglob.fixed k (hglob.used hok.2.1 hkt)) hgk rfl (Or.inl rfl)
+          (Or.inr (anchored_ref (by omega) hut)) (Or.inl rfl) (Or.inl rfl) fun _ => e.used
+      · exact SlotFixed.write4 (hglob.fixed i (hglob.used hi1 hit)) hgi rfl (Or.inl rfl)
+          (Or.inl rfl) (Or.inr (anchored_ref (by omega) hut)) (Or.inl rfl) fun _ => e.used
     · rw [hgi, ← hfd']
       have hGnd : Gf.Nodup := (List.nodup_append.mp hnd'.2).1
       exact hpl.snoc hko (by omega) (r := t) (k := k) (by omega) (by omega) h24 hgt hd'
@@ -672,7 +729,18 @@ theorem frame_setTail {m : Machine} {i : Nat} {ds : List Datum} {Gf F2 G Fd : Li
   rw [hm']
   refine ⟨hinv3.of_eq rfl rfl rfl rfl rfl rfl, rfl, ?_, by show _ = _; rw [hgi],
     by show _ = _; rw [hgi], by show _ = _; rw [hgi], ?_, fun x hx => ?_, hko⟩
-  · exact hglob.tr le_rfl hko (fun x _ hx => e.kind x hx) fun x h1 h2 => by omega
+  · refine hglob.tr le_rfl hko (fun x _ hx => e.kind x hx) (fun x h1 h2 => by omega)
+      fun x hu hc => ?_
+    rcases e.changed hc with hc | hc
+    · have := hu.2.1; omega
+    have hxki : x = k ∨ x = i := by simpa using hc
+    rcases hxki with ex | ex <;> rw [ex]
+    · exact SlotFixed.write4 (hglob.fixed k (hglob.used hok.2.1 hkt)) hgk rfl (Or.inl rfl)
+        (Or.inr (Anchored.mono (fun _ => e.used) (datumRep_anchored hd))) (Or.inl rfl) (Or.inl rfl)
+        fun _ => e.used
+    · exact SlotFixed.write4 (hglob.fixed i (hglob.used ho.2.1 hit)) hgi rfl (Or.inl rfl)
+        (Or.inl rfl) (Or.inl rfl) (Or.inr (anchored_tag (w := 2) _ _ (by decide)))
+        fun _ => e.used
   · show PL ((m.heap.set! k X).set! i Y) t (((m.heap.set! k X).set! i Y)[i]!).b
       (((m.heap.set! k X).set! i Y)[i]!).c ds w d (Gf ++ Fd)
     rw [hgi, ← hfd']
@@ -834,11 +902,22 @@ theorem abb_step {m0 M : Machine} {s : String} {K : List RF} {prog : List Datum}
     obtain ⟨hd', hfd'⟩ := datumRep_tr hko (by omega : t ≤ t + 2) hfl.rep
       fun x hx => hkeep x (hflt x (by rw [← hfl.foot]; exact hx)).2
     rw [hfl.foot] at hfd'
-    have hglob : Glob ((M.heap.set! t s1).set! (t + 1) s2) (t + 2) M.syms :=
-      hH.glob.tr (by omega) hko (fun x _ hx => e.kind x hx) fun x h1 h2 => by
+    have hut : Used ((M.heap.set! t s1).set! (t + 1) s2) (t + 2) t :=
+      ⟨by have := hm.top_pos; omega, by omega, by rw [hg0]; exact pairKind_ne _⟩
+    have hglob : Glob ((M.heap.set! t s1).set! (t + 1) s2) (t + 2) M.syms := by
+      refine hH.glob.tr (by omega) hko (fun x _ hx => e.kind x hx) (fun x h1 h2 => by
         by_cases hx : x = t + 1
         · rw [hx, hg1]; exact Or.inl (pairKind_byte _)
-        · rw [show x = t by omega, hg0]; exact Or.inl (pairKind_byte _)
+        · rw [show x = t by omega, hg0]; exact Or.inl (pairKind_byte _)) fun x hu hc => ?_
+      rcases e.changed hc with hc | hc
+      · by_cases hx : x = t + 1
+        · rw [hx]
+          exact slotFixed_all hg1 (fixedKind_pair _) (datumRep_anchored (.sym hsym'))
+            (anchored_ref (by omega) hut) (anchored_zero _ _) (anchored_zero _ _)
+        · rw [show x = t by have := hu.2.1; omega]
+          exact slotFixed_all hg0 (fixedKind_pair _) (datumRep_anchored hd') (anchored_nil _ _)
+            (anchored_zero _ _) (anchored_zero _ _)
+      · exact absurd hc (by simp)
     have hq0 : DatumRep ((M.heap.set! t s1).set! (t + 1) s2) (t + 2) (ref t) (.pair d .nil) :=
       .pair ⟨rfl, by have := hm.top_pos; omega, by omega, by omega⟩ (by rw [hg0])
         (by rw [hg0]; exact hd') (by rw [hg0]; exact .nil)

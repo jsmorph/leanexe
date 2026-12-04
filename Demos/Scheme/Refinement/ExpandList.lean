@@ -79,7 +79,9 @@ structure WEnd (t0 tc : Nat) (m0 W W' : Machine) (f c : Nat) (K : UInt64) (σ : 
       (chainFoot W'.heap (ref c) es).Nodup ∧
       ∀ j ∈ chainFoot W'.heap (ref c) es, j ∈ footList W.heap W.x a ++ footList W.heap wrest rest) ∨
     (∃ err, r = .error err ∧ room W ≤ room W' + cost ∧
-      (∀ i, Used m0.heap m0.top.toNat i → W'.heap[i]! = m0.heap[i]!) ∧ SynEnd W' err)
+      (∀ i, Used m0.heap m0.top.toNat i → W'.heap[i]! = m0.heap[i]!) ∧
+      (∀ i, NewIn m0 W' i → SlotFixed W'.heap W'.top.toNat i) ∧
+      (∀ i, Used W.heap W.top.toNat i → Used W'.heap W'.top.toNat i) ∧ SynEnd W' err)
 
 /-! ## `listNext` -/
 
@@ -119,7 +121,8 @@ theorem cellSet_heap {M : Machine} {c : Nat} (hcsz : c < M.heap.size) (i : Nat) 
 
 /-- `cellSet` extends the walk's machine. -/
 theorem XExt.cellSet {m0 W : Machine} {c : Nat} (hx : XExt m0 W) (hc : NewIn m0 W c)
-    (hk : NewKind (W.heap[c]!).kind) : XExt m0 (cellSet W c) := hx.write hc _ hk
+    (hk : NewKind (W.heap[c]!).kind) (hv : Anchored W.heap W.top.toNat W.val) :
+    XExt m0 (cellSet W c) := hx.write hc _ hk (FixedSlot.setA (hx.fixed c hc) hv)
 
 /-- `listNext` before a further element, with a slot for its cell `T`, the next allocation. -/
 theorem listNext_pair {m0 W1 : Machine} {f c j : Nat} {K wrest envw : UInt64}
@@ -128,7 +131,8 @@ theorem listNext_pair {m0 W1 : Machine} {f c j : Nat} {K wrest envw : UInt64}
     (hc : (W1.heap[c]!).kind = codeKind C_CHAIN) (hfc : f ≠ c) (hfn : NewIn m0 W1 f)
     (hcn : NewIn m0 W1 c) (hj : wrest = ref j) (hjW : Used W1.heap W1.top.toNat j)
     (hjf : j ≠ f) (hjc : j ≠ c) (hne : (wrest == NILV) = false) (hp : isPair (cellSet W1 c).heap wrest = true)
-    (hsp : 0 < room W1) :
+    (hsp : 0 < room W1) (hv : Anchored W1.heap W1.top.toNat W1.val)
+    (hjb : Anchored W1.heap W1.top.toNat (W1.heap[j]!).b) :
     ∃ W2, listNext W1 = W2 ∧ XExt m0 W2 ∧ W1.top.toNat ≤ W2.top.toNat ∧
       room W2 = room W1 - 1 ∧ NewIn m0 W2 (Fresh W1 0) ∧
       W2.mode = EXPAND ∧ W2.k = ref f ∧ W2.x = (W1.heap[j]!).a ∧ W2.env = envw ∧
@@ -160,7 +164,7 @@ theorem listNext_pair {m0 W1 : Machine} {f c j : Nat} {K wrest envw : UInt64}
     rw [listNext_eq hk hf hfc hf61 hc61 hcsz, hne, hp]
     subst hM5 hM4 hM3 hM2 hM1; rfl
   -- the cell's code
-  have X1 : XExt m0 M1 := hM1 ▸ hx.cellSet hcn (by rw [hc]; exact NewKind.code _)
+  have X1 : XExt m0 M1 := hM1 ▸ hx.cellSet hcn (by rw [hc]; exact NewKind.code _) hv
   have hM1h : M1.heap = W1.heap.set! c ⟨(W1.heap[c]!).kind, W1.val, (W1.heap[c]!).b,
       (W1.heap[c]!).c, (W1.heap[c]!).d⟩ := by rw [hM1]; rfl
   have hM1t : M1.top = W1.top := by rw [hM1]; rfl
@@ -175,6 +179,7 @@ theorem listNext_pair {m0 W1 : Machine} {f c j : Nat} {K wrest envw : UInt64}
   have hsp1 : 0 < room M1 := by rw [hroom1]; exact hsp
   have X2 : XExt m0 M2 := by
     rw [hM2]; exact X1.alloc hsp1 (NewKind.code C_CHAIN) 0 NONE 0 0
+      (FixedSlot.all (FixedKind.code _) Anchored.zero Anchored.none Anchored.zero Anchored.zero)
   have hg2 : ∀ i, M2.heap[i]! = if i = Fresh W1 0 then ⟨codeKind C_CHAIN, 0, NONE, 0, 0⟩
       else M1.heap[i]! := fun i => by
     rw [hM2, ← hF1]; exact allocSlot_get X1.inv hsp1 _ _ _ _ _ i
@@ -202,7 +207,10 @@ theorem listNext_pair {m0 W1 : Machine} {f c j : Nat} {K wrest envw : UInt64}
   have hM3e : M3 = { M2 with heap := M2.heap.set! c ⟨codeKind C_CHAIN, W1.val, ref (Fresh W1 0),
       (W1.heap[c]!).c, (W1.heap[c]!).d⟩ } := by
     rw [hM3, setB_eq _ hc61, hc2, hM2v]
-  have X3 : XExt m0 M3 := by rw [hM3e]; exact X2.write hcn2 _ (NewKind.code _)
+  have X3 : XExt m0 M3 := by
+    rw [hM3e]
+    exact X2.write hcn2 _ (NewKind.code _)
+      (FixedSlot.setB ((X2.fixed c hcn2).of_eq hc2) (anchored_used X2.inv hT2.2))
   have hcsz2 : c < M2.heap.size := by rw [hsz2]; exact hcsz
   have hg3 : ∀ i, M3.heap[i]! = if i = c then ⟨codeKind C_CHAIN, W1.val, ref (Fresh W1 0),
       (W1.heap[c]!).c, (W1.heap[c]!).d⟩ else M2.heap[i]! := fun i => by
@@ -219,7 +227,18 @@ theorem listNext_pair {m0 W1 : Machine} {f c j : Nat} {K wrest envw : UInt64}
   have hM4e : M4 = { M3 with heap := M3.heap.set! f ⟨mkKind K_FRAME X_LIST 0, K,
       (W1.heap[j]!).b, ref c, envw⟩ } := by
     rw [hM4, hfb, setB_eq _ hf61, hf3, hf]
-  have X4 : XExt m0 M4 := by rw [hM4e]; exact X3.write hfn3 _ (NewKind.frame _ _)
+  have hU3 : ∀ i, Used W1.heap W1.top.toNat i → Used M3.heap M3.top.toNat i := fun i hi => by
+    refine ⟨hi.1, by rw [hM3t]; have := hi.2.1; omega, ?_⟩
+    rw [hg3]
+    by_cases e : i = c
+    · rw [ite_eq_left e]; show kindByte (codeKind C_CHAIN) ≠ 0
+      rw [kindByte_codeKind _ (by decide)]; decide
+    · rw [ite_eq_right e, hg2, ite_eq_right (fun (e' : i = Fresh W1 0) => hTn (e' ▸ hi)), hg1, ite_eq_right e]
+      exact hi.2.2
+  have X4 : XExt m0 M4 := by
+    rw [hM4e]
+    exact X3.write hfn3 _ (NewKind.frame _ _)
+      (FixedSlot.setB ((X3.fixed f hfn3).of_eq (hf3.trans hf)) (hjb.mono hU3))
   have hg4 : ∀ i, M4.heap[i]! = if i = f then ⟨mkKind K_FRAME X_LIST 0, K, (W1.heap[j]!).b,
       ref c, envw⟩ else M3.heap[i]! := fun i => by
     rw [hM4e]; exact set_get hfsz3 _ i
@@ -234,7 +253,13 @@ theorem listNext_pair {m0 W1 : Machine} {f c j : Nat} {K wrest envw : UInt64}
   have hM5e : M5 = { M4 with heap := M4.heap.set! f ⟨mkKind K_FRAME X_LIST 0, K,
       (W1.heap[j]!).b, ref (Fresh W1 0), envw⟩ } := by
     rw [hM5, setC_eq _ hf61, hf4, hM2v]
-  have X5 : XExt m0 M5 := by rw [hM5e]; exact X4.write hfn4 _ (NewKind.frame _ _)
+  have hTU4 : Used M4.heap M4.top.toNat (Fresh W1 0) :=
+    ⟨hT2.2.1, by rw [hM4t]; exact hT2.2.2.1, by
+      rw [hg4, ite_eq_right (Ne.symm hfT), hg3, ite_eq_right (Ne.symm hcT)]; exact hT2.2.2.2⟩
+  have X5 : XExt m0 M5 := by
+    rw [hM5e]
+    exact X4.write hfn4 _ (NewKind.frame _ _)
+      (FixedSlot.setC ((X4.fixed f hfn4).of_eq hf4) (anchored_used X4.inv hTU4))
   have hg5 : ∀ i, M5.heap[i]! = if i = f then ⟨mkKind K_FRAME X_LIST 0, K, (W1.heap[j]!).b,
       ref (Fresh W1 0), envw⟩ else M4.heap[i]! := fun i => by
     rw [hM5e]; exact set_get hfsz4 _ i
@@ -331,19 +356,21 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
   have hxt := hx.top
   have hstart : XStart t0 tc W a σ := hs0.subNodup hx (.dat hw.x) (fun _ => hw.x) hw.scope
     (by simp only [datumSize] at hlen; omega) (fun h => absurd (hw.mode.symm.trans h) (by decide))
-    (List.nodup_append.mp hw.tree).1
+    (List.nodup_append.mp hw.tree).1 (by rw [hw.k]; exact anchored_used hW hw.f_new.2)
   obtain ⟨n1, W1, hr1, he1, hl1⟩ := IH a (by simp only [datumSize] at hN; omega) names src t0 tc W σ _
     hstart (modeResult_expand hw.mode a)
   have htle := he1.top_le
   rcases he1.out with ⟨hst, hlt⟩ | ⟨e, hea, hst, hmode, hk1, hroom1, hag1, hkinds1, hcode⟩ |
-      ⟨err, hea, hroom1, hag1, hsyn⟩
+      ⟨err, hea, hroom1, hag1, hfix, hsyn⟩
   · refine ⟨n1, W1, hr1, he1.inv, hx.regs.trans he1.regs, by omega, he1.noSyms,
       hx.plain_trans he1.plain, Or.inl ⟨hst, ?_⟩⟩
     unfold expCost at hlt; omega
   rotate_left
   · refine ⟨n1, W1, hr1, he1.inv, hx.regs.trans he1.regs, by omega, he1.noSyms,
       hx.plain_trans he1.plain,
-      Or.inr (Or.inr ⟨err, by simp [expandList, hea], ?_, fun i hi => ?_, hsyn⟩)⟩
+      Or.inr (Or.inr ⟨err, by simp [expandList, hea], ?_, fun i hi => ?_,
+        hx.fixed_end he1.top_le hag1 hfix,
+        fun i hi => ⟨hi.1, by have := hi.2.1; omega, by rw [hag1 i hi]; exact hi.2.2⟩, hsyn⟩)⟩
     · unfold expCost at hroom1; omega
     · rw [hag1 i (hx.used hi), hx.agree i hi]
   -- the code of `a` returns to the frame `X_LIST`
@@ -415,8 +442,9 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
       (fun i hi hk => ?_)
     have hcf := hdata (H := W1.heap) (i := i) rfl rfl hk
     exact hag' i (hi.mono (by omega)) hcf.1 hcf.2
+  have hv1 : Anchored W1.heap W1.top.toNat W1.val := hcode.anchored fun i hi => hi.2
   have hcx : XExt m0 (cellSet W1 c) :=
-    hx1.cellSet hcn1 (by rw [hc1, hw.cell]; exact NewKind.code _)
+    hx1.cellSet hcn1 (by rw [hc1, hw.cell]; exact NewKind.code _) hv1
   have hS : (cellSet W1 c).heap[c]! = ⟨(W.heap[c]!).kind, W1.val, NONE, (W.heap[c]!).c,
       (W.heap[c]!).d⟩ := by rw [cellSet_heap hcsz, ite_eq_left rfl, hc1, hw.cellb]
   have hS' : ∀ i, i ≠ c → (cellSet W1 c).heap[i]! = W1.heap[i]! := fun i hi => by
@@ -479,7 +507,8 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     by_cases hsp : 0 < room W1
     · obtain ⟨W2, hln, hx2, htop2, hroom2, hT2, hmode2, hk2, hx2x, henv2, hf2, hc2, hT2h, hoth2⟩ :=
         listNext_pair hx1 hk1' hf1 (by rw [hc1]; exact hw.cell) hw.fc hfn1 hcn1 hoj.1 hjW1
-          hjcf.2 hjcf.1 hne hp hsp
+          hjcf.2 hjcf.1 hne hp hsp hv1
+          (by rw [hj1]; exact hdr.anchored.mono fun i hi => hx1W.used (hi.mono (by omega)))
       rw [hln] at hreach1
       have hTn : ¬ Used W1.heap W1.top.toNat (Fresh W1 0) := fresh_not_used hW1 0
       have hagW : ∀ i, Used W.heap W.top.toNat i → i ≠ c → i ≠ f → W2.heap[i]! = W.heap[i]! :=
@@ -514,7 +543,7 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
         hwe.plain, ?_⟩
       rcases hwe.out with ⟨hst', hlt'⟩ |
           ⟨es, p, hres, hx', hm', hk', hv', htop', hroom', hun', hch', hnd', hsub'⟩ |
-          ⟨err, hres, hroom', hag', hsyn'⟩
+          ⟨err, hres, hroom', hag', hfix', hU', hsyn'⟩
       · refine Or.inl ⟨hst', ?_⟩
         rw [hroom2] at hlt'; unfold expCost at hroom1; simp only [datumCost]; omega
       · have hU2 : ∀ i, Used W1.heap W1.top.toNat i → i ≠ c → i ≠ f →
@@ -561,7 +590,17 @@ theorem walk_one {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
           · have := hsub' x hx
             rw [hfb, hfr] at this
             exact List.mem_append_right _ (List.mem_cons_of_mem _ this)
-      · refine Or.inr (Or.inr ⟨err, expandList_error hea hres, ?_, hag', hsyn'⟩)
+      · refine Or.inr (Or.inr ⟨err, expandList_error hea hres, ?_, hag', hfix', fun i hi => hU' i ?_,
+          hsyn'⟩)
+        rotate_left
+        · have hi1 := hx1W.used hi
+          refine ⟨hi1.1, by have := hi1.2.1; omega, ?_⟩
+          by_cases e1 : i = f
+          · rw [e1, hf2]; show kindByte (mkKind K_FRAME X_LIST 0) ≠ 0
+            rw [kindByte_frame _ _ (by decide)]; decide
+          · by_cases e2 : i = c
+            · rw [e2, hc2]; exact (NewKind.code C_CHAIN).ne_zero
+            · rw [hoth2 i e1 e2 (fun e => hTn (e ▸ hi1))]; exact hi1.2.2
         rw [hroom2] at hroom'; unfold expCost at hroom1; simp only [datumCost]; omega
     · have hsp0 : Spent t0 m0 (node (cellSet W1 c) C_CHAIN 0 NONE 0) :=
         Spent.of_full hcx ht0 hs0.noSyms (by show room W1 = 0; omega) _ _ _ _ _

@@ -2,6 +2,7 @@ module
 
 public import Demos.Scheme.Refinement.Lookup
 public import Demos.Scheme.Refinement.CodeFoot
+public import Demos.Scheme.Refinement.Fixed
 
 @[expose] public section
 
@@ -97,7 +98,7 @@ start is unchanged unless the run ran out of space: after a failed allocation th
 may write through a stale word, and the outcome *out of space* reads no slot.  The slots that the
 expansion allocates are no symbols, strings, vectors, or chunks.  The run is out of space only when
 fewer than `cost` slots are free at the start (`room`), and at every other end it has allocated at
-most `cost` slots. -/
+most `cost` slots, each of them fixed (`SlotFixed`). -/
 structure ExpEnd (t0 : Nat) (m m' : Machine) (σ : List Var) (cost : Nat)
     (r : Except SyntaxError Expr) : Prop where
   inv : Inv m'
@@ -111,9 +112,11 @@ structure ExpEnd (t0 : Nat) (m m' : Machine) (σ : List Var) (cost : Nat)
     (∃ e, r = .ok e ∧ m'.status = 0 ∧ m'.mode = EXPANDED ∧ m'.k = m.k ∧
       room m ≤ room m' + cost ∧
       (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
+      (∀ i, NewIn m m' i → SlotFixed m'.heap m'.top.toNat i) ∧
       CodeRep m'.heap m.top.toNat (NewIn m m') (ExpConst m'.heap m.top.toNat) σ m'.val e) ∨
     (∃ err, r = .error err ∧ room m ≤ room m' + cost ∧
-      (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧ SynEnd m' err)
+      (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
+      (∀ i, NewIn m m' i → SlotFixed m'.heap m'.top.toNat i) ∧ SynEnd m' err)
 
 /-- The expansions that a mode starts: `expand` in `EXPAND`, the rules of `or`, `and`, and `cond`
 in their modes, and `qq` at the depth `nargs` in `EXP_QQ`. -/
@@ -125,14 +128,15 @@ def modeResult (mode depth : UInt64) (d : Datum) : Option (Except SyntaxError Ex
   else if mode == EXP_QQ && depth != 0 then some (Demos.Scheme.Semantics.qq depth.toNat d)
   else none
 
-/-- The main statement of part R2 for expressions: from every start, the run reaches the end
-that the reference function of the mode gives, through steps from the expander's modes, which are
-steps of `runStep` too (`ReachOff`).  The literals of the code take disjoint slots of the datum's
-representation (`LitsIn`), so that no two literals of the reference share a slot. -/
+/-- The main statement of part R2 for expressions: from every start whose frame register refers to
+no slot or to a slot in use, the run reaches the end that the reference function of the mode gives,
+through steps from the expander's modes, which are steps of `runStep` too (`ReachOff`).  The
+literals of the code take disjoint slots of the datum's representation (`LitsIn`), so that no two
+literals of the reference share a slot. -/
 def ExpanderSpec : Prop :=
   ∀ (names : Array UInt64) (src : LeanExe.Bytes) (t0 : Nat) (d : Datum) (m : Machine)
     (σ : List Var) (r : Except SyntaxError Expr), ExpStart t0 m d σ →
-    modeResult m.mode m.nargs d = some r →
+    Anchored m.heap m.top.toNat m.k → modeResult m.mode m.nargs d = some r →
     ∃ n m', ReachOff names src n m m' ∧ ExpEnd t0 m m' σ (expCost d) r ∧
       ∀ e, r = .ok e → m'.status = 0 → LitsIn m'.heap m'.val e (FootIn m.heap m.x d)
 
@@ -140,7 +144,7 @@ def ExpanderSpec : Prop :=
 mode `TOPCODE` above the same frame chain with the chain of the datum's top-level forms in `val`.
 The slots that the expansion allocates are no symbols, strings, vectors, or chunks.  The run is out
 of space only when fewer than `cost` slots are free at the start, and at every other end it has
-allocated at most `cost` slots. -/
+allocated at most `cost` slots, each of them fixed (`SlotFixed`). -/
 structure TopEnd (t0 : Nat) (m m' : Machine) (cost : Nat)
     (r : Except SyntaxError (List TopForm)) : Prop where
   inv : Inv m'
@@ -153,9 +157,11 @@ structure TopEnd (t0 : Nat) (m m' : Machine) (cost : Nat)
     (∃ fs, r = .ok fs ∧ m'.status = 0 ∧ m'.mode = TOPCODE ∧ m'.k = m.k ∧
       room m ≤ room m' + cost ∧
       (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
+      (∀ i, NewIn m m' i → SlotFixed m'.heap m'.top.toNat i) ∧
       TopChainRep m'.heap m.top.toNat (NewIn m m') (ExpConst m'.heap m.top.toNat) m'.val fs) ∨
     (∃ err, r = .error err ∧ room m ≤ room m' + cost ∧
-      (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧ SynEnd m' err)
+      (∀ i, Used m.heap m.top.toNat i → m'.heap[i]! = m.heap[i]!) ∧
+      (∀ i, NewIn m m' i → SlotFixed m'.heap m'.top.toNat i) ∧ SynEnd m' err)
 
 /-- The slots that the expansion of a top-level datum may allocate: those of its expansion as an
 expression, the frame and the chain cell of an expression, and the pairs that `allDefinitions`

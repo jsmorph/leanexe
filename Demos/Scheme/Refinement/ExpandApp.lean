@@ -222,12 +222,12 @@ structure Alloc (m M M' : Machine) (i : Nat) (s : Slot) : Prop where
   mode : M'.mode = M.mode
 
 theorem alloc_of {m M : Machine} (hx : XExt m M) (h : 0 < room M) {kind : UInt64}
-    (hk : NewKind kind) (a b c d : UInt64) :
+    (hk : NewKind kind) (a b c d : UInt64) (hf : FixedSlot M.heap M.top.toNat ⟨kind, a, b, c, d⟩) :
     Alloc m M (allocSlot M kind a b c d) (Fresh M 0) ⟨kind, a, b, c, d⟩ ∧
       (allocSlot M kind a b c d).k = M.k := by
   have hM := hx.inv
   have e := allocSlot_ok hM h kind a b c d
-  refine ⟨⟨hx.alloc h hk a b c d, ?_, fun j hj => ?_, ?_, fresh_not_used hM 0,
+  refine ⟨⟨hx.alloc h hk a b c d hf, ?_, fun j hj => ?_, ?_, fresh_not_used hM 0,
     ⟨fun hu => fresh_not_used hM 0 (hx.used hu),
       (allocSlot_used hM h hk.ne_zero a b c d _).mpr (Or.inr rfl)⟩,
     allocSlot_top_le hM _ _ _ _ _, fresh_pos hM 0,
@@ -242,33 +242,42 @@ theorem newKind_code (sub n : UInt64) (hs : sub < 65536 := by decide) :
   ⟨Or.inl (kindByte_mkKind (by decide) hs), mkKind_and_marked (by decide) hs⟩
 
 theorem node_of {m M : Machine} (hx : XExt m M) (h : 0 < room M) (sub a b c : UInt64)
+    (hf : FixedSlot M.heap M.top.toNat ⟨codeKind sub, a, b, c, 0⟩)
     (hs : sub < 65536 := by decide) :
     Alloc m M (node M sub a b c) (Fresh M 0) ⟨codeKind sub, a, b, c, 0⟩ ∧
       (node M sub a b c).k = M.k :=
-  alloc_of hx h (NewKind.code sub hs) a b c 0
+  alloc_of hx h (NewKind.code sub hs) a b c 0 hf
 
 theorem nodeAt_of {m M : Machine} (hx : XExt m M) (h : 0 < room M) (sub l a b c : UInt64)
+    (hf : FixedSlot M.heap M.top.toNat ⟨mkKind K_CODE sub l, a, b, c, 0⟩)
     (hs : sub < 65536 := by decide) :
     Alloc m M (nodeAt M sub l a b c) (Fresh M 0) ⟨mkKind K_CODE sub l, a, b, c, 0⟩ ∧
       (nodeAt M sub l a b c).k = M.k :=
-  alloc_of hx h (newKind_code sub l hs) a b c 0
+  alloc_of hx h (newKind_code sub l hs) a b c 0 hf
 
 theorem push_of {m M : Machine} (hx : XExt m M) (h : 0 < room M) (sub b c d : UInt64)
+    (hf : FixedSlot M.heap M.top.toNat ⟨mkKind K_FRAME sub 0, M.k, b, c, d⟩)
     (hs : sub < 65536 := by decide) :
     Alloc m M (pushFrame M sub b c d) (Fresh M 0) ⟨mkKind K_FRAME sub 0, M.k, b, c, d⟩ ∧
       (pushFrame M sub b c d).k = ref (Fresh M 0) := by
-  obtain ⟨A, -⟩ := alloc_of hx h (NewKind.frame sub 0 hs) M.k b c d
+  obtain ⟨A, -⟩ := alloc_of hx h (NewKind.frame sub 0 hs) M.k b c d hf
   exact ⟨⟨A.ext.upd _ _ _ _ _ _, A.slot, A.other, A.room, A.fresh, A.new, A.top, A.pos, A.lt,
     A.val, A.env, A.x, A.mode⟩, A.val⟩
 
 /-- A write of a slot that the steps from `m` allocated. -/
 theorem write_of {m M : Machine} (hx : XExt m M) {i : Nat} (hi : NewIn m M i) (s : Slot)
-    (hk : NewKind s.kind) :
+    (hk : NewKind s.kind) (hf : FixedSlot M.heap M.top.toNat s) :
     XExt m { M with heap := M.heap.set! i s } ∧ (M.heap.set! i s)[i]! = s ∧
       ∀ j, j ≠ i → (M.heap.set! i s)[j]! = M.heap[j]! := by
   have hsz : i < M.heap.size := lt_size_of_kind hi.2.2.2
-  exact ⟨hx.write hi s hk, by rw [set_get hsz, ite_eq_left rfl],
+  exact ⟨hx.write hi s hk hf, by rw [set_get hsz, ite_eq_left rfl],
     fun j hj => by rw [set_get hsz, ite_eq_right hj]⟩
+
+/-- The slots in use before an allocation stay in use. -/
+theorem Alloc.used {m M M' : Machine} {i : Nat} {s : Slot} (A : Alloc m M M' i s) :
+    ∀ j, Used M.heap M.top.toNat j → Used M'.heap M'.top.toNat j := fun j hj =>
+  ⟨hj.1, by have := hj.2.1; have := A.top; omega, by
+    rw [A.other j fun e => A.fresh (e ▸ hj)]; exact hj.2.2⟩
 
 theorem new_lt {m M : Machine} (hx : XExt m M) {i : Nat} (hi : NewIn m M i) : i < 2 ^ 24 := by
   have := hi.2.2.1; have := hx.inv.top_lt; have := hx.inv.top_le; have := hx.inv.cap_le
@@ -485,7 +494,7 @@ theorem end_alloc {t0 tc : Nat} {m M : Machine} {σ : List Var} {cost : Nat} {e 
     {U : Nat → Prop} (ht0 : 1 ≤ t0)
     (hns : ∀ i, t0 ≤ i → i < m.top.toNat → kindByte (m.heap[i]!).kind ≠ K_SYMBOL)
     (hx : XExt m M) (hk : M.k = m.k) {kind : UInt64} (hkind : NewKind kind) (a b c : UInt64)
-    (hcost : room m < room M + cost)
+    (hf : FixedSlot M.heap M.top.toNat ⟨kind, a, b, c, 0⟩) (hcost : room m < room M + cost)
     (hcode : Alloc m M (allocSlot M kind a b c 0) (Fresh M 0) ⟨kind, a, b, c, 0⟩ →
       CodeRep (allocSlot M kind a b c 0).heap m.top.toNat (NewIn m (allocSlot M kind a b c 0))
         (ExpConst (allocSlot M kind a b c 0).heap tc) σ (ref (Fresh M 0)) e ∧
@@ -494,7 +503,7 @@ theorem end_alloc {t0 tc : Nat} {m M : Machine} {σ : List Var} {cost : Nat} {e 
       (.ok e) ∧
       LitsEnd (.ok e) (expanded (allocSlot M kind a b c 0) (allocSlot M kind a b c 0).val) U := by
   by_cases h : 0 < room M
-  · obtain ⟨A, hk'⟩ := alloc_of hx h hkind a b c 0
+  · obtain ⟨A, hk'⟩ := alloc_of hx h hkind a b c 0 hf
     obtain ⟨hc, hl⟩ := hcode A
     refine ⟨XEnd.ok ht0 hns (A.ext.upd _ _ _ _ _ _) rfl (hk'.trans hk) ?_ ?_, LitsEnd.ok ?_⟩
     · show room m ≤ room (allocSlot M kind a b c 0) + cost
@@ -945,6 +954,7 @@ theorem var_node {t0 tc : Nat} {m : Machine} {d : Datum} {σ : List Var}
     (hs : XStart t0 tc m d σ) {M : Machine} (hMh : M.heap = m.heap) (hMe : M.env = m.env)
     {w : UInt64} {s : Sym} (hw : SymObj m.heap tc w s) :
     ∃ sub a, varCode M w = node M sub a 0 0 ∧ sub < 65536 ∧
+      (Traced (codeKind sub) 0 → Anchored m.heap m.top.toNat a) ∧
       ∀ (h : Array Slot) (N : Nat → Prop) (i : Nat) (K : Nat → UInt64 → Const → Prop),
         h[i]! = ⟨codeKind sub, a, 0, 0, 0⟩ → 1 ≤ i → N i → i < 2 ^ 24 →
         (∀ w s, SymObj m.heap m.top.toNat w s → SymObj h m.top.toNat w s) →
@@ -957,10 +967,11 @@ theorem var_node {t0 tc : Nat} {m : Machine} {d : Datum} {σ : List Var}
     have hr : scopeResult σ (.id s) = (n, true) := by unfold scopeResult; rw [hsi]
     have hn24 : n < 2 ^ 24 := by have := scopeIndex_lt hsi; have := hs.len; omega
     refine ⟨C_LREF, UInt64.ofNat n, by rw [hr]; rfl, by decide,
+      fun h => absurd h (by unfold Traced; decide),
       fun h N i K hi h1 hN hlt _ => .lref (codeAt_of hi h1 hN hlt) (by rw [hi]) hn24 hsi⟩
   | none =>
     have hr : scopeResult σ (.id s) = (σ.length, false) := by unfold scopeResult; rw [hsi]
-    refine ⟨C_GREF, w, by rw [hr]; rfl, by decide,
+    refine ⟨C_GREF, w, by rw [hr]; rfl, by decide, fun _ => hsym.anchored,
       fun h N i K hi h1 hN hlt hsy => .gref (codeAt_of hi h1 hN hlt) (by rw [hi]; exact hsy _ _ hsym)
         hsi⟩
 
@@ -972,6 +983,7 @@ theorem set_node {t0 tc : Nat} {m : Machine} {d : Datum} {σ : List Var}
     ∃ sub a, (if (lookupScope m.heap m.env w).2 then
         nodeAt M C_LSET l (lookupScope m.heap m.env w).1 0 0 else nodeAt M C_GSET l w 0 0) =
         nodeAt M sub l a 0 0 ∧ sub < 65536 ∧
+      (Traced (mkKind K_CODE sub l) 0 → Anchored m.heap m.top.toNat a) ∧
       ∀ (h : Array Slot) (N : Nat → Prop) (i : Nat) (K : Nat → UInt64 → Const → Prop)
         (we : UInt64) (e : Expr), h[i]! = ⟨mkKind K_CODE sub l, a, we, 0, 0⟩ → 1 ≤ i → N i →
         i < 2 ^ 24 → (∀ w s, SymObj m.heap m.top.toNat w s → SymObj h m.top.toNat w s) →
@@ -983,11 +995,12 @@ theorem set_node {t0 tc : Nat} {m : Machine} {d : Datum} {σ : List Var}
     have hr : scopeResult σ (.id s) = (n, true) := by unfold scopeResult; rw [hsi]
     have hn24 : n < 2 ^ 24 := by have := scopeIndex_lt hsi; have := hs.len; omega
     refine ⟨C_LSET, UInt64.ofNat n, by rw [hr]; rfl, by decide,
+      fun h => absurd ((traced_count (by decide) (by decide)).mp h) (by unfold Traced; decide),
       fun h N i K we e hi h1 hN hlt _ he => .lset (codeAt_of hi h1 hN hlt) (by rw [hi]) hn24 hsi
         (by rw [hi]; exact he)⟩
   | none =>
     have hr : scopeResult σ (.id s) = (σ.length, false) := by unfold scopeResult; rw [hsi]
-    refine ⟨C_GSET, w, by rw [hr]; rfl, by decide,
+    refine ⟨C_GSET, w, by rw [hr]; rfl, by decide, fun _ => hsym.anchored,
       fun h N i K we e hi h1 hN hlt hsy he => .gset (codeAt_of hi h1 hN hlt)
         (by rw [hi]; exact hsy _ _ hsym) hsi (by rw [hi]; exact he)⟩
 
@@ -1002,6 +1015,7 @@ theorem walk_bind {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {
     (htree : (footList M.heap wl (.pair a rest)).Nodup)
     (hsc : ScopeRep M.heap M.top.toNat M.env σ) (hc : NewIn m M c)
     (hck : (M.heap[c]!).kind = codeKind C_CHAIN) (hcb : (M.heap[c]!).b = NONE)
+    (hMk : Anchored M.heap M.top.toNat M.k)
     (hN : datumSize (.pair a rest) < N) (hlen : σ.length + datumSize (.pair a rest) < 2 ^ 24)
     (hcost : room m + 1 + 32 * (datumCost a + datumCost rest) ≤ room M + cost)
     (herr : ∀ err, expandList (.pair a rest) = .error err → R = .error err)
@@ -1027,6 +1041,9 @@ theorem walk_bind {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {
   · exact stop (spent_end ((spent_push hx hs0.t0_pos hs0.noSyms h _ _ _ _).upd _ _ _ _ _ _)
       (by omega))
   obtain ⟨A, hAk⟩ := push_of hx h X_LIST (fb M.heap wl) (ref c) M.env
+    (FixedSlot.frame (by decide) hMk
+      ((pair_parts hl).2.2.anchored.mono fun _ hj => hj.mono (le_trans htc hx.top))
+      (anchored_used hx.inv hc.2) hsc.anchored)
   set P := pushFrame M X_LIST (fb M.heap wl) (ref c) M.env with hP
   have hfr : ¬ Used M.heap M.top.toNat (Fresh M 0) := A.fresh
   have hcf : c ≠ Fresh M 0 := fun e => hfr (e ▸ hc.2)
@@ -1061,7 +1078,7 @@ theorem walk_bind {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {
   have hAr := A.room
   rcases hwe.out with ⟨hst, hlt⟩ |
       ⟨es, p, hres, hx', hm', hk', hv', htop', hroom', hun', hch', hnd', hsub'⟩ |
-      ⟨err, hres, hroom', hag', hsyn⟩
+      ⟨err, hres, hroom', hag', hfix', -, hsyn⟩
   · exact ⟨n, W', hr, ⟨hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms, hwe.plain,
       Or.inl ⟨hst, by omega⟩⟩, LitsEnd.of_fail (by rw [hst]; decide)⟩
   · have hagW : ∀ i, Used M.heap M.top.toNat i → i ≠ c → W'.heap[i]! = M.heap[i]! := by
@@ -1079,7 +1096,7 @@ theorem walk_bind {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {
     exact ⟨n + n2, m', hr.trans hr2, he2⟩
   · rw [herr err hres]
     exact ⟨n, W', hr, ⟨hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms, hwe.plain,
-      Or.inr (Or.inr ⟨err, rfl, by omega, hag', hsyn⟩)⟩, LitsEnd.error⟩
+      Or.inr (Or.inr ⟨err, rfl, by omega, hag', hfix', hsyn⟩)⟩, LitsEnd.error⟩
 
 /-- A subexpansion of the datum `d` from `M` in mode `EXPAND`, sequenced with the owner's
 continuation from its code and the literals of that code. -/
@@ -1088,7 +1105,7 @@ theorem sub_bind {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     {M : Machine} {d : Datum} {σ σ' : List Var} {cost : Nat} {R : Except SyntaxError Expr}
     {U : Nat → Prop}
     (hx : XExt m M) (hmode : M.mode = EXPAND) (hd : DatumRep M.heap tc M.x d)
-    (htree : (footList M.heap M.x d).Nodup)
+    (htree : (footList M.heap M.x d).Nodup) (hMk : Anchored M.heap M.top.toNat M.k)
     (hsc : ScopeRep M.heap M.top.toNat M.env σ) (hN : datumSize d < N)
     (hlen : σ.length + datumSize d < 2 ^ 24) (hcost : room m + expCost d ≤ room M + cost)
     (herr : ∀ err, Demos.Scheme.Semantics.expand d = .error err → R = .error err)
@@ -1101,7 +1118,7 @@ theorem sub_bind {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
       ∃ n m', ReachOff names src n M' m' ∧ XEnd t0 tc m m' σ' cost R ∧ LitsEnd R m' U) :
     ∃ n m', ReachOff names src n M m' ∧ XEnd t0 tc m m' σ' cost R ∧ LitsEnd R m' U := by
   have hstart : XStart t0 tc M d σ := hs0.subNodup hx (.dat hd) (fun _ => hd) hsc hlen
-    (fun h => absurd (hmode.symm.trans h) (by decide)) htree
+    (fun h => absurd (hmode.symm.trans h) (by decide)) htree hMk
   obtain ⟨n1, M', hr1, he1, hl1⟩ := IH d hN names src t0 tc M σ _ hstart
     (modeResult_expand hmode d)
   obtain ⟨n2, m'', hr2, he2⟩ := XEnd.bindWith (names := names) (src := src) hx he1 hcost herr
@@ -1197,6 +1214,7 @@ theorem args_end {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
   · exact stop (spent_end (spent_startList ((((spent_alloc hx ht0 hns h1 _ _ _ _ _).setB _ _).upd _
       _ _ _ _ _).pushFrame _ _ _ _) _ _) (by omega))
   obtain ⟨A2, hA2k⟩ := node_of hx h1 C_CHAIN 0 NONE 0
+    (FixedSlot.code (by decide) Anchored.zero Anchored.none Anchored.zero)
   set M2 := node M C_CHAIN 0 NONE 0 with hM2
   generalize hc : Fresh M 0 = c at A2
   rw [A2.val]
@@ -1207,6 +1225,7 @@ theorem args_end {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
   rw [setB_eq _ hap61, hap2]
   obtain ⟨X3, hs3, ho3⟩ := write_of A2.ext hapn2 ⟨mkKind K_CODE C_APP L, wf, ref c, 0, 0⟩
     (newKind_code C_APP L)
+    (FixedSlot.setB (((hx.fixed ap hapn).of_eq hap).mono A2.used) (anchored_used A2.ext.inv A2.new.2))
   set M3 := { M2 with heap := M2.heap.set! ap ⟨mkKind K_CODE C_APP L, wf, ref c, 0, 0⟩ } with hM3
   have hs3' : M3.heap[ap]! = ⟨mkKind K_CODE C_APP L, wf, ref c, 0, 0⟩ := hs3
   have ho3' : ∀ j, j ≠ ap → M3.heap[j]! = M2.heap[j]! := ho3
@@ -1218,6 +1237,9 @@ theorem args_end {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
   swap
   · exact stop (spent_end (spent_startList (spent_push X3' ht0 hns h3 _ _ _ _) _ _) (by omega))
   obtain ⟨A4, hA4k⟩ := push_of X3' h3 X_ARGS (ref ap) 0 0
+    (FixedSlot.frame (by decide) (by show Anchored _ _ M2.k; rw [hA2k, hk]; exact X3'.anchored hs0.k)
+      (anchored_used X3'.inv (used_kind hapn2.2 le_rfl (by rw [hs3, hap2]))) Anchored.zero
+      Anchored.zero)
   set M4 := pushFrame { M3 with env := envf M3 } X_ARGS (ref ap) 0 0 with hM4
   generalize hfr : Fresh { M3 with env := envf M3 } 0 = fr at A4 hA4k
   have hAr4 := A4.room
@@ -1260,8 +1282,8 @@ theorem args_end {names : Array UInt64} {src : LeanExe.Bytes} {t0 tc N : Nat} {m
     have hcn4 : NewIn m M4 c := new_mono A2.new (le_trans (le_of_eq rfl) A4.top) (by
       rw [hc4, A2.slot])
     refine walk_bind IH hs0 A4.ext hl4 (by rw [hfoot4]; exact (List.nodup_append.mp hLN).2.1)
-      hsc4 hcn4 (by rw [hc4]) (by rw [hc4]) hN hlen
-      (by simp only [datumCost] at hcost; omega) (fun err h => hres_err err (args_err h)) ?_
+      hsc4 hcn4 (by rw [hc4]) (by rw [hc4]) (by rw [hA4k]; exact anchored_used A4.ext.inv A4.new.2)
+      hN hlen (by simp only [datumCost] at hcost; omega) (fun err h => hres_err err (args_err h)) ?_
     intro es p W' hres hxW hmW hkW hvW htopW hroomW hagW hchW hndW hsubW
     have hfrW : W'.heap[fr]! = ⟨mkKind K_FRAME X_ARGS 0, m.k, ref ap, 0, 0⟩ := by
       rw [hagW fr A4.new.2 hfrc, hfr4]
@@ -1337,6 +1359,8 @@ theorem atom_const {t0 tc : Nat} {m : Machine} {d : Datum} {σ : List Var}
   rw [expandStep_const hdat hk hp hv hn]
   have hx0 := XExt.refl hs.inv hs.live
   refine end_alloc hs.t0_pos hs.noSyms hx0 rfl (NewKind.code C_CONST) m.x 0 0
+    (FixedSlot.code (by decide) (hdat.anchored.mono fun _ hj => hj.mono hs.tc_le) Anchored.zero
+      Anchored.zero)
     (by unfold expCost; have := datumCost_pos d; omega) fun A => ?_
   have hag : ∀ i, Used m.heap m.top.toNat i → kindByte (m.heap[i]!).kind ≠ K_CODE →
       (allocSlot m (codeKind C_CONST) m.x 0 0 0).heap[i]! = m.heap[i]! :=
@@ -1388,14 +1412,17 @@ theorem atom_sym {t0 tc : Nat} {m : Machine} {s : Sym} {σ : List Var} {U : Nat 
       simp only [ite_true]
       have hn24 : n < 2 ^ 24 := by
         have := scopeIndex_lt hsi; have := hs.len; omega
-      exact end_alloc hs.t0_pos hs.noSyms hx0 rfl (NewKind.code C_LREF) _ 0 0 (by omega)
+      exact end_alloc hs.t0_pos hs.noSyms hx0 rfl (NewKind.code C_LREF) _ 0 0
+        (FixedSlot.mk' (FixedKind.code _) (fun h => absurd h (by unfold Traced; decide))
+          (fun _ => Anchored.zero) (fun _ => Anchored.zero) (fun _ => Anchored.zero)) (by omega)
         fun A => ⟨.lref (codeAt_of A.slot A.pos A.new A.lt) (by rw [A.slot]) hn24 hsi,
           LitsIn.var _ _ _ _⟩
     | none =>
       have hr : scopeResult σ (.id s) = (σ.length, false) := by unfold scopeResult; rw [hsi]
       rw [hr]
       simp only [Bool.false_eq_true, ite_false]
-      exact end_alloc hs.t0_pos hs.noSyms hx0 rfl (NewKind.code C_GREF) _ 0 0 (by omega)
+      exact end_alloc hs.t0_pos hs.noSyms hx0 rfl (NewKind.code C_GREF) _ 0 0
+        (FixedSlot.code (by decide) hsymT.anchored Anchored.zero Anchored.zero) (by omega)
         fun A => ⟨.gref (codeAt_of A.slot A.pos A.new A.lt)
           (by rw [A.slot]; exact hsymT.ext A.ext le_rfl) hsi, LitsIn.var _ _ _ _⟩
 
@@ -1541,6 +1568,8 @@ theorem formSpec_quote : FormSpec (kw "quote") := by
     dsimp only
     rw [ite_eq_left hc]
     refine XApp.end_alloc hs.t0_pos hs.noSyms hx1 rfl (NewKind.code C_CONST) _ 0 0
+      (FixedSlot.code (by decide) (hd.anchored.mono fun _ hj => hj.mono hs.tc_le) Anchored.zero
+        Anchored.zero)
       (by show room m < room m + _; unfold expCost; simp only [datumCost]; omega) fun A => ?_
     refine ⟨.const (XApp.codeAt_of A.slot A.pos A.new A.lt) ?_,
       XApp.litsIn_const (XApp.data_same hs.tc_le fun i hi _ => A.other i fun e => A.fresh (e ▸ hi))
@@ -1586,7 +1615,7 @@ theorem xspec_appSym (N : Nat) (s : Sym) (rest : Datum) (IH : XBelow N)
   set M1 := { m with loc := XApp.loc1 m } with hM1
   have hx1 : XExt m M1 := XApp.ext_loc (XExt.refl hs.inv hs.live) _
   have hr1 : room M1 = room m := rfl
-  obtain ⟨sub, a, hvc, hsub, hcode⟩ := XApp.var_node hs (M := M1) rfl rfl hfd.sym_inv
+  obtain ⟨sub, a, hvc, hsub, hta, hcode⟩ := XApp.var_node hs (M := M1) rfl rfl hfd.sym_inv
   rw [hvc]
   have hcost0 : 2 + 32 * datumCost rest ≤ expCost (.pair (.sym s) rest) := by
     unfold expCost; simp only [datumCost]; omega
@@ -1597,7 +1626,9 @@ theorem xspec_appSym (N : Nat) (s : Sym) (rest : Datum) (IH : XBelow N)
     exact XApp.spent_end
       (XApp.spent_argsStep ((XApp.spent_alloc hx1 ht0 hns h1 _ _ _ _ _).alloc _ _ _ _ _) _ _ _ _)
       (by omega)
-  obtain ⟨A2, hA2k⟩ := XApp.node_of hx1 h1 sub a 0 0 hsub
+  obtain ⟨A2, hA2k⟩ := XApp.node_of hx1 h1 sub a 0 0
+    (FixedSlot.mk' (FixedKind.code sub hsub) hta (fun _ => Anchored.zero) (fun _ => Anchored.zero)
+      (fun _ => Anchored.zero)) hsub
   set M2 := node M1 sub a 0 0 with hM2
   generalize hv : Fresh M1 0 = v at A2
   rw [A2.val]
@@ -1608,7 +1639,7 @@ theorem xspec_appSym (N : Nat) (s : Sym) (rest : Datum) (IH : XBelow N)
     exact XApp.spent_end
       (XApp.spent_argsStep (XApp.spent_alloc A2.ext ht0 hns h2 _ _ _ _ _) _ _ _ _) (by omega)
   obtain ⟨A3, hA3k⟩ := XApp.nodeAt_of A2.ext h2 C_APP (countOf (slotAt m.heap m.x).kind) (ref v)
-    NONE 0
+    NONE 0 (FixedSlot.code (by decide) (anchored_used A2.ext.inv A2.new.2) Anchored.none Anchored.zero)
   set M3 := nodeAt M2 C_APP (countOf (slotAt m.heap m.x).kind) (ref v) NONE 0 with hM3
   generalize hap : Fresh M2 0 = ap at A3
   rw [A3.val]
@@ -1673,6 +1704,7 @@ theorem xspec_appGen (N : Nat) (f rest : Datum) (IH : XBelow N) (hN : datumSize 
     exact XApp.spent_end
       (((XApp.spent_alloc hx1 ht0 hns h1 _ _ _ _ _).pushFrame _ _ _ _).upd _ _ _ _ _ _) (by omega)
   obtain ⟨A2, hA2k⟩ := XApp.nodeAt_of hx1 h1 C_APP (countOf (slotAt m.heap m.x).kind) 0 NONE 0
+    (FixedSlot.code (by decide) Anchored.zero Anchored.none Anchored.zero)
   set M2 := nodeAt M1 C_APP (countOf (slotAt m.heap m.x).kind) 0 NONE 0 with hM2
   generalize hap : Fresh M1 0 = ap at A2
   rw [A2.val]
@@ -1682,6 +1714,11 @@ theorem xspec_appGen (N : Nat) (f rest : Datum) (IH : XBelow N) (hN : datumSize 
   · refine XApp.stop ?_
     exact XApp.spent_end ((XApp.spent_push A2.ext ht0 hns h2 _ _ _ _).upd _ _ _ _ _ _) (by omega)
   obtain ⟨A3, hA3k⟩ := XApp.push_of A2.ext h2 X_APPOP (ref ap) (fb M2.heap m.x) M2.env
+    (FixedSlot.frame (by decide) (by rw [hA2k]; exact A2.ext.anchored hs.k)
+      (anchored_used A2.ext.inv A2.new.2)
+      ((XApp.pair_parts (XApp.dat_move htc (fun i hi _ => A2.ext.agree i hi) hdat)).2.2.anchored.mono
+        fun _ hj => hj.mono (le_trans htc A2.ext.top))
+      (by rw [A2.env]; exact (hs.scope.ext A2.ext).anchored))
   set M3 := pushFrame M2 X_APPOP (ref ap) (fb M2.heap m.x) M2.env with hM3
   generalize hfr : Fresh M2 0 = fr at A3 hA3k
   have hA3r := A3.room
@@ -1702,6 +1739,7 @@ theorem xspec_appGen (N : Nat) (f rest : Datum) (IH : XBelow N) (hN : datumSize 
   refine XApp.sub_bind IH hs hxs (by show M3.mode = EXPAND; rw [A3.mode, A2.mode]; exact hmode)
     (XApp.dat_move htc (fun i hi _ => A3.ext.agree i hi) hfd)
     (by show (footList M3.heap (fa m.heap m.x) f).Nodup; rw [hff3]; exact XApp.nodup_car hs.tree)
+    (by show Anchored _ _ M3.k; rw [hA3k]; exact anchored_used A3.ext.inv A3.new.2)
     (by show ScopeRep M3.heap M3.top.toNat M3.env σ; rw [A3.env, A2.env]; exact hs.scope.ext A3.ext)
     (by simp only [datumSize] at hN; omega)
     (by have := hs.len; simp only [datumSize] at this; omega)
@@ -1733,6 +1771,7 @@ theorem xspec_appGen (N : Nat) (f rest : Datum) (IH : XBelow N) (hN : datumSize 
   obtain ⟨X4, hs4, ho4⟩ := XApp.write_of hxM' hapnM'
     ⟨mkKind K_CODE C_APP (countOf (slotAt m.heap m.x).kind), M'.val, NONE, 0, 0⟩
     (XApp.newKind_code C_APP _)
+    (FixedSlot.code (by decide) (hcode'.anchored fun i hi => hi.2) Anchored.none Anchored.zero)
   have X4' : XExt m { M' with heap := M'.heap.set! ap ⟨mkKind K_CODE C_APP
       (countOf (slotAt m.heap m.x).kind), M'.val, NONE, 0, 0⟩, k := m.k } := X4.upd _ _ _ _ _ _
   have hr4 : room { M' with heap := M'.heap.set! ap ⟨mkKind K_CODE C_APP
@@ -1828,6 +1867,7 @@ theorem formSpec_if : FormSpec (kw "if") := by
         (((XApp.spent_alloc hx1 ht0 hns h1 _ _ _ _ _).alloc _ _ _ _ _).pushFrame _ _ _ _) _ _)
         (by omega)
     obtain ⟨A2, hA2k⟩ := XApp.node_of hx1 h1 C_CHAIN 0 NONE 0
+      (FixedSlot.code (by decide) Anchored.zero Anchored.none Anchored.zero)
     set M2 := node M1 C_CHAIN 0 NONE 0 with hM2
     generalize hcv : Fresh M1 0 = cl at A2
     rw [A2.val]
@@ -1838,7 +1878,7 @@ theorem formSpec_if : FormSpec (kw "if") := by
       exact XApp.spent_end (XApp.spent_startList
         ((XApp.spent_alloc A2.ext ht0 hns h2 _ _ _ _ _).pushFrame _ _ _ _) _ _) (by omega)
     obtain ⟨A3, hA3k⟩ := XApp.nodeAt_of A2.ext h2 C_IF (countOf (slotAt m.heap m.x).kind) (ref cl)
-      0 0
+      0 0 (FixedSlot.code (by decide) (anchored_used A2.ext.inv A2.new.2) Anchored.zero Anchored.zero)
     set M3 := nodeAt M2 C_IF (countOf (slotAt m.heap m.x).kind) (ref cl) 0 0 with hM3
     generalize hifv : Fresh M2 0 = ifn at A3
     rw [A3.val]
@@ -1849,6 +1889,8 @@ theorem formSpec_if : FormSpec (kw "if") := by
       exact XApp.spent_end (XApp.spent_startList (XApp.spent_push A3.ext ht0 hns h3 _ _ _ _) _ _)
         (by omega)
     obtain ⟨A4, hA4k⟩ := XApp.push_of A3.ext h3 X_IF (ref ifn) 0 0
+      (FixedSlot.frame (by decide) (by rw [hA3k, hA2k]; exact A3.ext.anchored hs.k)
+        (anchored_used A3.ext.inv A3.new.2) Anchored.zero Anchored.zero)
     set M4 := pushFrame M3 X_IF (ref ifn) 0 0 with hM4
     generalize hfrv : Fresh M3 0 = fr at A4 hA4k
     have hA4r := A4.room
@@ -1873,7 +1915,8 @@ theorem formSpec_if : FormSpec (kw "if") := by
     have hft4 := hrest.footList_same hd4
     refine XApp.walk_bind IH hs A4.ext hrest4 (by rw [hft4]; exact XApp.nodup_cdr hs.tree) hsc4
       (XApp.new_mono A2.new (le_trans A3.top A4.top) (by rw [hcl4, A2.slot])) (by rw [hcl4])
-      (by rw [hcl4]) (by simp only [datumSize] at hN ⊢; omega)
+      (by rw [hcl4]) (by rw [hA4k]; exact anchored_used A4.ext.inv A4.new.2)
+      (by simp only [datumSize] at hN ⊢; omega)
       (by have := hs.len; simp only [datumSize] at this ⊢; omega) (by omega)
       (fun err h => XApp.if_res_err h) ?_
     intro es p W' hres hxW hmW hkW hvW htopW hroomW hagW hchW hndW hsubW
@@ -1974,7 +2017,7 @@ theorem formSpec_set : FormSpec (kw "set!") := by
     have hkf : Demos.Scheme.Semantics.isKeyword x = false := by simpa using hkx
     rw [ite_eq_right (show ¬ ((kwCode x != 0) = true) by simp [(kwCode_eq_zero x).mpr hkf]),
       ite_eq_right (show ¬ (Demos.Scheme.Semantics.isKeyword x = true) by simp [hkf])]
-    obtain ⟨sub, a, hnode, hsub, hcode⟩ := XApp.set_node hs { m with loc := XApp.loc1 m } hsx
+    obtain ⟨sub, a, hnode, hsub, hta, hcode⟩ := XApp.set_node hs { m with loc := XApp.loc1 m } hsx
       (countOf (slotAt m.heap m.x).kind)
     rw [hnode]
     set M1 := { m with loc := XApp.loc1 m } with hM1
@@ -1988,7 +2031,9 @@ theorem formSpec_set : FormSpec (kw "set!") := by
     · refine XApp.stop ?_
       exact XApp.spent_end
         (((XApp.spent_alloc hx1 ht0 hns h1 _ _ _ _ _).pushFrame _ _ _ _).upd _ _ _ _ _ _) (by omega)
-    obtain ⟨A2, hA2k⟩ := XApp.nodeAt_of hx1 h1 sub (countOf (slotAt m.heap m.x).kind) a 0 0 hsub
+    obtain ⟨A2, hA2k⟩ := XApp.nodeAt_of hx1 h1 sub (countOf (slotAt m.heap m.x).kind) a 0 0
+      (FixedSlot.mk' (FixedKind.codeAt sub _ hsub) hta (fun _ => Anchored.zero)
+        (fun _ => Anchored.zero) (fun _ => Anchored.zero)) hsub
     set M2 := nodeAt M1 sub (countOf (slotAt m.heap m.x).kind) a 0 0 with hM2
     generalize hsv : Fresh M1 0 = sn at A2
     rw [A2.val]
@@ -1998,6 +2043,8 @@ theorem formSpec_set : FormSpec (kw "set!") := by
     · refine XApp.stop ?_
       exact XApp.spent_end ((XApp.spent_push A2.ext ht0 hns h2 _ _ _ _).upd _ _ _ _ _ _) (by omega)
     obtain ⟨A3, hA3k⟩ := XApp.push_of A2.ext h2 X_SET (ref sn) 0 0
+      (FixedSlot.frame (by decide) (by rw [hA2k]; exact A2.ext.anchored hs.k)
+        (anchored_used A2.ext.inv A2.new.2) Anchored.zero Anchored.zero)
     set M3 := pushFrame M2 X_SET (ref sn) 0 0 with hM3
     generalize hfrv : Fresh M2 0 = fr at A3 hA3k
     have hA3r := A3.room
@@ -2022,6 +2069,7 @@ theorem formSpec_set : FormSpec (kw "set!") := by
       (by
         show (footList M3.heap (fa M3.heap (fb M3.heap (fb m.heap m.x))) e).Nodup
         rw [hfe3]; exact XApp.nodup_car (XApp.nodup_cdr (XApp.nodup_cdr hs.tree)))
+      (by show Anchored _ _ M3.k; rw [hA3k]; exact anchored_used A3.ext.inv A3.new.2)
       (by
         show ScopeRep M3.heap M3.top.toNat M3.env σ
         rw [A3.env, A2.env]; exact hs.scope.ext A3.ext)
@@ -2051,6 +2099,7 @@ theorem formSpec_set : FormSpec (kw "set!") := by
     obtain ⟨X4, hs4, ho4⟩ := XApp.write_of hxM' hsnn
       ⟨mkKind K_CODE sub (countOf (slotAt m.heap m.x).kind), a, M'.val, 0, 0⟩
       (XApp.newKind_code sub _ hsub)
+      (FixedSlot.setB ((hxM'.fixed sn hsnn).of_eq hsnW) (hcode'.anchored fun i hi => hi.2))
     have X4' : XExt m { M' with heap := M'.heap.set! sn ⟨mkKind K_CODE sub
         (countOf (slotAt m.heap m.x).kind), a, M'.val, 0, 0⟩, k := m.k } := X4.upd _ _ _ _ _ _
     have hcodeE := XApp.code_move hxM' X4' htc htop' le_rfl
@@ -2126,6 +2175,7 @@ theorem formSpec_begin : FormSpec (kw "begin") := by
     exact XApp.spent_end (XApp.spent_startBody
       ((XApp.spent_alloc hx1 ht0 hns h1 _ _ _ _ _).pushFrame _ _ _ _) _ _ _) (by omega)
   obtain ⟨A2, hA2k⟩ := XApp.nodeAt_of hx1 h1 C_LAMBDA (countOf (slotAt m.heap m.x).kind) 0 0 NONE
+    (FixedSlot.code (by decide) Anchored.zero Anchored.zero Anchored.none)
   set M2 := nodeAt M1 C_LAMBDA (countOf (slotAt m.heap m.x).kind) 0 0 NONE with hM2
   generalize hlv : Fresh M1 0 = lam at A2
   rw [A2.val]
@@ -2136,6 +2186,9 @@ theorem formSpec_begin : FormSpec (kw "begin") := by
     exact XApp.spent_end (XApp.spent_startBody (XApp.spent_push A2.ext ht0 hns h2 _ _ _ _) _ _ _)
       (by omega)
   obtain ⟨A3, hA3k⟩ := XApp.push_of A2.ext h2 X_BEGIN (ref lam) KW_BEGIN 0
+    (FixedSlot.mk' (FixedKind.frame _ _) (fun _ => by rw [hA2k]; exact A2.ext.anchored hs.k)
+      (fun _ => anchored_used A2.ext.inv A2.new.2) (fun h => absurd h (by unfold Traced; decide))
+      (fun _ => Anchored.zero))
   set M3 := pushFrame M2 X_BEGIN (ref lam) KW_BEGIN 0 with hM3
   generalize hfrv : Fresh M2 0 = fr at A3 hA3k
   have hA3r := A3.room
@@ -2177,6 +2230,7 @@ theorem formSpec_begin : FormSpec (kw "begin") := by
       (XApp.spent_startList ((XApp.spent_alloc A3.ext ht0 hns h3 _ _ _ _ _).setC _ _) _ _)
       (by omega)
   obtain ⟨A4, hA4k⟩ := XApp.node_of A3.ext h3 C_CHAIN 0 NONE 0
+    (FixedSlot.code (by decide) Anchored.zero Anchored.none Anchored.zero)
   set M4 := node M3 C_CHAIN 0 NONE 0 with hM4
   generalize hcv : Fresh M3 0 = cl at A4
   rw [A4.val]
@@ -2193,6 +2247,7 @@ theorem formSpec_begin : FormSpec (kw "begin") := by
   obtain ⟨X5, hs5, ho5⟩ := XApp.write_of A4.ext hlamn4
     ⟨mkKind K_CODE C_LAMBDA (countOf (slotAt m.heap m.x).kind), 0, 0, ref cl, 0⟩
     (XApp.newKind_code C_LAMBDA _)
+    (FixedSlot.code (by decide) Anchored.zero Anchored.zero (anchored_used A4.ext.inv A4.new.2))
   set M5 := { M4 with heap := M4.heap.set! lam ⟨mkKind K_CODE C_LAMBDA
     (countOf (slotAt m.heap m.x).kind), 0, 0, ref cl, 0⟩ } with hM5
   have hs5' : M5.heap[lam]! =
@@ -2217,7 +2272,9 @@ theorem formSpec_begin : FormSpec (kw "begin") := by
   have hd5 : DataSame m.heap M5.heap tc := XApp.data_same htc fun i hi _ => X5.agree i hi
   have hft5 := hrest.footList_same hd5
   refine XApp.walk_bind IH hs X5 hrest5 (by rw [hft5]; exact XApp.nodup_cdr hs.tree) hsc5 hcn5
-    (by rw [hcl5]) (by rw [hcl5]) (by simp only [datumSize] at hN ⊢; omega)
+    (by rw [hcl5]) (by rw [hcl5])
+    (by show Anchored _ _ M4.k; rw [hA4k, hA3k]; exact anchored_used X5.inv hfrU5)
+    (by simp only [datumSize] at hN ⊢; omega)
     (by have := hs.len; simp only [datumSize] at this ⊢; omega) (by omega)
     (fun err h => by unfold XApp.beginResult; rw [XApp.body_err _ h]) ?_
   intro es p W' hres hxW hmW hkW hvW htopW hroomW hagW hchW hndW hsubW
@@ -2262,12 +2319,15 @@ theorem formSpec_begin : FormSpec (kw "begin") := by
       exact XApp.spent_end
         (((XApp.spent_alloc hxB ht0 hns hb1 _ _ _ _ _).alloc _ _ _ _ _).upd _ _ _ _ _ _) (by omega)
     obtain ⟨A6, hA6k⟩ := XApp.node_of hxB hb1 C_LAMBDA 0 0 (ref cl)
+      (FixedSlot.code (by decide) Anchored.zero Anchored.zero (hchW.anchored fun i hi => hi.2))
     set B6 := node { W' with loc := L', k := m.k } C_LAMBDA 0 0 (ref cl) with hB6
     generalize hlnv : Fresh { W' with loc := L', k := m.k } 0 = ln at A6
     rw [A6.val]
     have hA6r := A6.room
     refine XApp.stop ?_
-    refine XApp.end_alloc ht0 hns A6.ext hA6k (NewKind.code C_APP) (ref ln) NONE 0 (by omega)
+    refine XApp.end_alloc ht0 hns A6.ext hA6k (NewKind.code C_APP) (ref ln) NONE 0
+      (FixedSlot.code (by decide) (anchored_used A6.ext.inv A6.new.2) Anchored.none Anchored.zero)
+      (by omega)
       fun A7 => ?_
     have hlnU : Used B6.heap B6.top.toNat ln := A6.new.2
     have hlnan : ln ≠ Fresh B6 0 := fun e => A7.fresh (e ▸ hlnU)

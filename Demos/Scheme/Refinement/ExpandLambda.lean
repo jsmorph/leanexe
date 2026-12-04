@@ -634,7 +634,8 @@ theorem NewIn.base {m S W : Machine} (hx : XExt m S) {i : Nat} (h : NewIn S W i)
 
 /-- A successful allocation of a slot of a new kind after steps that extend `b`. -/
 theorem alloc {b M M' : Machine} (hx : XExt b M) (h : 0 < room M) {kind : UInt64}
-    (hk : NewKind kind) {a1 a2 a3 a4 : UInt64} (hM' : M' = allocSlot M kind a1 a2 a3 a4) :
+    (hk : NewKind kind) {a1 a2 a3 a4 : UInt64} (hM' : M' = allocSlot M kind a1 a2 a3 a4)
+    (hf : FixedSlot M.heap M.top.toNat ⟨kind, a1, a2, a3, a4⟩) :
     XExt b M' ∧ M'.heap[Fresh M 0]! = ⟨kind, a1, a2, a3, a4⟩ ∧
       (∀ j, j ≠ Fresh M 0 → M'.heap[j]! = M.heap[j]!) ∧ M'.val = ref (Fresh M 0) ∧
       room M' = room M - 1 ∧ (∀ q, Fresh M' q = Fresh M (q + 1)) ∧
@@ -643,7 +644,7 @@ theorem alloc {b M M' : Machine} (hx : XExt b M) (h : 0 < room M) {kind : UInt64
       M.top.toNat ≤ M'.top.toNat := by
   have hm := hx.inv
   subst hM'
-  refine ⟨hx.alloc h hk _ _ _ _, ?_, fun j hj => ?_, allocSlot_val hm h _ _ _ _ _,
+  refine ⟨hx.alloc h hk _ _ _ _ hf, ?_, fun j hj => ?_, allocSlot_val hm h _ _ _ _ _,
     allocSlot_room hm h _ _ _ _ _, allocSlot_fresh hm h _ _ _ _ _,
     ⟨fresh_not_used hm 0, (allocSlot_used hm h hk.ne_zero _ _ _ _ _).mpr (Or.inr rfl)⟩,
     by have := fresh_lt_cap hm h; have := hm.cap_le; omega, ?_, ?_, ?_, ?_,
@@ -742,9 +743,14 @@ theorem scopeLoop_spec {t0 tc : Nat} {m M : Machine} {σ : List Var} {wF : UInt6
               (M', M'.val) := by
             unfold scopeStep scopeWith; rw [hi, hM']
           rw [hstep]
+          have hfx : FixedSlot st.1.heap st.1.top.toNat ⟨mkKind K_FRAME X_SCOPE 0, st.2,
+              formalAt st.1.heap wF (UInt64.ofNat fs.length) (UInt64.ofNat (T - 1 - k)), 0, 0⟩ :=
+            FixedSlot.frame (by decide) hscs.anchored
+              (hsym.anchored.mono fun _ hj => hj.mono (le_trans htc hxs.top)) Anchored.zero
+              Anchored.zero
           obtain ⟨X1, hslot, -, hval, hroom, -, hnew, hlt24, hk1, -, -, -, -⟩ :=
-            alloc hxs hr newKind_scope hM'
-          obtain ⟨X2, -⟩ := alloc (XExt.refl hxs.inv hxs.live) hr newKind_scope hM'
+            alloc hxs hr newKind_scope hM' hfx
+          obtain ⟨X2, -⟩ := alloc (XExt.refl hxs.inv hxs.live) hr newKind_scope hM' hfx
           refine ⟨X1, by rw [hk1, hks], by show room M' + (k + 1) = room M; omega, ?_⟩
           have hd : ((fs ++ r.toList).map Var.id).drop (T - (k + 1)) =
               .id (fs ++ r.toList)[T - 1 - k]! :: ((fs ++ r.toList).map Var.id).drop (T - k) := by
@@ -802,7 +808,8 @@ theorem lamBuild_spec {t0 tc : Nat} {m S : Machine} {σ' : List Var} {env l n fl
     (hns : ∀ i, t0 ≤ i → i < m.top.toNat → kindByte (m.heap[i]!).kind ≠ K_SYMBOL)
     (htc : tc ≤ m.top.toNat) (hx : XExt m S) (hk : S.k = m.k)
     (hsc : ScopeRep S.heap S.top.toNat env σ') (hR : DatumRep m.heap tc wR (.pair F B))
-    (htree : (footList m.heap wR (.pair F B)).Nodup) :
+    (htree : (footList m.heap wR (.pair F B)).Nodup) (hmk : Anchored m.heap m.top.toNat m.k)
+    (hwF : Anchored m.heap m.top.toNat wF) :
     let W := lamBuild S env l n flag wF wR
     (Spent t0 m W ∧ room S < 4) ∨
     ((∀ a b, B ≠ .pair a b) ∧
@@ -837,6 +844,10 @@ theorem lamBuild_spec {t0 tc : Nat} {m S : Machine} {σ' : List Var} {env l n fl
     exact Or.inl ⟨Spent.startBody sp3 _ _ _, by omega⟩
   obtain ⟨X2, hs2, ho2, hv2, hr2, hf2, hn2, hlt2, hk2, he2, -, -, ht2⟩ :=
     alloc (XExt.refl hS hSl) h1 (newKind_lam l) (hM2 : M2 = allocSlot S _ n flag NONE 0)
+      (FixedSlot.mk' (FixedKind.codeAt _ _ (by decide))
+        (fun h => absurd ((traced_count (by decide) (by decide)).mp h) (by unfold Traced; decide))
+        (fun h => absurd ((traced_count (by decide) (by decide)).mp h) (by unfold Traced; decide))
+        (fun _ => Anchored.none) (fun _ => Anchored.zero))
   have X2' : XExt S M2' := by rw [hM2']; exact X2.upd _ _ _ _ _ _
   have hr2' : room M2' = room M2 := by rw [hM2']; rfl
   have hf2' : ∀ q, Fresh M2' q = Fresh S (q + 1) := fun q => by rw [hM2']; exact hf2 q
@@ -853,6 +864,9 @@ theorem lamBuild_spec {t0 tc : Nat} {m S : Machine} {σ' : List Var} {env l n fl
     exact Or.inl ⟨Spent.startBody sp3 _ _ _, by omega⟩
   obtain ⟨X3, hs3, ho3, hv3, hr3, hf3, hn3, hlt3, hk3, he3, -, -, ht3⟩ :=
     alloc X2' h2 (NewKind.frame X_LAMBDA 0) hA3
+      (FixedSlot.frame (by decide) (by rw [hk2']; exact (hx.trans X2').anchored hmk)
+        (by rw [hv2]; exact anchored_used X2'.inv (by rw [hh2', ht2']; exact hn2.2))
+        ((hx.trans X2').anchored hwF) Anchored.zero)
   have X3' : XExt S M3 := by rw [hM3]; exact X3.upd _ _ _ _ _ _
   have hr3' : room M3 = room A3 := by rw [hM3]; rfl
   have hf3' : ∀ q, Fresh M3 q = Fresh S (q + 2) := fun q => by
@@ -891,6 +905,7 @@ theorem lamBuild_spec {t0 tc : Nat} {m S : Machine} {σ' : List Var} {env l n fl
     exact Or.inl ⟨Spent.startList (sp.setC _ _) _ _, by omega⟩
   obtain ⟨X4, hs4, ho4, hv4, hr4, hf4, hn4, hlt4, hk4, he4, -, -, ht4⟩ :=
     alloc X3' h3 (NewKind.code C_CHAIN) (hM4 : M4 = allocSlot M3 (codeKind C_CHAIN) 0 NONE 0 0)
+      (FixedSlot.code (by decide) Anchored.zero Anchored.none Anchored.zero)
   have hF2 : Fresh M3 0 = Fresh S 2 := hf3' 0
   rw [hF2] at hs4 ho4 hv4 hn4 hlt4
   have hiL61 : Fresh S 0 < 2 ^ 61 := by omega
@@ -917,7 +932,9 @@ theorem lamBuild_spec {t0 tc : Nat} {m S : Machine} {σ' : List Var} {env l n fl
       (by rw [hL4, hs2])
   have hN4 : NewIn S M4 (Fresh S 0) := ⟨fresh_not_used hS 0, hU4⟩
   have X5 : XExt S M5 := by
-    rw [hM5]; exact X4.write hN4 _ (by rw [hL4]; exact newKind_lam l)
+    rw [hM5]
+    exact X4.write hN4 _ (by rw [hL4]; exact newKind_lam l)
+      (FixedSlot.setC (X4.fixed _ hN4) (anchored_used X4.inv hn4.2))
   have hsz4 : Fresh S 0 < M4.heap.size := lt_size_of_kind hU4.2.2
   have hg5 : ∀ j, M5.heap[j]! = if j = Fresh S 0 then
       ⟨mkKind K_CODE C_LAMBDA l, n, flag, ref (Fresh S 2), 0⟩ else M4.heap[j]! := fun j => by
@@ -944,6 +961,21 @@ theorem lamBuild_spec {t0 tc : Nat} {m S : Machine} {σ' : List Var} {env l n fl
     exact Or.inl ⟨sp.upd _ _ _ _ _ _, by omega⟩
   obtain ⟨X6, hs6, ho6, hv6, hr6, hf6, hn6, hlt6, hk6, he6, -, -, ht6⟩ :=
     alloc X5 h4 (NewKind.frame X_LIST 0) hA6
+      (FixedSlot.frame (by decide)
+        (by
+          rw [hk5]
+          refine anchored_used X5.inv ⟨hn3.2.1, ?_, ?_⟩
+          · rw [ht5]; have h1 := hn3.2.2.1; rw [← ht3'] at h1; exact lt_of_lt_of_le h1 ht4
+          · show kindByte (M5.heap[Fresh S 1]!).kind ≠ 0
+            rw [hg5, ite_eq_right (Ne.symm hd01), ho4 _ hd12, hh3', hs3,
+              kindByte_frame _ _ (by decide)]; decide)
+        (by
+          rw [hoB.1, fb_at _ hoB.lt, (hx.trans X5).agree iB huB]
+          exact hbB.anchored.mono fun _ hj => (hx.trans X5).used (hj.mono htc))
+        (anchored_used X5.inv ⟨hn4.2.1, by rw [ht5]; exact hn4.2.2.1, by
+          show kindByte (M5.heap[Fresh S 2]!).kind ≠ 0
+          rw [hg5, ite_eq_right (Ne.symm hd02), hs4]; exact (NewKind.code C_CHAIN).ne_zero⟩)
+        (by rw [he5]; exact X5.anchored hsc.anchored))
   rw [hf5] at hs6 ho6 hv6 hn6 hlt6
   have XW : XExt S { A6 with k := A6.val, x := fa A6.heap (m.heap[i1]!).b, mode := EXPAND } :=
     X6.upd _ _ _ _ _ _
@@ -1120,7 +1152,8 @@ theorem lam_one (names : Array UInt64) (src : LeanExe.Bytes) {t0 tc : Nat} {m : 
           (flag := if r.isSome then 1 else 0) (wF := (m.heap[i1]!).a)
           hs.t0_pos hs.noSyms htc hxS hkS hscS (show DatumRep m.heap tc (fb m.heap m.x) _ from
             by rw [hfb0]; exact hRd)
-          ((footList_cdr_sublist m.heap m.x (.sym (kw "lambda")) _).nodup hs.tree) with
+          ((footList_cdr_sublist m.heap m.x (.sym (kw "lambda")) _).nodup hs.tree) hs.k
+          (hFd.anchored.mono fun _ hj => hj.mono htc) with
             ⟨hsp, hlt⟩ | ⟨hnp, M3, hx3, he3, hr3⟩ |
             ⟨a, b, wb, iL, fL, c, f, rfl, hw, hlam, hroom, hsub⟩
       · left
@@ -1382,7 +1415,7 @@ theorem formSpec_lambda : FormSpec (kw "lambda") := by
       omega) hw
   rcases hwe.out with ⟨hst, hlt⟩ |
       ⟨es, p, hres, hx', hm', hk', hv', htop', hroom', hun', hch', hnd', hsub'⟩ |
-      ⟨err, hres, hroomE, hag, hsyn⟩
+      ⟨err, hres, hroomE, hag, hfix, -, hsyn⟩
   · refine ⟨1 + n2, W', hr1.trans hr2, ⟨hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms, hwe.plain,
       Or.inl ⟨hst, ?_⟩⟩, fun _ _ h0 => absurd (hst.symm.trans h0) (by decide)⟩
     unfold expCost; simp only [datumCost]; omega
@@ -1393,7 +1426,7 @@ theorem formSpec_lambda : FormSpec (kw "lambda") := by
   · have he : Demos.Scheme.Semantics.expand (.pair (.sym (kw "lambda")) (.pair F (.pair a b))) =
         .error err := XLam.expand_body hl ((XLam.body_of_list _ b a).1 err hres)
     refine ⟨1 + n2, W', hr1.trans hr2, ⟨hwe.inv, hwe.regs, hwe.top_le, hwe.noSyms, hwe.plain,
-      Or.inr (Or.inr ⟨err, he, ?_, hag, hsyn⟩)⟩, fun _ h => ?_⟩
+      Or.inr (Or.inr ⟨err, he, ?_, hag, hfix, hsyn⟩)⟩, fun _ h => ?_⟩
     · unfold expCost; simp only [datumCost]; omega
     · rw [he] at h
       cases h

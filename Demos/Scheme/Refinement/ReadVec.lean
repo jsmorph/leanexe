@@ -252,8 +252,8 @@ theorem vec_rep {h H : Array Slot} {t T : Nat} {lst : UInt64} {es : List Datum}
     rw [e] at hw; exact hw
 
 /-- The invariants after allocations of slots that are no symbols, given the links of chunks
-after them, the padding of the new vectors, and the ends of the chains of the new strings and
-vectors. -/
+after them, the padding of the new vectors, the ends of the chains of the new strings and vectors,
+and the new and the changed slots fixed. -/
 theorem Glob.extV {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h t syms)
     (ht : t ≤ t') (hk : KeepsOther h t h')
     (hkind : ∀ i, 1 ≤ i → i < t → (h'[i]!).kind = (h[i]!).kind)
@@ -264,7 +264,9 @@ theorem Glob.extV {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h 
       ∀ j, (h'[i]!).a.toNat ≤ j → j < 3 * cs.length → payload h' cs j = 0)
     (hends : ∀ i, t ≤ i → i < t' →
       (kindByte (h'[i]!).kind = K_STRING ∨ kindByte (h'[i]!).kind = K_VECTOR) → ChunkEndAt h' t' i)
-    (hlinks : ChunkLinks h' t') : Glob h' t' syms := by
+    (hlinks : ChunkLinks h' t')
+    (hfix : ∀ i, Used h' t' i → (t ≤ i ∨ h'[i]! ≠ h[i]!) → SlotFixed h' t' i) :
+    Glob h' t' syms := by
   have hsym : ∀ i, 1 ≤ i → i < t' → kindByte (h'[i]!).kind = K_SYMBOL → i < t ∧ h'[i]! = h[i]! := by
     intro i h1 h2 hs
     have hit : i < t := by
@@ -281,7 +283,7 @@ theorem Glob.extV {h h' : Array Slot} {t t' : Nat} {syms : UInt64} (hg : Glob h 
     subst this
     exact hy
   refine ⟨fun i j x hi hj => hg.uniq i j x (hsymat i x hi) (hsymat j x hj), ?_, ?_, hlinks, ?_, ?_,
-    fun i h1 h2 hkb cs hlen hcl => ?_⟩
+    fun i h1 h2 hkb cs hlen hcl => ?_, fixed_tr hg.fixed ht hkind hfix⟩
   · intro i h1 h2 hkb
     obtain ⟨hit, e⟩ := hsym i h1 h2 hkb
     obtain ⟨y, hy, hk1, hk2, hk3⟩ := hg.symsOk i h1 hit (by rw [← e]; exact hkb)
@@ -482,7 +484,7 @@ theorem vbuild_spec {m0 P : Machine} (hm : Inv P) (hf : P.free = NONE) (hl : P.s
         rw [hsy]
         refine (ht ▸ hg).extV (by omega) (ht ▸ ev.keepsOther) (fun x _ hx => ev.kind x (ht ▸ hx))
           (fun x h1 h2 => ?_) (fun x cs h1 h2 hkb hlen hcl j hj1 hj2 => ?_)
-          (fun x h1 h2 hkb => ?_) hlinks
+          (fun x h1 h2 hkb => ?_) hlinks (fun x hu hc => ?_)
         · rcases hnewk x (ht ▸ h1) h2 with e | e <;> rw [e] <;>
             exact ⟨by decide, by unfold ReadKind; decide, by decide⟩
         · have hxC : x = t + C := by
@@ -512,6 +514,44 @@ theorem vbuild_spec {m0 P : Machine} (hm : Inv P) (hf : P.free = NONE) (hl : P.s
           refine hrep.1.chunkEndAt ?_
           rw [hh]
           exact spCs_end (fun q hq => by rw [hqc q hq]; rfl) C le_rfl
+        · have hxt : t ≤ x := by
+            rcases ev.changed hc with hc | hc
+            · exact hc
+            · exact absurd hc List.not_mem_nil
+          have hx2 := hu.2.1
+          have husedN : ∀ y, t ≤ y → y < t + C + 1 →
+              Used (st.1.heap.set! (t + C) hdr) (t + C + 1) y := fun y h1 h2 =>
+            ⟨by omega, h2, by rcases hnewk y h1 h2 with e | e <;> rw [e] <;> decide⟩
+          by_cases hxC : x = t + C
+          · rw [hxC]
+            exact slotFixed_head hh (Or.inr rfl)
+              (anchored_link (C = 0) (by omega) fun _ => husedN _ (by omega) (by omega))
+          · obtain ⟨q, rfl⟩ : ∃ q, x = t + q := ⟨x - t, by omega⟩
+            have hq : q < C := by omega
+            have helem : ∀ j, Anchored (st.1.heap.set! (t + C) hdr) (t + C + 1)
+                (if j < es.length then fa P.heap ((fb P.heap)^[j] lst) else 0) := by
+              intro j
+              split
+              · next hj =>
+                obtain ⟨c, hcj, ho, -, hdc⟩ := (list_walk hd').1 j hj
+                rw [hcj, fa_ref _ ho.lt]
+                exact Anchored.mono (fun _ hy => ev.used hy) (datumRep_anchored hdc)
+              · exact anchored_zero _ _
+            have w0 := vwords hd' hn hq 0 (by omega)
+            have w1 := vwords hd' hn hq 1 (by omega)
+            have w2 := vwords hd' hn hq 2 (by omega)
+            simp only [ite_true, show (1 : Nat) ≠ 0 by decide, show (2 : Nat) ≠ 0 by decide,
+              show (2 : Nat) ≠ 1 by decide, ite_false] at w0 w1 w2
+            refine slotFixed_all (hqc q hq) fixedKind_values
+              (anchored_link (q = 0) (by omega) fun _ => husedN _ (by omega) (by omega)) ?_ ?_ ?_
+            · show Anchored _ _ (vA lst (UInt64.ofNat C) (UInt64.ofNat q) P.heap)
+              rw [w0]; exact helem _
+            · show Anchored _ _ (vB lst (UInt64.ofNat es.length) (UInt64.ofNat C) (UInt64.ofNat q)
+                P.heap)
+              rw [w1]; exact helem _
+            · show Anchored _ _ (vD lst (UInt64.ofNat es.length) (UInt64.ofNat C) (UInt64.ofNat q)
+                P.heap)
+              rw [w2]; exact helem _
       have hrepD : DatumRep (st.1.heap.set! (t + C) hdr) (t + C + 1) (ref (t + C))
           (.vec (Datum.list es)) := by
         refine .vec hrep.1 fun j hj => ?_

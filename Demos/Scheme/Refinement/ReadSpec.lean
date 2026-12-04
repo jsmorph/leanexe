@@ -20,8 +20,10 @@ are trees that share no slot (`progFoot`); the symbols that the reader interned,
 flag `ASSIGNED`, with an ASCII spelling and the initial top-level value of its spelling, linked
 from `syms`; the links of strings, vectors, and chunks; the kinds of the slots in use, none of them
 a code node; the padding of the vectors' chunks; the end at `NONE` of the chain of chunks of every
-string and vector; and the number of slots in use, at most `readCost src`.  The registers that the
-reader does not write keep their values (`ReadRegs`). -/
+string and vector; the number of slots in use, at most `readCost src`; and that every slot in use
+is fixed (`SlotFixed`): its kind is no cell, no mutable pair, and no mutable chunk, and its traced
+fields but a symbol's value refer to slots in use.  The registers that the reader does not write
+keep their values (`ReadRegs`). -/
 
 namespace Demos.Scheme.Refinement
 
@@ -99,8 +101,8 @@ def readCost (src : LeanExe.Bytes) : Nat := 8 * src.data.size + 16
 /-- The end of a reading that gives the data `ds`: the mode `TOP` with no frame, the reader's
 offset at the end of the text, the program's cells in `forms`, the trees of the data, the
 symbols, the links of chunks, the kinds of the slots in use, the padding of the vectors, the ends
-of the chains of chunks, and at most `readCost src` slots in use, all of them allocated from
-`top`. -/
+of the chains of chunks, at most `readCost src` slots in use, all of them allocated from `top`, and
+every slot in use fixed. -/
 structure ReadOk (src : LeanExe.Bytes) (m' : Machine) (ds : List Datum) : Prop where
   live : m'.status = 0
   mode : m'.mode = TOP
@@ -118,6 +120,7 @@ structure ReadOk (src : LeanExe.Bytes) (m' : Machine) (ds : List Datum) : Prop w
   ends : ChunkEnds m'.heap m'.top.toNat
   free : m'.free = NONE
   used : m'.top.toNat ≤ readCost src + 1
+  fixed : ∀ i, Used m'.heap m'.top.toNat i → SlotFixed m'.heap m'.top.toNat i
 
 /-- The end of the reading of `src` from `m` with the reference result `r`: out of space, only
 when fewer than `readCost src` slots are free at the start; the reference's read error at its

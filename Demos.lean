@@ -272,6 +272,7 @@ public import Demos.Scheme.Refinement.ExpandQQ
 public import Demos.Scheme.Refinement.ExpandSpec
 public import Demos.Scheme.Refinement.ExpandTop
 public import Demos.Scheme.Refinement.Families
+public import Demos.Scheme.Refinement.Fixed
 public import Demos.Scheme.Refinement.Foot
 public import Demos.Scheme.Refinement.GcRel
 public import Demos.Scheme.Refinement.GcStable
