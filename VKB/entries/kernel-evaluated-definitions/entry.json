@@ -17,7 +17,8 @@
     "a code generator that passes a live-variable function down a term and asks a use walk about each variable",
     "a kernel check whose time grows as the cube of the program's length",
     "verified_compile_wasi whose kernel time and memory stay high after its emitted code shrinks",
-    "a kernel check whose time grows as the square of the program's length, with a selector or a live set passed as a function"
+    "a kernel check whose time grows as the square of the program's length, with a selector or a live set passed as a function",
+    "func_ok_k, native_part_k, and uniform of verified_compile, each of which computes the same function of the module again"
   ],
   "modules": [
     "Verified.Source",
@@ -35,7 +36,9 @@
     "Verified.Wasi.EffectAnalysis",
     "Verified.Wasi.ReflectEncoding",
     "Verified.Wasi.ReflectValidity",
-    "Verified.CodeMask"
+    "Verified.CodeMask",
+    "LeanExe.Encoding.Completeness.Into",
+    "LeanExe.Native.Proof.Parts"
   ],
   "declarations": [
     "Verified.Expr.uses",
@@ -82,7 +85,11 @@
     "Verified.TailBody.codeWithMask_eq",
     "Verified.bodyFunction",
     "Verified.TailFunc.function",
-    "Verified.Expr.treeNode"
+    "Verified.Expr.treeNode",
+    "Wasm.Encoding.funcOk_of_getElem?",
+    "LeanExe.Native.part_of_getElem?",
+    "LeanExe.Native.callInfo_of_getElem?",
+    "LeanExe.Native.callInfoOf"
   ],
   "examples": [
     "Library.Random.ParkMiller.check_value",

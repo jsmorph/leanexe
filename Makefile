@@ -30,13 +30,13 @@ build: build/tools/leanexe-wasmtime-host build/tools/leanexe-webgpu-host
 	  $(AXIOM_MODULES)
 
 # The tests of make check, the longest first, since make -j starts them in this order.
-CHECK = clightn references bignum axioms emit file-theorems cases accuracy verified-checks drone gpt module-cases \
-  chunks linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla rv32-isla running-sum \
-  running-sumfp pump wasi-process orderbook native-verified native-aligned-verified native-aligned native-run \
-  native-bytes native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare bignum-calc-image baremetal-verified \
-  m7-qemu m7-board wasi-checks wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks $(WASI:%=wasi-%) wasi-host \
-  random-histogram random-choice manifest-check bignum-native wgsl ptx gpt32-wasm gpt32-swiftshader \
-  gpt32-llvmpipe gpt32-cuda layout doc-links vkb rocq
+CHECK = clightn references bignum axioms emit file-theorems cases accuracy float64-check verified-checks drone gpt \
+  module-cases chunks errorfree floatkeys linerating sgp4 regex polynomial conjunction talos script-host slew-edges \
+  isla m7-isla rv32-isla running-sum running-sumfp pump wasi-process orderbook native-verified native-aligned-verified \
+  native-aligned native-run native-bytes native-clight clight-rocq $(BAREMETAL:%=baremetal-%) bignum-calc-bare \
+  bignum-calc-image baremetal-verified m7-qemu m7-board wasi-checks wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks \
+  $(WASI:%=wasi-%) wasi-host random-histogram random-choice manifest-check bignum-native wgsl ptx gpt32-wasm \
+  gpt32-swiftshader gpt32-llvmpipe gpt32-cuda layout doc-links vkb rocq elementary
 check: build
 	$(MAKE) $(CHECK)
 
@@ -102,6 +102,12 @@ $(ACCURACY:%=accuracy-%): accuracy-%:
 uscale:
 	$(LEAN) --run Library/Numerics/Arithmetic/Uscale/UscaleCheck.lean
 
+# The compiled modules of the rounding, remainder, hypot, cbrt, sincos, and logsumexp families in
+# the Wasmtime host against references computed exactly in Python, with integers, fractions, and
+# mpmath.  Needs uv and the Wasmtime host.
+float64-check: emit-rounding emit-remainder emit-hypot emit-cbrt emit-sincos emit-logsumexp
+	uv run tests/float64/check.py
+
 # Compiler checks outside the libraries: the typed trees' theorems and their well-formedness, tree
 # fields under if, the order of array and buffer trees, and the checks before reflection.
 verified-checks:
@@ -137,6 +143,18 @@ module-cases: emit-euler emit-sums module-case-lines
 chunks: emit-insert
 	uv run tests/modules/chunks.py
 
+# The error-free transformations and compensated sums of the module errorfree against exact rational
+# arithmetic: the exactness of TwoSum, Fast2Sum, the splitting, and both TwoProducts under their
+# hypotheses, and the bounds of Kahan's summation, Sum2, and Dot2 on random and ill-conditioned
+# inputs.  Needs uv and the Wasmtime host.
+errorfree: emit-errorfree
+	uv run tests/errorfree/check.py
+
+# The binary64 key module against a model of IEEE 754-2019's totalOrder written from the clause.
+# Needs uv and the Wasmtime host.
+floatkeys: emit-floatKeys
+	uv run tests/floatkeys/check.py
+
 # The line rating module against its Python mirror, the mirror against the console's tables, the
 # demo's figure, and the console's tests.  Needs uv, Node, and the Wasmtime host.
 linerating: emit-linerating
@@ -154,6 +172,12 @@ sgp4:
 # The regular expression specification against Python's re.fullmatch.  Needs uv.
 regex:
 	$(BIN)/regex-python-cases | uv run tests/regex/python_check.py
+
+# The polynomial module's Horner, derivative, Clenshaw, and interval results in Wasmtime against
+# exact rational values, the proved bounds, and the range of each polynomial on each interval.
+# Needs uv and the Wasmtime host.
+polynomial: emit-polynomial
+	uv run tests/polynomial/check.py build/tools/leanexe-wasmtime-host build/verified/polynomial.wasm
 
 # The conjunction program's intervals in native Lean contain the probabilities that mpmath
 # computes at 50 digits.  Needs uv.
@@ -356,6 +380,27 @@ rv32-pump:
 	uv run tests/baremetal/pump_model.py
 rv32-pumpwin:
 	uv run tests/baremetal/pumpwin_model.py
+
+# The ESP32-C3 board's images and their runs.  esp32-images, on a host with Lean, writes with the
+# built rv32-windows the images of the echo, the integer sum, the pump, the pump with its counts at
+# the line bound, and the sliding-window pump to build/baremetal/rv32-esp32c3, each with its
+# SHA-256 in NAME.bin.sha256.  esp32-board-TEST, on the host with the board, runs
+# tests/baremetal/esp32c3-board.sh TEST, which checks the image's SHA-256, writes it to the board,
+# resets the board, and checks UART0 against the test's Python reference, and esp32-board runs every
+# test in turn, the sliding-window pump last, which keeps running.  They need ESP32_JTAG and
+# ESP32_UART, and the script's comment names the options and the tools.
+ESP32IMG := echo-esp32c3 int-sram-esp32c3 pump-esp32c3 pump-bound-esp32c3 pumpwin-esp32c3
+ESP32BOARD := echo int pump-run pump-burst pump-invalid pump-bound pumpwin
+esp32-images:
+	mkdir -p build/baremetal/rv32-esp32c3
+	for n in $(ESP32IMG); do \
+	  lake env $(BIN)/rv32-windows image $$n build/baremetal/rv32-esp32c3/$$n.bin && \
+	  (cd build/baremetal/rv32-esp32c3 && sha256sum $$n.bin > $$n.bin.sha256) || exit 1; \
+	done
+esp32-board:
+	for t in $(ESP32BOARD); do $(MAKE) esp32-board-$$t || exit 1; done
+$(ESP32BOARD:%=esp32-board-%): esp32-board-%:
+	tests/baremetal/esp32c3-board.sh $*
 a64-fpvectors:
 	tests/baremetal/a64-fpvectors.sh $(SEED) $(COUNT)
 a64-fpexhaust:
@@ -556,6 +601,12 @@ gate:
 passivesafety:
 	$(BIN)/verified-cases-passivesafety --bits >build/passivesafety-cases.txt
 	uv run tests/passivesafety/reference.py build/passivesafety-cases.txt
+# The interval elementary functions of the module libelementary in Wasmtime against the exact
+# ranges over their operands that mpmath computes at 60 digits, with the widths of the results.
+# Needs uv and the Wasmtime host.
+elementary: emit-libelementary
+	$(BIN)/verified-cases-elementary >build/elementary-cases.txt
+	uv run tests/elementary/oracle.py <build/elementary-cases.txt
 frames:
 	uv run tests/frames/oracle.py inputs >build/frames-inputs.txt
 	$(BIN)/verified-cases-frames --serve <build/frames-inputs.txt >build/frames-results.txt
@@ -760,8 +811,9 @@ build/tools/leanexe-cuda-host: hosts/cuda-host.c
 	cc -std=c11 -O2 -Wall -Wextra -Werror -I$${CUDA_HOME:-/usr/local/cuda}/include $< -lcuda -o $@
 
 .PHONY: build check axioms emit $(VERIFIED:%=emit-%) file-theorems $(FILES:%=file-%) case-lines module-case-lines \
-  cases $(VERIFIED:%=cases-%) accuracy $(ACCURACY:%=accuracy-%) uscale verified-checks drone gpt module-cases chunks \
-  linerating sgp4 regex conjunction talos script-host slew-edges isla m7-isla $(ISLA:%=isla-%) $(M7ISLA:%=m7-isla-%) \
+  cases $(VERIFIED:%=cases-%) accuracy $(ACCURACY:%=accuracy-%) uscale float64-check verified-checks drone gpt \
+  module-cases chunks errorfree floatkeys linerating sgp4 regex polynomial conjunction talos script-host slew-edges \
+  isla m7-isla $(ISLA:%=isla-%) $(M7ISLA:%=m7-isla-%) \
   rv32-isla $(RV32ISLA:%=rv32-isla-%) running-sum running-sumfp pump-build pump wasi-process orderbook foreign native-verified \
   $(VERIFIED:%=native-verified-%) native-aligned-verified \
   native-aligned native-run \
@@ -770,7 +822,9 @@ build/tools/leanexe-cuda-host: hosts/cuda-host.c
   wasi-checks wasi-bytes $(LINUX:%=linux-%) linux-a64-wasi-clocks $(WASI:%=wasi-%) wasi-host random-histogram \
   random-choice manifest-check bignum bignum-native wgsl ptx ptx-nearest gpt32-wasm gpt32-swiftshader gpt32-llvmpipe \
   gpt32-cuda layout doc-links vkb orbit attitude attitude-q gate-assignment gate-distribution gate passivesafety frames \
+  elementary \
   conjunction-benchmark conjunction-cara conjunction-accuracy conjunction-sweep drone-oracle rcv-native rcv-maine-native \
   a64-encode m7-encode rv32-encode delim-mirror m7-image m7 req usart3 m7-cosim a64-cosim rv32-cosim rv32-gen rv32-windows rv32-bounds rv32-pump rv32-pumpwin a64-fpvectors a64-fpexhaust \
   rocq clightn references $(SHA3:%=sha3-vectors-%) m7-board-dwt m7-board-diag m7-board-cosim-image \
-  m7-board-cosim-check m7-board-compare m7-board-replay
+  m7-board-cosim-check m7-board-compare m7-board-replay esp32-images esp32-board \
+  $(ESP32BOARD:%=esp32-board-%)

@@ -7,7 +7,7 @@ The library groups reusable implementations and their proofs by algorithm family
 | Area | Forms | Contents |
 |---|---|---|
 | [Random generators](../index.md#3-pseudorandom-number-generators) | WASM SPEC WASMF C | LCG, Park–Miller, xorshift64, SplitMix64, word-to-float conversion, shared orbit lemmas, random shuffling, selection sampling, and reservoir sampling. |
-| [Sorting](Sorting/README.md) | WASM SPEC WASMF C CALIGN | Insertion sort, straight insertion, Shellsort, quicksort, selection, heapsort, merge sort, and radix sort on arrays of `UInt64`. |
+| [Sorting](Sorting/README.md) | WASM SPEC WASMF C CALIGN | Insertion sort, straight insertion, Shellsort, quicksort, selection, heapsort, merge sort, and radix sort on arrays of `UInt64`, and the sort, selection, binary search, stable argsort, gather, and merge with a tree of losers of binary64 encodings in IEEE 754-2019's `totalOrder`. |
 | [Arrays](Arrays/README.md) | WASM SPEC WASMF C | Counting, first-match search, binary search, ordered removal, bounded filtering, prefix clearing, repetition, and word scaling. |
 | [Lists](Lists/README.md) | WASM WASMF C | Word-list range, sum, reversal, and increment. |
 | [Trees](Trees/README.md) | WASM SPEC WASMF C | Binary tree of words, structural operations, search-tree insertion, tree search and insertion by Algorithm T, and balanced tree insertion by Algorithm A and deletion. |
@@ -17,14 +17,16 @@ The library groups reusable implementations and their proofs by algorithm family
 | [Combinatorics](../index.md#13-graphs-and-combinatorial-search) | WASM SPEC WASMF C | Exact cover by Algorithm X with dancing links, and the next arrangement in lexicographic order by Algorithm L. |
 | [Arithmetic](../index.md#1-arithmetic) | WASM SPEC WASMF C | Software FMA, limb arithmetic, multiple-precision addition, subtraction, multiplication, and division, unrounded scaling, Euclidean and binary GCD, modular inverse, modular exponentiation and the strong probable-prime test, factor counting, the sieve of Eratosthenes, and bounded integer square root. |
 | [Arbitrary-precision integers](Numerics/Bignum/README.md) | WASM SPEC WASMF C | Naturals and integers of any size in base-`2^32` limbs, with canonical results proved equal to the exact `ℕ` and `ℤ` results: comparison, sum, difference, product, truncated and Euclidean division, and decimal text that reads back exactly, by the schoolbook algorithms, Karatsuba's product, divide-and-conquer reading and printing, and Burnikel and Ziegler's recursive division. |
-| [Binary64 functions](../index.md#6-elementary-and-special-functions) | WASM SPEC WASMF C A64 | Elementary and special functions with their accuracy proofs. |
+| [Binary64 functions](../index.md#6-elementary-and-special-functions) | WASM SPEC WASMF C A64 | Elementary and special functions with their accuracy proofs, and the exact rounding, exponent, and remainder functions. |
 | [Decimal conversion](../index.md#9-conversion-between-decimal-strings-and-binary-numbers) | WASM SPEC WASMF C A64 | Parsing and shortest-decimal printing of binary64 and binary32 values, and reading and printing of `Int64` values. |
+| [Polynomials and Chebyshev series](Numerics/Polynomial/README.md) | WASM MASTER WASMF C | Horner's rule for the value and the derivative of a polynomial with error bounds of Higham's form, its interval form and the centered form with enclosures, Clenshaw's recurrence for Chebyshev series with a bound of order `n² u Σₖ |cₖ|`, and compensated Horner with the bound `u |p(x)| + γ_{2n}² Σᵢ |aᵢ| |x|ⁱ` plus underflow terms. |
 | [Fourier transforms](Numerics/Fourier/README.md) | WASM WASMF C | DFT, inverse transform, and power spectrum. |
 | [Reductions](Numerics/Reductions/README.md) | WASM WASMF C | Word and binary64 folds, including pairwise summation. |
+| [Error-free transformations](Numerics/ErrorFree/README.md) | WASM WASMF C | TwoSum, Fast2Sum, Veltkamp's splitting, TwoProduct by Dekker's product and by the software FMA, Kahan's compensated summation, and Sum2 and Dot2 of Ogita, Rump, and Oishi. |
 | [Linear algebra](Numerics/LinearAlgebra/README.md) | WASM WASMF C | Vector and matrix operations in binary64 and binary32. |
 | [Statistics](../index.md#5-statistics) | WASM WASMF C | Mean and sum of squares. |
 | [Arithmetic bounds](Numerics/Bounds/README.md) | WASM SPEC WASMF C | Checked outward-rounded operations and their real bounds. |
-| [Interval arithmetic](Numerics/Interval/README.md) | WASM SPEC WASMF | Intervals of binary64 endpoints with a status, and inclusion theorems for arithmetic, square roots, and monotone functions. |
+| [Interval arithmetic](Numerics/Interval/README.md) | WASM MASTER WASMF C | Intervals of binary64 endpoints with a status, inclusion theorems for arithmetic, square roots, and monotone functions, enclosures of the elementary functions of IEEE 1788, `atan2`, `hypot`, and the integer and real powers, and the set operations hull and intersection. |
 | [Limiters](Numerics/Limiters/README.md) | WASM SPEC WASMF C | Minmod and its real slope and face properties. |
 | [Decimation filter](Numerics/Filters/Cic/README.md) | WASM SPEC A64 | The cascaded integrator–comb filter: its specification over ℤ, its block form over ℤ and 64-bit words, the exactness of its word outputs under Hogenauer's bound, and a program of order 3, decimation 8, and delay 1 with an AArch64 Image. |
 | [Packed bytes](Bytes/Packed.lean) | – | Byte strings held eight bytes to a word, as the libraries that take byte strings state their arguments. |

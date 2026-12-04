@@ -999,6 +999,13 @@ def addDefinition (name : Name) (type value : Lean.Expr) : CoreM Unit := do
 def addTheorem (name : Name) (type value : Lean.Expr) : CoreM Unit :=
   addDecl <| .thmDecl { name, levelParams := [], type, value }
 
+/-- The name of `p.code_k`, the literal of the function `k` of the module of the program `p` named
+`base`. -/
+def codeName (base : Name) (k : Nat) : Name := base ++ Name.mkSimple s!"code_{k}"
+
+/-- The name of `p.code_eq_k : p.module.funcs[k]? = some p.code_k`. -/
+def codeEqName (base : Name) (k : Nat) : Name := base ++ Name.mkSimple s!"code_eq_{k}"
+
 /-- A definition for the kernel only, without compiled code, for the literal bytes of a module,
 with a height above its value's and exposed, as `addDefinition` gives. -/
 def addLiteral (name : Name) (type value : Lean.Expr) : CoreM Unit := do

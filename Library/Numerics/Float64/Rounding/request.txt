@@ -1,0 +1,27 @@
+Add the binary64 rounding and exponent functions of the C library that leanexe lacks, as a family
+of the numerical library: floor, ceil, trunc, round (ties away from zero, as C's round), rint
+(ties to even), frexp, ldexp, scalbn, ilogb, logb, and copysign.  The results are exact.  State the
+rounding functions against Mathlib's Int.floor and Int.ceil, with trunc, round, and rint stated
+through them since Mathlib's round rounds ties up, for every finite input, with the sign of a zero
+result and the special values (NaN, infinities, zeros) as C17 Annex F states them.  State frexp,
+ldexp, scalbn, ilogb, logb, and copysign against the value and the exponent of the binary64
+encoding, with ldexp and scalbn the nearest-even rounding of x 2^n (exact unless the result is
+subnormal or overflows), and the special values and the values of ilogb at zero, infinity, and NaN
+as C17 Annex F states them.  The Tgamma family's roundEven and floorF, the Erfc family's roundEven,
+floorF, pow2, and ldexp, and the Lgamma family's copySign are internal helpers with theorems:
+export and generalize them in the new family and leave those families unchanged.  Test the
+halfway cases of every rounding function and exponents at the ends of the range for ldexp, scalbn,
+frexp, and ilogb, and compare with references computed with Python's integers and fractions.
+
+The families follow the library's Float64 families: a specification in Lean against Mathlib, a
+program in the verified compiler's dialect, proofs, a compiled WebAssembly module with its
+theorems, file theorems, the C form through CompCert, cases run through the repository's
+mechanisms, accuracy checks, a README with the table of theorems and the references, and entries
+in the indexes.  Give every hypothesis the weakest form that is proved.  Register cases for every
+special value of C17 Annex F, signed zeros, subnormals, and the largest finite values, and add a
+check under uv run that compares the compiled module's results with exact references computed in
+Python, with mpmath at 50 digits or more for composite functions.
+
+References: IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, DOI
+10.1109/IEEESTD.2019.8766229, clause 5.3; ISO/IEC 9899:2018, Programming languages - C, 7.12 and
+Annex F, draft WG14 N2310.

@@ -36,21 +36,28 @@ public import Library.Numerics.Bounds.Master
 public import Library.Numerics.Decimal.Int64Text.Master
 public import Library.Numerics.Decimal.ParseFloat.Master
 public import Library.Numerics.Decimal.PrintFloat.Master
+public import Library.Numerics.ErrorFree.Master
 public import Library.Numerics.Filters.Cic.Master
 public import Library.Numerics.Float64.Asin.Master
 public import Library.Numerics.Float64.Asinh.Master
 public import Library.Numerics.Float64.Atan.Master
 public import Library.Numerics.Float64.Bessel.Master
+public import Library.Numerics.Float64.Cbrt.Master
 public import Library.Numerics.Float64.Erf.Master
 public import Library.Numerics.Float64.Erfc.Master
 public import Library.Numerics.Float64.Exp.Master
 public import Library.Numerics.Float64.Exp2.Master
+public import Library.Numerics.Float64.Hypot.Master
 public import Library.Numerics.Float64.Lgamma.Master
 public import Library.Numerics.Float64.Log.Master
 public import Library.Numerics.Float64.Log10.Master
 public import Library.Numerics.Float64.Log1p.Master
 public import Library.Numerics.Float64.Log2.Master
+public import Library.Numerics.Float64.LogSumExp.Master
 public import Library.Numerics.Float64.Pow.Master
+public import Library.Numerics.Float64.Remainder.Master
+public import Library.Numerics.Float64.Rounding.Master
+public import Library.Numerics.Float64.SinCos.Master
 public import Library.Numerics.Float64.Sinh.Master
 public import Library.Numerics.Float64.Sinpi.Master
 public import Library.Numerics.Float64.Tan.Master
@@ -59,10 +66,12 @@ public import Library.Numerics.Float64.Tgamma.Master
 public import Library.Numerics.Float64.Trig.Master
 public import Library.Numerics.Fourier.Master
 public import Library.Numerics.Interval.Master
+public import Library.Numerics.Interval.Elementary.Master
 public import Library.Numerics.Limiters.Minmod.Master
 public import Library.Numerics.LinearAlgebra.Binary32.Master
 public import Library.Numerics.LinearAlgebra.Float64.Master
 public import Library.Numerics.MultiPrecision.Master
+public import Library.Numerics.Polynomial.Master
 public import Library.Numerics.Reductions.Float64.Master
 public import Library.Numerics.Reductions.Word.Master
 public import Library.Numerics.Statistics.Mean.Master
@@ -75,6 +84,7 @@ public import Library.Random.SplitMix64.Master
 public import Library.Random.Xorshift.Master
 public import Library.Regex.Master
 public import Library.Sorting.Find.Master
+public import Library.Sorting.FloatKeys.Master
 public import Library.Sorting.Heapsort.Master
 public import Library.Sorting.Insertion.Master
 public import Library.Sorting.MergeSort.Master
@@ -181,6 +191,14 @@ master_registry [
   Library.Numerics.Decimal.PrintFloat.print64Ecma_master,
   Library.Numerics.Decimal.PrintFloat.print32_master,
   Library.Numerics.Decimal.PrintFloat.print32Ecma_master,
+  Library.Numerics.ErrorFree.twoSum_master,
+  Library.Numerics.ErrorFree.fastTwoSum_master,
+  Library.Numerics.ErrorFree.split_master,
+  Library.Numerics.ErrorFree.twoProduct_master,
+  Library.Numerics.ErrorFree.twoProductFma_master,
+  Library.Numerics.ErrorFree.kahanSum_master,
+  Library.Numerics.ErrorFree.sum2_master,
+  Library.Numerics.ErrorFree.dot2_master,
   Library.Numerics.Filters.Cic.cic_master,
   Library.Numerics.Float64.Asin.asin_master,
   Library.Numerics.Float64.Asin.acos_master,
@@ -195,18 +213,38 @@ master_registry [
   Library.Numerics.Float64.Bessel.y1_master,
   Library.Numerics.Float64.Bessel.jn_master,
   Library.Numerics.Float64.Bessel.yn_master,
+  Library.Numerics.Float64.Cbrt.cbrt_master,
   Library.Numerics.Float64.Erf.erf_master,
   Library.Numerics.Float64.Erfc.erfc_master,
   Library.Numerics.Float64.Exp.exp_master,
   Library.Numerics.Float64.Exp2.exp2_master,
   Library.Numerics.Float64.Exp2.exp10_master,
+  Library.Numerics.Float64.Hypot.hypot_master,
   Library.Numerics.Float64.Lgamma.lgamma_master,
   Library.Numerics.Float64.Lgamma.lgammaR_master,
   Library.Numerics.Float64.Log.log_master,
   Library.Numerics.Float64.Log10.log10_master,
   Library.Numerics.Float64.Log1p.log1p_master,
   Library.Numerics.Float64.Log2.log2_master,
+  Library.Numerics.Float64.LogSumExp.logistic_master,
+  Library.Numerics.Float64.LogSumExp.log1pexp_master,
+  Library.Numerics.Float64.LogSumExp.logsumexp_master,
   Library.Numerics.Float64.Pow.pow_master,
+  Library.Numerics.Float64.Remainder.fmod_master,
+  Library.Numerics.Float64.Remainder.remquo_master,
+  Library.Numerics.Float64.Remainder.remainder_master,
+  Library.Numerics.Float64.Rounding.trunc_master,
+  Library.Numerics.Float64.Rounding.floor_master,
+  Library.Numerics.Float64.Rounding.ceil_master,
+  Library.Numerics.Float64.Rounding.round_master,
+  Library.Numerics.Float64.Rounding.rint_master,
+  Library.Numerics.Float64.Rounding.frexp_master,
+  Library.Numerics.Float64.Rounding.ilogb_master,
+  Library.Numerics.Float64.Rounding.logb_master,
+  Library.Numerics.Float64.Rounding.copysign_master,
+  Library.Numerics.Float64.Rounding.ldexp_master,
+  Library.Numerics.Float64.Rounding.scalbn_master,
+  Library.Numerics.Float64.SinCos.sincos_master,
   Library.Numerics.Float64.Sinh.sinh_master,
   Library.Numerics.Float64.Sinh.cosh_master,
   Library.Numerics.Float64.Sinpi.sinpi_master,
@@ -242,6 +280,32 @@ master_registry [
   Library.Numerics.Interval.outward2_master,
   Library.Numerics.Interval.increasing_master,
   Library.Numerics.Interval.decreasing_master,
+  Library.Numerics.Interval.Elementary.hull_master,
+  Library.Numerics.Interval.Elementary.intersection_master,
+  Library.Numerics.Interval.Elementary.meet_master,
+  Library.Numerics.Interval.Elementary.expI_master,
+  Library.Numerics.Interval.Elementary.expm1I_master,
+  Library.Numerics.Interval.Elementary.exp2I_master,
+  Library.Numerics.Interval.Elementary.exp10I_master,
+  Library.Numerics.Interval.Elementary.log1pI_master,
+  Library.Numerics.Interval.Elementary.log2I_master,
+  Library.Numerics.Interval.Elementary.log10I_master,
+  Library.Numerics.Interval.Elementary.atanI_master,
+  Library.Numerics.Interval.Elementary.asinI_master,
+  Library.Numerics.Interval.Elementary.acosI_master,
+  Library.Numerics.Interval.Elementary.sinhI_master,
+  Library.Numerics.Interval.Elementary.coshI_master,
+  Library.Numerics.Interval.Elementary.tanhI_master,
+  Library.Numerics.Interval.Elementary.erfI_master,
+  Library.Numerics.Interval.Elementary.erfcI_master,
+  Library.Numerics.Interval.Elementary.tanI_master,
+  Library.Numerics.Interval.Elementary.pownI_master,
+  Library.Numerics.Interval.Elementary.powI_master,
+  Library.Numerics.Interval.Elementary.atan2I_master,
+  Library.Numerics.Interval.Elementary.hypotI_master,
+  Library.Numerics.Interval.Elementary.hypotCore_master,
+  Library.Numerics.Interval.Elementary.outward3_master,
+  Library.Numerics.Interval.Elementary.increasing4_master,
   Library.Numerics.Limiters.Minmod.minmod_master,
   Library.Numerics.LinearAlgebra.Binary32.scale32_master,
   Library.Numerics.LinearAlgebra.Binary32.axpyArray32_master,
@@ -259,6 +323,13 @@ master_registry [
   Library.Numerics.MultiPrecision.sub_master,
   Library.Numerics.MultiPrecision.mul_master,
   Library.Numerics.MultiPrecision.divide_master,
+  Library.Numerics.Polynomial.horner_master,
+  Library.Numerics.Polynomial.hornerDeriv_master,
+  Library.Numerics.Polynomial.hornerI_master,
+  Library.Numerics.Polynomial.hornerDerivI_master,
+  Library.Numerics.Polynomial.centered_master,
+  Library.Numerics.Polynomial.clenshaw_master,
+  Library.Numerics.Polynomial.compHorner_master,
   Library.Numerics.Reductions.Float64.total_master,
   Library.Numerics.Reductions.Float64.select_master,
   Library.Numerics.Reductions.Float64.largest_master,
@@ -285,6 +356,16 @@ master_registry [
   Library.Random.Xorshift.jump_master,
   Library.Regex.matchWith_master,
   Library.Sorting.Find.select_master,
+  Library.Sorting.FloatKeys.key_master,
+  Library.Sorting.FloatKeys.unkey_master,
+  Library.Sorting.FloatKeys.keyOfFloat_master,
+  Library.Sorting.FloatKeys.sortF64_master,
+  Library.Sorting.FloatKeys.selectF64_master,
+  Library.Sorting.FloatKeys.lowerBoundF64_master,
+  Library.Sorting.FloatKeys.argsortF64_master,
+  Library.Sorting.FloatKeys.gather_master,
+  Library.Sorting.FloatKeys.mergeRuns_master,
+  Library.Sorting.FloatKeys.mergeF64_master,
   Library.Sorting.Heapsort.heapsort_master,
   Library.Sorting.Insertion.sortInsert_master,
   Library.Sorting.MergeSort.mergeSort_master,

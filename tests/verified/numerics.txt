@@ -21,6 +21,12 @@ bessel:Library.Numerics.Float64.Bessel.BesselBytes:Library/Numerics/Float64/Bess
 tgamma:Library.Numerics.Float64.Tgamma.TgammaBytes:Library/Numerics/Float64/Tgamma/TgammaFile.lean
 lgamma:Library.Numerics.Float64.Lgamma.LgammaBytes:Library/Numerics/Float64/Lgamma/LgammaFile.lean
 erfc:Library.Numerics.Float64.Erfc.ErfcBytes:Library/Numerics/Float64/Erfc/ErfcFile.lean
+rounding:Library.Numerics.Float64.Rounding.Master:Library/Numerics/Float64/Rounding/File.lean
+remainder:Library.Numerics.Float64.Remainder.Master:Library/Numerics/Float64/Remainder/File.lean
+hypot:Library.Numerics.Float64.Hypot.Master:Library/Numerics/Float64/Hypot/File.lean
+cbrt:Library.Numerics.Float64.Cbrt.Master:Library/Numerics/Float64/Cbrt/File.lean
+sincos:Library.Numerics.Float64.SinCos.Master:Library/Numerics/Float64/SinCos/File.lean
+logsumexp:Library.Numerics.Float64.LogSumExp.Master:Library/Numerics/Float64/LogSumExp/File.lean
 sha512:Library.Hashing.Sha512.Bytes:Library/Hashing/Sha512/File.lean
 sha256:Library.Hashing.Sha256.Bytes:Library/Hashing/Sha256/File.lean
 hmac_sha256:Library.Hashing.Hmac.Bytes:Library/Hashing/Hmac/File256.lean
@@ -117,6 +123,7 @@ quicksort:Library.Sorting.Quicksort.Compiled:Library/Sorting/Quicksort/File.lean
 shellsort:Library.Sorting.Shellsort.Compiled:Library/Sorting/Shellsort/File.lean
 radixSort:Library.Sorting.RadixSort.Compiled:Library/Sorting/RadixSort/File.lean
 find:Library.Sorting.Find.Compiled:Library/Sorting/Find/File.lean
+floatKeys:Library.Sorting.FloatKeys.Compiled:Library/Sorting/FloatKeys/File.lean
 sampling:Library.Random.Sampling.Compiled:Library/Random/Sampling/File.lean
 topoSort:Library.Graphs.TopologicalSort.Compiled:Library/Graphs/TopologicalSort/File.lean
 unionFind:Library.Graphs.UnionFind.Compiled:Library/Graphs/UnionFind/File.lean
@@ -142,11 +149,14 @@ liblists:Library.Lists.Word.Compiled:Library/Lists/Word/File.lean
 libwordreductions:Library.Numerics.Reductions.Word.Compiled:Library/Numerics/Reductions/Word/File.lean
 libcic:Library.Numerics.Filters.Cic.Compiled:Library/Numerics/Filters/Cic/File.lean
 libfloatreductions:Library.Numerics.Reductions.Float64.Compiled:Library/Numerics/Reductions/Float64/File.lean
+errorfree:Library.Numerics.ErrorFree.Compiled:Library/Numerics/ErrorFree/File.lean
 liblinalg64:Library.Numerics.LinearAlgebra.Float64.Compiled:Library/Numerics/LinearAlgebra/Float64/File.lean
 liblinalg32:Library.Numerics.LinearAlgebra.Binary32.Compiled:Library/Numerics/LinearAlgebra/Binary32/File.lean
 libceilsqrt:Library.Numerics.Arithmetic.CeilSqrt.Compiled:Library/Numerics/Arithmetic/CeilSqrt/File.lean
 libbounds:Library.Numerics.Bounds.Compiled:Library/Numerics/Bounds/File.lean
 libinterval:Library.Numerics.Interval.Compiled:Library/Numerics/Interval/File.lean
+libelementary:Library.Numerics.Interval.Elementary.Compiled:Library/Numerics/Interval/Elementary/File.lean
+polynomial:Library.Numerics.Polynomial.Compiled:Library/Numerics/Polynomial/File.lean
 libminmod:Library.Numerics.Limiters.Minmod.Compiled:Library/Numerics/Limiters/Minmod/File.lean
 libtrees:Library.Trees.WordTree.Compiled:Library/Trees/WordTree/File.lean
 treeSearch:Library.Trees.Search.Compiled:Library/Trees/Search/File.lean

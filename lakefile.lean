@@ -263,6 +263,10 @@ lean_exe «verified-cases-attitude» where
   srcDir := "tests"
   root := `TestSupport.Attitude.CasesMain
 
+lean_exe «verified-cases-elementary» where
+  srcDir := "tests"
+  root := `TestSupport.Elementary.CasesMain
+
 lean_exe «verified-cases-qmethod» where
   srcDir := "tests"
   root := `TestSupport.Attitude.QCasesMain
@@ -278,6 +282,10 @@ lean_exe «verified-cases-chisquare» where
 lean_exe «verified-cases-gate» where
   srcDir := "tests"
   root := `TestSupport.Gate.GateCasesMain
+
+lean_exe «verified-cases-float64» where
+  srcDir := "tests"
+  root := `TestSupport.Numerics.Float64CasesMain
 
 lean_exe «verified-cases-assignment» where
   srcDir := "tests"
@@ -327,9 +335,17 @@ lean_exe «verified-cases-bignum3» where
   srcDir := "tests"
   root := `TestSupport.Bignum.ThirdCasesMain
 
+lean_exe «verified-cases-polynomial» where
+  srcDir := "tests"
+  root := `TestSupport.Polynomial.CasesMain
+
 lean_exe «verified-cases-bignum-calc» where
   srcDir := "tests"
   root := `TestSupport.BignumCalc.CasesMain
+
+lean_exe «verified-cases-errorfree» where
+  srcDir := "tests"
+  root := `TestSupport.ErrorFree.CasesMain
 
 -- The native comparison of the order book's program with its specification
 -- (tests/orderbook/run.sh); not a default target.

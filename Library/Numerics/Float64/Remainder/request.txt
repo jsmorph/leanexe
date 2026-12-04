@@ -1,0 +1,19 @@
+Add the binary64 remainders of the C library as a family of the numerical library: fmod, the IEEE
+remainder, and remquo, whose results are exact.  fmod(x, y) = x - trunc(x / y) y exactly, and the
+IEEE remainder is x - n y exactly with n the integer nearest x / y, ties to even; remquo returns
+the remainder and the low bits of the quotient with its sign, as C17 states.  The special values
+are those of C17 Annex F.  Test quotients near ties and near overflow, and compare with references
+computed with Python's integers and fractions.
+
+The families follow the library's Float64 families: a specification in Lean against Mathlib, a
+program in the verified compiler's dialect, proofs, a compiled WebAssembly module with its
+theorems, file theorems, the C form through CompCert, cases run through the repository's
+mechanisms, accuracy checks, a README with the table of theorems and the references, and entries
+in the indexes.  Give every hypothesis the weakest form that is proved.  Register cases for every
+special value of C17 Annex F, signed zeros, subnormals, and the largest finite values, and add a
+check under uv run that compares the compiled module's results with exact references computed in
+Python, with mpmath at 50 digits or more for composite functions.
+
+References: IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, DOI
+10.1109/IEEESTD.2019.8766229, clause 5.3; ISO/IEC 9899:2018, Programming languages - C, 7.12 and
+Annex F, draft WG14 N2310.

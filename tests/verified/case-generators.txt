@@ -1,6 +1,7 @@
 arraytrees:verified-cases-arraytrees
 buffertrees:verified-cases-buffertrees
 attitude:verified-cases-attitude
+libelementary:verified-cases-elementary
 qmethod:verified-cases-qmethod
 screening:verified-cases-screening
 chisquare:verified-cases-chisquare
@@ -19,3 +20,11 @@ bignum:verified-cases-bignum
 bignum2:verified-cases-bignum2
 bignum3:verified-cases-bignum3
 bignumCalc:verified-cases-bignum-calc
+polynomial:verified-cases-polynomial
+errorfree:verified-cases-errorfree
+rounding:verified-cases-float64
+remainder:verified-cases-float64
+hypot:verified-cases-float64
+cbrt:verified-cases-float64
+sincos:verified-cases-float64
+logsumexp:verified-cases-float64
