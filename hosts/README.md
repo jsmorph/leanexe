@@ -2,7 +2,8 @@
 
 `make build/tools/leanexe-wasmtime-host` downloads the C API of Wasmtime 44.0.0, pinned by its
 SHA-256, and builds the host from [its C source](wasmtime-host.c).  The host calls exports, handles
-persistent sessions and allocation counters, and runs WASI commands.  [The host
+persistent sessions and allocation counters, runs WASI commands, and writes precompiled modules,
+which it then loads without compiling them again.  [The host
 manual](../docs/verified-manual.md#the-wasmtime-host) defines its argument and result formats.  [The
 WASI manual](../docs/wasi.md#wasmtime-host) defines stream and exit behavior.
 `make build/tools/leanexe-webgpu-host` downloads wgpu-native 29.0.1.1 and builds [the kernel

@@ -22,6 +22,7 @@ import struct
 import subprocess
 import sys
 from fractions import Fraction
+from pathlib import Path
 
 U = Fraction(1, 2**53)
 ETA = Fraction(1, 2**1075)
@@ -46,10 +47,11 @@ def finite(x: float) -> bool:
 
 class Session:
     """Calls of the module's exports, collected and run with the host's `call` mode, four at a
-    time."""
+    time, on the module that the host compiles once to MODULE with the suffix .cwasm."""
 
     def __init__(self, host: str, module: str):
-        self.host, self.module = host, module
+        self.host, self.module = host, str(Path(module).with_suffix(".cwasm"))
+        subprocess.run([host, "compile", module, self.module], check=True)
         self.calls: list[list[str]] = []
 
     def call(self, name: str, coeffs: list[float], scalars: list[tuple[str, int]], kind: str):

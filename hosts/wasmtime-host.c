@@ -1,4 +1,4 @@
-/* For clock_gettime and CLOCK_MONOTONIC under -std=c11. */
+/* For clock_gettime, CLOCK_MONOTONIC, and getpid under -std=c11. */
 #define _POSIX_C_SOURCE 199309L
 
 #include <inttypes.h>
@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #include <wasm.h>
 #include <wasmtime.h>
@@ -386,24 +387,33 @@ static wasmtime_error_t *define_random_file(wasmtime_linker_t *linker) {
   return error;
 }
 
-static void init_runtime(Runtime *runtime, const char *wasm_path) {
-  memset(runtime, 0, sizeof(*runtime));
-  size_t wasm_len = 0;
-  uint8_t *wasm_bytes = read_file(wasm_path, &wasm_len);
-
+/* The engine of every mode.  Wasmtime loads a precompiled module only into an engine of the
+   configuration that compiled it. */
+static wasm_engine_t *new_engine(void) {
   wasm_config_t *config = wasm_config_new();
   if (config == NULL) {
     die("failed to create Wasmtime configuration");
   }
   wasmtime_config_strategy_set(config, WASMTIME_STRATEGY_CRANELIFT);
   wasmtime_config_cranelift_nan_canonicalization_set(config, true);
-  runtime->engine = wasm_engine_new_with_config(config);
-  if (runtime->engine == NULL) {
+  wasm_engine_t *engine = wasm_engine_new_with_config(config);
+  if (engine == NULL) {
     die("failed to create Wasmtime engine");
   }
+  return engine;
+}
 
+static void init_runtime(Runtime *runtime, const char *wasm_path) {
+  memset(runtime, 0, sizeof(*runtime));
+  size_t wasm_len = 0;
+  uint8_t *wasm_bytes = read_file(wasm_path, &wasm_len);
+  runtime->engine = new_engine();
+
+  /* A file without WebAssembly's magic number is a module that `compile` wrote. */
   wasmtime_error_t *error =
-      wasmtime_module_new(runtime->engine, wasm_bytes, wasm_len, &runtime->module);
+      wasm_len >= 4 && memcmp(wasm_bytes, "\0asm", 4) == 0
+          ? wasmtime_module_new(runtime->engine, wasm_bytes, wasm_len, &runtime->module)
+          : wasmtime_module_deserialize(runtime->engine, wasm_bytes, wasm_len, &runtime->module);
   free(wasm_bytes);
   check_outcome(error, NULL, 1);
 
@@ -1524,6 +1534,39 @@ static void print_memory_range(Runtime *runtime, uint64_t ptr, uint64_t len) {
   fprintf(control_output, "\n");
 }
 
+/* `compile MODULE.wasm OUT` writes the compiled module in Wasmtime's precompiled form, which every
+   mode then loads without compiling.  It writes a temporary file and renames it, so that a reader
+   never sees part of a file. */
+static void command_compile(Runtime *runtime, const char *wasm_path, const char *out_path) {
+  size_t wasm_len = 0;
+  uint8_t *wasm_bytes = read_file(wasm_path, &wasm_len);
+  runtime->engine = new_engine();
+  wasmtime_error_t *error =
+      wasmtime_module_new(runtime->engine, wasm_bytes, wasm_len, &runtime->module);
+  free(wasm_bytes);
+  check_outcome(error, NULL, 1);
+  wasm_byte_vec_t image;
+  check_outcome(wasmtime_module_serialize(runtime->module, &image), NULL, 1);
+  char tmp_path[4096];
+  if (snprintf(tmp_path, sizeof tmp_path, "%s.%ld.tmp", out_path, (long)getpid()) >=
+      (int)sizeof tmp_path) {
+    die("output path is too long");
+  }
+  FILE *file = fopen(tmp_path, "wb");
+  if (file == NULL) {
+    perror(tmp_path);
+    finish_host(1);
+  }
+  bool written = fwrite(image.data, 1, image.size, file) == image.size;
+  written = fclose(file) == 0 && written;
+  wasm_byte_vec_delete(&image);
+  if (!written || rename(tmp_path, out_path) != 0) {
+    perror(out_path);
+    remove(tmp_path);
+    finish_host(1);
+  }
+}
+
 static void command_script(Runtime *runtime, int argc, char **argv, bool session) {
   if (argc != 0) {
     die("usage: script|session <module.wasm>");
@@ -1792,7 +1835,9 @@ static _Noreturn void usage(void) {
           "       wasmtime-host bench <module.wasm> SECONDS MAX <function> <result> [arguments]\n"
           "       wasmtime-host [options] script|session <module.wasm> < commands\n"
           "       wasmtime-host release-reuse|free-alias|temp-byte-call|temp-array-call|"
-          "noarg-temp-reuse|allocator-grows <module.wasm> [arguments]\n");
+          "noarg-temp-reuse|allocator-grows <module.wasm> [arguments]\n"
+          "       wasmtime-host compile <module.wasm> <precompiled>\n"
+          "A precompiled module that compile wrote can take the place of <module.wasm>.\n");
   finish_host(1);
 }
 
@@ -1927,6 +1972,11 @@ int main(int argc, char **argv) {
     if (options.control_records) {
       fprintf(control_output, "return\n");
     }
+  } else if (strcmp(argv[1], "compile") == 0) {
+    if (argc != 4) {
+      usage();
+    }
+    command_compile(&runtime, argv[2], argv[3]);
   } else if (strcmp(argv[1], "call") == 0) {
     if (argc < 5) {
       usage();
