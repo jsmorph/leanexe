@@ -7,8 +7,9 @@ public import Interpreter.Wasm.Syntax
 
 /-!
 The modules that the translator to C accepts.  `InSubset m` holds when `m` has the shape of the
-modules that `compileWith` produces and every function body uses only the 73 instruction forms
-of the design's table, with blocks, loops, and conditionals that take no parameters and declare
+modules that `compileWith` produces, which may also declare the empty tables of `tableOk` and
+export them, and every function body uses only the 76 instruction forms of the design's table and
+`load32` and `store32`, with blocks, loops, and conditionals that take no parameters and declare
 at most one numeric result.  The check is syntactic.  The translator's static analysis of the
 operand stack, which also checks local, global, and function indices, comes after it.
 
@@ -41,7 +42,8 @@ mutual
     | .ltSI64 | .leSI64 | .eqzI64 => true
     | .const _ | .eq | .eqz | .and | .wrapI64 | .extendUI32 => true
     | .localGet _ | .localSet _ | .localTee _ | .globalGet _ | .globalSet _ => true
-    | .load64 _ | .store64 _ | .load8U _ | .store8 _ | .memorySize | .memoryGrow => true
+    | .load64 _ | .store64 _ | .load32 _ | .store32 _ | .load8U _ | .store8 _ | .memorySize
+    | .memoryGrow => true
     | .br _ | .br_if _ | .call _ | .ret | .unreachable => true
     | .f64Const _ | .f64Add | .f64Sub | .f64Mul | .f64Div | .f64Eq | .f64Lt | .f64Le | .f64Sqrt
     | .f64Abs | .f64ConvertI64U | .f64ReinterpretI64 | .i64ReinterpretF64
@@ -90,20 +92,27 @@ def memoryViolation : Option MemDecl → Option String
         some "a data segment is passive, not literal, or outside the initial pages"
       else none
 
+/-- An empty table of function references with 32-bit indices, which no instruction of the subset
+reads.  A WASI module exports one as `__indirect_function_table`. -/
+def tableOk (t : TableDecl) : Bool :=
+  t.min == 0 && t.elemType == .funcref && !t.is64
+
 def shapeViolation (m : Module) (isForeign : ImportDecl → Bool := fun _ => false) :
     Option String :=
   if !(m.imports.all isForeign) then some "the module imports a function that is not a C function"
   else if !m.extraMemories.isEmpty then some "the module has additional memories"
   else if m.dataWithoutMemory then some "the module has data without memory"
   else if m.startFunc.isSome then some "the module has a start function"
-  else if !m.tables.isEmpty then some "the module has tables"
+  else if !(m.tables.all tableOk) then
+    some "the module has a table that is not an empty funcref table"
   else if !m.elements.isEmpty then some "the module has element segments"
   else if !m.tags.isEmpty then some "the module has exception tags"
   else if !(m.importedGlobals.isEmpty && m.importedTables.isEmpty &&
       m.importedMemories.isEmpty && m.importedTags.isEmpty) then
     some "the module imports globals, tables, memories, or tags"
-  else if !(m.tableExports.isEmpty && m.tagExports.isEmpty) then
-    some "the module exports tables or tags"
+  else if !m.tagExports.isEmpty then some "the module exports tags"
+  else if !(m.tableExports.all (·.2 < m.tables.length)) then
+    some "an export names a table that does not exist"
   else if !(m.globals.all globalOk) then some "a global is not a constant i64"
   else if !(m.exports.all (·.funcIdx < m.imports.length + m.funcs.length)) then
     some "an export names a function that does not exist"

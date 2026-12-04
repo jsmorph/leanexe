@@ -7,13 +7,13 @@ public import LeanExe.ProofKit.Memory
 
 /-!
 Bytes in the two memories.  `nbyte x j` is byte `j` of the number `x`, little-endian.  On Talos's
-side, `Mem.write64` writes the bytes `nbyte x.toNat j` of the word `x`, and eight bytes read with
-`Mem.read64` are the word whose bytes they are (`read64_of_nbytes`, `read64_eq_word`).  On the
-side of the Lean copy of CompCert, `encode_val` writes the same bytes, `decode_val` reads them
-back, and the casts between `unsigned char` and the integer types keep the low byte.  The copy's
-`setN` and `getN` read and write runs of bytes, and `SameExcept b m m'` says that `m'` differs
-from `m` at most in the contents of block `b`, so that loads from other blocks and every
-permission stay the same.
+side, `Mem.write64` and `Mem.write32` write the bytes `nbyte x.toNat j` of the word `x`, and
+eight bytes read with `Mem.read64` are the word whose bytes they are (`read64_of_nbytes`,
+`read64_eq_word`).  On the side of the Lean copy of CompCert, `encode_val` writes the same bytes,
+`decode_val` reads them back, and the casts between `unsigned char` and the integer types keep the
+low byte.  The copy's `setN` and `getN` read and write runs of bytes, and `SameExcept b m m'` says
+that `m'` differs from `m` at most in the contents of block `b`, so that loads from other blocks
+and every permission stay the same.
 -/
 
 namespace LeanExe.Native
@@ -108,6 +108,33 @@ theorem read64_of_nbytes (wm : Wasm.Mem) (a : UInt32) (x : UInt64)
     (h : ∀ j < 8, wm.bytes (a.toNat + j) = nbyte x.toNat j) : wm.read64 a = x := by
   rw [LeanExe.ProofKit.Memory.read64_congr a (m2 := wm.write64 a x) fun j hj => by
     rw [h j hj, write64_bytes_at _ _ _ j hj], LeanExe.ProofKit.Memory.read64_write64]
+
+/-- The bytes that `Mem.write32` writes. -/
+theorem write32_byte (x : UInt32) (j : Nat) (hj : j < 4) :
+    ((x >>> UInt32.ofNat (8 * j)) &&& 0xFF).toUInt8 = nbyte x.toNat j := by
+  apply UInt8.toNat_inj.mp
+  rw [nbyte_toNat, UInt32.toNat_toUInt8, UInt32.toNat_and, UInt32.toNat_shiftRight]
+  have h8 : (UInt32.ofNat (8 * j)).toNat % 32 = 8 * j := by
+    rw [UInt32.toNat_ofNat_of_lt' (by rw [show UInt32.size = 4294967296 from rfl]; omega)]
+    omega
+  rw [h8, Nat.shiftRight_eq_div_pow, show (2 : Nat) ^ (8 * j) = 256 ^ j by rw [Nat.pow_mul]]
+  rw [show (0xFF : UInt32).toNat = 2 ^ 8 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+  simp
+
+theorem write32_bytes_at (wm : Wasm.Mem) (a x : UInt32) (j : Nat) (hj : j < 4) :
+    (wm.write32 a x).bytes (a.toNat + j) = nbyte x.toNat j := by
+  rw [← write32_byte x j hj]
+  unfold Wasm.Mem.write32
+  dsimp only
+  rcases j with _ | _ | _ | _ | j
+  · simp [UInt32.shiftRight_zero]
+  all_goals first | omega | simp
+
+theorem write32_bytes_outside (wm : Wasm.Mem) (a x : UInt32) {i : Nat}
+    (h : i < a.toNat ∨ a.toNat + 4 ≤ i) : (wm.write32 a x).bytes i = wm.bytes i := by
+  unfold Wasm.Mem.write32
+  dsimp only
+  split_ifs <;> first | rfl | omega
 
 theorem uint8_toUInt64 (b : UInt8) : b.toUInt64 = UInt64.ofNat b.toNat := by
   apply UInt64.toNat_inj.mp

@@ -8,12 +8,15 @@ public import LeanExe.Native.Proof.Control
 /-!
 The simulation of the memory instructions.  `MemRel` is preserved by a change of memory that keeps
 the blocks of the globals, `lx_status`, and `lx_pages` (`SameExcept`), and the stores that
-`store64`, `store8`, and `memory.grow` perform keep it for Talos's new memory.  `load64` and
+`store64`, `store32`, `store8`, and `memory.grow` perform keep it for Talos's new memory.  `load64` and
 `store64` compute the address in the slot of their address with `addrStmt`, trap with
 `boundsCheck 8` when the eight bytes do not lie below `lx_pages × 65536`, and then access one word
 of `lx_mem` when the address is a multiple of 8 and eight bytes otherwise; `lbval` is the value that
-`loadBytes` combines, which is `Mem.read64`.  `load8U` and `store8` trap with `boundsCheck 1` and
-access one byte.  Each `sim_` lemma states `InstrSim` for one instruction.
+`loadBytes` combines, which is `Mem.read64`.  `load32` and `store32` trap with `boundsCheck 4` and
+access four bytes at every address: `load32` converts the `lbval` of four bytes to
+`unsigned int`, which is `Mem.read32`, and `store32` copies its value to the `i64` slot above its
+address and stores its four bytes.  `load8U` and `store8` trap with `boundsCheck 1` and access one
+byte.  Each `sim_` lemma states `InstrSim` for one instruction.
 -/
 
 namespace LeanExe.Native
@@ -350,6 +353,56 @@ def lbval (wm : Wasm.Mem) (q : Nat) : Nat → UInt64
 
 theorem lbval_read64 (wm : Wasm.Mem) (a : UInt32) : lbval wm a.toNat 7 = wm.read64 a := rfl
 
+private theorem or_add_shift {x y k : Nat} (hx : x < 2 ^ k) :
+    x ||| y * 2 ^ k = x + y * 2 ^ k := by
+  rw [Nat.or_comm, Nat.mul_comm, ← Nat.two_pow_add_eq_or_of_lt hx, Nat.add_comm]
+
+private theorem toNat_shl32 (x j : UInt32) (n : Nat) (hj : j.toNat = n) (hn : n < 32)
+    (hx : x.toNat * 2 ^ n < 4294967296) : (x <<< j).toNat = x.toNat * 2 ^ n := by
+  rw [UInt32.toNat_shiftLeft, hj, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hn]
+  exact Nat.mod_eq_of_lt hx
+
+private theorem toNat_shl64 (x j : UInt64) (n : Nat) (hj : j.toNat = n) (hn : n < 64)
+    (hx : x.toNat * 2 ^ n < 18446744073709551616) : (x <<< j).toNat = x.toNat * 2 ^ n := by
+  rw [UInt64.toNat_shiftLeft, hj, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hn]
+  exact Nat.mod_eq_of_lt hx
+
+/-- Four bytes combined as `loadBytes` combines them and converted to `unsigned int` are
+`Mem.read32`. -/
+theorem lbval_read32 (wm : Wasm.Mem) (a : UInt32) :
+    UInt32.ofNat ((lbval wm a.toNat 3).toNat % 2 ^ 32) = wm.read32 a := by
+  have e : lbval wm a.toNat 3 = (wm.bytes a.toNat).toUInt64 |||
+      ((wm.bytes (a.toNat + 1)).toUInt64 <<< UInt64.ofNat 8) |||
+      ((wm.bytes (a.toNat + 2)).toUInt64 <<< UInt64.ofNat 16) |||
+      ((wm.bytes (a.toNat + 3)).toUInt64 <<< UInt64.ofNat 24) := rfl
+  apply UInt32.toNat_inj.mp
+  rw [e]
+  simp only [Wasm.Mem.read32]
+  generalize wm.bytes a.toNat = b0
+  generalize wm.bytes (a.toNat + 1) = b1
+  generalize wm.bytes (a.toNat + 2) = b2
+  generalize wm.bytes (a.toNat + 3) = b3
+  have h0 := b0.toNat_lt
+  have h1 := b1.toNat_lt
+  have h2 := b2.toNat_lt
+  have h3 := b3.toNat_lt
+  simp only [Nat.reducePow] at h0 h1 h2 h3
+  rw [UInt32.toNat_ofNat', UInt64.toNat_or, UInt64.toNat_or, UInt64.toNat_or,
+    toNat_shl64 _ (UInt64.ofNat 8) 8 rfl (by decide) (by rw [UInt8.toNat_toUInt64]; omega),
+    toNat_shl64 _ (UInt64.ofNat 16) 16 rfl (by decide) (by rw [UInt8.toNat_toUInt64]; omega),
+    toNat_shl64 _ (UInt64.ofNat 24) 24 rfl (by decide) (by rw [UInt8.toNat_toUInt64]; omega),
+    UInt8.toNat_toUInt64, UInt8.toNat_toUInt64, UInt8.toNat_toUInt64, UInt8.toNat_toUInt64,
+    UInt32.toNat_or, UInt32.toNat_or, UInt32.toNat_or,
+    toNat_shl32 _ 8 8 rfl (by decide) (by rw [UInt8.toNat_toUInt32]; omega),
+    toNat_shl32 _ 16 16 rfl (by decide) (by rw [UInt8.toNat_toUInt32]; omega),
+    toNat_shl32 _ 24 24 rfl (by decide) (by rw [UInt8.toNat_toUInt32]; omega),
+    UInt8.toNat_toUInt32, UInt8.toNat_toUInt32, UInt8.toNat_toUInt32, UInt8.toNat_toUInt32,
+    or_add_shift (x := b0.toNat) (y := b1.toNat) (k := 8) (by omega),
+    or_add_shift (x := b0.toNat + b1.toNat * 2 ^ 8) (y := b2.toNat) (k := 16) (by omega),
+    or_add_shift (x := b0.toNat + b1.toNat * 2 ^ 8 + b2.toNat * 2 ^ 16) (y := b3.toNat) (k := 24)
+      (by omega)]
+  omega
+
 theorem typeof_loadBytes (cap : Nat) (t : ident) (k : Nat) : typeof (loadBytes cap t k) = tulong := by
   cases k <;> rfl
 
@@ -490,7 +543,7 @@ theorem exec_store8 (hE : EnvOk E) {le : temp_env} (cap : Nat) {t vid : ident}
 
 theorem exec_storeBytes (hE : EnvOk E) {le : temp_env} (cap : Nat) {t vid : ident}
     {q x : UInt64} (ht : le[t]? = some (.Vlong q)) (hv : le[vid]? = some (.Vlong x)) :
-    ∀ n k (m : mem), k + n < 8 → q.toNat + 8 ≤ 65536 * E.cap →
+    ∀ n k (m : mem), k + n < 8 → q.toNat + k + n < 65536 * E.cap →
       (∀ i : Nat, i < 65536 * E.cap → Mem.perm m E.mem i .Cur .Writable) →
       ∃ m', exec_stmt A X E.ge empty_env le m (storeBytes cap t (.Etempvar vid tulong) k n) E0
           le m' .Out_normal ∧ Mem.SameExcept E.mem m m' ∧
@@ -508,7 +561,7 @@ theorem exec_storeBytes (hE : EnvOk E) {le : temp_env} (cap : Nat) {t vid : iden
   | succ n ih =>
       intro k m hk hin hp
       obtain ⟨m1, hx1, hs1, hc1⟩ := exec_byteStore (X := X) hE cap ht hv k (by omega) (by omega) hp
-      obtain ⟨m2, hx2, hs2, hc2⟩ := ih (k + 1) m1 (by omega) hin
+      obtain ⟨m2, hx2, hs2, hc2⟩ := ih (k + 1) m1 (by omega) (by omega)
         (fun i hi => by rw [hs1.perm_eq]; exact hp i hi)
       refine ⟨m2, .exec_Sseq_1 _ _ _ _ _ _ _ _ _ _ _ _ hx1 hx2, hs1.trans hs2, fun i => ?_⟩
       rw [hc2 i, hc1 i]
@@ -529,6 +582,25 @@ theorem MemRel.store_bytes {A : Archi} {E : Env} {wm : Wasm.Mem} {caps : List Na
   · obtain ⟨j, rfl⟩ : ∃ j, i = a.toNat + j := ⟨i - a.toNat, by omega⟩
     rw [write64_bytes_at _ _ _ j (by omega), hq, Nat.add_sub_cancel_left]
   · rw [LeanExe.ProofKit.Memory.write64_bytes_outside _ _ _ (by omega)]
+    exact h.bytes i hi
+
+theorem MemRel.store_bytes32 {A : Archi} {E : Env} {wm : Wasm.Mem} {caps : List Nat}
+    {m m' : mem} (hE : EnvOk E) (h : MemRel A E wm caps m) (hs : Mem.SameExcept E.mem m m')
+    {q : UInt64} {x : UInt32}
+    (hc : ∀ i : Nat, ZMap.get (i : _root_.Int) (Mem.contents_of m' E.mem) =
+      if q.toNat + 0 ≤ i ∧ i ≤ q.toNat + 0 + 3 then
+        .Byte (nbyte (UInt64.ofNat x.toNat).toNat (i - q.toNat))
+      else ZMap.get (i : _root_.Int) (Mem.contents_of m E.mem))
+    (a : UInt32) (hq : q.toNat = a.toNat) : MemRel A E (wm.write32 a x) caps m' := by
+  have hx : (UInt64.ofNat x.toNat).toNat = x.toNat := by
+    have := x.toNat_lt
+    exact UInt64.toNat_ofNat_of_lt' (by rw [show UInt64.size = 2 ^ 64 from rfl]; omega)
+  refine h.of_contents hE hs rfl fun i hi => ?_
+  rw [hc i, hx]
+  split_ifs with hin
+  · obtain ⟨j, rfl⟩ : ∃ j, i = a.toNat + j := ⟨i - a.toNat, by omega⟩
+    rw [write32_bytes_at _ _ _ j (by omega), hq, Nat.add_sub_cancel_left]
+  · rw [write32_bytes_outside _ _ _ (by omega)]
     exact h.bytes i hi
 
 theorem trapCode_oob : trapCode "out of bounds memory access" = trapOutOfBounds := by decide
@@ -949,6 +1021,166 @@ theorem sim_store8 (hE : EnvOk E) (F : Nat) (off : UInt32) :
                 status := hinv.status.sameExcept hs' (Ne.symm hE.mem_status)
                 brk := brk_insert_slot _ _ _ hinv.brk
                 lim := lim_insert_slot _ _ _ hinv.lim }
+
+theorem sim_load32 (hE : EnvOk E) (F : Nat) (off : UInt32) :
+    InstrSim A X E mod c F (.load32 off) := by
+  intro L σ n s σ' n' h hbase α st sl le m env hinv
+  rcases σ with _ | ⟨a0, σr⟩ <;> simp [trInstr, pops, Option.bind_eq_some_iff] at h
+  obtain ⟨_, ⟨_, rfl⟩, rfl, rfl, rfl, rfl⟩ := h
+  have hb : curBase L ≤ σr.length := by simp at hbase; omega
+  cases F with
+  | zero => simp only [execOne.eq_def, Outcome]
+  | succ f' =>
+      obtain ⟨a, vr, hvs, ha, hrest⟩ := pop1_i32 hinv.stack
+      simp only [execOne.eq_def, hvs]
+      have hmr := hinv.store.2
+      have hcapE := hE.cap
+      have hpg := hmr.le_cap
+      have h32a := a.toNat_lt
+      have h32o := off.toNat_lt
+      have hq : (UInt64.ofNat (a.toNat + off.toNat)).toNat = a.toNat + off.toNat :=
+        toNat_ofNat64 (by omega)
+      have hx1 := exec_addr (A := A) (X := X) (E := E) (m := m) ha (slotId σr.length .i64) off
+      have ht1 : (le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat))))[
+          slotId σr.length .i64]? = some (.Vlong (UInt64.ofNat (a.toNat + off.toNat))) :=
+        te_insert_same _ _ _
+      obtain ⟨vb, hvb, hbb⟩ := eval_bounds (A := A) hE hmr 4 (by omega) ht1 (by rw [hq]; omega)
+        (lim_insert_slot _ _ _ hinv.lim)
+      by_cases hob : a.toNat + off.toNat + 4 > st.mem.pages * 65536
+      · rw [ite_eq_left hob]
+        obtain ⟨m', hxt, hg, hs⟩ := trap_exec (A := A) (X := X)
+          (le := le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat))))
+          hE hinv.store hinv.status trapOutOfBounds c.result
+        refine ⟨E0 ++ E0,
+          le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat))), m', ?_,
+          hg, by rw [trapCode_oob]; exact hs, by rw [trapCode_oob]; decide⟩
+        refine .exec_Sseq_1 _ _ _ _ _ _ _ _ _ _ _ _ hx1
+          (.exec_Sseq_2 _ _ _ _ _ _ _ _ _ ?_ (trapOut_ne_normal _))
+        refine .exec_Sifthenelse _ _ _ _ _ _ _ true _ _ _ _ hvb ?_ hxt
+        show bool_val A vb tint m = some true
+        rw [hbb, hq]; simp; omega
+      · rw [ite_eq_right hob]
+        obtain ⟨hfit, hin⟩ := addr_fits hE hmr hob
+        have hval : exec_stmt A X E.ge empty_env
+            (le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat)))) m
+            (.Sset (slotId σr.length .i32)
+              (.Ecast (loadBytes c.cap (slotId σr.length .i64) 3) tuint)) E0
+            ((le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat)))).insert
+              (slotId σr.length .i32) (.Vint (st.mem.read32 (a + off)))) m
+            .Out_normal := by
+          have e := eval_loadBytes (A := A) hE hmr c.cap ht1 3 (by omega) (by rw [hq]; omega)
+          rw [hq] at e
+          have hc := cast_long_uint A m (lbval st.mem (a + off).toNat 3)
+          rw [lbval_read32, hfit] at hc
+          exact .exec_Sset _ _ _ _ _ _ (.eval_Ecast _ _ _ _ e (by rw [typeof_loadBytes]; exact hc))
+        have hbo : exec_stmt A X E.ge empty_env
+            (le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat)))) m
+            (boundsCheck 4 c.result (slotId σr.length .i64)) E0
+            (le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat)))) m
+            .Out_normal := by
+          refine .exec_Sifthenelse _ _ _ _ _ _ _ false _ _ _ _ hvb ?_ (.exec_Sskip _ _ _)
+          show bool_val A vb tint m = some false
+          rw [hbb, hq]; simp; omega
+        have hfr : Frame σr.length le
+            ((le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat)))).insert
+              (slotId σr.length .i32) (.Vint (st.mem.read32 (a + off)))) :=
+          (Frame.insert_slot _ _ _ _ (Nat.le_refl _)).trans
+            (Frame.insert_slot _ _ _ _ (Nat.le_refl _))
+        refine ⟨.i32 :: σr, rfl, by simp; omega, E0 ++ (E0 ++ E0),
+          (le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat)))).insert
+            (slotId σr.length .i32) (.Vint (st.mem.read32 (a + off))), m,
+          .exec_Sseq_1 _ _ _ _ _ _ _ _ _ _ _ _ hx1 (.exec_Sseq_1 _ _ _ _ _ _ _ _ _ _ _ _ hbo hval),
+          ?_, hfr.mono hb⟩
+        exact { stack := ⟨rfl, te_insert_same _ _ _, hrest.frame hfr⟩
+                locals := (hinv.locals.insert_other _ (fun i => slotId_ne_localId _ _ i)).insert_other _
+                  (fun i => slotId_ne_localId _ _ i)
+                store := hinv.store
+                status := hinv.status
+                brk := brk_insert_slot _ _ _ (brk_insert_slot _ _ _ hinv.brk)
+                lim := lim_insert_slot _ _ _ (lim_insert_slot _ _ _ hinv.lim) }
+
+theorem sim_store32 (hE : EnvOk E) (F : Nat) (off : UInt32) :
+    InstrSim A X E mod c F (.store32 off) := by
+  intro L σ n s σ' n' h hbase α st sl le m env hinv
+  rcases σ with _ | ⟨a0, _ | ⟨b0, σr⟩⟩ <;> simp [trInstr, pops, Option.bind_eq_some_iff] at h
+  obtain ⟨hb, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩ := h
+  cases F with
+  | zero => simp only [execOne.eq_def, Outcome]
+  | succ f' =>
+      obtain ⟨x, a, vr, hvs, hx, ha, hrest⟩ := pop2_i32 hinv.stack
+      simp only [execOne.eq_def, hvs]
+      have hmr := hinv.store.2
+      have hcapE := hE.cap
+      have hpg := hmr.le_cap
+      have h32a := a.toNat_lt
+      have h32o := off.toNat_lt
+      have hq : (UInt64.ofNat (a.toNat + off.toNat)).toNat = a.toNat + off.toNat :=
+        toNat_ofNat64 (by omega)
+      have hx1 := exec_addr (A := A) (X := X) (E := E) (m := m) ha (slotId σr.length .i64) off
+      have ht1 : (le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat))))[
+          slotId σr.length .i64]? = some (.Vlong (UInt64.ofNat (a.toNat + off.toNat))) :=
+        te_insert_same _ _ _
+      have hx' : (le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat))))[
+          slotId (σr.length + 1) .i32]? = some (.Vint x) := by
+        rw [te_insert_ne _ (slotId_ne_of_height _ _ (by omega))]; exact hx
+      obtain ⟨vb, hvb, hbb⟩ := eval_bounds (A := A) hE hmr 4 (by omega) ht1 (by rw [hq]; omega)
+        (lim_insert_slot _ _ _ hinv.lim)
+      by_cases hob : a.toNat + off.toNat + 4 > st.mem.pages * 65536
+      · rw [ite_eq_left hob]
+        obtain ⟨m', hxt, hg, hs⟩ := trap_exec (A := A) (X := X)
+          (le := le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat))))
+          hE hinv.store hinv.status trapOutOfBounds c.result
+        refine ⟨E0 ++ E0,
+          le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat))), m', ?_,
+          hg, by rw [trapCode_oob]; exact hs, by rw [trapCode_oob]; decide⟩
+        refine .exec_Sseq_1 _ _ _ _ _ _ _ _ _ _ _ _ hx1
+          (.exec_Sseq_2 _ _ _ _ _ _ _ _ _ ?_ (trapOut_ne_normal _))
+        refine .exec_Sifthenelse _ _ _ _ _ _ _ true _ _ _ _ hvb ?_ hxt
+        show bool_val A vb tint m = some true
+        rw [hbb, hq]; simp; omega
+      · rw [ite_eq_right hob]
+        obtain ⟨hfit, hin⟩ := addr_fits hE hmr hob
+        have hbo : exec_stmt A X E.ge empty_env
+            (le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat)))) m
+            (boundsCheck 4 c.result (slotId σr.length .i64)) E0
+            (le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat)))) m
+            .Out_normal := by
+          refine .exec_Sifthenelse _ _ _ _ _ _ _ false _ _ _ _ hvb ?_ (.exec_Sskip _ _ _)
+          show bool_val A vb tint m = some false
+          rw [hbb, hq]; simp; omega
+        have hw : exec_stmt A X E.ge empty_env
+            (le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat)))) m
+            (.Sset (slotId (σr.length + 1) .i64) (.Ecast (tmp (σr.length + 1) .i32) tulong)) E0
+            ((le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat)))).insert
+              (slotId (σr.length + 1) .i64) (.Vlong (UInt64.ofNat x.toNat))) m .Out_normal :=
+          .exec_Sset _ _ _ _ _ _
+            (.eval_Ecast _ _ _ _ (.eval_Etempvar _ _ _ hx') (cast_uint_long A m x))
+        have ht2 : ((le.insert (slotId σr.length .i64)
+            (.Vlong (UInt64.ofNat (a.toNat + off.toNat)))).insert
+              (slotId (σr.length + 1) .i64) (.Vlong (UInt64.ofNat x.toNat)))[
+            slotId σr.length .i64]? = some (.Vlong (UInt64.ofNat (a.toNat + off.toNat))) := by
+          rw [te_insert_ne _ (slotId_ne_of_height _ _ (by omega))]; exact ht1
+        obtain ⟨m', hxs, hss, hcs⟩ := exec_storeBytes (A := A) (X := X) hE c.cap ht2
+          (te_insert_same _ _ _) 3 0 m (by omega) (by rw [hq]; omega) (fun i hi => hmr.perm i hi)
+        have hmr' := hmr.store_bytes32 hE hss hcs (a + off) (by rw [hq, hfit])
+        have hfr : Frame σr.length le
+            ((le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat)))).insert
+              (slotId (σr.length + 1) .i64) (.Vlong (UInt64.ofNat x.toNat))) :=
+          (Frame.insert_slot _ _ _ _ (Nat.le_refl _)).trans
+            (Frame.insert_slot _ _ _ _ (by omega))
+        refine ⟨σr, rfl, hb, E0 ++ (E0 ++ (E0 ++ E0)),
+          (le.insert (slotId σr.length .i64) (.Vlong (UInt64.ofNat (a.toNat + off.toNat)))).insert
+            (slotId (σr.length + 1) .i64) (.Vlong (UInt64.ofNat x.toNat)), m',
+          .exec_Sseq_1 _ _ _ _ _ _ _ _ _ _ _ _ hx1 (.exec_Sseq_1 _ _ _ _ _ _ _ _ _ _ _ _ hbo
+            (.exec_Sseq_1 _ _ _ _ _ _ _ _ _ _ _ _ hw hxs)),
+          ?_, hfr.mono hb⟩
+        exact { stack := hrest.frame hfr
+                locals := (hinv.locals.insert_other _ (fun i => slotId_ne_localId _ _ i)).insert_other _
+                  (fun i => slotId_ne_localId _ _ i)
+                store := ⟨GlobalsRel.sameExcept hinv.store.1 hss hE.mem_not, hmr'⟩
+                status := hinv.status.sameExcept hss (Ne.symm hE.mem_status)
+                brk := brk_insert_slot _ _ _ (brk_insert_slot _ _ _ hinv.brk)
+                lim := lim_insert_slot _ _ _ (lim_insert_slot _ _ _ hinv.lim) }
 
 theorem sim_memorySize (hE : EnvOk E) (h64 : mod.memIs64 = false) (F : Nat) :
     InstrSim A X E mod c F .memorySize := by

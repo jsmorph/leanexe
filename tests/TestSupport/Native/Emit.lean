@@ -346,6 +346,22 @@ def memops : Module :=
                               { offset := some 70, bytes := [0xAA, 0xBB] }] }
     globals := [{ init := .i64 128 }, { init := .i64 0 }, { init := .i64 0 }, { init := .i64 0 }] }
 
+/-- A module of 32-bit loads and stores at offsets 0 and 3, with one page, a data segment at 13,
+global 0 at 128, and the empty table of function references that a WASI module exports as
+`__indirect_function_table`. -/
+def memops32 : Module :=
+  { funcs := [
+      { params := [.i64], results := [.i64], body := [.localGet 0, .wrapI64, .load32 0, .extendUI32] },
+      { params := [.i64], results := [.i64], body := [.localGet 0, .wrapI64, .load32 3, .extendUI32] },
+      { params := [.i64, .i64], body := [.localGet 0, .wrapI64, .localGet 1, .wrapI64, .store32 0] },
+      { params := [.i64, .i64], body := [.localGet 0, .wrapI64, .localGet 1, .wrapI64, .store32 3] }]
+    exports := [⟨"load32", 0⟩, ⟨"load32o", 1⟩, ⟨"store32", 2⟩, ⟨"store32o", 3⟩]
+    tables := [{ min := 0 }]
+    tableExports := [("__indirect_function_table", 0)]
+    memory := some { pagesMin := 1
+                     data := [{ offset := some 13, bytes := (List.range 20).map fun i => UInt8.ofNat (i + 1) }] }
+    globals := [{ init := .i64 128 }, { init := .i64 0 }, { init := .i64 0 }, { init := .i64 0 }] }
+
 /-- A module that calls `toupper`, `strnlen`, and `memset` of the C library through imports of
 module `libc` with the flat calls of `Verified.Examples.WasiForeign.functions`.  `upper` and
 `measure` return the call's status and the result word that the call stores at address 8, and
@@ -488,6 +504,33 @@ def cases : List Case :=
        { name := "store8", args := [.word (UInt64.ofNat (cap * 65536 - 1)), .word 0xAB] },
        { name := "load8", args := [.word (UInt64.ofNat (cap * 65536 - 1))] },
        { name := "load8", args := [.word (UInt64.ofNat (cap * 65536))] }] },
+   { name := "memops32", module := memops32
+     calls := [
+       { name := "load32", args := [.word 13] },
+       { name := "load32", args := [.word 11] },
+       { name := "load32o", args := [.word 10] },
+       { name := "load32o", args := [.word 27] },
+       { name := "store32", args := [.word 40, .word 0x11223344] },
+       { name := "load32", args := [.word 40] },
+       { name := "load32", args := [.word 41] },
+       { name := "store32o", args := [.word 50, .word 0x1AABBCCDD] },
+       { name := "load32", args := [.word 53] },
+       { name := "load32o", args := [.word 49] },
+       { name := "store32", args := [.word 15, .word 0xFFFFFFFF] },
+       { name := "load32", args := [.word 12] },
+       { name := "load32", args := [.word 65532] },
+       { name := "load32", args := [.word 65533] },
+       { name := "load32o", args := [.word 65529] },
+       { name := "load32o", args := [.word 65530] },
+       { name := "store32", args := [.word 65532, .word 0x01020304] },
+       { name := "load32", args := [.word 65532] },
+       { name := "store32", args := [.word 65533, .word 7] },
+       { name := "store32o", args := [.word 65529, .word 9] },
+       { name := "load32", args := [.word 65532] },
+       { name := "store32o", args := [.word 65530, .word 9] },
+       { name := "load32", args := [.word 0xFFFFFFFF] },
+       { name := "load32o", args := [.word 0xFFFFFFFE] },
+       { name := "store32o", args := [.word 0xFFFFFFFD, .word 1] }] },
    { name := "fops", module := fops
      calls :=
        (["add", "sub", "mul", "div", "eq", "lt", "le", "divmul"].flatMap fun f =>

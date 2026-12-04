@@ -32,21 +32,25 @@ option `alignedAccess` of `translate`, the access omits the test and reads or wr
 which is the access of the Talos run only when its address is a multiple of 8.  A
 `load8U` or `store8` computes its address and traps in the same way for its one byte, which it
 reads or writes as an `unsigned char` of `lx_mem`: `load8U` converts the byte to
-`unsigned int`, and `store8` stores `(unsigned char) v`, the low byte of its `i32` value.
+`unsigned int`, and `store8` stores `(unsigned char) v`, the low byte of its `i32` value.  A
+`load32` or `store32` computes its address and traps in the same way for its four bytes, which it
+reads or writes one at a time in little-endian order at every address: `load32` converts the
+combined `unsigned long long` to `unsigned int`, and `store32` first copies its `i32` value to the
+`i64` slot at the value's height, from which `storeBytes` takes the bytes.
 `memory.grow` succeeds when the new number of pages is at most `cap`.  The function `lx_init`
 writes the module's data segments into `lx_mem`, with a word store for each aligned word that a
 segment covers and a byte store for each other byte.
 
 The translator handles the forms of milestones M2 to M6 and the byte forms: locals, globals, the
 `i64` and `i32` operations of the subset, `block`, `loop`, `iff`, `br`, `br_if`, `ret`, `call`,
-`unreachable`, `load64`, `store64`, `load8U`, `store8`, `memory.size`, `memory.grow`, and the
-binary64 and binary32 forms, in functions with one result or several, which return several
-results in the globals `lx_r<i>_<t>`.  An operation
-that rounds replaces a NaN result by Talos's canonical NaN, and a value changes type through the
-cell `lx_pun`.  A function that uses another form, or that calls a function the translator omits,
-is omitted, and `translate` returns the program of the remaining functions.  A function of the
-program is `lxf_<name>` when the module exports it under a name that is a C identifier, and
-`lxf_<k>` for its index `k` otherwise.
+`unreachable`, `load64`, `store64`, `load32`, `store32`, `load8U`, `store8`, `memory.size`,
+`memory.grow`, and the binary64 and binary32 forms, in functions with one result or several,
+which return several results in the globals `lx_r<i>_<t>`.  An operation that rounds replaces a
+NaN result by Talos's canonical NaN, and a value changes type through the cell `lx_pun`.  A
+function that uses another form, or that calls a function the translator omits, is omitted, and
+`translate` returns the program of the remaining functions.  A function of the program is
+`lxf_<name>` when the module exports it under a name that is a C identifier, and `lxf_<k>` for its
+index `k` otherwise.
 -/
 
 namespace LeanExe.Native
@@ -834,6 +838,26 @@ def trInstr (c : FCtx) (L : List Label) (σ : List VT) (n : Nat) (inst : Instruc
             (.Ssequence (boundsCheck 8 c.result t)
               (if c.alignedAccess then .Sassign (wordAt c.cap t) v else
                 .Sifthenelse (aligned t) (.Sassign (wordAt c.cap t) v) (storeBytes c.cap t v 0 7))),
+          some σ', n)
+      else none
+  | .load32 off => do
+      let σ' ← popsMatch L σ 1
+      if σ.head? = some .i32 then
+        let t := slotId (h - 1) .i64
+        pure (.Ssequence (addrStmt t (tmp (h - 1) .i32) off)
+            (.Ssequence (boundsCheck 4 c.result t)
+              (.Sset (slotId (h - 1) .i32) (.Ecast (loadBytes c.cap t 3) tuint))),
+          some (.i32 :: σ'), n)
+      else none
+  | .store32 off => do
+      let σ' ← popsMatch L σ 2
+      if σ.take 2 = [.i32, .i32] then
+        let t := slotId (h - 2) .i64
+        let w := slotId (h - 1) .i64
+        pure (.Ssequence (addrStmt t (tmp (h - 2) .i32) off)
+            (.Ssequence (boundsCheck 4 c.result t)
+              (.Ssequence (.Sset w (.Ecast (tmp (h - 1) .i32) tulong))
+                (storeBytes c.cap t (.Etempvar w tulong) 0 3))),
           some σ', n)
       else none
   | .load8U off => do
