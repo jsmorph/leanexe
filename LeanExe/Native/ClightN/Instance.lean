@@ -580,7 +580,7 @@ def trRestOk (cap : Nat) (m : Wasm.Module) (ks : List Nat) (pre : Defs) (init : 
 theorem funcs_of_translate {cap : Nat} {m : Wasm.Module} {T : Translation}
     (h : translate cap m = some T) : T.funcs = includedOf cap m := by
   simp [translate, Option.bind_eq_some_iff] at h
-  obtain ⟨-, decl, -, -, gdefs, -, -, funs, -, rfl⟩ := h
+  obtain ⟨-, -, decl, -, -, gdefs, -, -, funs, -, rfl⟩ := h
   rfl
 
 /-- The definitions of the translation `T` of `m` from its parts. -/
@@ -645,8 +645,10 @@ elab "inst_ok" : tactic => do
   let hT := mkConst (tc.getPrefix ++ `translation_eq)
   let hks := mkConst (tc.getPrefix ++ `translation_funcs)
   let some (_, lhs, _) := (← inferType hT).eq? | throwError "inst_ok: the type of {hT}"
-  unless lhs.isAppOfArity ``translate 3 && (lhs.getArg! 2).isConstOf ``Bool.false do
-    throwError "inst_ok: {hT} is not about translate with the test of alignment"
+  unless lhs.isAppOfArity ``translate 4 && (lhs.getArg! 2).isConstOf ``Bool.false &&
+      (lhs.getArg! 3).isAppOfArity ``List.nil 1 do
+    throwError "inst_ok: {hT} is not about translate with the test of alignment and without C \
+      functions"
   let cap := lhs.getArg! 0
   let m := lhs.getArg! 1
   let some (_, _, rhs) := (← inferType hks).eq? | throwError "inst_ok: the type of {hks}"

@@ -33,9 +33,9 @@ def takesDepth (f : Wasm.Function) : Bool :=
 /-- The C names of the functions of the translation `t` of `m` that take the call depth. -/
 def Translation.depthNames (t : Translation) (m : Wasm.Module) : List String :=
   t.funcs.filterMap fun k =>
-    match m.funcs[k]? with
-    | some f => if takesDepth f then some (t.gname (funId k)) else none
-    | none => none
+    match m.imports[k]?, m.funcs[k - m.imports.length]? with
+    | none, some f => if takesDepth f then some (t.gname (funId k)) else none
+    | _, _ => none
 
 def Translation.text (t : Translation) : Except String String := do
   let body ← LeanExe.Native.cprogram t.gname tempName isCallTemp t.cprogram

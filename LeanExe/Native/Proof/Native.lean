@@ -71,7 +71,7 @@ theorem Runs.native {mod : Module} {cap : Nat} {T : Translation} (hT : translate
     translate_correct (A := A) (X := X) hT hE hG hcap hnres hF N k fd hfd
   rw [hsig f hf] at hsig'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hsig')
-  have ho := hsim st args m env htyped hst hs nofun
+  have ho := hsim st args m env trivial htyped hst hs nofun
   rcases hN N (Nat.le_refl _) with ⟨vs, st', hr, hP⟩ | htr
   · rw [hr] at ho
     obtain ⟨t, m', vres, hcall, hst', hs', hres⟩ := ho

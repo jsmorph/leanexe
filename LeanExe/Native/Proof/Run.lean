@@ -91,11 +91,20 @@ theorem var_names_params (ps : List VT) :
   rw [show ((Prod.fst ∘ fun x : VT × Nat => (localId x.2, x.1.ty)) : VT × Nat → ident) =
     localId ∘ Prod.snd from rfl, ← List.map_map, List.zipIdx_map_snd]
 
+theorem type_of_params_zipIdx (ps : List VT) (start : Nat) :
+    type_of_params ((ps.zipIdx start).map fun x => (localId x.2, x.1.ty)) = ps.map VT.ty := by
+  induction ps generalizing start with
+  | nil => rfl
+  | cons p ps ih =>
+      simp only [List.zipIdx_cons, List.map_cons, type_of_params] at ih ⊢
+      rw [ih]
+
 theorem blocks_of_empty {A : Archi} : blocks_of_env A empty_env = [] := rfl
 
 section
 
 variable {A : Archi} {X : ExtSem} {E : Env} {mod : Module}
+  {H : ∀ {α : Type}, HostEnv α → Prop}
 
 theorem outcome_value {t : VT} {v : Value} (ht : t.has v = true) (m : mem) :
     outcome_result_value A (.Out_return (some (cval v, t.ty))) t.ty (cval v) m :=
@@ -106,17 +115,18 @@ theorem outcome_zero (t : VT) (m : mem) :
   ⟨by cases t <;> simp [VT.ty], cast_zval t m⟩
 
 /-- The simulation of a call of a translated function whose callees are simulated below `F`. -/
-theorem run_sim_fun (hE : EnvOk E) (himp : mod.imports = []) {k : Nat} {f : Function}
-    (hf : mod.funcs[k]? = some f) {sigs : List (Option (List VT × List VT))} {G cap : Nat}
+theorem run_sim_fun (hE : EnvOk E) {k : Nat} (himp : mod.imports[k]? = none) {f : Function}
+    (hf : mod.funcs[k - mod.imports.length]? = some f) {sigs : List (Option (List VT × List VT))}
+    {G cap : Nat}
     (hG : G = E.globals.length) (hcap : cap = E.cap) (h64 : mod.memIs64 = false) {fd : function}
     {al : Bool} (htr : trFunction cap sigs G f al = some fd)
     {ps rs : List VT} (hsig : signatureOf f = some (ps, rs)) (hres : ResOk E rs)
     {CallOk : Nat → Prop} {F : Nat}
     (hC : ∀ k', CallOk k' → ∀ g, g < F → ∀ c : FCtx, c.sigs = sigs → c.alignedAccess = al →
-      CallSim A X E mod c g k')
+      CallSim A X E mod H c g k')
     (hcalls : ∀ k', funId k' ∈ callees fd.fn_body → CallOk k') :
-    RunSimFun A X E mod al F k ps rs fd := by
-  intro α st args m env htyped hg hs hal
+    RunSimFun A X E mod H al F k ps rs fd := by
+  intro α st args m env hH htyped hg hs hal
   obtain ⟨ps0, ls, rs0, body, nc, hps, hls, hrs, hok, hbody, hfd⟩ := trFunction_spec htr
   have hpr : ps0 = ps ∧ rs0 = rs := by
     unfold signatureOf at hsig
@@ -211,8 +221,7 @@ theorem run_sim_fun (hE : EnvOk E) (himp : mod.imports = []) {k : Nat} {f : Func
   have halb : c.alignedAccess = true →
       AlignedExec F mod st (f.toLocals ((args.take ps0.length).reverse)) f.body env := fun hc => by
     have h1 := hal hc
-    simp only [AlignedRun, himp, List.getElem?_nil, List.length_nil, Nat.sub_zero, hf,
-      Function.numParams, hnp] at h1
+    simp only [AlignedRun, himp, hf, Function.numParams, hnp] at h1
     exact h1.1
   -- The body.
   have hcalls' : ∀ k', funId k' ∈ callees body → CallOk k' := fun k' hk => hcalls k' (by
@@ -224,7 +233,7 @@ theorem run_sim_fun (hE : EnvOk E) (himp : mod.imports = []) {k : Nat} {f : Func
   have ho := hP [{ isLoop := false, base := 0, result := retOf rs0, final := 2 ≤ rs0.length }] []
     rs0.reverse 0 f.body body nc hbody
     (Nat.le_refl _) (fun k l hl => by cases k <;> simp at hl; subst hl; exact Nat.le_refl _)
-    hcalls' st _ le4 m env halb hinv
+    hcalls' st _ le4 m env hH halb hinv
   -- The function's tail after the declared locals.
   let ret : statement := retStmt rs0
   have hbodyEq : fd.fn_body = seqList ((ls.zipIdx).map (fun x => statement.Sset
@@ -249,8 +258,8 @@ theorem run_sim_fun (hE : EnvOk E) (himp : mod.imports = []) {k : Nat} {f : Func
     exact ⟨t', .eval_funcall_internal _ _ _ _ _ _ _ _ _ _ _ _ hentry hx3 hov
       (by rw [blocks_of_empty]; rfl)⟩
   -- The run.
-  rw [run_eq (by simp [himp])]
-  simp only [himp, List.length_nil, Nat.sub_zero, hf]
+  rw [run_eq himp]
+  simp only [hf]
   simp only [Function.numParams, hnp, hnr]
   cases hres' : exec F mod st (f.toLocals ((args.take ps0.length).reverse)) f.body env with
   | Fallthrough st' sl' =>

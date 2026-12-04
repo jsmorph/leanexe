@@ -40,7 +40,8 @@ theorem brStmt_spec {L : List Label} {σ : List VT} {k : Nat} {s : statement}
 
 section
 
-variable {A : Archi} {X : ExtSem} {E : Env} {mod : Module} {c : FCtx}
+variable {A : Archi} {X : ExtSem} {E : Env} {mod : Module}
+  {H : ∀ {α : Type}, HostEnv α → Prop} {c : FCtx}
 
 /-- The jump of a branch from a state whose `brk` is 0. -/
 theorem exec_brGo {le : temp_env} {m : mem} (l : Label) (k : Nat) :
@@ -125,8 +126,8 @@ theorem br_outcome {L : List Label} {σ : List VT} {k : Nat} {s : statement}
     · intro l' _ x _ t'
       rw [hother _ (slotId_ne_brkId _ _)]
 
-theorem sim_br (F k : Nat) {CallOk : Nat → Prop} : InstrSimL A X E mod c CallOk F (.br k) := by
-  intro L σ n s σ' n' htr hbase hL hcalls α st sl le m env _ hinv
+theorem sim_br (F k : Nat) {CallOk : Nat → Prop} : InstrSimL A X E mod H c CallOk F (.br k) := by
+  intro L σ n s σ' n' htr hbase hL hcalls α st sl le m env _ _ hinv
   cases hs0 : brStmt L σ k with
   | none => simp [trInstr, hs0] at htr
   | some s0 =>
@@ -139,8 +140,8 @@ theorem sim_br (F k : Nat) {CallOk : Nat → Prop} : InstrSimL A X E mod c CallO
       obtain ⟨t, le', out, hx, hrel, hf⟩ := br_outcome hs0 hinv
       exact ⟨t, le', m, out, hx, hrel, hf⟩
 
-theorem sim_br_if (F k : Nat) {CallOk : Nat → Prop} : InstrSimL A X E mod c CallOk F (.br_if k) := by
-  intro L σ n s σ' n' htr hbase hL hcalls α st sl le m env _ hinv
+theorem sim_br_if (F k : Nat) {CallOk : Nat → Prop} : InstrSimL A X E mod H c CallOk F (.br_if k) := by
+  intro L σ n s σ' n' htr hbase hL hcalls α st sl le m env _ _ hinv
   rcases σ with _ | ⟨a, σr⟩ <;> simp [trInstr, pops, Option.bind_eq_some_iff] at htr
   obtain ⟨hb, rfl, s0, hs0, rfl, rfl, rfl⟩ := htr
   cases F with
@@ -170,8 +171,8 @@ theorem sim_br_if (F k : Nat) {CallOk : Nat → Prop} : InstrSimL A X E mod c Ca
           hrel, hf⟩
 
 theorem sim_ret (hE : EnvOk E) (hres : ResOk E c.results) (F : Nat) {CallOk : Nat → Prop} :
-    InstrSimL A X E mod c CallOk F .ret := by
-  intro L σ n s σ' n' htr hbase hL hcalls α st sl le m env _ hinv
+    InstrSimL A X E mod H c CallOk F .ret := by
+  intro L σ n s σ' n' htr hbase hL hcalls α st sl le m env _ _ hinv
   cases F with
   | zero => rw [ProofKit.execOne_zero]; trivial
   | succ f =>

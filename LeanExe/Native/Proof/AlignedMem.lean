@@ -36,7 +36,8 @@ def store64Aligned (c : FCtx) (h : Nat) (off : UInt32) : statement :=
 
 section
 
-variable {A : Archi} {X : ExtSem} {E : Env} {mod : Module} {c : FCtx}
+variable {A : Archi} {X : ExtSem} {E : Env} {mod : Module}
+  {H : ∀ {α : Type}, HostEnv α → Prop} {c : FCtx}
 
 theorem sim_load64_aligned (hE : EnvOk E) (F : Nat) (off : UInt32) {L : List Label}
     {σr : List VT} (hb : curBase L ≤ σr.length) {α : Type} {st : Store α} {sl : Locals}
@@ -199,10 +200,10 @@ theorem sim_store64_aligned (hE : EnvOk E) (F : Nat) (off : UInt32) {L : List La
 /-- `load64` in either form of the translation: with the test, as `sim_load64` proves, or without
 it, from the alignment of the access. -/
 theorem sim_load64L (hE : EnvOk E) (F : Nat) (off : UInt32) {CallOk : Nat → Prop} :
-    InstrSimL A X E mod c CallOk F (.load64 off) := by
+    InstrSimL A X E mod H c CallOk F (.load64 off) := by
   cases hc : c.alignedAccess
   · exact (sim_load64 hE F off hc).toL
-  · intro L σ n s σ' n' h hbase _ _ α st sl le m env hal hinv
+  · intro L σ n s σ' n' h hbase _ _ α st sl le m env hH hal hinv
     rcases σ with _ | ⟨a0, σr⟩ <;> simp [trInstr, pops, Option.bind_eq_some_iff, hc] at h
     obtain ⟨_, ⟨_, rfl⟩, rfl, rfl, rfl, rfl⟩ := h
     have hb : curBase L ≤ σr.length := by simp at hbase; omega
@@ -210,10 +211,10 @@ theorem sim_load64L (hE : EnvOk E) (F : Nat) (off : UInt32) {CallOk : Nat → Pr
 
 /-- `store64` in either form of the translation. -/
 theorem sim_store64L (hE : EnvOk E) (F : Nat) (off : UInt32) {CallOk : Nat → Prop} :
-    InstrSimL A X E mod c CallOk F (.store64 off) := by
+    InstrSimL A X E mod H c CallOk F (.store64 off) := by
   cases hc : c.alignedAccess
   · exact (sim_store64 hE F off hc).toL
-  · intro L σ n s σ' n' h hbase _ _ α st sl le m env hal hinv
+  · intro L σ n s σ' n' h hbase _ _ α st sl le m env hH hal hinv
     rcases σ with _ | ⟨a0, _ | ⟨b0, σr⟩⟩ <;> simp [trInstr, pops, Option.bind_eq_some_iff, hc] at h
     obtain ⟨hb, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩ := h
     exact sim_store64_aligned hE F off hb hinv (hal hc)

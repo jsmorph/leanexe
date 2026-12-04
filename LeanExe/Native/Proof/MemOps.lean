@@ -35,6 +35,16 @@ theorem StatusRel.sameExcept {A : Archi} {E : Env} {m m' : mem} {b : block} {k :
     StatusRel A E m' k :=
   ⟨by rw [hs.load_eq hb]; exact h.1, by rw [hs.valid_access_eq]; exact h.2⟩
 
+theorem writeBytes_bytes (wm : Wasm.Mem) (a : Nat) (bs : List UInt8) (i : Nat) :
+    (wm.writeBytes a bs).bytes i =
+      if a ≤ i ∧ i < a + bs.length then bs.getD (i - a) 0 else wm.bytes i := by
+  unfold Wasm.Mem.writeBytes
+  dsimp only
+  split
+  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]
+    rfl
+  · rfl
+
 /-- A change of the contents of `lx_mem` that holds the bytes of a Talos memory of the same
 pages. -/
 theorem MemRel.of_contents {A : Archi} {E : Env} {wm wm' : Wasm.Mem} {caps : List Nat} {m m' : mem}

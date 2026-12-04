@@ -402,13 +402,20 @@ def progDefs (cap : Nat) (decl : MemDecl) (gdefs : List (globvar type)) (nres : 
         (punId, .Gvar punDef) :: (sqrtId, sqrtDef) ::
           (resDefs nres ++ (funs ++ [(initId, .Gfun (.Internal (initFunction cap decl.data)))])))
 
+theorem externDefs_nil (m : Module) : externDefs [] m = [] := by
+  unfold externDefs importFns
+  generalize 0 = n
+  induction m.imports generalizing n with
+  | nil => rfl
+  | cons imp l ih => simpa [List.zipIdx_cons, importFn] using ih (n + 1)
+
 theorem translate_defs {m : Module} {cap : Nat} {T : Translation} (h : translate cap m = some T) :
     ∃ decl gdefs funs, m.memory = some decl ∧ violation m = none ∧
       decl.pagesMin.toNat ≤ cap ∧ cap ≤ 65535 ∧ m.globals.mapM globalDef = some gdefs ∧
       (includedOf cap m).mapM (funDef cap m) = some funs ∧
       T.cprogram.prog_defs = progDefs cap decl gdefs T.nres funs := by
-  simp [translate, Option.bind_eq_some_iff] at h
-  obtain ⟨hv, decl, hdecl, ⟨hc1, hc2⟩, gdefs, hg, -, funs, hfuns, rfl⟩ := h
+  simp [translate, Option.bind_eq_some_iff, externDefs_nil] at h
+  obtain ⟨hv, -, decl, hdecl, ⟨hc1, hc2⟩, gdefs, hg, -, funs, hfuns, rfl⟩ := h
   exact ⟨decl, gdefs, funs, hdecl, hv, hc1, hc2, hg, hfuns, rfl⟩
 
 /-- The identifiers of the result globals. -/
@@ -887,16 +894,6 @@ theorem init_spec {A : Archi} {m : Module} {cap : Nat} {T : Translation}
             punW := hpunW }
 
 /-! ## The data segments -/
-
-theorem writeBytes_bytes (wm : Wasm.Mem) (a : Nat) (bs : List UInt8) (i : Nat) :
-    (wm.writeBytes a bs).bytes i =
-      if a ≤ i ∧ i < a + bs.length then bs.getD (i - a) 0 else wm.bytes i := by
-  unfold Wasm.Mem.writeBytes
-  dsimp only
-  split
-  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]
-    rfl
-  · rfl
 
 theorem MemRel.congr {A : Archi} {E : Env} {wm wm' : Wasm.Mem} {caps : List Nat} {m : mem}
     (h : MemRel A E wm caps m) (hp : wm'.pages = wm.pages)

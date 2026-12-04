@@ -589,6 +589,12 @@ def compareDef (defs : List (String × Term)) (n : Names) (name : String)
           match toFunction n term with
           | .error e => [s!"{name}: {e}"]
           | .ok g => if functionEq f g then [] else [s!"{name}: the functions differ"]
+  | .Gfun (.External ef targs tres cc), g =>
+      match toExternalDef g with
+      | .error e => [s!"{name}: {e}"]
+      | .ok fd =>
+          if externalEq (.External ef targs tres cc) fd then []
+          else [s!"{name}: the external declarations differ"]
   | _, _ => [s!"{name}: the kinds of definition differ"]
 
 /-- The differences between the whole program that the Coq file `text` of `clightgen` describes
@@ -598,8 +604,8 @@ order, then the definitions of `tail`: none for the translation alone, `bareTail
 `main` of a bare-metal program, `inTail` of the `main` of a program with input or a controller,
 and `reqTail` of the `main` of a program with requests.  Each
 external declaration must be a built-in, run-time, or external function, and `__builtin_fsqrt`
-must be declared as the translation declares it.  Each variable and internal function must
-equal the translation's under its name, with the temporaries of calls and of built-in functions
+must be declared as the translation declares it.  Each variable, internal function, and
+declaration of a C function must equal the translation's under its name, with the temporaries of calls and of built-in functions
 compared up to renaming.  The program has no composite types, and its
 `main` is the name `main`.  The names of the entries are distinct, and so are the identifiers
 that the whole program gives them, `preId j` for the external declarations, `sqrtId` for

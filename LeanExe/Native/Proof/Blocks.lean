@@ -61,7 +61,8 @@ theorem stack_after {le le' : temp_env} {r : Option VT} {σb : List VT} {vs belo
 
 section
 
-variable {A : Archi} {X : ExtSem} {E : Env} {mod : Module} {c : FCtx}
+variable {A : Archi} {X : ExtSem} {E : Env} {mod : Module}
+  {H : ∀ {α : Type}, HostEnv α → Prop} {c : FCtx}
 
 /-- A `block` or `iff` construct's loop from its body's outcome. -/
 theorem construct_of_body {L : List Label} {σb : List VT} {r : Option VT} {α : Type}
@@ -130,10 +131,10 @@ theorem construct_of_body {L : List Label} {σb : List VT} {r : Option VT} {α :
   | ReturnCall _ _ _ => exact h
   | Throwing _ _ _ _ => exact h
 
-theorem sim_block {CallOk : Nat → Prop} {f : Nat} (hP : ProgSim A X E mod c CallOk f)
+theorem sim_block {CallOk : Nat → Prop} {f : Nat} (hP : ProgSim A X E mod H c CallOk f)
     (pa ra : Nat) (body : Program) (pts rts : List ValueType) :
-    InstrSimL A X E mod c CallOk (f + 1) (.block pa ra body pts rts) := by
-  intro L σ n s σ' n' htr hbase hL hcalls α st sl le m env hal hinv
+    InstrSimL A X E mod H c CallOk (f + 1) (.block pa ra body pts rts) := by
+  intro L σ n s σ' n' htr hbase hL hcalls α st sl le m env hH hal hinv
   simp [trInstr, Option.bind_eq_some_iff] at htr
   obtain ⟨hbt, r, hr, parent, hp, s0, n1, hbody, rfl, rfl, rfl⟩ := htr
   obtain ⟨rfl, rfl⟩ := blockTypeOk_inv hbt hr
@@ -141,7 +142,7 @@ theorem sim_block {CallOk : Nat → Prop} {f : Nat} (hP : ProgSim A X E mod c Ca
   apply ConstructOutcome.toOutcome hp
   have ho := hP ({ isLoop := false, base := σ.length, result := r } :: L) σ (r.toList ++ σ) n body
     s0 n1 hbody (Nat.le_refl _) (hL.push hbase false r)
-    (fun k hk => hcalls k (callees_wrap _ _ hk)) st sl le m env
+    (fun k hk => hcalls k (callees_wrap _ _ hk)) st sl le m env hH
     (fun hc => by have h1 := hal hc; simp only [AlignedOne] at h1; exact h1) hinv
   exact construct_of_body hbase hinv.stack ho
 
@@ -184,10 +185,10 @@ theorem callees_wrap_ite (cond : expr) (s1 s2 d : statement) {k : ident}
     k ∈ callees (.Ssequence (wrapLoop (.Sifthenelse cond s1 s2)) d) :=
   callees_wrap _ _ (by simp only [callees, List.mem_append]; exact h)
 
-theorem sim_iff {CallOk : Nat → Prop} {f : Nat} (hP : ProgSim A X E mod c CallOk f)
+theorem sim_iff {CallOk : Nat → Prop} {f : Nat} (hP : ProgSim A X E mod H c CallOk f)
     (pa ra : Nat) (thn els : Program) (pts rts : List ValueType) :
-    InstrSimL A X E mod c CallOk (f + 1) (.iff pa ra thn els pts rts) := by
-  intro L σ n s σ' n' htr hbase hL hcalls α st sl le m env hal hinv
+    InstrSimL A X E mod H c CallOk (f + 1) (.iff pa ra thn els pts rts) := by
+  intro L σ n s σ' n' htr hbase hL hcalls α st sl le m env hH hal hinv
   rcases σ with _ | ⟨a, σr⟩ <;> simp [trInstr, pops, Option.bind_eq_some_iff] at htr
   obtain ⟨hbt, r, hr, parent, hp, _, ⟨hb, rfl⟩, rfl, s1, n1, h1, s2, n2, h2, rfl, rfl, rfl⟩ := htr
   obtain ⟨rfl, rfl⟩ := blockTypeOk_inv hbt hr
@@ -208,12 +209,12 @@ theorem sim_iff {CallOk : Nat → Prop} {f : Nat} (hP : ProgSim A X E mod c Call
   · rw [ite_eq_left hx0, ite_eq_left hx0]
     exact hP ({ isLoop := false, base := σr.length, result := r } :: L) σr (r.toList ++ σr) n thn
       s1 n1 h1 (Nat.le_refl _) (hL.push hb false r)
-      (fun k hk => hcalls k (callees_wrap_ite _ _ _ _ (.inl hk))) st _ le m env
+      (fun k hk => hcalls k (callees_wrap_ite _ _ _ _ (.inl hk))) st _ le m env hH
       (fun hc => by have h1 := halB hc; rwa [ite_eq_left hx0] at h1) hinv'
   · rw [ite_eq_right hx0, ite_eq_right hx0]
     exact hP ({ isLoop := false, base := σr.length, result := r } :: L) σr (r.toList ++ σr) n1 els
       s2 n2 h2 (Nat.le_refl _) (hL.push hb false r)
-      (fun k hk => hcalls k (callees_wrap_ite _ _ _ _ (.inr hk))) st _ le m env
+      (fun k hk => hcalls k (callees_wrap_ite _ _ _ _ (.inr hk))) st _ le m env hH
       (fun hc => by have h1 := halB hc; rwa [ite_eq_right hx0] at h1) hinv'
 
 /-- A loop that runs its body once more after the body continued. -/
@@ -247,10 +248,10 @@ theorem ConstructOutcome.again {L : List Label} {σ : List VT} {σ' : List VT} (
   | ReturnCall _ _ _ => exact h
   | Throwing _ _ _ _ => exact h
 
-theorem sim_loop {CallOk : Nat → Prop} {F : Nat} (hP : ∀ g, g < F → ProgSim A X E mod c CallOk g)
+theorem sim_loop {CallOk : Nat → Prop} {F : Nat} (hP : ∀ g, g < F → ProgSim A X E mod H c CallOk g)
     (pa ra : Nat) (body : Program) (pts rts : List ValueType) :
-    InstrSimL A X E mod c CallOk F (.loop pa ra body pts rts) := by
-  intro L σ n s σ' n' htr hbase hL hcalls α st sl le m env hal hinv
+    InstrSimL A X E mod H c CallOk F (.loop pa ra body pts rts) := by
+  intro L σ n s σ' n' htr hbase hL hcalls α st sl le m env hH hal hinv
   simp [trInstr, Option.bind_eq_some_iff] at htr
   obtain ⟨hbt, r, hr, parent, hp, s0, n1, hbody, rfl, rfl, rfl⟩ := htr
   obtain ⟨rfl, rfl⟩ := blockTypeOk_inv hbt hr
@@ -275,7 +276,7 @@ theorem sim_loop {CallOk : Nat → Prop} {F : Nat} (hP : ∀ g, g < F → ProgSi
         exact h1.1
       rw [execOne_loop_succ g mod st sl env 0 r.toList.length body pts rts]
       have ho := hP g (by omega) L' σ (r.toList ++ σ) n body s0 n1 hbody (Nat.le_refl _) hL' hc'
-        st sl le m env halb hinv
+        st sl le m env hH halb hinv
       cases hres : exec g mod st sl body env with
       | Fallthrough st' sl' =>
           rw [hres] at ho

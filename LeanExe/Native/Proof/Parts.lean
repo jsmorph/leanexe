@@ -40,22 +40,32 @@ signatures and globals of `m`.  The kernel evaluates it on the literal of `f` th
 `verified_compile` states, where `callInfo` computes the module's function again. -/
 def callInfoOf (cap : Nat) (m : Module) (f : Function) (alignedAccess : Bool := false) :
     Option (List Nat) :=
-  (trFunction cap (m.funcs.map signatureOf) m.globals.length f alignedAccess).map fun g =>
+  (trFunction cap (sigsOf m) m.globals.length f alignedAccess).map fun g =>
     (callees g.fn_body).filterMap fun id => if id % 4 = 3 then some (id / 4) else none
 
-theorem callInfo_of_getElem? {cap : Nat} {m : Module} {k : Nat} {f : Function} {al : Bool}
-    {info : Option (List Nat)} (h : m.funcs[k]? = some f) (hf : callInfoOf cap m f al = info) :
-    callInfo cap m k al = info := by
-  rw [← hf]
-  simp [callInfo, callInfoOf, fdefsOf, h]
+theorem importFns_nil {m : Module} (h : m.imports = []) : importFns [] m = [] := by
+  simp [importFns, h]
 
-/-- The claim of `p.native_part_k` from the function `f` at index `k` of `m`. -/
+theorem fdefsOf_nil {cap : Nat} {m : Module} {al : Bool} (h : m.imports = []) :
+    fdefsOf cap m al = m.funcs.map (trFunction cap (sigsOf m) m.globals.length · al) := by
+  simp [fdefsOf, importFns_nil h]
+
+/-- `callInfo` of function `k` of a module that imports no function, from the function. -/
+theorem callInfo_of_getElem? {cap : Nat} {m : Module} {k : Nat} {f : Function} {al : Bool}
+    {info : Option (List Nat)} (h : m.funcs[k]? = some f)
+    (hf : m.imports = [] ∧ callInfoOf cap m f al = info) :
+    callInfo cap m k al = info := by
+  rw [← hf.2]
+  simp [callInfo, callInfoOf, fdefsOf_nil hf.1, h]
+
+/-- The claim of `p.native_part_k` from the function `f` at index `k` of `m`, a module that
+imports no function. -/
 theorem part_of_getElem? {cap : Nat} {m : Module} {k : Nat} {f : Function} {al : Bool}
     {info : Option (List Nat)} (h : m.funcs[k]? = some f)
-    (hf : functionViolation k f = none ∧ callInfoOf cap m f al = info) :
+    (hf : m.imports = [] ∧ functionViolation k f = none ∧ callInfoOf cap m f al = info) :
     functionViolation k m.funcs[k]! = none ∧ callInfo cap m k al = info := by
   rw [List.getElem!_eq_getElem?_getD, h, Option.getD_some]
-  exact ⟨hf.1, callInfo_of_getElem? h hf.2⟩
+  exact ⟨hf.2.1, callInfo_of_getElem? h ⟨hf.1, hf.2.2⟩⟩
 
 theorem callInfos_getElem? (cap : Nat) (m : Module) (k : Nat) (al : Bool) :
     (callInfos cap m al)[k]?.join = callInfo cap m k al := by
@@ -99,6 +109,12 @@ theorem inSubset_of_parts {m : Module} {n : Nat} (hs : shapeViolation m = none)
   rw [← hf']
   exact hf k (hn ▸ hlt)
 
+theorem imports_of_inSubset {m : Module} (hv : InSubset m) : m.imports = [] := by
+  unfold InSubset violation shapeViolation at hv
+  cases hi : m.imports with
+  | nil => rfl
+  | cons imp _ => simp [hi] at hv
+
 theorem callsOf_eq_callInfo (cap : Nat) (m : Module) (k : Nat) {al : Bool} :
     callsOf cap m k al = (callInfo cap m k al).getD [] := by
   unfold callsOf callInfo
@@ -110,33 +126,35 @@ theorem callInfo_isSome (cap : Nat) (m : Module) (k : Nat) {al : Bool} :
   cases (fdefsOf cap m al)[k]?.join <;> rfl
 
 theorem callInfo_of_parts {cap : Nat} {m : Module} {al : Bool} {infos : List (Option (List Nat))}
-    (hlen : m.funcs.length = infos.length)
+    (himp : m.imports = []) (hlen : m.funcs.length = infos.length)
     (h : ∀ k < infos.length, callInfo cap m k al = infos[k]?.join) (k : Nat) :
     callInfo cap m k al = infos[k]?.join := by
   by_cases hk : k < infos.length
   · exact h k hk
   · have h1 : (fdefsOf cap m al)[k]? = none :=
-      List.getElem?_eq_none (by simp only [fdefsOf, List.length_map]; omega)
+      List.getElem?_eq_none (by rw [fdefsOf_nil himp, List.length_map]; omega)
     have h2 : infos[k]? = none := List.getElem?_eq_none (by omega)
     simp [callInfo, h1, h2]
 
 theorem callsOf_of_parts {cap : Nat} {m : Module} {al : Bool} {infos : List (Option (List Nat))}
-    (hlen : m.funcs.length = infos.length)
+    (himp : m.imports = []) (hlen : m.funcs.length = infos.length)
     (h : ∀ k < infos.length, callInfo cap m k al = infos[k]?.join) :
     (fun k => callsOf cap m k al) = fun k => (infos[k]?.join).getD [] := by
   funext k
-  rw [callsOf_eq_callInfo, callInfo_of_parts hlen h]
+  rw [callsOf_eq_callInfo, callInfo_of_parts himp hlen h]
 
 theorem includedOf_of_parts {cap : Nat} {m : Module} {al : Bool}
-    {infos : List (Option (List Nat))} (hlen : m.funcs.length = infos.length)
+    {infos : List (Option (List Nat))} (himp : m.imports = [])
+    (hlen : m.funcs.length = infos.length)
     (h : ∀ k < infos.length, callInfo cap m k al = infos[k]?.join) :
     includedOf cap m al = includedFrom infos := by
   have hs : (fun k : Nat => ((fdefsOf cap m al)[k]?.join).isSome) =
       fun k : Nat => (infos[k]?.join).isSome := by
     funext k
-    rw [← callInfo_isSome, callInfo_of_parts hlen h]
+    rw [← callInfo_isSome, callInfo_of_parts himp hlen h]
+  have hfc : funcCount m = infos.length := by simp [funcCount, himp, hlen]
   unfold includedOf includedFrom
-  rw [callsOf_of_parts hlen h, hs, hlen]
+  rw [callsOf_of_parts himp hlen h, hs, hfc]
 
 theorem mapM_isSome {α β : Type} {f : α → Option β} :
     ∀ {l : List α}, (∀ a ∈ l, (f a).isSome = true) → (l.mapM f).isSome = true
@@ -154,10 +172,11 @@ theorem translate_funcs_of_parts {cap : Nat} {m : Module} {al : Bool}
     (hparts : ∀ k < n, callInfo cap m k al = infos[k]?.join)
     (hL : includedFrom infos = L) (hc : closedFrom infos L = true) :
     (translate cap m al).map Translation.funcs = some L := by
+  have himp : m.imports = [] := imports_of_inSubset hv
   have hlen : m.funcs.length = infos.length := hn.trans hi.symm
   have h : ∀ k < infos.length, callInfo cap m k al = infos[k]?.join :=
     fun k hk => hparts k (hi ▸ hk)
-  have hinc : includedOf cap m al = L := (includedOf_of_parts hlen h).trans hL
+  have hinc : includedOf cap m al = L := (includedOf_of_parts himp hlen h).trans hL
   obtain ⟨decl, hdecl, hcap⟩ :
       ∃ decl, m.memory = some decl ∧ decl.pagesMin.toNat ≤ cap ∧ cap ≤ 65535 := by
     unfold memoryOk at hmem
@@ -167,13 +186,13 @@ theorem translate_funcs_of_parts {cap : Nat} {m : Module} {al : Bool}
   obtain ⟨gdefs, hgdefs⟩ := Option.isSome_iff_exists.mp hg
   have hclosed : ∀ k ∈ L, ∀ j ∈ callsOf cap m k al, j ∈ L := by
     have hc' : (L.all fun k => (callsOf cap m k al).all (L.contains ·)) = true := by
-      simp only [callsOf_eq_callInfo, callInfo_of_parts hlen h]
+      simp only [callsOf_eq_callInfo, callInfo_of_parts himp hlen h]
       exact hc
     simpa using hc'
   have hfuns : (L.mapM (funDef cap m · al)).isSome = true := by
     apply mapM_isSome
     intro k hk
-    have hk' : k ∈ (List.range m.funcs.length).filter
+    have hk' : k ∈ (List.range (funcCount m)).filter
         fun k => ((fdefsOf cap m al)[k]?.join).isSome := by
       rw [← hinc] at hk
       exact (closeUnderCalls_sublist _ _ _).subset hk
@@ -183,8 +202,8 @@ theorem translate_funcs_of_parts {cap : Nat} {m : Module} {al : Bool}
     | none => rw [hj] at hsome; cases hsome
     | some f => rfl
   obtain ⟨funs, hfuns'⟩ := Option.isSome_iff_exists.mp hfuns
-  have hv' : violation m = none := hv
-  simp [translate, hv', hdecl, hcap, hgdefs, hinc, hfuns']
+  have hv' : violation m (fun imp => (importFn [] imp).isSome) = none := hv
+  simp [translate, hv', hdecl, hcap, hgdefs, hinc, hfuns', importFns_nil himp]
   rw [guard, ite_eq_left hclosed]
   rfl
 

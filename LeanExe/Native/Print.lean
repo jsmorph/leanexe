@@ -227,6 +227,13 @@ def cparams (params : List (ident × type)) : Except String String := do
 def cprototype (id : ident) (f : function) : Except String String := do
   pure s!"{← ctype f.fn_return} {gname id}({← cparams tname f.fn_params});\n"
 
+/-- The declaration of the external function `id`, whose parameters have the types `targs`. -/
+def cextern (id : ident) (targs : List type) (tres : type) : Except String String := do
+  let params ← if targs.isEmpty then pure "void" else do
+    let parts ← targs.mapM ctype
+    pure (", ".intercalate parts)
+  pure s!"{← ctype tres} {gname id}({params});\n"
+
 def cfunction (id : ident) (f : function) : Except String String := do
   let decls ← (f.fn_temps.filter fun (t, _) => !isCall t).mapM fun (t, ty) => do
     pure s!"  {← ctype ty} {tname t};\n"
@@ -257,7 +264,8 @@ def cglobal (id : ident) (v : globvar type) : Except String String := do
   | _, _ => throw "a scalar global with several initializers"
 
 /-- The definitions of `p`: the variables with their initializers, then a declaration of each
-function, then the functions with their bodies.  External functions print nothing: the
+function, then the functions with their bodies.  An external function `EF_external` prints as
+its declaration among the declarations, and the other external functions print nothing: the
 built-ins need no declaration. -/
 def cprogram (p : program function) : Except String String := do
   let vars ← p.prog_defs.mapM fun (id, g) =>
@@ -267,6 +275,7 @@ def cprogram (p : program function) : Except String String := do
   let protos ← p.prog_defs.mapM fun (id, g) =>
     match g with
     | .Gfun (.Internal f) => cprototype gname tname id f
+    | .Gfun (.External (.EF_external _ _) targs tres _) => cextern gname id targs tres
     | _ => pure ""
   let funs ← p.prog_defs.mapM fun (id, g) =>
     match g with

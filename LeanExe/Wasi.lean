@@ -1,6 +1,7 @@
 module
 
 public import LeanExe.Wasi.Action
+public import LeanExe.Wasi.CFunction
 public import LeanExe.Wasi.Interpreter
 public import LeanExe.Wasi.Process
 public import LeanExe.Wasi.ReadAll

@@ -18,18 +18,19 @@ open Wasm LClight
 
 section
 
-variable {A : Archi} {X : ExtSem} {E : Env} {mod : Module} {c : FCtx}
+variable {A : Archi} {X : ExtSem} {E : Env} {mod : Module}
+  {H : ∀ {α : Type}, HostEnv α → Prop} {c : FCtx}
 
 theorem sim_zero {CallOk : Nat → Prop} (inst : Instruction) :
-    InstrSimL A X E mod c CallOk 0 inst := by
-  intro L σ n s σ' n' _ _ _ _ α st sl le m env _ _
+    InstrSimL A X E mod H c CallOk 0 inst := by
+  intro L σ n s σ' n' _ _ _ _ α st sl le m env _ _ _
   rw [ProofKit.execOne_zero]; trivial
 
 theorem instr_sim (hE : EnvOk E) (hG : c.nglobals = E.globals.length) (hcap : c.cap = E.cap)
     (h64 : mod.memIs64 = false) (hres : ResOk E c.results) {CallOk : Nat → Prop}
-    {F : Nat} (hP : ∀ g, g < F → ProgSim A X E mod c CallOk g)
-    (hC : ∀ k, CallOk k → ∀ g, g < F → CallSim A X E mod c g k) (inst : Instruction) :
-    InstrSimL A X E mod c CallOk F inst := by
+    {F : Nat} (hP : ∀ g, g < F → ProgSim A X E mod H c CallOk g)
+    (hC : ∀ k, CallOk k → ∀ g, g < F → CallSim A X E mod H c g k) (inst : Instruction) :
+    InstrSimL A X E mod H c CallOk F inst := by
   cases inst
   case localGet i => exact (sim_localGet mod F i).toL
   case localSet i => exact (sim_localSet mod F i).toL
@@ -124,8 +125,8 @@ theorem instr_sim (hE : EnvOk E) (hG : c.nglobals = E.globals.length) (hcap : c.
 whose simulation holds below `Fmax`. -/
 theorem body_sim (hE : EnvOk E) (hG : c.nglobals = E.globals.length) (hcap : c.cap = E.cap)
     (h64 : mod.memIs64 = false) (hres : ResOk E c.results) {CallOk : Nat → Prop}
-    {Fmax : Nat} (hC : ∀ k, CallOk k → ∀ g, g < Fmax → CallSim A X E mod c g k) :
-    ∀ F, F ≤ Fmax → ProgSim A X E mod c CallOk F := by
+    {Fmax : Nat} (hC : ∀ k, CallOk k → ∀ g, g < Fmax → CallSim A X E mod H c g k) :
+    ∀ F, F ≤ Fmax → ProgSim A X E mod H c CallOk F := by
   intro F
   induction F using Nat.strongRecOn with
   | _ F ih =>

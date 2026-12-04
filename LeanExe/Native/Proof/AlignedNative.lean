@@ -59,7 +59,7 @@ theorem RunsA.native {mod : Module} {cap : Nat} {T : Translation}
     translate_correct (A := A) (X := X) hT hE hG hcap hnres hF (max N Na) k fd hfd
   rw [hsig f hf] at hsig'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hsig')
-  have ho := hsim st args m env htyped hst hs fun _ => hNa _ (Nat.le_max_right _ _)
+  have ho := hsim st args m env trivial htyped hst hs fun _ => hNa _ (Nat.le_max_right _ _)
   rcases hN (max N Na) (Nat.le_max_left _ _) with ⟨vs, st', hr, hP⟩ | htr
   · rw [hr] at ho
     obtain ⟨t, m', vres, hcall, hst', hs', hres⟩ := ho

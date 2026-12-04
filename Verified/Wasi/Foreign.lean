@@ -1,6 +1,7 @@
 module
 
 public import Verified.Wasi.ReflectLemmas
+public import LeanExe.Wasi.CFunction
 
 @[expose] public section
 
@@ -16,7 +17,7 @@ WASI, and the generated theorems take its contract as `sysContract` in `hostSpec
 `foreign call words inputs` calls a function with words and inputs and one result word, and
 `foreignFill call buffer words inputs` one that fills a window of `buffer` and has no result word.
 `foreign_eq` and `foreignFill_eq` state the `sys` command of each, and the reflector uses them.
-`CFunction` gives the C declaration of the function that the bridge calls.
+`LeanExe.Wasi.CFunction` gives the C declaration of the function that the bridge calls.
 -/
 
 namespace Verified.Wasi
@@ -40,53 +41,6 @@ def foreignFill (call : Call) (buffer : LeanExe.Bytes) (words : List UInt64)
     (inputs : List LeanExe.Bytes) : Action FillResult :=
   .sys call (sysArgs call.params words inputs [buffer]) fun reply =>
     .pure (flatFill call.params words buffer reply)
-
-/-- The C type of a word argument, of a buffer's length, or of a result. -/
-inductive CType where
-  | int
-  | uint
-  | long
-  | ulong
-  | longLong
-  | ulongLong
-  | size
-  deriving DecidableEq, Repr
-
-def CType.spelling : CType → String
-  | .int => "int"
-  | .uint => "unsigned int"
-  | .long => "long"
-  | .ulong => "unsigned long"
-  | .longLong => "long long"
-  | .ulongLong => "unsigned long long"
-  | .size => "size_t"
-
-/-- A parameter of a C function: the call's word argument `index` converted to `type`, the address
-of the call's buffer `index` as the C pointer type `pointer`, or the length of buffer `index`
-converted to `type`.  The buffers are the call's inputs and outputs in the order of its
-parameters. -/
-inductive CParam where
-  | word (type : CType) (index : Nat)
-  | address (pointer : String) (index : Nat)
-  | length (type : CType) (index : Nat)
-  deriving DecidableEq, Repr
-
-/-- The result of a C function: a value of `type`, which becomes the call's result word, or a value
-of the C type `spelling` that the bridge ignores, such as the pointer that `memset` returns. -/
-inductive CResult where
-  | word (type : CType)
-  | ignored (spelling : String)
-  deriving DecidableEq, Repr
-
-/-- A C function that a program calls: the flat call that reaches it, the header that declares it,
-its symbol, its parameters, and its result. -/
-structure CFunction where
-  call : Call
-  header : String
-  symbol : String
-  params : List CParam
-  result : CResult
-  deriving Repr
 
 namespace Reflect
 

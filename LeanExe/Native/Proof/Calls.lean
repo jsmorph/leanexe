@@ -36,6 +36,7 @@ def ResultRel (A : Archi) (E : Env) (rs : List VT) (vs rest : List Value) (vres 
 section
 
 variable (A : Archi) (X : ExtSem) (E : Env) (mod : Module)
+  (H : ∀ {α : Type}, HostEnv α → Prop)
 
 /-- The C call of `fd` from `m` with the arguments of `args` does what Talos's `res` says. -/
 def RunOutcome (ps : List VT) (rs : List VT) (fd : function) {α : Type} (res : Result α)
@@ -52,12 +53,12 @@ def RunOutcome (ps : List VT) (rs : List VT) (fd : function) {α : Type} (res : 
   | .OutOfFuel => True
   | .Thrown _ _ _ => False
 
-/-- The simulation of a call of function `k`, whose C translation is `fd`, at fuel `g`.  When
-`al` holds, the translation omits the test of alignment, and the run's 64-bit accesses inside
-memory must be aligned. -/
+/-- The simulation of a call of function `k`, whose C translation is `fd`, at fuel `g`, from a
+host environment that `H` accepts.  When `al` holds, the translation omits the test of alignment,
+and the run's 64-bit accesses inside memory must be aligned. -/
 def RunSimFun (al : Bool) (g k : Nat) (ps : List VT) (rs : List VT) (fd : function) : Prop :=
   ∀ {α : Type} (st : Store α) (args : List Value) (m : mem) (env : HostEnv α),
-    ArgsTyped ps args → StoreRel A E st m → StatusRel A E m 0 →
+    H env → ArgsTyped ps args → StoreRel A E st m → StatusRel A E m 0 →
     (al = true → AlignedRun g mod k st args env) →
     RunOutcome A X E ps rs fd (run g mod k st args env) args m
 
@@ -65,7 +66,7 @@ def RunSimFun (al : Bool) (g k : Nat) (ps : List VT) (rs : List VT) (fd : functi
 def CallSim (c : FCtx) (g k : Nat) : Prop :=
   ∃ ps rs b fd, (c.sigs[k]?).join = some (ps, rs) ∧ Genv.find_symbol E.ge (funId k) = some b ∧
     Genv.find_funct_ptr E.ge b = some (.Internal fd) ∧ type_of_function fd = funType ps rs ∧
-    ResOk E rs ∧ RunSimFun A X E mod c.alignedAccess g k ps rs fd
+    ResOk E rs ∧ RunSimFun A X E mod H c.alignedAccess g k ps rs fd
 
 end
 
@@ -130,7 +131,8 @@ theorem trapCode_le (msg : String) : trapCode msg ≤ 3 := by
 
 section
 
-variable {A : Archi} {X : ExtSem} {E : Env} {mod : Module} {c : FCtx}
+variable {A : Archi} {X : ExtSem} {E : Env} {mod : Module}
+  {H : ∀ {α : Type}, HostEnv α → Prop} {c : FCtx}
 
 /-- The test after a call when `lx_status` is `code`. -/
 theorem exec_statusCheck {le : temp_env} {m : mem} {code : Nat} (hE : EnvOk E)
@@ -178,9 +180,9 @@ theorem exec_callCheck_trap {le : temp_env} {m : mem} {code : Nat} (hE : EnvOk E
   exact .exec_Sseq_2 _ _ _ _ _ _ _ _ _ hchk' (trapOut_ne_normal _)
 
 theorem sim_call (hE : EnvOk E) {CallOk : Nat → Prop} (f k : Nat)
-    (hok : CallOk k → CallSim A X E mod c f k) :
-    InstrSimL A X E mod c CallOk (f + 1) (.call k) := by
-  intro L σ n s σ' n' htr hbase hL hcalls α st sl le m env hal hinv
+    (hok : CallOk k → CallSim A X E mod H c f k) :
+    InstrSimL A X E mod H c CallOk (f + 1) (.call k) := by
+  intro L σ n s σ' n' htr hbase hL hcalls α st sl le m env hH hal hinv
   obtain ⟨ps, rs, σr, hsig, rfl, hb, hcase⟩ := tr_call htr
   have hk : CallOk k := hcalls k (by
     rcases hcase with ⟨-, -, -, rfl⟩ | ⟨t, -, -, -, rfl⟩ | ⟨-, -, -, rfl⟩ <;> simp [callees])
@@ -203,7 +205,7 @@ theorem sim_call (hE : EnvOk E) {CallOk : Nat → Prop} (f k : Nat)
   have hevl : eval_exprlist A E.ge empty_env le m (callArgs σr.length ps) (ps.map VT.ty)
       (argVals ps sl.values) := by
     rw [hargv]; exact hargs.eval
-  have hrun' := hrun st sl.values m env htyped hinv.store hinv.status fun hc => by
+  have hrun' := hrun st sl.values m env hH htyped hinv.store hinv.status fun hc => by
     have h1 := hal hc
     simp only [AlignedOne] at h1
     exact h1

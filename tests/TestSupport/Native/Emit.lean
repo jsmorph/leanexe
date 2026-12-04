@@ -16,6 +16,7 @@ public import Library.Hashing.Sha3.Compiled
 public import Library.Hashing.SipHash.Compiled
 public import Library.Hashing.XxHash64.Compiled
 public import LeanExe.Native.ClightCheck
+public import Verified.Examples.WasiForeignExternal
 
 @[expose] public section
 
@@ -35,6 +36,11 @@ the results, read from the result globals for a function with several, the four 
 the same allocations, writes, and calls from the module's initial store with its memory cap set
 to `cap`, and the line of a call that traps has the trap's code and the word `trap` in place of
 the results.
+
+A case whose module imports C functions names them in `foreign`.  The translation calls each
+through its bridge and the C library, and Talos calls the host function of `foreignHostEnv` with
+the replies of `Verified.Examples.WasiForeign.reply`, the external semantics `X₀` of the native
+theorems, so that the test compares `X₀` with the C library.
 -/
 
 open LeanExe.Native Wasm
@@ -56,11 +62,13 @@ structure Case where
   name : String
   module : Module
   calls : List Call
+  foreign : List LeanExe.Wasi.CFunction := []
 
 /-- The state of the test: Talos's store, the host's statements, and the number of pointer
 variables the host has used. -/
 structure Sim where
   store : Store Unit
+  env : HostEnv Unit := {}
   lines : Array String := #[]
   vars : Nat := 0
 
@@ -81,7 +89,7 @@ address and the host's variable that holds it. -/
 def alloc (m : Module) (len : Nat) : SimM (UInt64 × String) := do
   let k ← exportIndex m "alloc"
   let st ← get
-  match run fuel m k st.store [.i64 (UInt64.ofNat len)] with
+  match run fuel m k st.store [.i64 (UInt64.ofNat len)] st.env with
   | .Success [.i64 p] store' =>
       let v := s!"p{st.vars}"
       set { st with store := store', vars := st.vars + 1 }
@@ -160,7 +168,7 @@ def simCall (m : Module) (c : Call) : SimM String := do
   let args := vals.map fun (n, _) => Value.i64 n
   let cargs := ", ".intercalate (vals.map (·.2))
   let f := functionName m k
-  let rs := (m.funcs[k]?.map (·.results)).getD []
+  let rs := (m.funcs[k - m.imports.length]?.map (·.results)).getD []
   -- The bits of a result of type `t`, a C expression.
   let bits : ValueType → String → String := fun t e =>
     if t == .f64 then s!"lx_bits({e})" else if t == .f32 then s!"lx_bits32({e})" else e
@@ -175,7 +183,7 @@ def simCall (m : Module) (c : Call) : SimM String := do
         s!" nres = {rs.length};"
   emitLine callText
   emitLine s!"  report(\"{c.name}\");"
-  match run fuel m k (← get).store args.reverse with
+  match run fuel m k (← get).store args.reverse (← get).env with
   | .Success vs store' =>
       modify fun st => { st with store := store' }
       pure (resultLine c.name 0 (some (vs.reverse.map valueWord)) store')
@@ -239,13 +247,14 @@ def hostText (t : Translation) (m : Module) (body : Array String) (vars : Nat) :
   String.join (body.toList.map (· ++ "\n")) ++ "  return 0;\n}\n"
 
 def emitCase (dir : String) (c : Case) : IO Unit := do
-  let some t := translate cap c.module
+  let some t := translate cap c.module (foreign := c.foreign)
     | throw <| IO.userError s!"native-emit: {c.name}: the module does not translate"
   match t.text with
   | .error e => throw <| IO.userError s!"native-emit: {c.name}: {e}"
   | .ok text => IO.FS.writeFile s!"{dir}/{c.name}.c" text
   let run : SimM (List String) := c.calls.mapM (simCall c.module)
-  match run.run { store := initialStore c.module } with
+  let env := foreignHostEnv c.foreign Verified.Examples.WasiForeign.reply c.module
+  match run.run { store := initialStore c.module, env := env } with
   | .error e => throw <| IO.userError s!"native-emit: {c.name}: {e}"
   | .ok (lines, st) =>
       IO.FS.writeFile s!"{dir}/{c.name}.expected" (String.join (lines.map (· ++ "\n")))
@@ -327,6 +336,31 @@ def memops : Module :=
                               { offset := some 70, bytes := [0xAA, 0xBB] }] }
     globals := [{ init := .i64 128 }, { init := .i64 0 }, { init := .i64 0 }, { init := .i64 0 }] }
 
+/-- A module that calls `toupper`, `strnlen`, and `memset` of the C library through imports of
+module `libc` with the flat calls of `Verified.Examples.WasiForeign.functions`.  `upper` and
+`measure` return the call's status and the result word that the call stores at address 8, and
+`fill` returns the status of `memset`, whose bytes the checksum covers.  Global 0, the bump
+pointer of `alloc`, starts at 16. -/
+def foreignCalls : Module :=
+  { imports := [
+      { «module» := "libc", name := "toupper", params := [.i64, .i32], results := [.i32] },
+      { «module» := "libc", name := "strnlen", params := [.i32, .i32, .i32], results := [.i32] },
+      { «module» := "libc", name := "memset", params := [.i32, .i32, .i64], results := [.i32] }]
+    funcs := [
+      { params := [.i64], results := [.i64],
+        body := [.globalGet 0, .globalGet 0, .localGet 0, .addI64, .globalSet 0] },
+      { params := [.i64], results := [.i64, .i64],
+        body := [.localGet 0, .const 8, .call 0, .extendUI32, .const 8, .load64 0] },
+      { params := [.i64, .i64], results := [.i64, .i64],
+        body := [.localGet 0, .wrapI64, .localGet 1, .wrapI64, .const 8, .call 1, .extendUI32,
+          .const 8, .load64 0] },
+      { params := [.i64, .i64, .i64], results := [.i64],
+        body := [.localGet 0, .wrapI64, .localGet 1, .wrapI64, .localGet 2, .call 2,
+          .extendUI32] }]
+    exports := [⟨"alloc", 3⟩, ⟨"upper", 4⟩, ⟨"measure", 5⟩, ⟨"fill", 6⟩]
+    memory := some { pagesMin := 1 }
+    globals := [{ init := .i64 16 }, { init := .i64 0 }, { init := .i64 0 }, { init := .i64 0 }] }
+
 /-- The binary64 forms on words: each function reads its arguments' bits as doubles and returns
 the result's bits, so that the expected lines hold Talos's bits.  The calls produce NaNs from
 numbers and from NaN operands with payloads, compare NaNs, convert at the bounds of
@@ -363,7 +397,35 @@ def edges : List UInt64 :=
    0x7FEFFFFFFFFFFFFF, 0x43F0000000000000, 0x43EFFFFFFFFFFFFF, 0xBFE0000000000000]
 
 def cases : List Case :=
-  [{ name := "memops", module := memops
+  [{ name := "foreign", module := foreignCalls, foreign := Verified.Examples.WasiForeign.functions
+     calls := [
+       { name := "upper", args := [.word 97] },
+       { name := "upper", args := [.word 122] },
+       { name := "upper", args := [.word 123] },
+       { name := "upper", args := [.word 65] },
+       { name := "upper", args := [.word 0] },
+       { name := "upper", args := [.word 255] },
+       { name := "upper", args := [.word 1000] },
+       { name := "upper", args := [.word 18446744073709551615] },
+       { name := "upper", args := [.word 18446744073709551611] },
+       { name := "upper", args := [.word 18446744073709551614] },
+       { name := "upper", args := [.word 18446744073709551488] },
+       { name := "upper", args := [.word 18446744073709551487] },
+       { name := "upper", args := [.word 2147483647] },
+       { name := "upper", args := [.word 18446744071562067968] },
+       { name := "upper", args := [.word 2147483648] },
+       { name := "upper", args := [.word 18446744071562067967] },
+       { name := "measure", args := [.bytes [104, 101, 108, 108, 111]] },
+       { name := "measure", args := [.bytes [97, 98, 0, 99, 100]] },
+       { name := "measure", args := [.bytes []] },
+       { name := "measure", args := [.word 65536, .word 0] },
+       { name := "measure", args := [.word 65530, .word 7] },
+       { name := "fill", args := [.bytes [1, 2, 3, 4, 5, 6, 7, 8, 9], .word 65] },
+       { name := "fill", args := [.bytes [1, 2, 3], .word 511] },
+       { name := "fill", args := [.bytes [1, 2, 3, 4], .word 18446744073709551615] },
+       { name := "fill", args := [.bytes [1, 2], .word 1099511627776] },
+       { name := "fill", args := [.word 65000, .word 1000, .word 0] }] },
+   { name := "memops", module := memops
      calls := [
        { name := "load", args := [.word 8] },
        { name := "load", args := [.word 13] },
@@ -535,7 +597,7 @@ def emit (dir : String) : IO Unit := do
 def check (dir : String) : IO UInt32 := do
   let mut failed := false
   for c in cases do
-    let some t := translate cap c.module
+    let some t := translate cap c.module (foreign := c.foreign)
       | throw <| IO.userError s!"native-emit: {c.name}: the module does not translate"
     let text ← IO.FS.readFile s!"{dir}/{c.name}.v"
     match ClightCheck.check t text with

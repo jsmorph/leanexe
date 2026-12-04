@@ -32,7 +32,8 @@ def _root_.LeanExe.Wasi.Param.kindLetter : Param → Option Char
   | .result64 => some 'r'
   | _ => none
 
-def CType.fromWord : CType → String
+/-- The checked conversion of `hosts/foreign/word_abi.h` from a word to the C type. -/
+def _root_.LeanExe.Wasi.CType.fromWordName : CType → String
   | .int => "lx_word_int"
   | .uint => "lx_word_uint"
   | .long => "lx_word_long"
@@ -41,7 +42,8 @@ def CType.fromWord : CType → String
   | .ulongLong => "lx_word_ullong"
   | .size => "lx_word_size"
 
-def CType.toWord : CType → String
+/-- The conversion of `hosts/foreign/word_abi.h` from the C type to a word. -/
+def _root_.LeanExe.Wasi.CType.toWordName : CType → String
   | .int => "lx_int_word"
   | .uint => "lx_uint_word"
   | .long => "lx_long_word"
@@ -74,7 +76,7 @@ def isPointer (s : String) : Bool :=
 
 /-- The kinds of the call's parameters, or an error for a parameter that a C call does not
 have. -/
-def CFunction.kinds (f : CFunction) : Except String String := do
+def _root_.LeanExe.Wasi.CFunction.kinds (f : CFunction) : Except String String := do
   let letters ← f.call.params.mapM fun param => match param.kindLetter with
     | some letter => pure letter
     | none => throw s!"{f.call.name}: a parameter that a C call does not have"
@@ -83,7 +85,7 @@ def CFunction.kinds (f : CFunction) : Except String String := do
 /-- The checks of a function's description: a call of a C function, a symbol, a header, pointer
 types of the listed forms, indices of words and buffers that the call has, and a word result
 exactly when the call has one result word. -/
-def CFunction.check (f : CFunction) : Except String Unit := do
+def _root_.LeanExe.Wasi.CFunction.check (f : CFunction) : Except String Unit := do
   unless f.call.foreign do throw s!"{f.call.name}: not a call of a C function"
   unless isIdentifier f.symbol && isHeader f.header do
     throw s!"{f.call.name}: an invalid symbol or header"
@@ -105,21 +107,21 @@ def CFunction.check (f : CFunction) : Except String Unit := do
     unless results == 0 && (spelling == "void" || isPointer spelling) do
       throw s!"{f.call.name}: an ignored result of {spelling}"
 
-def CParam.spelling : CParam → String
+def _root_.LeanExe.Wasi.CParam.spelling : CParam → String
   | .word type _ | .length type _ => type.spelling
   | .address pointer _ => pointer
 
 /-- The statements that compute argument `position` of the function into `a<position>`. -/
-def CParam.text (position : Nat) : CParam → String
+def _root_.LeanExe.Wasi.CParam.text (position : Nat) : CParam → String
   | .word type index =>
     s!"  {type.spelling} a{position};\n" ++
-      s!"  if (!{type.fromWord}(words[{index}], &a{position})) \{\n    return 61;\n  }\n"
+      s!"  if (!{type.fromWordName}(words[{index}], &a{position})) \{\n    return 61;\n  }\n"
   | .address pointer index => s!"  {pointer} a{position} = ({pointer})buffers[{index}];\n"
   | .length type index =>
     s!"  {type.spelling} a{position};\n" ++
-      s!"  if (!{type.fromWord}(lengths[{index}], &a{position})) \{\n    return 61;\n  }\n"
+      s!"  if (!{type.fromWordName}(lengths[{index}], &a{position})) \{\n    return 61;\n  }\n"
 
-def CFunction.text (f : CFunction) (k : Nat) : String :=
+def _root_.LeanExe.Wasi.CFunction.text (f : CFunction) (k : Nat) : String :=
   let resultType := match f.result with
     | .word type => type.spelling
     | .ignored spelling => spelling
@@ -134,7 +136,7 @@ def CFunction.text (f : CFunction) (k : Nat) : String :=
     (if usesBuffers then "" else "  (void)buffers;\n") ++
     (if usesLengths then "" else "  (void)lengths;\n")
   let call := match f.result with
-    | .word type => s!"  results[0] = {type.toWord}(target({args}));\n"
+    | .word type => s!"  results[0] = {type.toWordName}(target({args}));\n"
     | .ignored _ => s!"  (void)results;\n  (void)target({args});\n"
   s!"int lxb_{k}(const unsigned long long *words, unsigned char *const *buffers,\n" ++
     s!"    const unsigned long long *lengths, unsigned long long *results) \{\n" ++

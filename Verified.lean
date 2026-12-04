@@ -129,6 +129,7 @@ public import Verified.Examples.WasiReadAll
 public import Verified.Shim
 public import Verified.Examples.WasiReadAllShim
 public import Verified.Examples.WasiForeign
+public import Verified.Examples.WasiForeignExternal
 public import Verified.Examples.WasiReadAllMessage
 public import Verified.Examples.WasiReadAllSteady
 public import Verified.Examples.WasiSysShim

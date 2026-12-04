@@ -14,6 +14,8 @@ operand stack, which also checks local, global, and function indices, comes afte
 
 `violation m` names the first part of `m` outside the subset, and `InSubset m` is
 `violation m = none`, which the kernel decides.  `verified_compile` states it as `p.inSubset`.
+A module in the subset imports no function, and `violation m isForeign` admits the imports that
+`isForeign` accepts, which `translate` sets to the imports that are C functions it can bridge.
 -/
 
 namespace LeanExe.Native
@@ -88,8 +90,9 @@ def memoryViolation : Option MemDecl → Option String
         some "a data segment is passive, not literal, or outside the initial pages"
       else none
 
-def shapeViolation (m : Module) : Option String :=
-  if !m.imports.isEmpty then some "the module imports functions"
+def shapeViolation (m : Module) (isForeign : ImportDecl → Bool := fun _ => false) :
+    Option String :=
+  if !(m.imports.all isForeign) then some "the module imports a function that is not a C function"
   else if !m.extraMemories.isEmpty then some "the module has additional memories"
   else if m.dataWithoutMemory then some "the module has data without memory"
   else if m.startFunc.isSome then some "the module has a start function"
@@ -102,13 +105,13 @@ def shapeViolation (m : Module) : Option String :=
   else if !(m.tableExports.isEmpty && m.tagExports.isEmpty) then
     some "the module exports tables or tags"
   else if !(m.globals.all globalOk) then some "a global is not a constant i64"
-  else if !(m.exports.all (·.funcIdx < m.funcs.length)) then
+  else if !(m.exports.all (·.funcIdx < m.imports.length + m.funcs.length)) then
     some "an export names a function that does not exist"
   else none
 
 /-- The first part of `m` outside the subset, if any. -/
-def violation (m : Module) : Option String :=
-  match shapeViolation m with
+def violation (m : Module) (isForeign : ImportDecl → Bool := fun _ => false) : Option String :=
+  match shapeViolation m isForeign with
   | some reason => some reason
   | none =>
       match memoryViolation m.memory with
