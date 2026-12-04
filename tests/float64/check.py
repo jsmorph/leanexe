@@ -12,9 +12,11 @@ of the exact value, the logistic function within five, and log1pexp within seven
 within (2 n + 8) / 2 ^ 53 + |L| / 2 ^ 53 of L and within two steps where |L| >= 2 n + 8, the bounds
 that the theorems state.  It prints the largest distance of each function and exits with an error
 at the first result outside its bound.
-Each call runs in a process of the host's call mode, four at a time.
+Each call runs in a process of the host's call mode, four at a time, on the module that the host
+compiled once with its compile mode.
 Usage: uv run tests/float64/check.py.  Needs build/tools/leanexe-wasmtime-host and the modules
 build/verified/NAME.wasm that make emit-NAME writes."""
+import functools
 import math
 import random
 import struct
@@ -94,15 +96,25 @@ def steps(a, b):
     return abs(position(a) - position(b))
 
 
+@functools.cache
+def precompiled(name):
+    """build/verified/name.cwasm, the module build/verified/name.wasm compiled once by the host."""
+    path = f"build/verified/{name}.cwasm"
+    subprocess.run([HOST, "compile", f"build/verified/{name}.wasm", path], check=True)
+    return path
+
+
 def session(name, calls):
     """The results of the calls (export, args, kind) of build/verified/name.wasm, each in a process
     of the host's call mode, where each argument is ("f", bits), ("i", word), or ("a", list of
     words) and kind is the host's result kind."""
+    module = precompiled(name)
+
     def one(call):
         export, args, kind = call
         spec = [f"f64:{v}" if k == "f" else f"i64:{v}" if k == "i" else
                 "array-u64:" + ",".join(map(str, v)) for k, v in args]
-        run = subprocess.run([HOST, "call", f"build/verified/{name}.wasm", export, kind, *spec],
+        run = subprocess.run([HOST, "call", module, export, kind, *spec],
                              capture_output=True, text=True)
         if run.returncode != 0:
             sys.exit(f"{name} {export} {spec}: the host failed: {run.stderr.strip()}")

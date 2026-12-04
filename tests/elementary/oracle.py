@@ -5,11 +5,12 @@
 """The interval elementary functions of build/verified/libelementary.wasm against exact ranges.
 
 Standard input holds case lines NAME|EXPORT|RESULT|ARGS|EXPECTED, as the case executable
-verified-cases-elementary prints them; the check reads those of `libelementary`.  For each line it
-calls the export in the Wasmtime host, reads the result's status and ends, and computes with
-mpmath at 60 digits the exact range of the function over the operands: the values at the ends
-and, where the function is not monotone, at the critical points inside (0 for `cosh`, the even
-powers, and `hypot`; the corners of the box for `pow` and `atan2`).
+verified-cases-elementary prints them; the check reads those of `libelementary`.  The Wasmtime
+host compiles the module once.  For each line the check calls the export in the host, reads the
+result's status and ends, and computes with mpmath at 60 digits the exact range of the function
+over the operands: the values at the ends and, where the function is not monotone, at the
+critical points inside (0 for `cosh`, the even powers, and `hypot`; the corners of the box for
+`pow` and `atan2`).
 
 A result with status 0 must contain the exact range, comparing each binary64 end exactly with the
 60-digit value.  The status must follow the rules of the functions: a rejected or empty operand
@@ -37,6 +38,7 @@ mp.dps = 60
 
 HOST = "build/tools/leanexe-wasmtime-host"
 MODULE = "build/verified/libelementary.wasm"
+COMPILED = "build/verified/libelementary.cwasm"
 BIG = mpf(2) ** 1000
 
 
@@ -46,7 +48,7 @@ def f64(word):
 
 def call(export, result, args):
     """The status and the words of the ends of the module's result."""
-    run = subprocess.run([HOST, "call", MODULE, export, result, *args.split()],
+    run = subprocess.run([HOST, "call", COMPILED, export, result, *args.split()],
                          capture_output=True, text=True)
     if run.returncode != 0:
         raise RuntimeError(f"{export} {args}: {run.stderr.strip()}")
@@ -304,6 +306,7 @@ def check(line):
 
 def main():
     lines = [l for l in sys.stdin if l.startswith("libelementary|")]
+    subprocess.run([HOST, "compile", MODULE, COMPILED], check=True)
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         results = list(pool.map(check, lines))
     failures = 0

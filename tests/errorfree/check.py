@@ -5,10 +5,11 @@
 """The exports of build/verified/errorfree.wasm against exact rational arithmetic.
 
 Each call runs in build/tools/leanexe-wasmtime-host, whose session mode returns only words, so
-every call is a process of its own, run in parallel.  Every result is first compared bit for bit
-with the same algorithm evaluated in Python's binary64 arithmetic, which rounds to nearest, ties
-to even, with the software fused multiply-add replaced by an exact rounding.  Then, on the inputs
-that meet each theorem's hypotheses, it checks with Fractions:
+every call is a process of its own, run in parallel, on the module that the host compiled once.
+Every result is first compared bit for bit with the same algorithm evaluated in Python's binary64
+arithmetic, which rounds to nearest, ties to even, with the software fused multiply-add replaced
+by an exact rounding.  Then, on the inputs that meet each theorem's hypotheses, it checks with
+Fractions:
 
 - twoSum: for finite a and b with a + b and (a + b) - b finite, s is the nearest-even rounding of
   a + b, e is finite, and s + e = a + b;
@@ -49,6 +50,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HOST = ROOT / 'build' / 'tools' / 'leanexe-wasmtime-host'
 WASM = ROOT / 'build' / 'verified' / 'errorfree.wasm'
+COMPILED = ROOT / 'build' / 'verified' / 'errorfree.cwasm'
 
 U = F(1, 2 ** 53)
 TINY = F(1, 2 ** 1074)
@@ -315,7 +317,7 @@ def kahan_family(m, h):
 # The host.
 
 def call(export, kind, args):
-    out = subprocess.run([str(HOST), 'call', str(WASM), export, kind, *args],
+    out = subprocess.run([str(HOST), 'call', str(COMPILED), export, kind, *args],
                          capture_output=True, text=True)
     if out.returncode != 0:
         raise RuntimeError(f'{export} {args}: {out.stderr.strip()}')
@@ -610,6 +612,7 @@ def main():
             us = [random_float(rng, -540, -500) for _ in range(n)]
             dots.append((us, us))
 
+    subprocess.run([str(HOST), 'compile', str(WASM), str(COMPILED)], check=True)
     with ThreadPoolExecutor(args.jobs) as pool:
         check_pairs(report, pool, pairs)
         check_split(report, pool, split_inputs)

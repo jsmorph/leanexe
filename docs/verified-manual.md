@@ -657,6 +657,8 @@ build/tools/leanexe-wasmtime-host call build/verified/insert.wasm insertLevel \
 
 The form is `call MODULE.wasm FUNCTION RESULT-KIND ARG …`.  The first command prints `6`, the second prints `[6, 3]` and `stats 4 2`, the allocation and free counters after the call, and the third prints `[105, 103, 101]` and `[4, 5, 6]` on separate lines.  A structure, sum, or pair argument is passed as one argument per component.
 
+`compile MODULE.wasm FILE` writes to `FILE` the compiled module in Wasmtime's precompiled form, and every mode accepts such a file in place of `MODULE.wasm` and loads it without compiling.  Otherwise each run compiles its module first, on as many threads as the machine has processors.  The checks that call a module once per case, `make float64-check`, `make elementary`, `make errorfree`, and `make polynomial`, compile each module once at their start, to `build/verified/NAME.cwasm`, and call that file.  A precompiled file holds machine code for the Wasmtime version, processor, and configuration of the host that wrote it, which the host checks when it loads the file.  The host does not validate that code, so a precompiled file must come from `compile`.
+
 | Argument | Meaning |
 |---|---|
 | `i64:N` | Word. |
