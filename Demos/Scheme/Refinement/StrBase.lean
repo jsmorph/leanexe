@@ -249,7 +249,7 @@ theorem restriction {pc : Prim → List Val → State → Nat} {T : TopRel} {src
   rw [fail_eq he.live]
   exact StepEnd.io hw ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _,
     ⟨rfl, rfl, rfl, rfl⟩, Or.inr ⟨rfl, by show room m ≤ room m + _; omega,
-      fun i hi => absurd hi (NewSlot.not_of_eq rfl rfl i)⟩⟩
+      StepNew.of_eq rfl rfl⟩⟩
 
 /-! ## Arguments -/
 
@@ -581,13 +581,11 @@ theorem Ext.write {m M : Machine} (hx : Ext m M) {cs : List Nat} {H : Array Slot
     · exact Or.inr ⟨hu.1, hu.2.1, by show kindByte (H[c]!).kind ≠ 0; rw [(hka c).1]; exact hu.2.2⟩
   newOk i hi := by
     have hu : NewIn m M i := ⟨hi.1, hi.2.1, hi.2.2.1, by rw [← (hka i).1]; exact hi.2.2.2⟩
-    by_cases hs : kindByte (M.heap[i]!).kind = K_STRING
-    · have hni : i ∉ cs := fun hm => by
-        have := (hcs i hm).2.2; rw [hs] at this; exact absurd this (by decide)
-      exact (hx.newOk i hu).congr_ka hka (hout i hni) (hnv i hu)
-    · have hk : kindByte (H[i]!).kind = kindByte (M.heap[i]!).kind := by rw [(hka i).1]
-      exact NewSlot.Ok.of_kind (by rw [hk]; exact (hx.newOk i hu).1.1) (by rw [hk]; exact hs)
-        (by rw [hk]; exact hnv i hu)
+    by_cases hc : i ∈ cs
+    · have hk : kindByte (H[i]!).kind = K_CHUNK := by rw [(hka i).1]; exact (hcs i hc).2.2
+      exact NewSlot.Ok.of_kind (by rw [hk]; decide) (by rw [hk]; decide) (by rw [hk]; decide)
+        (by rw [hk]; decide) (by rw [hk]; decide)
+    · exact (hx.newOk i hu).congr_ka hka (hout i hc) (hnv i hu)
 
 /-! ## Links of fresh chunks -/
 

@@ -358,7 +358,8 @@ theorem newIn {m M : Machine} {n : Nat} (ha : Allocs m M n) {i : Nat} (hi : NewI
 registers kept, extend the machine. -/
 theorem ext {m M : Machine} {n : Nat} (ha : Allocs m M n) (hm : Inv m) (hinv : Inv M)
     (hl : M.status = 0) (hregs : EvalRegs m M) (hsy : M.syms = m.syms)
-    (hplain : ∀ q < n, Plain (kindByte (M.heap[Fresh m q]!).kind)) : Ext m M where
+    (hplain : ∀ q < n, Plain (kindByte (M.heap[Fresh m q]!).kind))
+    (hnf : ∀ q < n, kindByte (M.heap[Fresh m q]!).kind ≠ K_FRAME) : Ext m M where
   inv := hinv
   live := hl
   top := ha.top
@@ -382,7 +383,7 @@ theorem ext {m M : Machine} {n : Nat} (ha : Allocs m M n) (hm : Inv m) (hinv : I
       exact hne q hq e
   newOk i hi := by
     obtain ⟨q, hq, e⟩ := ha.newIn hi
-    rw [e]; exact NewSlot.Ok.of_plain (hplain q hq)
+    rw [e]; exact NewSlot.Ok.of_plain (hplain q hq) (FrameFree.of_kind (hnf q hq))
 
 end Allocs
 
@@ -584,7 +585,8 @@ theorem walk_spec (g : Array Slot → UInt64 → UInt64) {m : Machine} (hm : Inv
     left
     refine ⟨by have := hA.spent; omega, ?_, hA, by rw [hst1]; rfl, hq, ha, hcnt⟩
     exact hA.ext hm hinv hs0 (by rw [hst1]; exact ⟨rfl, rfl, rfl, rfl⟩) (by rw [hst1])
-      fun q hq' => by rw [hq q hq']; show Plain (kindByte PAIRM); decide
+      (fun q hq' => by rw [hq q hq']; show Plain (kindByte PAIRM); decide)
+      (fun q hq' => by rw [hq q hq']; show kindByte PAIRM ≠ K_FRAME; decide)
   · right; exact hF
 
 end Demos.Scheme.Refinement

@@ -296,8 +296,14 @@ theorem str_stringSet : StrSim .stringSet := by
           Or.inr ⟨⟨rfl, .unspecified, hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp
             (Grows.refl φ m.heap _) le_rfl hr) hkp (Grows.refl φ m.heap _) le_rfl,
             hev.of_regs _ _⟩, by show room m ≤ room m + _; omega,
-            fun i hi => (NewSlot.not_of_set hi (he.map.below _ _ _ hl rfl)
-              (by rw [setChunkByte_eq m hlt (by omega)]) rfl).elim⟩⟩
+            StepNew.of_set_pad (he.map.below _ _ _ hl rfl)
+              (by rw [setChunkByte_eq m hlt (by omega)]) rfl
+              (SymsAssigned.of_set_kind (by rw [setChunkByte_eq m hlt (by omega)])
+                (Slot.set_kind _ _ _))
+              (VecPadAll.of_set_str he.links ⟨hs.1.2.1, hs.1.2.2.1⟩
+                (by rw [hs.2.1]; exact kindByte_flagged _ _ (by decide)) hs.2.2.2.2.2 hcs
+                (by rw [setChunkByte_eq m hlt (by omega)]) rfl
+                ⟨Slot.set_kind _ _ _, Slot.set_a _ (by simp) _⟩)⟩⟩
     · rw [ite_eq_right hin]
       simp only [decide_eq_false hin, Bool.not_false, ite_true]
       exact Str.index he hw

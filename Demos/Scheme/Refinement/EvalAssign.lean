@@ -255,7 +255,8 @@ theorem stepEnd_write {pc : Prim → List Val → State → Nat} {T : TopRel} {�
     (he : EvalOk φ T m s) {l : Loc} {j : Nat} {f : Fin 4} (hl : φ l = some (.field j f))
     (hf : storeField (m.heap[j]!).kind f) (hv : ValRep φ m.heap m.top.toNat T m.val v)
     {nk lc : UInt64} (hk : KontRep φ m.heap m.top.toNat T nk k)
-    (hns : kindByte (m.heap[j]!).kind ≠ K_SYMBOL) :
+    (hns : kindByte (m.heap[j]!).kind ≠ K_SYMBOL)
+    (hnc : kindByte (m.heap[j]!).kind ≠ K_CHUNK ∧ kindByte (m.heap[j]!).kind ≠ K_VECTOR) :
     StepEnd pc T φ m
       { m with
         k := nk
@@ -268,7 +269,8 @@ theorem stepEnd_write {pc : Prim → List Val → State → Nat} {T : TopRel} {�
   have hev := he.write hT hl hf hv hns
   refine ⟨φ, Grows.refl φ m.heap _, hkp, ⟨rfl, rfl, rfl, rfl⟩, Or.inr ⟨⟨rfl, .unspecified, ?_,
     hev.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩, by show room m ≤ room m + _; omega,
-    fun i hi => (NewSlot.not_of_set hi (he.map.below l _ j hl rfl) rfl rfl).elim⟩⟩
+    StepNew.of_set (he.map.below l _ j hl rfl) rfl rfl (by rw [Slot.set_kind]) hnc
+      (SymsAssigned.of_set_kind rfl (Slot.set_kind _ _ _))⟩⟩
   exact hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp (Grows.refl φ m.heap _) le_rfl hr) hkp
     (Grows.refl φ m.heap _) le_rfl
 
@@ -278,7 +280,10 @@ theorem stepEnd_assign {pc : Prim → List Val → State → Nat} {T : TopRel} {
     {m : Machine} {c : Config} {v : Val} {k : List Frame} {s : State} (hT : T.Stable)
     (he : EvalOk φ T m s) {j : Nat} {x : Sym} (hx : SymAt m.heap m.top.toNat (ref j) j x)
     {l : Loc} (hl : φ l = some (.field j 1)) (hv : ValRep φ m.heap m.top.toNat T m.val v)
-    {nk lc : UInt64} (hk : KontRep φ m.heap m.top.toNat T nk k) :
+    {nk lc : UInt64} (hk : KontRep φ m.heap m.top.toNat T nk k)
+    (hfr : ∃ i, Used m.heap m.top.toNat i ∧ kindByte (m.heap[i]!).kind = K_FRAME ∧
+      (subOf (m.heap[i]!).kind = E_GSET ∨ subOf (m.heap[i]!).kind = E_GDEF) ∧
+      (m.heap[i]!).b = ref j) :
     StepEnd pc T φ m
       { m with
         k := nk
@@ -291,8 +296,9 @@ theorem stepEnd_assign {pc : Prim → List Val → State → Nat} {T : TopRel} {
   have hev := he.assign hT hx hl hv
   refine ⟨φ, Grows.refl φ m.heap _, hkp, ⟨rfl, rfl, rfl, rfl⟩, Or.inr ⟨⟨rfl, .unspecified, ?_,
     hev.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩, by show room m ≤ room m + _; omega,
-    fun i hi =>
-      (NewSlot.not_of_set hi (hx.1.used (by rw [hx.2.1.kindByte]; decide)) rfl rfl).elim⟩⟩
+    StepNew.of_set (hx.1.used (by rw [hx.2.1.kindByte]; decide)) rfl rfl
+      (by show kindByte ((m.heap[j]!).kind ||| ASSIGNED) = _; rw [kindByte_or_assigned])
+      (by rw [hx.2.1.kindByte]; exact ⟨by decide, by decide⟩) (SymsAssigned.of_set_frame rfl hfr)⟩⟩
   exact hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp (Grows.refl φ m.heap _) le_rfl hr) hkp
     (Grows.refl φ m.heap _) le_rfl
 
@@ -357,6 +363,7 @@ theorem ret_assign (names : Array UInt64) (src : LeanExe.Bytes)
       unfold Demos.Scheme.Semantics.varLoc; rw [hlk]
     rw [hvl]
     exact stepEnd_write hT he hpl (storeField_cell _ hkc) hv hk (by rw [hkc]; decide)
+      (by rw [hkc]; exact ⟨by decide, by decide⟩)
   · obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
     obtain ⟨jy, hw, hjy, hsa, hkb⟩ := hsym.slot
     have hlk : ρ.lookup (.id y) = none := by
@@ -397,7 +404,7 @@ theorem ret_assign (names : Array UInt64) (src : LeanExe.Bytes)
         simp [E_FN, E_ARG, E_IF, E_SEQ, E_LSET, E_GSET, hnu']
         rw [hw, setGlobal_eq _ hjy]; rfl
       rw [hstep, hl]
-      exact stepEnd_assign hT he hsa hpl hv hk
+      exact stepEnd_assign hT he hsa hpl hv hk (hf.names (Or.inl rfl) hw)
 
 /-- A top-level definition (§5.2.1) stores the value at the variable's top-level location, or
 binds a fresh location that holds it, and returns the unspecified value; `setGlobal` sets the
@@ -439,11 +446,13 @@ theorem ret_define (names : Array UInt64) (src : LeanExe.Bytes)
     obtain ⟨hev, hkp, hg⟩ := he.define hT hsa hn hv
     refine ⟨_, hg, hkp, ⟨rfl, rfl, rfl, rfl⟩, Or.inr ⟨⟨rfl, .unspecified, ?_, ?_⟩,
       by show room m ≤ room m + _; omega,
-      fun i hi =>
-        (NewSlot.not_of_set hi (hsa.1.used (by rw [hsa.2.1.kindByte]; decide)) rfl rfl).elim⟩⟩
+      StepNew.of_set (hsa.1.used (by rw [hsa.2.1.kindByte]; decide)) rfl rfl
+        (by show kindByte ((m.heap[jy]!).kind ||| ASSIGNED) = _; rw [kindByte_or_assigned])
+        (by rw [hsa.2.1.kindByte]; exact ⟨by decide, by decide⟩)
+        (SymsAssigned.of_set_frame rfl (hf.names (Or.inr rfl) hw))⟩⟩
     · exact hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp hg le_rfl hr) hkp hg le_rfl
     · exact hev.congr rfl rfl rfl rfl rfl rfl rfl rfl
   · rw [hl]
-    exact stepEnd_assign hT he hsa hpl hv hk
+    exact stepEnd_assign hT he hsa hpl hv hk (hf.names (Or.inr rfl) hw)
 
 end Demos.Scheme.Refinement

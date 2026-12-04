@@ -192,7 +192,8 @@ theorem apply_callcc (names : Array UInt64) (src : LeanExe.Bytes)
                                   nargs := 1
                                   mode := APPLY }
             have hxm : Ext m M' := hx12.congr rfl rfl rfl rfl rfl rfl rfl rfl
-            refine stepEnd_grow hxm hg1 ⟨rfl, hx.keep hT' hkp hg1 hx12.top, ?_, rfl, by simp,
+            refine stepEnd_grow hxm hg1 he.links
+              ⟨rfl, hx.keep hT' hkp hg1 hx12.top, ?_, rfl, by simp,
               by show KontRep _ _ _ T m2.k k; rw [hk2, hk1]; exact hk.keep hT' hkp hg1 hx12.top,
               (hx2.evalOk hT he1).congr rfl rfl rfl rfl rfl rfl rfl rfl⟩
               (by show room m ≤ room m2 + _

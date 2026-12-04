@@ -54,11 +54,6 @@ structure ProgSlots (m : Machine) (P : List Nat) : Prop where
       (subOf (m.heap[i]!).kind = E_GSET ∨ subOf (m.heap[i]!).kind = E_GDEF) ∧ f = 1) →
     ∀ j, PointsTo m.heap m.top.toNat ((m.heap[i]!).field f) j → j ∈ P
 
-/-- Every vector in use has 0 in its chunks past its length. -/
-def VecPadAll (m : Machine) : Prop :=
-  ∀ i, Used m.heap m.top.toNat i → kindByte (m.heap[i]!).kind = K_VECTOR →
-    VecPadAt m.heap m.top.toNat i
-
 /-- The chain of chunks of every string and vector in use ends at `NONE`. -/
 def ChunkEndAll (m : Machine) : Prop :=
   ∀ i, Used m.heap m.top.toNat i →

@@ -477,11 +477,12 @@ theorem stringToList_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {x : UI
 theorem retFresh {pc : Prim → List Val → State → Nat} {T : TopRel} {src : LeanExe.Bytes}
     {φ φ' : LocMap} {m M : Machine} {c : Config} {w : Demos.Scheme.Semantics.Ports.World}
     {V : UInt64} {v : Val} {k : List Frame} {s' : State} (hT : T.Stable) (hw : WorldRep src m w)
-    (hk : KontRep φ m.heap m.top.toNat T m.k k) (hx : Ext m M) (hkM : M.k = m.k)
+    (hk : KontRep φ m.heap m.top.toNat T m.k k) (hx : Ext m M)
+    (hlm : ChunkLinks m.heap m.top.toNat) (hkM : M.k = m.k)
     (hg : Grows φ φ' m.heap m.top.toNat) (he : EvalOk φ' T M s')
     (hv : ValRep φ' M.heap M.top.toNat T V v) (hcost : room m ≤ room M + stepCost pc c) :
     StepEndIO pc T src φ m { M with val := V, mode := RETURN } c w (.ret v k s', w) :=
-  StepEnd.io hw (stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
+  StepEnd.io hw (stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg hlm
     ⟨rfl, hv, by show KontRep φ' M.heap M.top.toNat T M.k k; rw [hkM]; exact Ext.kontG hT hx hg hk,
       he.of_regs V RETURN⟩ hcost)
 
@@ -521,7 +522,8 @@ allocated from `m1` and later writes filled: the reference's `Strings.newString`
 theorem freshEnd {pc : Prim → List Val → State → Nat} {T : TopRel} {src : LeanExe.Bytes}
     {φ : LocMap} {m m1 M : Machine} {c : Config} {w : Demos.Scheme.Semantics.Ports.World}
     {k : List Frame} {s : State} (hT : T.Stable) (hw : WorldRep src m w)
-    (hk : KontRep φ m.heap m.top.toNat T m.k k) (hx1 : Ext m m1) (hk1 : m1.k = m.k)
+    (hk : KontRep φ m.heap m.top.toNat T m.k k) (hx1 : Ext m m1)
+    (hlm : ChunkLinks m.heap m.top.toNat) (hk1 : m1.k = m.k)
     (he1 : EvalOk φ T m1 s) {bs : List UInt8} {n : Nat} (hlen : bs.length = n) (hn : n < 2 ^ 32)
     (hasc : ∀ c ∈ bs, c < 128) (hx : Ext m1 M) (hkM : M.k = m1.k)
     (hroom : (n + 23) / 24 < room m1)
@@ -534,7 +536,7 @@ theorem freshEnd {pc : Prim → List Val → State → Nat} {T : TopRel} {src : 
       (.ret (Demos.Scheme.Semantics.Strings.newString s bs true).1 k
         (Demos.Scheme.Semantics.Strings.newString s bs true).2, w) := by
   obtain ⟨hg, he', hv⟩ := EvalOk.freshString hT he1 hx hlen hn hroom hlt hf hb hasc
-  exact retFresh hT hw hk (hx1.trans hx) (hkM.trans hk1) (Grows.of_ext hx1 hg) he' hv hcost
+  exact retFresh hT hw hk (hx1.trans hx) hlm (hkM.trans hk1) (Grows.of_ext hx1 hg) he' hv hcost
 
 /-- The end of `list->string` and `string`: `newString` from `m1` and then `fillFromList` from a
 chain of pairs in use whose cars are the characters `cs` return the fresh string of `cs`, or run
@@ -542,7 +544,8 @@ out of space. -/
 theorem fillEnd {pc : Prim → List Val → State → Nat} {T : TopRel} {src : LeanExe.Bytes}
     {φ : LocMap} {m m1 : Machine} {c : Config} {w : Demos.Scheme.Semantics.Ports.World}
     {k : List Frame} {s : State} (hT : T.Stable) (hw : WorldRep src m w)
-    (hk : KontRep φ m.heap m.top.toNat T m.k k) (hx1 : Ext m m1) (hk1 : m1.k = m.k)
+    (hk : KontRep φ m.heap m.top.toNat T m.k k) (hx1 : Ext m m1)
+    (hlm : ChunkLinks m.heap m.top.toNat) (hk1 : m1.k = m.k)
     (he1 : EvalOk φ T m1 s) {l : UInt64} {ps : List Nat} {cs : List UInt8}
     (hch : Chain m1.heap m1.top.toNat l ps) (hlen : ps.length = cs.length)
     (hcar : ∀ j < ps.length, (m1.heap[ps[j]!]!).a = charWord cs[j]!)
@@ -589,7 +592,7 @@ theorem fillEnd {pc : Prim → List Val → State → Nat} {T : TopRel} {src : L
       hf.congr hka (by rw [hout _ (Str.fresh_not_mem hm1 _)])
     have hb : ChunkChars H' (freshSlots m1 ((cs.length + 23) / 24)) cs :=
       hfn'.toChars (by rw [freshSlots_length]; omega) fun p hp => by rw [ite_eq_left hp]
-    exact freshEnd hT hw hk hx1 hk1 he1 rfl hn32 hasc hx3 hreg.k hroom hlt hf' hb
+    exact freshEnd hT hw hk hx1 hlm hk1 he1 rfl hn32 hasc hx3 hreg.k hroom hlt hf' hb
       (by show room m ≤ room M + _; have := hal.spent; omega)
 
 /-- The end of `make-string`: `newString` of `N` bytes `b` returns the fresh string of
@@ -615,7 +618,7 @@ theorem makeEnd {pc : Prim → List Val → State → Nat} {T : TopRel} {src : L
           rw [List.length_replicate] at hp
           rw [ite_eq_left hp, getElem!_pos _ p (by rw [List.length_replicate]; exact hp),
             List.getElem_replicate]
-      have := freshEnd (pc := pc) (c := c) hT hw hk (Ext.refl he.inv he.live) rfl he
+      have := freshEnd (pc := pc) (c := c) hT hw hk (Ext.refl he.inv he.live) he.links rfl he
         List.length_replicate hN32
         (fun c hc => by rw [List.eq_of_mem_replicate hc]; exact hb) hx hreg.k (by omega)
         (fun q hq => hal.lt q (by omega)) hf hb' (by have := hal.spent; omega)
@@ -681,7 +684,7 @@ theorem copyEnd {pc : Prim → List Val → State → Nat} {T : TopRel} {src : L
         rw [hlen] at hp
         rw [ite_eq_left ⟨Nat.zero_le _, by omega⟩, getElem!_pos _ p (by rw [hlen]; exact hp),
           List.getElem_take, List.getElem_drop, Nat.sub_zero, getElem!_pos bs _ (by omega)]
-    exact freshEnd hT hw hk (Ext.refl he.inv he.live) rfl he hlen hN32
+    exact freshEnd hT hw hk (Ext.refl he.inv he.live) he.links rfl he hlen hN32
       (fun c hc => hasc c (List.mem_of_mem_drop (List.mem_of_mem_take hc))) hx3 hreg.k hroom hlt
       hf' hb (by show room m ≤ room M + _; have := hal.spent; omega)
 
@@ -1293,6 +1296,7 @@ theorem str_stringToList : StrSim .stringToList := by
       have hx' : Ext m M := hal.ext he.inv hinv (by rw [hreg.status]; exact he.live)
         hreg.evalRegs hreg.syms (fun q hq => by
           rw [hslots q hq]; show Plain (kindByte PAIRM); decide)
+        (fun q hq => by rw [hslots q hq]; show kindByte PAIRM ≠ K_FRAME; decide)
       obtain ⟨hg, he', hv'⟩ := EvalOk.ofForward (vs := bs.map Val.char) (acc := NILV)
         (tv := .nil) (w := fun j => charWord bs[j]!) hT he hx'
         (by rw [List.length_map]; exact hcap)
@@ -1305,7 +1309,7 @@ theorem str_stringToList : StrSim .stringToList := by
           rw [getElem!_map_lt hj]
           exact .char (hasc _ (by rw [getElem!_pos bs j hj]; exact List.getElem_mem _)))
       rw [List.length_map] at hg he' hv'
-      have := retFresh hT hw hk hx' hreg.k hg he' hv'
+      have := retFresh hT hw hk hx' he.links hreg.k hg he' hv'
         (by rw [hcost]; have := hal.spent; omega)
       rw [← hval] at this
       exact this
@@ -1368,6 +1372,7 @@ theorem str_listToString : StrSim .listToString := by
       (Ext.refl he.inv he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl
     have he1 : EvalOk φ T { m with val := fa m.heap m.args } s := he.of_regs _ m.mode
     exact fillEnd (m1 := { m with val := fa m.heap m.args }) (l := fa m.heap m.args) hT hw hk hx1
+      he.links
       rfl he1 hch hlen hcar hasc hc'
 
 /-- `string` (§6.7) returns a fresh mutable string of its arguments, which are characters, and
@@ -1427,7 +1432,7 @@ theorem str_string : StrSim .string := by
     · have hchT := Chain.ofFresh he.inv is.length hfp hc1
         (reverseOnto m m.args NILV).top.toNat (fun j hj => hal1.lt j hj)
       rw [← hhead] at hchT
-      refine fillEnd hT hw hk hx1 hsr.k (hx1.evalOk hT he) hchT
+      refine fillEnd hT hw hk hx1 he.links hsr.k (hx1.evalOk hT he) hchT
         (by rw [freshSlots_length, hlenis]) (fun j hj => ?_) (fun c hc' => ?_) ?_
       · rw [freshSlots_length] at hj
         rw [freshSlots_get hj, hfp _ (by omega)]
@@ -1793,7 +1798,8 @@ theorem str_stringAppend : StrSim .stringAppend := by
         have hb : ChunkChars H' (freshSlots m
             ((((args.map (bytesOf s)).flatten).length + 23) / 24)) (args.map (bytesOf s)).flatten :=
           hfn'.toChars (by rw [freshSlots_length]; omega) fun p hp => by rw [ite_eq_left hp]
-        exact freshEnd hT hw hk (Ext.refl he.inv he.live) rfl he rfl h32 hasc hx3 hreg.k hroom
+        exact freshEnd hT hw hk (Ext.refl he.inv he.live) he.links rfl he rfl h32 hasc hx3 hreg.k
+          hroom
           hlt hf' hb (by show room m ≤ room M + _; have := hal.spent; rw [hcost]; omega)
     · rw [newString_big he.inv he.live (by omega) (by omega), repeatWhile_stop0 (hstop _ hs1 _ _)]
       have : room m ≤ 2 ^ 26 := by

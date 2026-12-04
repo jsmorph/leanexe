@@ -504,7 +504,7 @@ theorem listToVector_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) {lst : 
                 rw [hch q (by omega)]
                 exact (show kindByte (mkKind K_CHUNK CH_VALUES 0 ||| MUTABLE) = K_CHUNK by decide)
               exact NewSlot.Ok.of_kind (by rw [hk]; decide) (by rw [hk]; decide)
-                (by rw [hk]; decide) }
+                (by rw [hk]; decide) (by rw [hk]; decide) (by rw [hk]; decide) }
       refine Or.inl ⟨hroom1, hx, hA', hreg.1, ?_, hhd, hch⟩
       rw [hM, allocSlot_val hMi hr, hF]
     · have hr0 : room M1 = 0 := by omega
@@ -701,7 +701,7 @@ theorem vector_sim : SimpleSim .listToVector := by
             Nat.one_mul, freshSlots_get (by omega), hφ'f (L + 1 + j) (by omega) (by omega)]
           simp only [Option.some.injEq, Place.field.injEq, Fin.mk.injEq]
           exact ⟨congrArg (Fresh m) (by omega), by omega⟩
-      refine stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
+      refine stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg he.links
         ⟨rfl, hvr, by show KontRep _ _ _ T M.k k; rw [hkM]; exact Ext.kontG hT hx hg hk,
           hev.of_regs _ _⟩
         (by show room m ≤ room M + _; have := hA.spent; rw [hcost, hcl]; simp; omega)

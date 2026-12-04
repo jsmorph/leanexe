@@ -1296,6 +1296,7 @@ theorem newString_fresh {m : Machine} (hm : Inv m) (hl : m.status = 0) {n : Nat}
     · have hk : kindByte (M.heap[Fresh m q]!).kind = K_CHUNK := by
         rw [(hf.2.2.2 q (by omega)).1]; exact kindByte_strChunk mu
       exact NewSlot.Ok.of_kind (by rw [hk]; decide) (by rw [hk]; decide) (by rw [hk]; decide)
+        (by rw [hk]; decide) (by rw [hk]; decide)
   · intro p hp
     rw [freshSlots_length] at hp
     rw [freshSlots_get (by omega), chunkByte_strChunk (hq _ (by omega)) hn hb (by omega),

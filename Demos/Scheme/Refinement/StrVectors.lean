@@ -317,6 +317,7 @@ theorem header_spec {m M0 : Machine} (hm : Inv m) (hl : m.status = 0) {n C : Nat
     · rcases hkind q hq' with e2 | e2
       · exact absurd e2 (by rw [hch q (by omega)]; exact (show kindByte VCHM ≠ K_VECTOR by decide))
       · exact NewSlot.Ok.of_kind (by rw [e2]; decide) (by rw [e2]; decide) (by rw [e2]; decide)
+          (by rw [e2]; decide) (by rw [e2]; decide)
 
 /-- A fresh mutable vector of the values `vs`: with a map that places the reference's identity on
 the header and the element locations on the chunks' payload fields, the invariants of evaluation
@@ -457,7 +458,7 @@ theorem freshVec_end {T : TopRel} {src : LeanExe.Bytes} {φ : LocMap} {m M : Mac
         ⟨s.store ++ [.unspecified] ++ vs, s.globals⟩, w) := by
   obtain ⟨φ', hg, hev, hvr⟩ := EvalOk.freshVec hT he hx hn (by have := hal.spent; omega)
     (fun q hq' => hal.lt q (by omega)) hhd hq hv
-  refine StepEnd.io hw (stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
+  refine StepEnd.io hw (stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg he.links
     ⟨rfl, ?_, ?_, hev.of_regs M.val RETURN⟩ (by show room m ≤ room M + _; have := hal.spent; omega))
   · show ValRep φ' M.heap M.top.toNat T M.val _; rw [hval]; exact hvr
   · show KontRep φ' M.heap M.top.toNat T M.k k; rw [hkM]; exact Ext.kontG hT hx hg hk
@@ -1453,7 +1454,12 @@ theorem str_vectorSet : StrSim .vectorSet := by
           Or.inr ⟨⟨rfl, .unspecified, hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp
             (Grows.refl φ m.heap _) le_rfl hr) hkp (Grows.refl φ m.heap _) le_rfl,
             hev.of_regs _ _⟩, by show room m ≤ room m + _; omega,
-            fun i hi => (NewSlot.not_of_set hi (he.map.below _ _ _ hl rfl) rfl rfl).elim⟩⟩
+            StepNew.of_set_pad (he.map.below _ _ _ hl rfl) rfl rfl
+              (SymsAssigned.of_set_kind rfl (Slot.set_kind _ _ _))
+              (VecPadAll.of_set_elem he.links (k := n.toNat) (ho.used (by
+                rw [hkind, kindByte_flagged _ _ (by decide)]; decide))
+                (by rw [hkind]; exact kindByte_flagged _ _ (by decide)) hch
+                (by rw [hlen, ofNat32 h32]; exact hj) (by rw [hs.2.2.2.2.1]; omega) rfl rfl)⟩⟩
     · rw [ite_eq_right hin]
       have hc : (decide (Int64.ofInt n < 0) ||
           decide ((Int64.ofInt n).toUInt64 ≥ UInt64.ofNat ls.length)) = true := by
@@ -1603,12 +1609,13 @@ theorem str_vectorToList : StrSim .vectorToList := by
         listStep = st at hM hreg hal hf ⊢
       have hx' : Ext m st.1 := hal.ext hm hM (by rw [hreg.status]; exact he.live) hreg.evalRegs
         hreg.syms (fun q hq => by rw [hf q hq]; show Plain (kindByte PAIRM); decide)
+        (fun q hq => by rw [hf q hq]; show kindByte PAIRM ≠ K_FRAME; decide)
       obtain ⟨φ', hg, hev, hvr⟩ := EvalOk.ofFwd hT he hx' hroom (fun j hj => hal.lt j hj) hf
         (List.length_map ..)
         (fun j hj => by
           rw [getElem!_pos _ j (by simp; omega), List.getElem_map, ← getElem!_pos ls j (by omega)]
           exact elem_val he.store hls (by omega))
-      exact StepEnd.io hw (stepEnd_grow (hx'.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
+      exact StepEnd.io hw (stepEnd_grow (hx'.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg he.links
         ⟨rfl, hvr, by show KontRep _ _ _ T st.1.k k; rw [hreg.k]; exact Ext.kontG hT hx' hg hk,
           hev.of_regs _ _⟩
         (by

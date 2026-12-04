@@ -46,7 +46,7 @@ theorem simple_cons {pc : Prim → List Val → State → Nat} {T : TopRel} {φ 
     generalize allocSlot m PAIRM (argY m) (argX m) 0 0 = m1 at hx1 hs1 hv1 hk1 hr1 hF1 ⊢
     obtain ⟨hg, he1, hr1'⟩ := he.consAt hT hx1 (fresh_not_used hm 0) (fresh_pos hm 0) hF1
       (fresh_lt24 hm h1) hs1 hy hx
-    refine stepEnd_grow (hx1.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
+    refine stepEnd_grow (hx1.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg he.links
       ⟨rfl, by show ValRep _ _ _ T m1.val _; rw [hv1]; exact hr1',
         by show KontRep _ _ _ T m1.k k; rw [hk1]; exact Ext.kontG hT hx1 hg hk, he1.of_regs _ _⟩
       (by show room m ≤ room m1 + _; omega)
@@ -102,7 +102,9 @@ theorem simple_setField {pc : Prim → List Val → State → Nat} {T : TopRel} 
           have hev := he.write hT hl (hsf f hf) hx (by rw [hkd, kindByte_pairKind]; decide)
           refine ⟨φ, Grows.refl φ m.heap _, hkp, ⟨rfl, rfl, rfl, rfl⟩,
             Or.inr ⟨⟨rfl, .unspecified, ?_, hev.of_regs _ _⟩, by show room m ≤ room m + _; omega,
-              fun x hx => (NewSlot.not_of_set hx (he.map.below l _ i hl rfl) rfl rfl).elim⟩⟩
+              StepNew.of_set (he.map.below l _ i hl rfl) rfl rfl (by rw [Slot.set_kind])
+                (by rw [hkd, kindByte_pairKind]; exact ⟨by decide, by decide⟩)
+                (SymsAssigned.of_set_kind rfl (Slot.set_kind _ _ _))⟩⟩
           exact hk.keep (fun _ _ _ hr => hT _ _ _ _ _ _ _ _ _ hkp (Grows.refl φ m.heap _) le_rfl hr)
             hkp (Grows.refl φ m.heap _) le_rfl
         cases b
@@ -138,7 +140,7 @@ theorem freshList_end {pc : Prim → List Val → State → Nat} {T : TopRel} {�
     obtain ⟨φ', hg, he', hr'⟩ := he.ofFresh hT .nil xs hx (by omega)
       (fun j hj => hA.lt j (by omega)) (by rw [← hlen]; exact hfp)
       (fun j hj => Forall₂.get hcars j (by omega))
-    refine stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
+    refine stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg he.links
       ⟨rfl, by show ValRep _ _ _ T M.val _; rw [hhead, hlen]; exact hr',
         by show KontRep _ _ _ T M.k k; rw [hsr]; exact Ext.kontG hT hx hg hk, he'.of_regs _ _⟩
       (by show room m ≤ room M + _; have := hA.spent; omega)
@@ -261,7 +263,7 @@ theorem simple_num {pc : Prim → List Val → State → Nat} {T : TopRel} {φ :
     rw [fail_of_zero he.live]
     refine ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
       Or.inr ⟨?_, by show room m ≤ room m + _; omega,
-        fun i hi => absurd hi (NewSlot.not_of_eq rfl rfl i)⟩⟩
+        StepNew.of_eq rfl rfl⟩⟩
     cases f with
     | error e =>
       refine ⟨by rw [hst]; rfl, fun x hx => ?_⟩

@@ -111,8 +111,8 @@ theorem ret_topExprK (names : Array UInt64) (src : LeanExe.Bytes) {φ : LocMap} 
     {v : Val} {e : Expr} {tfs : List TopForm} {rest : List (Except SyntaxError (List TopForm))}
     {k : List Frame} {s : State}
     (hc : ConfigRep φ TopK m (.ret v (.top (.expr e :: tfs) rest :: k) s)) :
-    StepTo 1 φ m (step names src m) fun φ' m' =>
-      ConfigRep φ' TopK m' (.eval e [] (.top tfs rest :: k) s) := by
+    (StepTo 1 φ m (step names src m) fun φ' m' =>
+      ConfigRep φ' TopK m' (.eval e [] (.top tfs rest :: k) s)) ∧ TopNew m (step names src m) := by
   obtain ⟨rfl, hmode, -, he, hkw, i, n, hf, ha, ⟨N, hN, hch⟩, hpr⟩ := hc.topK_inv
   obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
   obtain ⟨j, hat, hfj, hrest⟩ := hch.cons_inv
@@ -128,14 +128,16 @@ theorem ret_topExprK (names : Array UInt64) (src : LeanExe.Bytes) {φ : LocMap} 
       E_GDEF, E_TOP]
   rw [step_RETURN names src hmode, hstep]
   rcases pushTop_cases he (locOf m (m.heap[i]!).kind) (locOf m (m.heap[i]!).kind) (m.heap[j]!).b
-      (m.heap[i]!).c with ⟨h0, hp⟩ | ⟨hr, hx, hslot', hk', hfr, hroom⟩
+      (m.heap[i]!).c with ⟨h0, hp⟩ | ⟨hr, hx, hslot', hk', hfr, hroom, hnew⟩
   · rw [hp]
-    exact stepTo_space rfl rfl ⟨rfl, rfl, rfl, rfl⟩ (by omega)
+    exact ⟨stepTo_space rfl rfl ⟨rfl, rfl, rfl, rfl⟩ (by omega), TopNew.of_eq rfl rfl⟩
   · have hx' := hx.congr (m'' := { pushFrameN { m with k := NONE, loc := locOf m (m.heap[i]!).kind }
         E_TOP (locOf m (m.heap[i]!).kind) (m.heap[j]!).b (m.heap[i]!).c 0 with
         x := (m.heap[j]!).a, env := NONE, mode := EVAL }) rfl rfl rfl rfl rfl rfl rfl rfl
-    refine stepTo_ext hx' ⟨rfl, hx'.code ⟨N, hN, hfj.expr_inv⟩, .nil, ?_, hx'.evalOk topK_stable he⟩
-      (by show room m ≤ room (pushFrameN _ _ _ _ _ _) + 1; omega)
+    refine ⟨stepTo_ext hx' ⟨rfl, hx'.code ⟨N, hN, hfj.expr_inv⟩, .nil, ?_,
+      hx'.evalOk topK_stable he⟩ (by show room m ≤ room (pushFrameN _ _ _ _ _ _) + 1; omega),
+      TopNew.push he.links hx' (fun i hi => hnew i hi)
+        (TopFrameOk.top hf hslot' (Or.inl ⟨j, hat.1, rfl, rfl⟩))⟩
     show KontRep φ _ _ TopK (pushFrameN _ _ _ _ _ _).k _
     rw [hk']
     exact .top ⟨topR_new hx' hslot' hfr ⟨N, hN, hrest⟩ hpr, hkw⟩
@@ -146,8 +148,8 @@ theorem ret_topNextK (names : Array UInt64) (src : LeanExe.Bytes) {φ : LocMap} 
     {v : Val} {tfs : List TopForm} {rest : List (Except SyntaxError (List TopForm))}
     {k : List Frame} {s : State}
     (hc : ConfigRep φ TopK m (.ret v (.top [] (.ok tfs :: rest) :: k) s)) :
-    StepTo 1 φ m (step names src m) fun φ' m' =>
-      ConfigRep φ' TopK m' (.ret v (.top tfs rest :: k) s) := by
+    (StepTo 1 φ m (step names src m) fun φ' m' =>
+      ConfigRep φ' TopK m' (.ret v (.top tfs rest :: k) s)) ∧ TopNew m (step names src m) := by
   obtain ⟨rfl, hmode, hv, he, hkw, i, n, hf, ha, ⟨N, hN, hch⟩, hpr⟩ := hc.topK_inv
   obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
   have hbn : (m.heap[i]!).b = NONE := hch.nil_inv
@@ -169,14 +171,16 @@ theorem ret_topNextK (names : Array UInt64) (src : LeanExe.Bytes) {φ : LocMap} 
       E_GSET, E_GDEF, E_TOP]
   rw [step_RETURN names src hmode, hstep]
   rcases pushTop_cases he (locOf m (m.heap[i]!).kind) (countOf (m.heap[p]!).kind) (m.heap[p]!).a
-      (m.heap[p]!).b with ⟨h0, hp⟩ | ⟨hr, hx', hslot', hk', hfr, hroom⟩
+      (m.heap[p]!).b with ⟨h0, hp⟩ | ⟨hr, hx', hslot', hk', hfr, hroom, hnew⟩
   · rw [hp]
-    exact stepTo_space rfl rfl ⟨rfl, rfl, rfl, rfl⟩ (by omega)
+    exact ⟨stepTo_space rfl rfl ⟨rfl, rfl, rfl, rfl⟩ (by omega), TopNew.of_eq rfl rfl⟩
   · have hx'' := hx'.congr (m'' := returnVal (pushFrameN
         { m with k := NONE, loc := locOf m (m.heap[i]!).kind } E_TOP (countOf (m.heap[p]!).kind)
         (m.heap[p]!).a (m.heap[p]!).b 0) m.val) rfl rfl rfl rfl rfl rfl rfl rfl
-    refine stepTo_ext hx'' ⟨rfl, hx''.val topK_stable hv, ?_, hx''.evalOk topK_stable he⟩
-      (by show room m ≤ room (pushFrameN _ _ _ _ _ _) + 1; omega)
+    refine ⟨stepTo_ext hx'' ⟨rfl, hx''.val topK_stable hv, ?_, hx''.evalOk topK_stable he⟩
+      (by show room m ≤ room (pushFrameN _ _ _ _ _ _) + 1; omega),
+      TopNew.push he.links hx'' (fun i hi => hnew i hi)
+        (TopFrameOk.top hf hslot' (Or.inr ⟨p, hop.1, rfl, rfl⟩))⟩
     show KontRep φ _ _ TopK (pushFrameN _ _ _ _ _ _).k _
     rw [hk']
     exact .top ⟨topR_new hx'' hslot' hfr hx hrest, hkw.tail⟩
@@ -187,7 +191,8 @@ theorem ret_topErrorK (names : Array UInt64) (src : LeanExe.Bytes) {φ : LocMap}
     {v : Val} {er : SyntaxError} {rest : List (Except SyntaxError (List TopForm))}
     {k : List Frame} {s : State}
     (hc : ConfigRep φ TopK m (.ret v (.top [] (.error er :: rest) :: k) s)) :
-    StepTo 0 φ m (step names src m) fun φ' m' => ConfigRep φ' TopK m' (.fault (.syntax er)) := by
+    (StepTo 0 φ m (step names src m) fun φ' m' => ConfigRep φ' TopK m' (.fault (.syntax er))) ∧
+      TopNew m (step names src m) := by
   obtain ⟨rfl, hmode, -, he, -, i, n, hf, ha, ⟨N, hN, hch⟩, hpr⟩ := hc.topK_inv
   obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
   have hbn : (m.heap[i]!).b = NONE := hch.nil_inv
@@ -209,12 +214,14 @@ theorem ret_topErrorK (names : Array UInt64) (src : LeanExe.Bytes) {φ : LocMap}
       E_LSET, E_GSET, E_GDEF, E_TOP]
   rw [step_RETURN names src hmode, hstep,
     fail_eq (m := { m with k := NONE, loc := countOf (m.heap[q]!).kind }) he.live]
-  exact stepTo_same rfl rfl rfl rfl ⟨rfl, rfl, rfl, rfl⟩ ⟨hse.status_ne, hse⟩
+  exact ⟨stepTo_same rfl rfl rfl rfl ⟨rfl, rfl, rfl, rfl⟩ ⟨hse.status_ne, hse⟩,
+    TopNew.of_eq rfl rfl⟩
 
 /-- The end of the program: the value returns to no frame. -/
 theorem ret_topEndK (names : Array UInt64) (src : LeanExe.Bytes) {φ : LocMap} {m : Machine}
     {v : Val} {k : List Frame} {s : State} (hc : ConfigRep φ TopK m (.ret v (.top [] [] :: k) s)) :
-    StepTo 0 φ m (step names src m) fun φ' m' => ConfigRep φ' TopK m' (.ret v [] s) := by
+    (StepTo 0 φ m (step names src m) fun φ' m' => ConfigRep φ' TopK m' (.ret v [] s)) ∧
+      TopNew m (step names src m) := by
   obtain ⟨rfl, hmode, hv, he, -, i, n, hf, ha, ⟨N, hN, hch⟩, hpr⟩ := hc.topK_inv
   obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
   have hbn : (m.heap[i]!).b = NONE := hch.nil_inv
@@ -225,8 +232,8 @@ theorem ret_topEndK (names : Array UInt64) (src : LeanExe.Bytes) {φ : LocMap} {
     simp [hne, hslot, hsub, ha, hbn, hcn, isPair_nil, E_FN, E_ARG, E_IF, E_SEQ, E_LSET, E_GSET,
       E_GDEF, E_TOP]
   rw [step_RETURN names src hmode, hstep]
-  exact stepTo_same rfl rfl rfl rfl ⟨rfl, rfl, rfl, rfl⟩
-    ⟨rfl, hv, .nil, he.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩
+  exact ⟨stepTo_same rfl rfl rfl rfl ⟨rfl, rfl, rfl, rfl⟩
+    ⟨rfl, hv, .nil, he.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩, TopNew.of_eq rfl rfl⟩
 
 /-- A pending definition: the evaluation of its node `C_GDEF` above a new frame `E_TOP` of the
 forms after it. -/
@@ -234,8 +241,8 @@ theorem ret_topDefineK (names : Array UInt64) (src : LeanExe.Bytes) {φ : LocMap
     {v : Val} {x : Sym} {e : Expr} {tfs : List TopForm}
     {rest : List (Except SyntaxError (List TopForm))} {k : List Frame} {s : State}
     (hc : ConfigRep φ TopK m (.ret v (.top (.define x e :: tfs) rest :: k) s)) :
-    StepTo 1 φ m (step names src m) fun φ' m' =>
-      DefRep φ' TopK m' x e (.top tfs rest :: k) s := by
+    (StepTo 1 φ m (step names src m) fun φ' m' =>
+      DefRep φ' TopK m' x e (.top tfs rest :: k) s) ∧ TopNew m (step names src m) := by
   obtain ⟨rfl, hmode, -, he, hkw, i, n, hf, ha, ⟨N, hN, hch⟩, hpr⟩ := hc.topK_inv
   obtain ⟨hne, hslot, hsub⟩ := returnStep_frame hf (by decide)
   obtain ⟨j, hat, hfj, hrest⟩ := hch.cons_inv
@@ -251,15 +258,17 @@ theorem ret_topDefineK (names : Array UInt64) (src : LeanExe.Bytes) {φ : LocMap
       E_GDEF, E_TOP]
   rw [step_RETURN names src hmode, hstep]
   rcases pushTop_cases he (locOf m (m.heap[i]!).kind) (locOf m (m.heap[i]!).kind) (m.heap[j]!).b
-      (m.heap[i]!).c with ⟨h0, hp⟩ | ⟨hr, hx, hslot', hk', hfr, hroom⟩
+      (m.heap[i]!).c with ⟨h0, hp⟩ | ⟨hr, hx, hslot', hk', hfr, hroom, hnew⟩
   · rw [hp]
-    exact stepTo_space rfl rfl ⟨rfl, rfl, rfl, rfl⟩ (by omega)
+    exact ⟨stepTo_space rfl rfl ⟨rfl, rfl, rfl, rfl⟩ (by omega), TopNew.of_eq rfl rfl⟩
   · have hx' := hx.congr (m'' := { pushFrameN { m with k := NONE, loc := locOf m (m.heap[i]!).kind }
         E_TOP (locOf m (m.heap[i]!).kind) (m.heap[j]!).b (m.heap[i]!).c 0 with
         x := (m.heap[j]!).a, env := NONE, mode := EVAL }) rfl rfl rfl rfl rfl rfl rfl rfl
-    refine stepTo_ext hx' ⟨rfl, ⟨N, fun i hi => lt_of_lt_of_le (hN i hi) hx'.top,
+    refine ⟨stepTo_ext hx' ⟨rfl, ⟨N, fun i hi => lt_of_lt_of_le (hN i hi) hx'.top,
       hfj.keepRun (hx'.keep φ) (fun _ _ e => e) hx'.top hN⟩, rfl, ?_, hx'.evalOk topK_stable he⟩
-      (by show room m ≤ room (pushFrameN _ _ _ _ _ _) + 1; omega)
+      (by show room m ≤ room (pushFrameN _ _ _ _ _ _) + 1; omega),
+      TopNew.push he.links hx' (fun i hi => hnew i hi)
+        (TopFrameOk.top hf hslot' (Or.inl ⟨j, hat.1, rfl, rfl⟩))⟩
     show KontRep φ _ _ TopK (pushFrameN _ _ _ _ _ _).k _
     rw [hk']
     exact .top ⟨topR_new hx' hslot' hfr ⟨N, hN, hrest⟩ hpr, hkw⟩
@@ -300,7 +309,7 @@ represents the rule's next configuration with `RunRep`. -/
 theorem topFinish_end {src : LeanExe.Bytes} {φ : LocMap} {m : Machine} {c : Config}
     {w : Demos.Scheme.Semantics.Ports.World} (h : TopFinish TopK src φ m c w) :
     ∃ m', RunReach names src 1 m m' ∧ (m'.status = S_SPACE ∨ ∃ φ', RunRep src φ' m' c w) := by
-  obtain ⟨φ₀, m', -, -, hmid, hw₀, hreach, φ', -, -, -, hend⟩ := h
+  obtain ⟨φ₀, m', -, -, hmid, hw₀, hreach, ⟨φ', -, -, -, hend⟩, -⟩ := h
   refine ⟨m', hreach, ?_⟩
   rcases hend with ⟨hs, -⟩ | ⟨⟨hc', hw'⟩, -, -⟩
   · exact Or.inl hs
@@ -365,13 +374,13 @@ theorem top_end {src : LeanExe.Bytes} {φ : LocMap} {m : Machine} {v : Val}
     runReach_one he.live (by rw [hc.1]; decide)
   match pending, rest, hc₀, hkw with
   | .expr e :: tfs, rest, hc₀, _ =>
-    obtain ⟨φ', -, -, -, hend⟩ := (ret_topExprK names src hc₀).world hw₀
+    obtain ⟨φ', -, -, -, hend⟩ := (ret_topExprK names src hc₀).1.world hw₀
     refine ⟨1, _, Nat.one_pos, h1, ?_⟩
     rcases hend with ⟨hs, -⟩ | ⟨⟨hc', hw'⟩, -, -⟩
     · exact Or.inl hs
     · exact Or.inr (Or.inr ⟨φ', hc', hw', fun f hf => (by cases hf), fun v s hv => (by cases hv)⟩)
   | .define x e :: tfs, rest, hc₀, _ =>
-    obtain ⟨φ₁, -, -, -, hend⟩ := (ret_topDefineK names src hc₀).world hw₀
+    obtain ⟨φ₁, -, -, -, hend⟩ := (ret_topDefineK names src hc₀).1.world hw₀
     rcases hend with ⟨hs, -⟩ | ⟨⟨hd, hw₁⟩, -, -⟩
     · exact ⟨1, _, Nat.one_pos, h1, Or.inl hs⟩
     · obtain ⟨m₂, h2, hend2⟩ :=
@@ -381,7 +390,7 @@ theorem top_end {src : LeanExe.Bytes} {φ : LocMap} {m : Machine} {v : Val}
       · exact Or.inl hs
       · exact Or.inr (Or.inr hr)
   | [], [], hc₀, _ =>
-    obtain ⟨φ₁, -, -, -, hend⟩ := (ret_topEndK names src hc₀).world hw₀
+    obtain ⟨φ₁, -, -, -, hend⟩ := (ret_topEndK names src hc₀).1.world hw₀
     rcases hend with ⟨hs, -⟩ | ⟨⟨hc₁, hw₁⟩, -, -⟩
     · exact ⟨1, _, Nat.one_pos, h1, Or.inl hs⟩
     · obtain ⟨m₂, h2, hend2⟩ :=
@@ -391,13 +400,13 @@ theorem top_end {src : LeanExe.Bytes} {φ : LocMap} {m : Machine} {v : Val}
       · exact Or.inl hs
       · exact Or.inr (Or.inr hr)
   | [], .ok tfs :: rest, hc₀, _ =>
-    obtain ⟨φ', -, -, -, hend⟩ := (ret_topNextK names src hc₀).world hw₀
+    obtain ⟨φ', -, -, -, hend⟩ := (ret_topNextK names src hc₀).1.world hw₀
     refine ⟨1, _, Nat.one_pos, h1, ?_⟩
     rcases hend with ⟨hs, -⟩ | ⟨⟨hc', hw'⟩, -, -⟩
     · exact Or.inl hs
     · exact Or.inr (Or.inr ⟨φ', hc', hw', fun f hf => (by cases hf), fun v s hv => (by cases hv)⟩)
   | [], .error er :: rest, hc₀, hkw =>
-    obtain ⟨φ', -, -, -, hend⟩ := (ret_topErrorK names src hc₀).world hw₀
+    obtain ⟨φ', -, -, -, hend⟩ := (ret_topErrorK names src hc₀).1.world hw₀
     refine ⟨1, _, Nat.one_pos, h1, ?_⟩
     rcases hend with ⟨hs, -⟩ | ⟨⟨hc', hw'⟩, -, -⟩
     · exact Or.inl hs

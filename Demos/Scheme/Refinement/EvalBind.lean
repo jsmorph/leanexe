@@ -97,7 +97,8 @@ def loopStep (kd : UInt64) (s : Machine × UInt64 × UInt64) : Machine × UInt64
 the next `K` allocations' slots, or runs out of space when fewer slots are free. -/
 theorem loopWalk_spec (kd : UInt64) (hkd : Plain (kindByte kd)) {m : Machine} (hm : Inv m)
     (hl : m.status = 0) {l acc : UInt64} {is : List Nat} (hc : Chain m.heap m.top.toNat l is)
-    {K : UInt64} (hK : K.toNat ≤ is.length) (hkm : kd &&& MARKED = 0 := by decide) :
+    {K : UInt64} (hK : K.toNat ≤ is.length) (hkm : kd &&& MARKED = 0 := by decide)
+    (hkf : kindByte kd ≠ K_FRAME := by decide) :
     let st := LeanExe.loop K (m, l, acc) fun _ s => loopStep kd s
     (K.toNat ≤ room m ∧ Ext m st.1 ∧ Allocs m st.1 K.toNat ∧ SameRegs m st.1 ∧
       FreshK kd st.1.heap m acc K.toNat (fun j => (m.heap[is[j]!]!).a) ∧
@@ -193,7 +194,7 @@ theorem loopWalk_spec (kd : UInt64) (hkd : Plain (kindByte kd)) {m : Machine} (h
     have hs0 : st.1.status = 0 := by rw [hst1]; exact hl
     refine ⟨by have := hA.spent; omega, ?_, hA, by rw [hst1]; rfl, hq, hw, ha⟩
     exact hA.ext hm hinv hs0 (by rw [hst1]; exact ⟨rfl, rfl, rfl, rfl⟩) (by rw [hst1])
-      fun q hq' => by rw [hq q hq']; exact hkd
+      (fun q hq' => by rw [hq q hq']; exact hkd) (fun q hq' => by rw [hq q hq']; exact hkf)
   · right; exact hF
 
 /-! ## Bodies after allocations -/
@@ -203,7 +204,8 @@ grew by places on new slots: `enterBody_end` for a step that allocated before it
 theorem enterBody_ext {pc : Prim → List Val → State → Nat} {T : TopRel} {φ φ' : LocMap}
     {m M : Machine} {c : Config} {body env : UInt64} {cmds : List Expr} {last : Expr} {ρ : Env}
     {k : List Frame} {s : State} (hT : T.Stable) (hx : Ext m M)
-    (hg : Grows φ φ' m.heap m.top.toNat) (he : EvalOk φ' T M s)
+    (hg : Grows φ φ' m.heap m.top.toNat) (hlm : ChunkLinks m.heap m.top.toNat)
+    (he : EvalOk φ' T M s)
     (hb : RunChain φ' M.heap M.top.toNat (ρ.map Prod.fst) body (cmds ++ [last]))
     (henv : EnvRep φ' M.heap M.top.toNat env ρ) (hk : KontRep φ' M.heap M.top.toNat T M.k k)
     (hcost : room m + 1 ≤ room M + stepCost pc c) :
@@ -221,7 +223,7 @@ theorem enterBody_ext {pc : Prim → List Val → State → Nat} {T : TopRel} {�
       unfold enterBody; simp only [hnone, beq_self_eq_true, ite_true]
       rw [hatj.1, fa_ref _ hj61]
     rw [hstep]
-    exact stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
+    exact stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg hlm
       ⟨rfl, ⟨N, hN, hcj⟩, henv, hk, he.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩
       (by show room m ≤ room M + _; omega)
   | cons c₀ cs =>
@@ -251,7 +253,7 @@ theorem enterBody_ext {pc : Prim → List Val → State → Nat} {T : TopRel} {�
         (hx.trans hxa).congr rfl rfl rfl rfl rfl rfl rfl rfl
       have hxM : Ext M { M2 with x := (M.heap[j]!).a, env := env, mode := EVAL } :=
         hxa.congr rfl rfl rfl rfl rfl rfl rfl rfl
-      refine stepEnd_grow hx2 hg ⟨rfl, hxM.code ⟨N, hN, hcj⟩, hxM.env henv, ?_,
+      refine stepEnd_grow hx2 hg hlm ⟨rfl, hxM.code ⟨N, hN, hcj⟩, hxM.env henv, ?_,
         hxM.evalOk hT he⟩ (by show room m ≤ room M2 + _; omega)
       show KontRep φ' M2.heap M2.top.toNat T M2.k _
       rw [hk1]

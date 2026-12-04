@@ -302,7 +302,7 @@ theorem ports_byte {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Worl
             hi.1) e7⟩,
       WorldRep.append (b := [b]) hw e8 e9 e10 e11 hem2,
       by show room m ≤ room m2 + _; unfold room; rw [e19, e14, e2]; omega,
-      fun i hi => absurd hi (NewSlot.not_of_eq e1 e2 i)⟩)⟩
+      StepNew.of_eq e1 e2⟩)⟩
   · rw [emit_full hroom, fail_of_zero he.live, writeOut_failed (by show S_OUTPUT ≠ 0; decide)]
     refine ⟨⟨rfl, rfl, rfl, rfl⟩, Or.inr (Or.inl ⟨rfl, Or.inl ?_⟩)⟩
     have h6 := hw.2.2.2.2.2.1
@@ -330,7 +330,7 @@ theorem ports_rchar {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Wor
   rw [hr]
   refine StepEnd.io hw ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
     Or.inr ⟨⟨rfl, .eof, hk, he.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩,
-      by show room m ≤ room m + _; omega, fun i hi => absurd hi (NewSlot.not_of_eq rfl rfl i)⟩⟩
+      by show room m ≤ room m + _; omega, StepNew.of_eq rfl rfl⟩⟩
 
 end cases2
 
@@ -426,14 +426,18 @@ theorem ports_read {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Worl
       exact this.of_eq (by rw [hstep2, hstep]) (by rw [hstep2, hstep]) (by rw [hstep2, hstep])
         (by rw [hstep2, hstep]) (by rw [hstep2, hstep]) (by rw [hstep2, hstep])
         (by rw [hstep2, hstep]) (by rw [hstep2, hstep])
-    have hfr : ∀ i, NewIn m m3 i → kindByte (m3.heap[i]!).kind = K_FRAME := by
+    have hfr' : ∀ i, NewIn m m3 i →
+        kindByte (m3.heap[i]!).kind = K_FRAME ∧ FrameFree (m3.heap[i]!).kind := by
       intro i hi
       have hu : Used (allocSlot m (mkKind K_FRAME R_BASE 0) m.k 0 0 0).heap
           (allocSlot m (mkKind K_FRAME R_BASE 0) m.k 0 0 0).top.toNat i := by
         rw [hA, hAt]; exact hi.2
       rcases (allocSlot_used hm hroom (by rw [hkb]; decide) m.k 0 0 0 i).mp hu with hu1 | rfl
       · exact absurd hu1 hi.1
-      · rw [← hA, allocSlot_get hm hroom, ite_eq_left rfl]; exact hkb
+      · rw [← hA, allocSlot_get hm hroom, ite_eq_left rfl]
+        exact ⟨hkb, FrameFree.frame (by decide) (by decide) (by decide) (by decide)⟩
+    have hfr : ∀ i, NewIn m m3 i → kindByte (m3.heap[i]!).kind = K_FRAME :=
+      fun i hi => (hfr' i hi).1
     have hrm := allocSlot_room hm hroom (mkKind K_FRAME R_BASE 0) m.k 0 0 0
     have hkeep : Keep φ m.heap m.top.toNat m3.heap := keep_of_agree φ hag
     have hTr : ∀ wq pending rest, T φ m.heap m.top.toNat wq pending rest →
@@ -447,8 +451,7 @@ theorem ports_read {c : Config} {r : Config × Demos.Scheme.Semantics.Ports.Worl
         by rw [hk3]; exact hk.keep hTr hkeep (Grows.refl φ m.heap _) hle,
         he.frames hT hinv3 (by rw [hstep2, hstep]; exact he.live) hle hag hfr
           (by rw [hstep2, hstep])⟩, ?_, by omega,
-      fun i hi => ⟨by rw [hfr i hi]; decide, fun e => absurd e (by rw [hfr i hi]; decide),
-        fun e => absurd e (by rw [hfr i hi]; decide)⟩⟩)⟩
+      StepNew.of_frames hag hfr' he.links hle⟩)⟩
     have hc3 : consoleRegs m3 = consoleRegs m := by
       rw [hstep2, hstep]
       simp only [consoleRegs, hw.flags]
@@ -573,10 +576,13 @@ theorem ports_print {d : Bool} {v : Val} {c : Config}
       have hagm : ∀ i, Used m.heap m.top.toNat i → m4.heap[i]! = m.heap[i]! := fun i hi => by
         rw [f_heap]; exact hpre.inv.agree i hi
       have htop4 : m.top.toNat ≤ m4.top.toNat := by rw [f_top]; exact hpre.inv.top
-      have hfr4 : ∀ i, NewIn m m4 i → kindByte (m4.heap[i]!).kind = K_FRAME :=
+      have hfr4' : ∀ i, NewIn m m4 i →
+          kindByte (m4.heap[i]!).kind = K_FRAME ∧ FrameFree (m4.heap[i]!).kind :=
         fun i hi => by
           rw [f_heap]
           exact hpre.inv.frames i hi.1 (by rw [← f_heap, ← f_top]; exact hi.2)
+      have hfr4 : ∀ i, NewIn m m4 i → kindByte (m4.heap[i]!).kind = K_FRAME :=
+        fun i hi => (hfr4' i hi).1
       have hkeep : Keep φ m.heap m.top.toNat m4.heap := keep_of_agree φ hagm
       have hTr : ∀ wq pending rest, T φ m.heap m.top.toNat wq pending rest →
           T φ m4.heap m4.top.toNat wq pending rest := fun _ _ _ hr =>
@@ -593,8 +599,7 @@ theorem ports_print {d : Bool} {v : Val} {c : Config}
           by rw [f_k]; exact hk.keep hTr hkeep (Grows.refl φ m.heap _) htop4,
           he.frames hT hinv4 f_status htop4 hagm hfr4 f_syms⟩,
         WorldRep.append hw f_host f_flags f_pos f_mark hem, by omega,
-        fun i hi => ⟨by rw [hfr4 i hi]; decide, fun e => absurd e (by rw [hfr4 i hi]; decide),
-          fun e => absurd e (by rw [hfr4 i hi]; decide)⟩⟩)⟩
+        StepNew.of_frames hagm hfr4' he.links htop4⟩)⟩
     · refine ⟨_, m2, r1 hr2, ⟨hf2.forms.trans e_forms,
         hf2.runMode.trans e_rm, hf2.cap.trans e_cap, hf2.outCap.trans e_ocap⟩,
         Or.inr (Or.inl ⟨hs2, Or.inl ?_⟩)⟩

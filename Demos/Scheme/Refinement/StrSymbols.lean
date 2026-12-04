@@ -957,7 +957,7 @@ theorem freshStr_end {T : TopRel} {src : LeanExe.Bytes} {φ : LocMap} {m M : Mac
       (.ret (Demos.Scheme.Semantics.Strings.newString s bs mu).1 k
         (Demos.Scheme.Semantics.Strings.newString s bs mu).2, w) := by
   obtain ⟨hg, hev, hvr⟩ := EvalOk.freshString hT he hx hlen hn hroom hlt hf hb hascii
-  refine StepEnd.io hw (stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
+  refine StepEnd.io hw (stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg he.links
     ⟨rfl, hvr, ?_, hev.of_regs _ RETURN⟩ hcost)
   show KontRep _ M.heap M.top.toNat T M.k k
   rw [hkM]; exact Ext.kontG hT hx hg hk
@@ -1174,11 +1174,21 @@ theorem str_stringToSymbol : StrSim .stringToSymbol := by
         have hval : N.val = ref (Fresh M2 0) := by rw [hNeq]
         have hkN : N.k = m.k := by rw [hNeq]; exact hreg.k
         have htN : m.top.toNat ≤ N.top.toNat := le_trans hx2.top hal2.top
-        have hnewN : ∀ i, NewIn m N i → NewSlotOk N.heap N.top.toNat i := fun i hi =>
-          (NewSlot.ext_allocs hx2 hal2 (fun q hq => by
+        have hsk : (N.heap[Fresh M2 0]!).kind =
+            mkKind K_SYMBOL (kwOf ((codeOfName bs).getD 0)) 0 := by
+          rw [hNeq]
+          show ((M2.heap.set! (Fresh M2 0) _)[Fresh M2 0]!).kind = _
+          rw [set_get (by rw [hm2.size]; exact fresh_lt_cap hm2 h2), if_pos rfl]
+        have hnewO : ∀ i, NewIn m N i → NewSlot.Ok N.heap N.top.toNat i :=
+          NewSlot.ext_allocs hx2 hal2 (fun q hq => by
             obtain rfl : q = 0 := by omega
-            exact NewSlot.Ok.of_kind (by rw [hsym.2.1.kindByte]; decide)
-              (by rw [hsym.2.1.kindByte]; decide) (by rw [hsym.2.1.kindByte]; decide)) i hi).1
+            exact NewSlot.Ok.of_sym hsym.2.1.kindByte
+              (by
+                rw [hsk]
+                exact mkKind_and_assigned (by decide) (by rw [kwOf_eq]; exact kwCode_lt bs)))
+        have hnewN : StepNew m N := ⟨fun i hi => (hnewO i hi).1, fun i hi => (hnewO i hi).2.1,
+          SymsAssigned.of_kind fun i hu _ => by rw [hagN i hu],
+          VecPadAll.of_ext hagN (fun i hi => (hnewO i hi).1) he.links, htN⟩
         refine StepEnd.io hw
           ⟨φ', hgm, hkeep, hregs, Or.inr ⟨⟨by rw [hNeq], ?_, ?_, hev⟩, ?_, hnewN⟩⟩
         · rw [hval]; exact .sym ⟨_, hsym⟩

@@ -276,7 +276,7 @@ theorem apply_apply (names : Array UInt64) (src : LeanExe.Bytes)
                               mode := APPLY }
         have hxm : Ext m M' := hx.congr rfl rfl rfl rfl rfl rfl rfl rfl
         have hpl1 : (UInt64.ofNat ps.length, true).1 = UInt64.ofNat ps.length := rfl
-        refine stepEnd_ext hxm ⟨rfl, hx.val hT hf0, ?_, by simp, by simp; omega,
+        refine stepEnd_ext hxm he.links ⟨rfl, hx.val hT hf0, ?_, by simp, by simp; omega,
           by show KontRep _ _ _ T M.k k; rw [hsr]; exact hx.kont hT hk,
           (hx.evalOk hT he).congr rfl rfl rfl rfl rfl rfl rfl rfl⟩
           (by show room m ≤ room M + _; have := hA.spent; rw [hcost]; omega)
@@ -342,10 +342,11 @@ theorem mapStart_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {�
       rw [hf']
       exact ⟨φ, Grows.refl φ m.heap _, keep_of_agree φ hx.agree, hx.regs,
         Or.inr ⟨⟨rfl, fun _ h => nomatch h⟩,
-          by show room m ≤ room M + _; have := hA.spent; omega, fun i hi => (hx.newOk i hi).1⟩⟩
+          by show room m ≤ room M + _; have := hA.spent; omega, hx.stepNew he.links⟩⟩
     | true =>
       simp only [Bool.not_true, Bool.false_eq_true, ite_false]
-      have := mapNext_spec (pc := pc) (c := c) (done := []) isMap hT hx (hx.evalOk hT he) hfv hrest
+      have := mapNext_spec (pc := pc) (c := c) (done := []) isMap hT hx he.links
+        (hx.evalOk hT he) hfv hrest
         .nil (fun _ => rfl) (by rw [hsr]; exact hx.kont hT hk)
         (by have := hA.spent; simp only [List.length_nil]; omega)
       exact this

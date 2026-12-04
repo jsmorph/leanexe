@@ -187,6 +187,11 @@ def VecPadAt (h : Array Slot) (t : Nat) (i : Nat) : Prop :=
   ∀ cs, cs.length = ((h[i]!).a.toNat + 2) / 3 → ChunkList h t (fun _ => True) (h[i]!).b cs →
     ∀ j, (h[i]!).a.toNat ≤ j → j < 3 * cs.length → payload h cs j = 0
 
+/-- Every vector in use has 0 in its chunks past its length. -/
+def VecPadAll (m : Machine) : Prop :=
+  ∀ i, Used m.heap m.top.toNat i → kindByte (m.heap[i]!).kind = K_VECTOR →
+    VecPadAt m.heap m.top.toNat i
+
 /-- The chain of chunks from the link `w` through the slots `cs` ends at `NONE`: the link after the
 last of `cs`, which is `w` when `cs` is empty, is `NONE`. -/
 def ChunkEnd (h : Array Slot) : UInt64 → List Nat → Prop
@@ -207,23 +212,50 @@ def ChunkEndAt (h : Array Slot) (t : Nat) (i : Nat) : Prop :=
 
 /-- A slot that the steps of a rule put in use: no code node, which only the expander builds, for
 a string or a vector, the end of its chain of chunks, and for a vector, the padding of its chunks,
-so that a collection reaches no slot through them. -/
+so that a collection reaches no slot through them, and for a symbol, no flag `ASSIGNED`, which
+only an assignment or a definition sets. -/
 def NewSlotOk (h : Array Slot) (t : Nat) (i : Nat) : Prop :=
   kindByte (h[i]!).kind ≠ K_CODE ∧
     (kindByte (h[i]!).kind = K_STRING ∨ kindByte (h[i]!).kind = K_VECTOR → ChunkEndAt h t i) ∧
-    (kindByte (h[i]!).kind = K_VECTOR → VecPadAt h t i)
+    (kindByte (h[i]!).kind = K_VECTOR → VecPadAt h t i) ∧
+    (kindByte (h[i]!).kind = K_SYMBOL → (h[i]!).kind &&& ASSIGNED = 0)
+
+/-- A frame that the steps of a rule put in use: no frame `E_TOP` of the top level and no frame
+`E_GDEF` of a definition, which only the steps of the top level push, and for a frame `E_GSET` of
+an assignment, field `b` holds field `a` of a node `C_GSET` in use, the symbol that the code
+names. -/
+def NewFrameOk (h : Array Slot) (t : Nat) (i : Nat) : Prop :=
+  kindByte (h[i]!).kind = K_FRAME →
+    subOf (h[i]!).kind ≠ E_TOP ∧ subOf (h[i]!).kind ≠ E_GDEF ∧
+    (subOf (h[i]!).kind = E_GSET →
+      ∃ j, Used h t j ∧ kindByte (h[j]!).kind = K_CODE ∧ subOf (h[j]!).kind = C_GSET ∧
+        (h[j]!).a = (h[i]!).b)
+
+/-- The symbols whose kind word the steps from `m` to `m'` change, which `Keep` admits only by the
+flag `ASSIGNED`: each lies in field `b` of a frame `E_GSET` or `E_GDEF` in use in `m`. -/
+def SymsAssigned (m m' : Machine) : Prop :=
+  ∀ i, Used m.heap m.top.toNat i → kindByte (m.heap[i]!).kind = K_SYMBOL →
+    (m'.heap[i]!).kind ≠ (m.heap[i]!).kind →
+    ∃ j, Used m.heap m.top.toNat j ∧ kindByte (m.heap[j]!).kind = K_FRAME ∧
+      (subOf (m.heap[j]!).kind = E_GSET ∨ subOf (m.heap[j]!).kind = E_GDEF) ∧
+      (m.heap[j]!).b = ref i
 
 /-- The end of the simulation of a rule of `step` from `m`, the configuration `c` before it and
 `c'` after it, that leaves the registers of the console's world: out of space, only when fewer
 slots than the rule's cost are free (`room`), or the machine represents the configuration after the
-rule, having allocated at most the rule's cost, every slot it put in use meeting `NewSlotOk`.  The
-rules of the evaluator end so, and `StepEndIO` follows. -/
+rule, having allocated at most the rule's cost, every slot it put in use meeting `NewSlotOk` and
+`NewFrameOk`, every symbol whose kind word it changed named by a frame of an assignment or a
+definition (`SymsAssigned`), the padding of the vectors kept when it held before (`VecPadAll`),
+and the allocation index not lowered.  The rules of the evaluator end so, and `StepEndIO`
+follows. -/
 def StepEnd (pc : Prim → List Val → State → Nat) (T : TopRel) (φ : LocMap) (m m' : Machine)
     (c c' : Config) : Prop :=
   ∃ φ', Grows φ φ' m.heap m.top.toNat ∧ Keep φ' m.heap m.top.toNat m'.heap ∧ EvalRegs m m' ∧
     ((m'.status = S_SPACE ∧ room m < stepCost pc c) ∨
      (ConfigRep φ' T m' c' ∧ room m ≤ room m' + stepCost pc c ∧
-       ∀ i, NewIn m m' i → NewSlotOk m'.heap m'.top.toNat i))
+       (∀ i, NewIn m m' i → NewSlotOk m'.heap m'.top.toNat i) ∧
+       (∀ i, NewIn m m' i → NewFrameOk m'.heap m'.top.toNat i) ∧ SymsAssigned m m' ∧
+       (VecPadAll m → VecPadAll m') ∧ m.top.toNat ≤ m'.top.toNat))
 
 /-- The console's world in the machine of the export `run`: the session `H_RUN` with its flags,
 the console input empty and the program's text read, and the output so far in the output buffer
@@ -238,9 +270,9 @@ world after the rule are `r`: out of space, only when fewer slots than the rule'
 the output limit, only when the output after the rule and the status byte exceed the output
 buffer; either of them when the rule leaves its configuration and world unchanged, so that the
 reference run repeats the rule without end; or the machine represents the configuration and the
-world after the rule, having allocated at most the rule's cost, every slot it put in use meeting
-`NewSlotOk`.  The registers of `RunRegs` stay in every case, and out of space keeps the mark and
-the bytes of the output before the rule, which the outcome's bytes hold. -/
+world after the rule, having allocated at most the rule's cost, with the facts of the slots that
+`StepEnd` states.  The registers of `RunRegs` stay in every case, and out of space keeps the mark
+and the bytes of the output before the rule, which the outcome's bytes hold. -/
 def StepEndIO (pc : Prim → List Val → State → Nat) (T : TopRel) (src : LeanExe.Bytes)
     (φ : LocMap) (m m' : Machine) (c : Config) (w : Demos.Scheme.Semantics.Ports.World)
     (r : Config × Demos.Scheme.Semantics.Ports.World) : Prop :=
@@ -250,7 +282,9 @@ def StepEndIO (pc : Prim → List Val → State → Nat) (T : TopRel) (src : Lea
      (m'.status = S_OUTPUT ∧ (m.outCap.toNat < r.2.out.length + 1 ∨ r = (c, w))) ∨
      (∃ φ', Grows φ φ' m.heap m.top.toNat ∧ Keep φ' m.heap m.top.toNat m'.heap ∧
        ConfigRep φ' T m' r.1 ∧ WorldRep src m' r.2 ∧ room m ≤ room m' + stepCost pc c ∧
-       ∀ i, NewIn m m' i → NewSlotOk m'.heap m'.top.toNat i))
+       (∀ i, NewIn m m' i → NewSlotOk m'.heap m'.top.toNat i) ∧
+       (∀ i, NewIn m m' i → NewFrameOk m'.heap m'.top.toNat i) ∧ SymsAssigned m m' ∧
+       (VecPadAll m → VecPadAll m') ∧ m.top.toNat ≤ m'.top.toNat))
 
 /-- The frame at the bottom of a continuation that `T` relates is a frame below the bound that is no
 frame of the printer, so that the printer of an output procedure stops at the continuation of its

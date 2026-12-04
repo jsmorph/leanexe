@@ -82,6 +82,8 @@ theorem PAIR_eq : Strings.PAIR = PAIRM := by decide
 
 theorem plain_PAIR : Plain (kindByte Strings.PAIR) := by rw [PAIR_eq, kindByte_PAIRM]; decide
 
+theorem frame_PAIR : kindByte Strings.PAIR ≠ K_FRAME := by rw [PAIR_eq, kindByte_PAIRM]; decide
+
 /-- The machine after fresh pairs of the words `ws`, the first pair's cdr `acc` and each later
 pair's cdr the pair before it, as the family builds a list from its last element. -/
 def pushPairs (m : Machine) (acc : UInt64) : List UInt64 → Machine
@@ -843,10 +845,13 @@ theorem equalChildren_spec {φ : LocMap} {T : TopRel} {m : Machine} {s : State} 
         let N := l1.length
         have hsl : ∀ e < 2 * N, e + 1 - 2 * (e % 2) < 2 * N := fun e he => by omega
         have hx : Ext m M := hal.ext hm hinv (by rw [hreg.status]; exact hl) hreg.evalRegs
-          hreg.syms fun i hi => by
+          hreg.syms (fun i hi => by
             obtain ⟨q, rfl | rfl⟩ : ∃ q, i = 2 * q ∨ i = 2 * q + 1 := ⟨i / 2, by omega⟩
             · rw [(hq q (by omega)).1]; exact plain_PAIR
-            · rw [(hq q (by omega)).2]; exact plain_PAIR
+            · rw [(hq q (by omega)).2]; exact plain_PAIR) fun i hi => by
+            obtain ⟨q, rfl | rfl⟩ : ∃ q, i = 2 * q ∨ i = 2 * q + 1 := ⟨i / 2, by omega⟩
+            · rw [(hq q (by omega)).1]; exact frame_PAIR
+            · rw [(hq q (by omega)).2]; exact frame_PAIR
         obtain ⟨φ', hg, he', hv'⟩ := EvalOk.ofChain hT he hx hr ((l1.zip l2).flatMap f)
           (fun e => Fresh m (e + 1 - 2 * (e % 2)))
           (fun e => if e % 2 = 0 then payload m.heap cs1 (e / 2) else payload m.heap cs2 (e / 2))
@@ -1047,6 +1052,7 @@ theorem callNext_end {T : TopRel} {src : LeanExe.Bytes} {φ φ1 : LocMap} {m M1 
     {c : Config} {w : Demos.Scheme.Semantics.Ports.World} {s1 : State} {k : List Frame}
     {p : Prim} {code : UInt64} (hp : (p, code) ∈ unnamedCodes) (hT : T.Stable)
     (hw : WorldRep src m w) (hg : Grows φ φ1 m.heap m.top.toNat) (hx : Ext m M1)
+    (hlm : ChunkLinks m.heap m.top.toNat)
     (hk : KontRep φ1 M1.heap M1.top.toNat T M1.k k) (he1 : EvalOk φ1 T M1 s1)
     (ws : List UInt64) (vs : List Val) (hlen : ws.length = vs.length) (hne : ws ≠ [])
     (h24 : vs.length < 2 ^ 24)
@@ -1075,7 +1081,7 @@ theorem callNext_end {T : TopRel} {src : LeanExe.Bytes} {φ φ1 : LocMap} {m M1 
     refine ⟨⟨r1, r2, r3, congrArg Prod.fst r4⟩, Or.inr (Or.inr ⟨φ1, hg, hxf.keep φ1,
       ⟨rfl, .prim (Or.inr hp) (he2.map.prims p code (Or.inr hp)), ?_, rfl, h24, ?_,
         he2.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩, hw.congr r4, ?_,
-      fun i hi => (hxf.newOk i hi).1⟩)⟩
+      hxf.stepNew hlm⟩)⟩
     · show ArgList φ1 _ _ T (pushPairs M1 NILV ws).val vs.reverse
       rw [hv2]; exact hargs
     · show KontRep φ1 _ _ T (pushPairs M1 NILV ws).k k
@@ -1163,7 +1169,7 @@ theorem memberCall {T : TopRel} {src : LeanExe.Bytes} {φ : LocMap} {m : Machine
       (fun j hj => match j, hj with
         | 0, _ => hK
         | 1, _ => hY)
-    refine callNext_end hp hT hw hg hx (by rw [hreg.k]; exact hx.kontG hT hg hk) he1
+    refine callNext_end hp hT hw hg hx he.links (by rw [hreg.k]; exact hx.kontG hT hg hk) he1
       [Y, X, (pushPairs m NILV [K, Y]).val] [x, lst, (s.listTail [x, kv] .nil).1] rfl (by simp)
       (by simp) (fun j hj => ?_) (by have := hal.spent; simp at this ⊢; omega)
     match j, hj with
@@ -1230,7 +1236,8 @@ theorem str_equal : StrSim .equal := by
       (fun j hj => match j, hj with
         | 0, _ => hxb
         | 1, _ => hya)
-    refine callNext_end (by decide) hT hw hg hx (by rw [hreg.k]; exact hx.kontG hT hg hk) he1
+    refine callNext_end (by decide) hT hw hg hx he.links
+      (by rw [hreg.k]; exact hx.kontG hT hg hk) he1
       [(pushPairs m NILV [fa m.heap m.args, fa m.heap (fb m.heap m.args)]).val]
       [(s.listTail [a, b] .nil).1] rfl (by simp) (by simp) (fun j hj => ?_) ?_
     · match j, hj with
@@ -1361,7 +1368,8 @@ theorem str_equalNext : StrSim .equalNext := by
       | some xs =>
         obtain ⟨rfl, ⟨φ1, hg, hx, hk1, htop, he1, hv1⟩ | ⟨hsp, hcap⟩⟩ := spec
         · simp only [Bool.not_true, Bool.false_eq_true, ite_false]
-          refine callNext_end (by decide) hT hw hg hx (by rw [hk1]; exact hx.kontG hT hg hk) he1
+          refine callNext_end (by decide) hT hw hg hx he.links
+            (by rw [hk1]; exact hx.kontG hT hg hk) he1
             [M.val] [(s.listTail xs (s.read lr)).1] rfl (by simp) (by simp)
             (fun j hj => match j, hj with | 0, _ => hv1) ?_
           simp [stepCost, strCost, strShare, Demos.Scheme.Semantics.Strings.carVal] at htop ⊢
@@ -1458,7 +1466,7 @@ theorem memberNext_sim (assoc : Bool) {T : TopRel} {src : LeanExe.Bytes} {φ : L
       | some xs =>
         obtain ⟨rfl, ⟨φ1, hg, hx, hk1, htop, he1, hv1⟩ | ⟨hsp, hcap⟩⟩ := spec
         · simp only [ite_true]
-          refine callNext_end hcode hT hw hg hx (by rw [hk1]; exact hx.kontG hT hg hk) he1
+          refine callNext_end hcode hT hw hg hx he.links (by rw [hk1]; exact hx.kontG hT hg hk) he1
             [fa m.heap (fb m.heap (fb m.heap m.args)), fa m.heap (fb m.heap m.args), M.val]
             [x, p, (s.listTail xs (s.read lr)).1] rfl (by simp) (by simp)
             (fun j hj => ?_) ?_

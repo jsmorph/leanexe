@@ -22,10 +22,14 @@ the invariants of evaluation after steps that keep every slot in use, allocate s
 symbols, and add places on slots that were not in use; the lemmas of single allocations and of
 extensions of the arena follow from it.
 
-`NewSlot.Ok` is `NewSlotOk` of `StepEnd` for the extensions of the arena: a string or a vector that
-a rule puts in use also has a chain of chunks of its length, so that the end of the chain and the
-padding of a vector survive the later steps of the rule, which keep the slots in use
-(`NewSlot.Ok.transfer`). -/
+`NewSlot.Ok` is `NewSlotOk` and `NewFrameOk` of `StepEnd` for the extensions of the arena: a string
+or a vector that a rule puts in use also has a chain of chunks of its length, so that the end of
+the chain and the padding of a vector survive the later steps of the rule, which keep the slots in
+use (`NewSlot.Ok.transfer`).  `StepNew` collects the facts of the success clause of `StepEnd`: the
+new slots, the symbols flagged `ASSIGNED` by a frame `E_GSET` or `E_GDEF` (`SymsAssigned`), and
+the padding of the vectors, which survives an extension when the links of the old arena end at
+slots in use (`VecPadAll.of_ext`) and a write within a vector's length or into a string's chunk,
+since two chains of chunks share no chunk (`ChunkList.disjoint`). -/
 
 namespace Demos.Scheme.Refinement
 
@@ -165,18 +169,71 @@ theorem VecShape.chunkEndAt {h : Array Slot} {t : Nat} {mu : Bool} {w : UInt64} 
     UInt64.toNat_ofNat_of_lt' (by have := hsh.2.2.2.1; simp only [UInt64.size]; omega)]
   exact hsh.2.2.2.2.1
 
-/-- A slot that the steps of a rule put in use, as the extensions of the arena state it:
-`NewSlotOk`, and for a string or a vector, a chain of chunks of its length from its field `b`,
-which the later steps keep. -/
-def NewSlot.Ok (h : Array Slot) (t : Nat) (i : Nat) : Prop :=
-  NewSlotOk h t i ∧ (kindByte (h[i]!).kind = K_STRING ∨ kindByte (h[i]!).kind = K_VECTOR →
-    ∃ cs, cs.length = chunkCount h[i]! ∧ ChunkList h t (fun _ => True) (h[i]!).b cs)
+/-- A kind word of a slot that meets `NewFrameOk` whatever its fields: no frame `E_TOP`, `E_GDEF`,
+or `E_GSET`. -/
+def FrameFree (kind : UInt64) : Prop :=
+  kindByte kind = K_FRAME → subOf kind ≠ E_TOP ∧ subOf kind ≠ E_GDEF ∧ subOf kind ≠ E_GSET
 
-/-- A slot that is no code node, no string, and no vector meets `NewSlot.Ok`. -/
+theorem FrameFree.frame {sub n : UInt64} (hs : sub < 256) (h1 : sub ≠ E_TOP) (h2 : sub ≠ E_GDEF)
+    (h3 : sub ≠ E_GSET) : FrameFree (mkKind K_FRAME sub n) := fun _ => by
+  rw [subOf_mkKind (by decide) hs]; exact ⟨h1, h2, h3⟩
+
+theorem FrameFree.of_kind {kind : UInt64} (hk : kindByte kind ≠ K_FRAME) : FrameFree kind :=
+  fun e => absurd e hk
+
+theorem NewFrameOk.of_free {h : Array Slot} {t i : Nat} (hf : FrameFree (h[i]!).kind) :
+    NewFrameOk h t i := fun e =>
+  ⟨(hf e).1, (hf e).2.1, fun e' => absurd e' (hf e).2.2⟩
+
+/-- `NewFrameOk` reads the slot and the code nodes in use alone. -/
+theorem NewFrameOk.transfer {h h' : Array Slot} {t t' i : Nat} (ht : t ≤ t')
+    (hag : ∀ k, Used h t k → h'[k]! = h[k]!) (hi : Used h t i) (hn : NewFrameOk h t i) :
+    NewFrameOk h' t' i := by
+  intro hk
+  rw [hag i hi] at hk ⊢
+  obtain ⟨h1, h2, h3⟩ := hn hk
+  refine ⟨h1, h2, fun hs => ?_⟩
+  obtain ⟨j, hj, hjk, hjs, hja⟩ := h3 hs
+  exact ⟨j, ⟨hj.1, by have := hj.2.1; omega, by rw [hag j hj]; exact hj.2.2⟩,
+    by rw [hag j hj]; exact hjk, by rw [hag j hj]; exact hjs, by rw [hag j hj]; exact hja⟩
+
+/-- Writes that keep the kind word and field `a` of every slot and the slot `i` keep
+`NewFrameOk` of `i`. -/
+theorem NewFrameOk.congr_ka {h h' : Array Slot} {t i : Nat}
+    (hka : ∀ x : Nat, (h'[x]!).kind = (h[x]!).kind ∧ (h'[x]!).a = (h[x]!).a)
+    (he : h'[i]! = h[i]!) (hn : NewFrameOk h t i) : NewFrameOk h' t i := by
+  intro hk
+  rw [he] at hk ⊢
+  obtain ⟨h1, h2, h3⟩ := hn hk
+  refine ⟨h1, h2, fun hs => ?_⟩
+  obtain ⟨j, hj, hjk, hjs, hja⟩ := h3 hs
+  exact ⟨j, ⟨hj.1, hj.2.1, by rw [(hka j).1]; exact hj.2.2⟩, by rw [(hka j).1]; exact hjk,
+    by rw [(hka j).1]; exact hjs, by rw [(hka j).2]; exact hja⟩
+
+/-- A slot that the steps of a rule put in use, as the extensions of the arena state it:
+`NewSlotOk`, `NewFrameOk`, and for a string or a vector, a chain of chunks of its length from its
+field `b`, which the later steps keep. -/
+def NewSlot.Ok (h : Array Slot) (t : Nat) (i : Nat) : Prop :=
+  NewSlotOk h t i ∧ NewFrameOk h t i ∧
+    (kindByte (h[i]!).kind = K_STRING ∨ kindByte (h[i]!).kind = K_VECTOR →
+      ∃ cs, cs.length = chunkCount h[i]! ∧ ChunkList h t (fun _ => True) (h[i]!).b cs)
+
+/-- A slot that is no code node, string, vector, symbol, or frame meets `NewSlot.Ok`. -/
 theorem NewSlot.Ok.of_kind {h : Array Slot} {t i : Nat} (hc : kindByte (h[i]!).kind ≠ K_CODE)
-    (hs : kindByte (h[i]!).kind ≠ K_STRING) (hv : kindByte (h[i]!).kind ≠ K_VECTOR) :
+    (hs : kindByte (h[i]!).kind ≠ K_STRING) (hv : kindByte (h[i]!).kind ≠ K_VECTOR)
+    (hy : kindByte (h[i]!).kind ≠ K_SYMBOL) (hf : kindByte (h[i]!).kind ≠ K_FRAME) :
     NewSlot.Ok h t i :=
-  ⟨⟨hc, fun e => (e.elim hs hv).elim, fun e => absurd e hv⟩, fun e => (e.elim hs hv).elim⟩
+  ⟨⟨hc, fun e => (e.elim hs hv).elim, fun e => absurd e hv, fun e => absurd e hy⟩,
+    NewFrameOk.of_free (FrameFree.of_kind hf), fun e => (e.elim hs hv).elim⟩
+
+/-- A symbol without the flag `ASSIGNED` meets `NewSlot.Ok`. -/
+theorem NewSlot.Ok.of_sym {h : Array Slot} {t i : Nat} (hk : kindByte (h[i]!).kind = K_SYMBOL)
+    (ha : (h[i]!).kind &&& ASSIGNED = 0) : NewSlot.Ok h t i :=
+  have ne : ∀ K, K_SYMBOL ≠ K → kindByte (h[i]!).kind ≠ K := fun _ hK e => hK (hk.symm.trans e)
+  ⟨⟨ne _ (by decide), fun e => (e.elim (ne _ (by decide)) (ne _ (by decide))).elim,
+      fun e => absurd e (ne _ (by decide)), fun _ => ha⟩,
+    NewFrameOk.of_free (FrameFree.of_kind (ne _ (by decide))),
+    fun e => (e.elim (ne _ (by decide)) (ne _ (by decide))).elim⟩
 
 /-- A chain of chunks whose kind words meet `ok` is a chain of chunks. -/
 theorem NewSlot.chunkList_true {h : Array Slot} {t : Nat} {ok : UInt64 → Prop} :
@@ -191,7 +248,8 @@ theorem NewSlot.Ok.of_str {h : Array Slot} {t i : Nat} {ok : UInt64 → Prop} {c
     NewSlot.Ok h t i := by
   have hlen' : cs.length = chunkCount h[i]! := by rw [chunkCount_str hk]; exact hlen
   exact ⟨⟨by rw [hk]; decide, fun _ => ChunkEndAt.of_chain hlen' hcs hend,
-    fun e => absurd (hk.symm.trans e) (by decide)⟩,
+    fun e => absurd (hk.symm.trans e) (by decide), fun e => absurd (hk.symm.trans e) (by decide)⟩,
+    NewFrameOk.of_free (FrameFree.of_kind (by rw [hk]; decide)),
     fun _ => ⟨cs, hlen', NewSlot.chunkList_true hcs⟩⟩
 
 /-- A vector whose chain of chunks of its length ends at `NONE` and holds 0 in every payload word
@@ -203,7 +261,9 @@ theorem NewSlot.Ok.of_vec {h : Array Slot} {t i : Nat} {ok : UInt64 → Prop} {c
     NewSlot.Ok h t i := by
   have hlen' : cs.length = chunkCount h[i]! := by rw [chunkCount_vec hk]; exact hlen
   refine ⟨⟨by rw [hk]; decide, fun _ => ChunkEndAt.of_chain hlen' hcs hend,
-    fun _ cs' hlen'' hcs' j hj1 hj2 => ?_⟩, fun _ => ⟨cs, hlen', NewSlot.chunkList_true hcs⟩⟩
+    fun _ cs' hlen'' hcs' j hj1 hj2 => ?_, fun e => absurd (hk.symm.trans e) (by decide)⟩,
+    NewFrameOk.of_free (FrameFree.of_kind (by rw [hk]; decide)),
+    fun _ => ⟨cs, hlen', NewSlot.chunkList_true hcs⟩⟩
   obtain rfl := ChunkList.unique hcs' hcs (by rw [hlen'', hlen])
   exact hz j hj1 hj2
 
@@ -213,11 +273,12 @@ theorem NewSlot.Ok.transfer {h h' : Array Slot} {t t' i : Nat} (ht : t ≤ t')
     (hag : ∀ k, Used h t k → h'[k]! = h[k]!) (hi : Used h t i) (hn : NewSlot.Ok h t i) :
     NewSlot.Ok h' t' i := by
   have e := hag i hi
-  obtain ⟨⟨hc, hend, hv⟩, hch⟩ := hn
+  obtain ⟨⟨hc, hend, hv, hy⟩, hfr, hch⟩ := hn
   have hcl : ∀ cs, ChunkList h t (fun _ => True) (h[i]!).b cs →
       ChunkList h' t' (fun _ => True) (h[i]!).b cs ∧ ∀ k ∈ cs, h'[k]! = h[k]! := fun cs hcs =>
     hcs.transfer fun k hk _ _ => ⟨by have := hk.2.1; omega, hag k hk⟩
-  refine ⟨⟨by rw [e]; exact hc, fun hk => ?_, fun hk => ?_⟩, fun hk => ?_⟩
+  refine ⟨⟨by rw [e]; exact hc, fun hk => ?_, fun hk => ?_, by rw [e]; exact hy⟩,
+    hfr.transfer ht hag hi, fun hk => ?_⟩
   · rw [e] at hk
     obtain ⟨cs, hlen, hcs⟩ := hch hk
     obtain ⟨hcs', hsame⟩ := hcl cs hcs
@@ -245,15 +306,355 @@ theorem NewSlot.Ok.congr_ka {h h' : Array Slot} {t i : Nat}
     (hka : ∀ x : Nat, (h'[x]!).kind = (h[x]!).kind ∧ (h'[x]!).a = (h[x]!).a)
     (he : h'[i]! = h[i]!) (hv : kindByte (h[i]!).kind ≠ K_VECTOR) (hn : NewSlot.Ok h t i) :
     NewSlot.Ok h' t i := by
-  obtain ⟨⟨hc, hend, -⟩, hch⟩ := hn
+  obtain ⟨⟨hc, hend, -, hy⟩, hfr, hch⟩ := hn
   refine ⟨⟨by rw [he]; exact hc, fun hk cs hlen hcs => ?_,
-    fun hk => absurd (by rw [← he]; exact hk) hv⟩, fun hk => ?_⟩
+    fun hk => absurd (by rw [← he]; exact hk) hv, by rw [he]; exact hy⟩,
+    hfr.congr_ka hka he, fun hk => ?_⟩
   · rw [he] at hk hlen hcs ⊢
     exact (ChunkEnd.congr fun x _ => (hka x).2).mpr
       (hend hk cs hlen ((ChunkList.congr_ka hka).mp hcs))
   · rw [he] at hk ⊢
     obtain ⟨cs, hlen, hcs⟩ := hch hk
     exact ⟨cs, hlen, (ChunkList.congr_ka hka).mpr hcs⟩
+
+/-! ## The facts of a rule's end -/
+
+/-- The facts that the success clause of `StepEnd` and `StepEndIO` states of the steps from `m` to
+`m'`: the slots that they put in use meet `NewSlotOk` and `NewFrameOk`, the symbols whose kind
+word they change meet `SymsAssigned`, they keep the padding of the vectors, and they do not lower
+the allocation index. -/
+def StepNew (m m' : Machine) : Prop :=
+  (∀ i, NewIn m m' i → NewSlotOk m'.heap m'.top.toNat i) ∧
+    (∀ i, NewIn m m' i → NewFrameOk m'.heap m'.top.toNat i) ∧ SymsAssigned m m' ∧
+    (VecPadAll m → VecPadAll m') ∧ m.top.toNat ≤ m'.top.toNat
+
+/-- The facts read the arena and the allocation index alone. -/
+theorem StepNew.congr {m m' m'' : Machine} (h : StepNew m m') (h1 : m''.heap = m'.heap)
+    (h2 : m''.top = m'.top) : StepNew m m'' := by
+  unfold StepNew SymsAssigned VecPadAll NewIn Used at *
+  rw [h1, h2]; exact h
+
+/-- The facts read the arena and the allocation index of the start alone. -/
+theorem StepNew.congr_left {m m₁ m' : Machine} (h : StepNew m₁ m') (h1 : m₁.heap = m.heap)
+    (h2 : m₁.top = m.top) : StepNew m m' := by
+  unfold StepNew SymsAssigned VecPadAll NewIn Used at *
+  rw [h1, h2] at h; exact h
+
+/-- A symbol keeps its kind word when the slot keeps it: `SymsAssigned` holds when no symbol in use
+changes its kind word. -/
+theorem SymsAssigned.of_kind {m m' : Machine}
+    (hk : ∀ i, Used m.heap m.top.toNat i → kindByte (m.heap[i]!).kind = K_SYMBOL →
+      (m'.heap[i]!).kind = (m.heap[i]!).kind) : SymsAssigned m m' :=
+  fun i hu hs hne => absurd (hk i hu hs) hne
+
+/-- A chain of chunks below `t'` of an arena whose chunks below `t'` are chunks below `t` of
+another arena, unchanged, is a chain of the other arena below `t`. -/
+theorem ChunkList.back {h h' : Array Slot} {t t' : Nat} {ok : UInt64 → Prop}
+    (hs : ∀ x, x < t' → kindByte (h'[x]!).kind = K_CHUNK → x < t ∧ h'[x]! = h[x]!) :
+    ∀ {w : UInt64} {cs : List Nat}, ChunkList h' t' ok w cs →
+      ChunkList h t ok w cs ∧ ∀ c ∈ cs, h'[c]! = h[c]!
+  | _, [], _ => ⟨trivial, fun _ hc => absurd hc List.not_mem_nil⟩
+  | _, c :: _, ⟨ho, hkb, hok, hrest⟩ => by
+    obtain ⟨hct, e⟩ := hs c ho.2.2.1 hkb
+    rw [e] at hkb hok hrest
+    obtain ⟨hr, hm⟩ := ChunkList.back hs hrest
+    exact ⟨⟨⟨ho.1, ho.2.1, hct, ho.2.2.2⟩, hkb, hok, hr⟩,
+      fun x hx => (List.mem_cons.mp hx).elim (fun hx => hx ▸ e) (hm x)⟩
+
+/-- The padding of the vectors survives a change of the arena whose chunks and vectors are those
+below the old allocation index, unchanged. -/
+theorem VecPadAll.of_same {m m' : Machine}
+    (hs : ∀ x, x < m'.top.toNat →
+      (kindByte (m'.heap[x]!).kind = K_CHUNK ∨ kindByte (m'.heap[x]!).kind = K_VECTOR) →
+      x < m.top.toNat ∧ m'.heap[x]! = m.heap[x]!)
+    (hp : VecPadAll m) : VecPadAll m' := by
+  intro i hu hk cs hlen hcl j hj1 hj2
+  obtain ⟨hit, e⟩ := hs i hu.2.1 (Or.inr hk)
+  have hk' : kindByte (m.heap[i]!).kind = K_VECTOR := by rw [← e]; exact hk
+  rw [e] at hlen hcl hj1
+  obtain ⟨hcl', hmem⟩ := ChunkList.back (fun x hx hc => hs x hx (Or.inl hc)) hcl
+  have hpay : payload m'.heap cs j = payload m.heap cs j := by
+    unfold payload
+    rw [hmem _ (by rw [getElem!_pos cs (j / 3) (by omega)]; exact List.getElem_mem _)]
+  rw [hpay]
+  exact hp i ⟨hu.1, hit, by rw [← e]; exact hu.2.2⟩ hk' cs hlen hcl' j hj1 hj2
+
+/-- A chain of chunks from a link of a slot in use, in an arena that keeps the slots in use, is a
+chain of the old arena when the links of the old arena end at slots in use. -/
+theorem ChunkList.old {h h' : Array Slot} {t t' : Nat} {ok : UInt64 → Prop}
+    (hlk : ChunkLinks h t) (hag : ∀ x, Used h t x → h'[x]! = h[x]!) :
+    ∀ {i : Nat} {w : UInt64} {cs : List Nat}, 1 ≤ i → i < t →
+      ((kindByte (h[i]!).kind = K_STRING ∨ kindByte (h[i]!).kind = K_VECTOR) ∧ (h[i]!).b = w ∨
+        kindByte (h[i]!).kind = K_CHUNK ∧ (h[i]!).a = w) →
+      ChunkList h' t' ok w cs → ChunkList h t ok w cs ∧ ∀ c ∈ cs, h'[c]! = h[c]!
+  | _, _, [], _, _, _, _ => ⟨trivial, fun _ hc => absurd hc List.not_mem_nil⟩
+  | i, w, c :: cs, h1, h2, hw, ⟨ho, hkb, hok, hrest⟩ => by
+    have hli : LinksTo h i c := by
+      rcases hw with ⟨hk, e⟩ | ⟨hk, e⟩
+      · exact Or.inl ⟨hk, by rw [e, ho.1]⟩
+      · exact Or.inr ⟨hk, by rw [e, ho.1]⟩
+    have hu : Used h t c := by
+      rcases hlk.1 i c h1 h2 ho.lt hli with h0 | hu
+      · have := ho.2.1; omega
+      · exact hu
+    have e := hag c hu
+    rw [e] at hkb hok hrest
+    obtain ⟨hr, hm⟩ := ChunkList.old hlk hag ho.2.1 hu.2.1 (Or.inr ⟨hkb, rfl⟩) hrest
+    exact ⟨⟨⟨ho.1, ho.2.1, hu.2.1, ho.2.2.2⟩, hkb, hok, hr⟩,
+      fun x hx => (List.mem_cons.mp hx).elim (fun hx => hx ▸ e) (hm x)⟩
+
+/-- The padding of the vectors survives steps that keep the slots in use and put in use slots that
+meet `NewSlotOk`, when the links of the old arena end at slots in use. -/
+theorem VecPadAll.of_ext {m m' : Machine}
+    (hag : ∀ x, Used m.heap m.top.toNat x → m'.heap[x]! = m.heap[x]!)
+    (hnew : ∀ i, NewIn m m' i → NewSlotOk m'.heap m'.top.toNat i)
+    (hl : ChunkLinks m.heap m.top.toNat) (hp : VecPadAll m) : VecPadAll m' := by
+  intro i hu hk
+  by_cases hold : Used m.heap m.top.toNat i
+  · have e := hag i hold
+    intro cs hlen hcl j hj1 hj2
+    have hk' : kindByte (m.heap[i]!).kind = K_VECTOR := by rw [← e]; exact hk
+    rw [e] at hlen hcl hj1
+    obtain ⟨hcl', hmem⟩ := ChunkList.old hl hag hold.1 hold.2.1 (Or.inl ⟨Or.inr hk', rfl⟩) hcl
+    have hpay : payload m'.heap cs j = payload m.heap cs j := by
+      unfold payload
+      rw [hmem _ (by rw [getElem!_pos cs (j / 3) (by omega)]; exact List.getElem_mem _)]
+    rw [hpay]
+    exact hp i hold hk' cs hlen hcl' j hj1 hj2
+  · exact (hnew i ⟨hold, hu⟩).2.2.1 hk
+
+/-- The facts of steps that keep the arena and the allocation index. -/
+theorem StepNew.of_eq {m m' : Machine} (h1 : m'.heap = m.heap) (h2 : m'.top = m.top) :
+    StepNew m m' :=
+  ⟨fun i hi => absurd hi (NewSlot.not_of_eq h1 h2 i),
+    fun i hi => absurd hi (NewSlot.not_of_eq h1 h2 i), SymsAssigned.of_kind fun i _ _ => by rw [h1],
+    VecPadAll.of_same fun x hx _ => ⟨by rw [← h2]; exact hx, by rw [h1]⟩, by rw [h2]⟩
+
+theorem heap_set_ne {h : Array Slot} {j x : Nat} (s : Slot) (hne : x ≠ j) :
+    (h.set! j s)[x]! = h[x]! := by
+  by_cases hs : j < h.size
+  · rw [set_get hs, if_neg hne]
+  · rw [set_get_out hs]
+
+/-- `SymsAssigned` of a write of one slot that keeps its kind word. -/
+theorem SymsAssigned.of_set_kind {m m' : Machine} {j : Nat} {s : Slot}
+    (hh : m'.heap = m.heap.set! j s) (hk : s.kind = (m.heap[j]!).kind) : SymsAssigned m m' :=
+  SymsAssigned.of_kind fun i _ _ => by
+    rw [hh]
+    by_cases e : i = j
+    · subst e
+      by_cases hs : i < m.heap.size
+      · rw [set_get hs, if_pos rfl]; exact hk
+      · rw [set_get_out hs]
+    · rw [heap_set_ne s e]
+
+/-- `SymsAssigned` of a write of one slot that a frame `E_GSET` or `E_GDEF` in use names. -/
+theorem SymsAssigned.of_set_frame {m m' : Machine} {j : Nat} {s : Slot}
+    (hh : m'.heap = m.heap.set! j s)
+    (hfr : ∃ i, Used m.heap m.top.toNat i ∧ kindByte (m.heap[i]!).kind = K_FRAME ∧
+      (subOf (m.heap[i]!).kind = E_GSET ∨ subOf (m.heap[i]!).kind = E_GDEF) ∧
+      (m.heap[i]!).b = ref j) :
+    SymsAssigned m m' := fun i _ _ hne => by
+  by_cases e : i = j
+  · subst e; exact hfr
+  · exact absurd (by rw [hh, heap_set_ne _ e]) hne
+
+/-- The facts of the end of a write of one slot in use, no chunk and no vector, that keeps its kind
+byte. -/
+theorem StepNew.of_set {m m' : Machine} {j : Nat} {s : Slot} (hj : Used m.heap m.top.toNat j)
+    (hh : m'.heap = m.heap.set! j s) (ht : m'.top = m.top)
+    (hkb : kindByte s.kind = kindByte (m.heap[j]!).kind)
+    (hnc : kindByte (m.heap[j]!).kind ≠ K_CHUNK ∧ kindByte (m.heap[j]!).kind ≠ K_VECTOR)
+    (hsa : SymsAssigned m m') : StepNew m m' := by
+  refine ⟨fun _ hi => (NewSlot.not_of_set hi hj hh ht).elim,
+    fun _ hi => (NewSlot.not_of_set hi hj hh ht).elim, hsa, VecPadAll.of_same fun x hx hk => ?_,
+    by rw [ht]⟩
+  rw [ht] at hx
+  have e : x ≠ j := by
+    rintro rfl
+    rw [hh] at hk
+    by_cases hs : x < m.heap.size
+    · rw [set_get hs, if_pos rfl, hkb] at hk
+      rcases hk with hk | hk
+      · exact hnc.1 hk
+      · exact hnc.2 hk
+    · rw [set_get_out hs] at hk
+      rcases hk with hk | hk
+      · exact hnc.1 hk
+      · exact hnc.2 hk
+  exact ⟨hx, by rw [hh, heap_set_ne s e]⟩
+
+/-- Element `p` of a chain of chunks from the link `w` of the slot `x`: a chunk below `t`, which `x`
+links to when `p` is 0 and the element before it otherwise. -/
+theorem ChunkList.links {h : Array Slot} {t : Nat} {ok : UInt64 → Prop} :
+    ∀ {w : UInt64} {cs : List Nat}, ChunkList h t ok w cs → ∀ {x : Nat},
+      (∀ c, w = ref c → LinksTo h x c) → ∀ p, p < cs.length →
+      LinksTo h (if p = 0 then x else cs[p - 1]!) cs[p]! ∧ 1 ≤ cs[p]! ∧ cs[p]! < t ∧
+        cs[p]! < 2 ^ 61 ∧ kindByte (h[cs[p]!]!).kind = K_CHUNK
+  | _, [], _, _, _, p, hp => absurd hp (by simp)
+  | _, c :: rest, ⟨ho, hkb, _, hrest⟩, x, hw, p, hp => by
+    cases p with
+    | zero =>
+      simp only [ite_true, List.getElem!_cons_zero]
+      exact ⟨hw c ho.1, ho.2.1, ho.2.2.1, ho.lt, hkb⟩
+    | succ p =>
+      have ih := ChunkList.links hrest (x := c) (fun c' e => Or.inr ⟨hkb, e⟩) p
+        (by simp at hp; omega)
+      simp only [List.getElem!_cons_succ, Nat.add_one_ne_zero, ite_false, Nat.add_sub_cancel]
+      refine ⟨?_, ih.2⟩
+      cases p with
+      | zero => simpa using ih.1
+      | succ p => simpa using ih.1
+
+/-- In an arena whose links end at slots in use and are injective, two chains of chunks from the
+links of slots that are no chunks share a chunk only as the same element of the chain of one
+slot. -/
+theorem ChunkList.disjoint {h : Array Slot} {t : Nat} {ok ok' : UInt64 → Prop}
+    (hl : ChunkLinks h t) {x x' : Nat} (hx : 1 ≤ x ∧ x < t) (hx' : 1 ≤ x' ∧ x' < t)
+    (hkx : kindByte (h[x]!).kind ≠ K_CHUNK) (hkx' : kindByte (h[x']!).kind ≠ K_CHUNK)
+    {w w' : UInt64} {cs cs' : List Nat} (hcs : ChunkList h t ok w cs)
+    (hcs' : ChunkList h t ok' w' cs') (hw : ∀ c, w = ref c → LinksTo h x c)
+    (hw' : ∀ c, w' = ref c → LinksTo h x' c) :
+    ∀ p p', p < cs.length → p' < cs'.length → cs[p]! = cs'[p']! → x = x' ∧ p = p' := by
+  intro p
+  induction p with
+  | zero =>
+    intro p' hp hp' e
+    obtain ⟨l1, o1⟩ := hcs.links hw 0 hp
+    obtain ⟨l2, o2⟩ := hcs'.links hw' p' hp'
+    rw [e] at l1 o1
+    cases p' with
+    | zero =>
+      exact ⟨hl.2 _ _ _ hx.1 hx'.1 hx.2 hx'.2 o2.1 o2.2.2.1 l1 l2, rfl⟩
+    | succ p' =>
+      have o3 := (hcs'.links hw' p' (by omega)).2
+      have := hl.2 _ _ _ hx.1 o3.1 hx.2 o3.2.1 o2.1 o2.2.2.1 l1 (by simpa using l2)
+      rw [this] at hkx; exact absurd o3.2.2.2 hkx
+  | succ p ih =>
+    intro p' hp hp' e
+    obtain ⟨l1, o1⟩ := hcs.links hw (p + 1) hp
+    obtain ⟨l2, o2⟩ := hcs'.links hw' p' hp'
+    rw [e] at l1 o1
+    have o0 := (hcs.links hw p (by omega)).2
+    cases p' with
+    | zero =>
+      have := hl.2 _ _ _ o0.1 hx'.1 o0.2.1 hx'.2 o2.1 o2.2.2.1 (by simpa using l1) l2
+      rw [← this] at hkx'; exact absurd o0.2.2.2 hkx'
+    | succ p' =>
+      have o3 := (hcs'.links hw' p' (by omega)).2
+      have e' := hl.2 _ _ _ o0.1 o3.1 o0.2.1 o3.2.1 o2.1 o2.2.2.1 (by simpa using l1)
+        (by simpa using l2)
+      obtain ⟨h1, h2⟩ := ih p' (by omega) (by omega) e'
+      exact ⟨h1, by omega⟩
+
+/-- The padding of the vectors survives a write into a chunk that keeps its kind word and its
+link, when the payload words of vectors past their lengths in that chunk keep their values. -/
+theorem VecPadAll.of_set_chunk {m m' : Machine} {j : Nat} {s : Slot}
+    (hh : m'.heap = m.heap.set! j s) (ht : m'.top = m.top)
+    (hjc : kindByte (m.heap[j]!).kind = K_CHUNK)
+    (hka : s.kind = (m.heap[j]!).kind ∧ s.a = (m.heap[j]!).a)
+    (hpay : ∀ i cs q, Used m.heap m.top.toNat i → kindByte (m.heap[i]!).kind = K_VECTOR →
+      ChunkList m.heap m.top.toNat (fun _ => True) (m.heap[i]!).b cs →
+      (m.heap[i]!).a.toNat ≤ q → q < 3 * cs.length → cs[q / 3]! = j →
+      s.field ⟨q % 3 + 1, by omega⟩ = (m.heap[j]!).field ⟨q % 3 + 1, by omega⟩)
+    (hp : VecPadAll m) : VecPadAll m' := by
+  have hkas : ∀ x : Nat,
+      (m'.heap[x]!).kind = (m.heap[x]!).kind ∧ (m'.heap[x]!).a = (m.heap[x]!).a := by
+    intro x; rw [hh]
+    by_cases e : x = j
+    · subst e
+      by_cases hs : x < m.heap.size
+      · rw [set_get hs, if_pos rfl]; exact hka
+      · rw [set_get_out hs]; exact ⟨rfl, rfl⟩
+    · rw [heap_set_ne s e]; exact ⟨rfl, rfl⟩
+  intro i hu hk cs hlen hcl q hq1 hq2
+  rw [ht] at hu hcl
+  have hne : i ≠ j := by
+    rintro rfl; rw [(hkas i).1, hjc] at hk; exact absurd hk (by decide)
+  have e : m'.heap[i]! = m.heap[i]! := by rw [hh, heap_set_ne s hne]
+  have hu' : Used m.heap m.top.toNat i := ⟨hu.1, hu.2.1, by rw [← e]; exact hu.2.2⟩
+  rw [e] at hk hlen hcl hq1
+  have hcl' := (ChunkList.congr_ka hkas).mp hcl
+  have hpay' : payload m'.heap cs q = payload m.heap cs q := by
+    unfold payload
+    by_cases ej : cs[q / 3]! = j
+    · rw [ej, hh]
+      by_cases hs : j < m.heap.size
+      · rw [set_get hs, if_pos rfl]; exact hpay i cs q hu' hk hcl' hq1 hq2 ej
+      · rw [set_get_out hs]
+    · rw [hh, heap_set_ne s ej]
+  rw [hpay']
+  exact hp i hu' hk cs hlen hcl' q hq1 hq2
+
+theorem Slot.set_a (s : Slot) {f : Fin 4} (hf : f.val ≠ 0) (w : UInt64) : (s.set f w).a = s.a := by
+  show (s.set f w).field 0 = s.field 0
+  rw [Slot.set_field, if_neg (fun e => hf (by rw [← e]; rfl))]
+
+/-- The facts of the end of a write of one slot in use that keeps the padding of the vectors. -/
+theorem StepNew.of_set_pad {m m' : Machine} {j : Nat} {s : Slot} (hj : Used m.heap m.top.toNat j)
+    (hh : m'.heap = m.heap.set! j s) (ht : m'.top = m.top) (hsa : SymsAssigned m m')
+    (hpad : VecPadAll m → VecPadAll m') : StepNew m m' :=
+  ⟨fun _ hi => (NewSlot.not_of_set hi hj hh ht).elim,
+    fun _ hi => (NewSlot.not_of_set hi hj hh ht).elim, hsa, hpad, by rw [ht]⟩
+
+/-- The padding of the vectors survives a write of element `k` of the vector `v` below its length,
+in field `k % 3 + 1` of chunk `k / 3`. -/
+theorem VecPadAll.of_set_elem {m m' : Machine} (hl : ChunkLinks m.heap m.top.toNat) {v : Nat}
+    {ok : UInt64 → Prop} {csv : List Nat} {k : Nat} {w : UInt64}
+    (hv : Used m.heap m.top.toNat v) (hkv : kindByte (m.heap[v]!).kind = K_VECTOR)
+    (hcsv : ChunkList m.heap m.top.toNat ok (m.heap[v]!).b csv) (hk : k < (m.heap[v]!).a.toNat)
+    (hk3 : k / 3 < csv.length)
+    (hh : m'.heap = m.heap.set! csv[k / 3]!
+      ((m.heap[csv[k / 3]!]!).set ⟨k % 3 + 1, by omega⟩ w))
+    (ht : m'.top = m.top) (hp : VecPadAll m) : VecPadAll m' := by
+  have hjc := ((hcsv.links (x := v) (fun c e => Or.inl ⟨Or.inr hkv, e⟩)) (k / 3) hk3).2.2.2.2
+  refine VecPadAll.of_set_chunk hh ht hjc ⟨Slot.set_kind _ _ _, ?_⟩
+    (fun i cs q hu hki hcl hq1 hq2 ej => ?_) hp
+  · exact Slot.set_a _ (by simp) _
+  have hne : ∀ x : Nat, kindByte (m.heap[x]!).kind = K_VECTOR →
+      kindByte (m.heap[x]!).kind ≠ K_CHUNK :=
+    fun x e e' => absurd (e.symm.trans e') (by decide)
+  obtain ⟨hiv, hq⟩ := ChunkList.disjoint hl ⟨hu.1, hu.2.1⟩ ⟨hv.1, hv.2.1⟩ (hne i hki) (hne v hkv)
+    hcl hcsv (fun c e => Or.inl ⟨Or.inr hki, e⟩) (fun c e => Or.inl ⟨Or.inr hkv, e⟩)
+    (q / 3) (k / 3) (by omega) hk3 ej
+  subst hiv
+  rw [Slot.set_field, if_neg]
+  intro e
+  have : q % 3 = k % 3 := by simpa using e
+  omega
+
+/-- The padding of the vectors survives a write into chunk `p` of the string `x` that keeps the
+chunk's kind word and link. -/
+theorem VecPadAll.of_set_str {m m' : Machine} (hl : ChunkLinks m.heap m.top.toNat) {x : Nat}
+    {ok : UInt64 → Prop} {csx : List Nat} {p : Nat} {s : Slot}
+    (hx : 1 ≤ x ∧ x < m.top.toNat) (hkx : kindByte (m.heap[x]!).kind = K_STRING)
+    (hcsx : ChunkList m.heap m.top.toNat ok (m.heap[x]!).b csx) (hp3 : p < csx.length)
+    (hh : m'.heap = m.heap.set! csx[p]! s) (ht : m'.top = m.top)
+    (hka : s.kind = (m.heap[csx[p]!]!).kind ∧ s.a = (m.heap[csx[p]!]!).a) (hp : VecPadAll m) :
+    VecPadAll m' := by
+  have hjc := ((hcsx.links (x := x) (fun c e => Or.inl ⟨Or.inl hkx, e⟩)) p hp3).2.2.2.2
+  refine VecPadAll.of_set_chunk hh ht hjc hka (fun i cs q hu hki hcl hq1 hq2 ej => ?_) hp
+  obtain ⟨hix, -⟩ := ChunkList.disjoint hl ⟨hu.1, hu.2.1⟩ hx
+    (fun e => absurd (hki.symm.trans e) (by decide))
+    (fun e => absurd (hkx.symm.trans e) (by decide))
+    hcl hcsx (fun c e => Or.inl ⟨Or.inr hki, e⟩) (fun c e => Or.inl ⟨Or.inl hkx, e⟩)
+    (q / 3) p (by omega) hp3 ej
+  subst hix
+  exact absurd (hki.symm.trans hkx) (by decide)
+
+/-- A frame `E_GSET` or `E_GDEF` of the continuation names the symbol in its field `b`. -/
+theorem FrameAt.names {h : Array Slot} {t : Nat} {w : UInt64} {i : Nat} {sub n : UInt64}
+    (hf : FrameAt h t w i sub n) (hs : sub = E_GSET ∨ sub = E_GDEF) {j : Nat}
+    (hb : (h[i]!).b = ref j) :
+    ∃ i, Used h t i ∧ kindByte (h[i]!).kind = K_FRAME ∧
+      (subOf (h[i]!).kind = E_GSET ∨ subOf (h[i]!).kind = E_GDEF) ∧ (h[i]!).b = ref j := by
+  have hsub : sub < 256 := by rcases hs with rfl | rfl <;> decide
+  have hk : kindByte (h[i]!).kind = K_FRAME := by
+    rw [hf.2]
+    exact kindByte_mkKind (by decide)
+      (by have : sub.toNat < 256 := hsub; show sub.toNat < 65536; omega)
+  refine ⟨i, ⟨hf.1.2.1, hf.1.2.2.1, by rw [hk]; decide⟩, hk, ?_, hb⟩
+  rw [hf.2, subOf_mkKind (by decide) hsub]; exact hs
 
 /-- A step that returns a value without touching the arena. -/
 theorem stepEnd_ret {pc : Prim → List Val → State → Nat}
@@ -263,7 +664,7 @@ theorem stepEnd_ret {pc : Prim → List Val → State → Nat}
     StepEnd pc T φ m (returnVal m w) c (.ret v k s) :=
   ⟨φ, Grows.refl φ m.heap m.top.toNat, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
     Or.inr ⟨⟨rfl, hv, hk, he.of_regs _ _⟩, by show room m ≤ room m + _; omega,
-      fun i hi => absurd hi (NewSlot.not_of_eq rfl rfl i)⟩⟩
+      StepNew.of_eq rfl rfl⟩⟩
 
 /-- The value of a constant (§7.2's `K`), as the reference's rule returns it. -/
 def constVal (s : State) : Const → Val × State
@@ -469,9 +870,10 @@ theorem LinksTo.of_plain {h : Array Slot} {i c : Nat} (hp : Plain (kindByte (h[i
   · exact hp.2.2.2.1 hk
 
 /-- A plain slot meets `NewSlot.Ok`. -/
-theorem NewSlot.Ok.of_plain {h : Array Slot} {t i : Nat} (hp : Plain (kindByte (h[i]!).kind)) :
-    NewSlot.Ok h t i :=
-  NewSlot.Ok.of_kind hp.2.2.2.2.2 hp.2.1 hp.2.2.1
+theorem NewSlot.Ok.of_plain {h : Array Slot} {t i : Nat} (hp : Plain (kindByte (h[i]!).kind))
+    (hf : FrameFree (h[i]!).kind) : NewSlot.Ok h t i :=
+  ⟨⟨hp.2.2.2.2.2, fun e => (e.elim hp.2.1 hp.2.2.1).elim, fun e => absurd e hp.2.2.1,
+      fun e => absurd e hp.1⟩, NewFrameOk.of_free hf, fun e => (e.elim hp.2.1 hp.2.2.1).elim⟩
 
 /-- The links of a slot depend on the slot alone. -/
 theorem LinksTo.congr {h h' : Array Slot} {i c : Nat} (he : h'[i]! = h[i]!) :
@@ -715,12 +1117,64 @@ theorem allocSlot_core {m : Machine} (hm : Inv m) (h : 0 < room m) {kind : UInt6
 
 /-- The slot that an allocation of a plain slot puts in use meets `NewSlot.Ok`. -/
 theorem NewSlot.alloc {m : Machine} (hm : Inv m) (h : 0 < room m) {kind : UInt64}
-    (hks : Plain (kindByte kind)) (a b c d : UInt64) (i : Nat)
+    (hks : Plain (kindByte kind)) (hf : FrameFree kind) (a b c d : UInt64) (i : Nat)
     (hi : NewIn m (allocSlot m kind a b c d) i) :
     NewSlot.Ok (allocSlot m kind a b c d).heap (allocSlot m kind a b c d).top.toNat i := by
   rcases (allocSlot_used hm h hks.2.2.2.2.1 a b c d i).mp hi.2 with hu | e
   · exact absurd hu hi.1
-  · apply NewSlot.Ok.of_plain; rw [allocSlot_get hm h, if_pos e]; exact hks
+  · have hs : (allocSlot m kind a b c d).heap[i]! = ⟨kind, a, b, c, d⟩ := by
+      rw [allocSlot_get hm h, if_pos e]
+    exact NewSlot.Ok.of_plain (by rw [hs]; exact hks) (by rw [hs]; exact hf)
+
+theorem NewSlotOk.of_plain {h : Array Slot} {t i : Nat} (hp : Plain (kindByte (h[i]!).kind)) :
+    NewSlotOk h t i :=
+  ⟨hp.2.2.2.2.2, fun e => (e.elim hp.2.1 hp.2.2.1).elim, fun e => absurd e hp.2.2.1,
+    fun e => absurd e hp.1⟩
+
+/-- The facts of the end of steps that allocate one slot of a plain kind, which meets
+`NewFrameOk`, and change nothing else of the arena. -/
+theorem StepNew.alloc' {m : Machine} (hm : Inv m) (h : 0 < room m) {kind : UInt64}
+    (hks : Plain (kindByte kind)) (a b c d : UInt64)
+    (hfo : NewFrameOk (allocSlot m kind a b c d).heap (allocSlot m kind a b c d).top.toNat
+      (Fresh m 0)) :
+    StepNew m (allocSlot m kind a b c d) := by
+  have hnew : ∀ i, NewIn m (allocSlot m kind a b c d) i → i = Fresh m 0 := fun i hi =>
+    ((allocSlot_used hm h hks.2.2.2.2.1 a b c d i).mp hi.2).resolve_left hi.1
+  have hslot : (allocSlot m kind a b c d).heap[Fresh m 0]! = ⟨kind, a, b, c, d⟩ := by
+    rw [allocSlot_get hm h, if_pos rfl]
+  refine ⟨fun i hi => ?_, fun i hi => by rw [hnew i hi]; exact hfo,
+    SymsAssigned.of_kind fun i hu _ => by rw [allocSlot_get_used hm _ _ _ _ _ hu],
+    VecPadAll.of_same fun x hx hk => ?_, allocSlot_top_le hm _ _ _ _ _⟩
+  · rw [hnew i hi]; exact NewSlotOk.of_plain (by rw [hslot]; exact hks)
+  rw [allocSlot_get hm h] at hk ⊢
+  by_cases e : x = Fresh m 0
+  · rw [if_pos e] at hk
+    rcases hk with hk | hk
+    · exact absurd hk hks.2.2.2.1
+    · exact absurd hk hks.2.2.1
+  · rw [if_neg e]
+    refine ⟨?_, rfl⟩
+    rcases allocSlot_top_cases hm h kind a b c d with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> omega
+
+/-- The facts of the end of steps that keep the slots in use and put in use frames whose kind words
+`FrameFree` admits. -/
+theorem StepNew.of_frames {m m' : Machine}
+    (hag : ∀ x, Used m.heap m.top.toNat x → m'.heap[x]! = m.heap[x]!)
+    (hfr : ∀ i, NewIn m m' i →
+      kindByte (m'.heap[i]!).kind = K_FRAME ∧ FrameFree (m'.heap[i]!).kind)
+    (hl : ChunkLinks m.heap m.top.toNat) (ht : m.top.toNat ≤ m'.top.toNat) : StepNew m m' :=
+  have hn : ∀ i, NewIn m m' i → NewSlotOk m'.heap m'.top.toNat i := fun i hi =>
+    NewSlotOk.of_plain (by rw [(hfr i hi).1]; decide)
+  ⟨hn, fun i hi => NewFrameOk.of_free (hfr i hi).2,
+    SymsAssigned.of_kind fun i hu _ => by rw [hag i hu], VecPadAll.of_ext hag hn hl, ht⟩
+
+/-- The facts of the end of steps that allocate one slot of a plain kind that `FrameFree` admits
+and change nothing else of the arena. -/
+theorem StepNew.alloc {m : Machine} (hm : Inv m) (h : 0 < room m) {kind : UInt64}
+    (hks : Plain (kindByte kind)) (hf : FrameFree kind) (a b c d : UInt64) :
+    StepNew m (allocSlot m kind a b c d) :=
+  StepNew.alloc' hm h hks a b c d
+    (NewFrameOk.of_free (by rw [allocSlot_get hm h, if_pos rfl]; exact hf))
 
 /-- An allocation of a slot that is no symbol, with one fresh location whose place lies on the new
 slot, keeps the invariants of evaluation. -/
@@ -808,7 +1262,7 @@ theorem eval_lam (names : Array UInt64) (src : LeanExe.Bytes)
       have hFt := fresh_lt_allocSlot_top hm h (mkKind K_CLOSURE 0 0) m.x m.env 0 0
       have hF24 : Fresh m 0 < 2 ^ 24 := fresh_lt24 hm h
       refine ⟨φ.set s.store.length (.obj (Fresh m 0)), hg, hka, ?_, Or.inr ⟨?_, ?_,
-        fun i hi => (NewSlot.alloc hm h (by decide) _ _ _ _ i hi).1⟩⟩
+        (StepNew.alloc hm h (by decide) (FrameFree.of_kind (by decide)) _ _ _ _).congr rfl rfl⟩⟩
       · show EvalRegs m { allocSlot m _ _ _ _ _ with val := _, mode := RETURN }
         rw [allocSlot_ok hm h]; exact ⟨rfl, rfl, rfl, rfl⟩
       · refine ⟨rfl, ?_, ?_, ?_⟩
@@ -886,7 +1340,7 @@ theorem stepEnd_error {pc : Prim → List Val → State → Nat} {T : TopRel} {�
   rw [hf]
   exact ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
     Or.inr ⟨⟨rfl, hd⟩, by show room m ≤ room m + _; omega,
-      fun i hi => absurd hi (NewSlot.not_of_eq rfl rfl i)⟩⟩
+      StepNew.of_eq rfl rfl⟩⟩
 
 theorem step_var (x : Var) (ρ : Env) (k : List Frame) (s : State) :
     Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum (.eval (.var x) ρ k s) =

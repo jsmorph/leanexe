@@ -1216,7 +1216,8 @@ structure PInv (m : Machine) : Prop where
   top : t0 ≤ m.top.toNat
   agree : ∀ i, Used h0 t0 i → m.heap[i]! = h0[i]!
   zero : m.heap[0]! = h0[0]!
-  frames : ∀ i, ¬ Used h0 t0 i → Used m.heap m.top.toNat i → kindByte (m.heap[i]!).kind = K_FRAME
+  frames : ∀ i, ¬ Used h0 t0 i → Used m.heap m.top.toNat i →
+    kindByte (m.heap[i]!).kind = K_FRAME ∧ FrameFree (m.heap[i]!).kind
   disp : (m.flags &&& F_DISPLAY != 0) = d
 
 /-- A run of the printer from `m` to `m'` that wrote the bytes `p`, allocated at most as many
@@ -1358,7 +1359,7 @@ theorem Pre.emits {m m' : Machine} {p : List UInt8} (hp : PInv h0 t0 d m) (hr : 
 byte that left the count of free slots as it was. -/
 theorem Pre.push {m m₁ : Machine} {p : List UInt8} {F : Nat} (h₁ : Pre h0 t0 d m m₁ p F)
     (hroom₁ : room m₁ = room m) (hp1 : 1 ≤ p.length) (hroom : 0 < room m₁) {sub : UInt64}
-    (hsub : sub < 256) (b c e : UInt64) :
+    (hsub : sub < 256) (hsf : FrameFree (mkKind K_FRAME sub 0)) (b c e : UInt64) :
     Pre h0 t0 d m (pushFrame m₁ sub b c e) p F := by
   have hp := h₁.inv
   have hm := hp.inv
@@ -1390,11 +1391,11 @@ theorem Pre.push {m m₁ : Machine} {p : List UInt8} {F : Nat} (h₁ : Pre h0 t0
   · show A.heap[0]! = h0[0]!
     rw [← hA, allocSlot_zero hm, hp.zero]
   · change Used A.heap A.top.toNat i at hu
-    show kindByte (A.heap[i]!).kind = K_FRAME
+    show kindByte (A.heap[i]!).kind = K_FRAME ∧ FrameFree (A.heap[i]!).kind
     rcases (hused i).mp hu with hu1 | rfl
     · rw [← hA, allocSlot_get_used hm _ _ _ _ _ hu1]
       exact hp.frames i hi hu1
-    · rw [hget, ite_eq_left rfl]; exact hkb
+    · rw [hget, ite_eq_left rfl]; exact ⟨hkb, hsf⟩
   · show room m ≤ room A + p.length
     have := h₁.cost
     omega
@@ -1407,7 +1408,8 @@ theorem Pre.push {m m₁ : Machine} {p : List UInt8} {F : Nat} (h₁ : Pre h0 t0
 /-- A write of the printer's own frame `F`, a slot in use that was not in use at the start. -/
 theorem Pre.set {m : Machine} (hp : PInv h0 t0 d m) {F : Nat} (hF1 : 1 ≤ F)
     (hF0 : ¬ Used h0 t0 F) (hFt : F < m.top.toNat) (hFk : kindByte (m.heap[F]!).kind = K_FRAME)
-    {s' : Slot} (hk : kindByte s'.kind = K_FRAME) (hmk : s'.kind &&& MARKED = 0) :
+    {s' : Slot} (hk : kindByte s'.kind = K_FRAME) (hf : FrameFree s'.kind)
+    (hmk : s'.kind &&& MARKED = 0) :
     Pre h0 t0 d m { m with heap := m.heap.set! F s' } [] F := by
   have hm := hp.inv
   have hsz : F < m.heap.size := lt_size_of_kind (by rw [hFk]; decide)
@@ -1423,10 +1425,11 @@ theorem Pre.set {m : Machine} (hp : PInv h0 t0 d m) {F : Nat} (hF1 : 1 ≤ F)
     rw [hget, ite_eq_right (by omega)]; exact hp.zero
   · obtain ⟨hu1, hu2, hu3⟩ := hu
     change kindByte ((m.heap.set! F s')[i]!).kind ≠ 0 at hu3
-    show kindByte ((m.heap.set! F s')[i]!).kind = K_FRAME
+    show kindByte ((m.heap.set! F s')[i]!).kind = K_FRAME ∧
+      FrameFree ((m.heap.set! F s')[i]!).kind
     rw [hget] at hu3 ⊢
     by_cases e : i = F
-    · rw [ite_eq_left e]; exact hk
+    · rw [ite_eq_left e]; exact ⟨hk, hf⟩
     · rw [ite_eq_right e] at hu3 ⊢; exact hp.frames i hi ⟨hu1, hu2, hu3⟩
   · show (m.heap.set! F s')[i]! = _
     rw [hget, ite_eq_right hiF]
@@ -1475,7 +1478,8 @@ def popStep (m : Machine) (p : List UInt8) (K : UInt64) : Machine :=
   { emitsW m (wordsOf p) with k := K }
 
 theorem emit_push {m : Machine} (hp : PInv h0 t0 d m) (p : List UInt8) (hp1 : 1 ≤ p.length)
-    {sub : UInt64} (hsub : sub < 256) (b c e xv : UInt64) :
+    {sub : UInt64} (hsub : sub < 256) (hsf : FrameFree (mkKind K_FRAME sub 0))
+    (b c e xv : UInt64) :
     (Pre h0 t0 d m (pushStep m p sub b c e xv) p m.top.toNat ∧
       (pushStep m p sub b c e xv).heap[Fresh m 0]! = ⟨mkKind K_FRAME sub 0, m.k, b, c, e⟩ ∧
       (pushStep m p sub b c e xv).k = ref (Fresh m 0) ∧ 1 ≤ Fresh m 0 ∧
@@ -1495,7 +1499,7 @@ theorem emit_push {m : Machine} (hp : PInv h0 t0 d m) (p : List UInt8) (hp1 : 1 
     have hm := hp.inv
     by_cases hroom : 0 < room m₁
     · left
-      have hpush := hpre.push hroom₁ hp1 hroom hsub b c e
+      have hpush := hpre.push hroom₁ hp1 hroom hsub hsf b c e
       have hm₁ := hpre.inv.inv
       have hok := pushFrame_ok hm₁ hroom sub b c e
       have hFlt := fresh_lt_allocSlot_top hm₁ hroom (mkKind K_FRAME sub 0) m₁.k b c e
@@ -1530,7 +1534,8 @@ theorem emit_push {m : Machine} (hp : PInv h0 t0 d m) (p : List UInt8) (hp1 : 1 
 
 theorem emit_set {m : Machine} (hp : PInv h0 t0 d m) (p : List UInt8) {F : Nat} (hF1 : 1 ≤ F)
     (hF0 : ¬ Used h0 t0 F) (hFt : F < m.top.toNat) (hFk : kindByte (m.heap[F]!).kind = K_FRAME)
-    (s' : Slot) (hk : kindByte s'.kind = K_FRAME) (hmk : s'.kind &&& MARKED = 0) (xv md : UInt64) :
+    (s' : Slot) (hk : kindByte s'.kind = K_FRAME) (hf : FrameFree s'.kind)
+    (hmk : s'.kind &&& MARKED = 0) (xv md : UInt64) :
     (Pre h0 t0 d m (setStep m p F s' xv md) p F ∧ (setStep m p F s' xv md).heap[F]! = s' ∧
       (setStep m p F s' xv md).k = m.k ∧ (setStep m p F s' xv md).top = m.top ∧
       (setStep m p F s' xv md).x = xv ∧ (setStep m p F s' xv md).mode = md) ∨
@@ -1545,7 +1550,7 @@ theorem emit_set {m : Machine} (hp : PInv h0 t0 d m) (p : List UInt8) {F : Nat} 
     have hheap₁ : m₁.heap = m.heap := by rw [hr]
     left
     have hset := hpre.trans (Pre.set hpre.inv hF1 hF0 (by rw [htop₁]; exact hFt)
-      (by rw [hheap₁]; exact hFk) hk hmk) (Or.inl rfl)
+      (by rw [hheap₁]; exact hFk) hk hf hmk) (Or.inl rfl)
     rw [List.append_nil] at hset
     refine ⟨hset.upd rfl rfl rfl rfl rfl, ?_, by show m₁.k = _; rw [hr], htop₁, rfl, rfl⟩
     show (m₁.heap.set! F s')[F]! = s'
@@ -1796,7 +1801,8 @@ theorem vs_pair {src : LeanExe.Bytes} (hst : StoreRep φ h0 t0 T s) {n : Nat}
     rw [step_PRINT src hmode]; exact printStep_pair hx ho.1 hi hkb
   have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
     (by rw [NoGc, hmode]; decide) hstep
-  rcases emit_push hp [40] (by simp) (show P_TAIL < 256 by decide) (m.heap[i]!).b 0 0
+  rcases emit_push hp [40] (by simp) (show P_TAIL < 256 by decide)
+      (FrameFree.frame (by decide) (by decide) (by decide) (by decide)) (m.heap[i]!).b 0 0
       (m.heap[i]!).a with ⟨hpre, hF, hk1, hFp, hFn, hFlt, hmode1, hx1'⟩ | hfail
   · obtain ⟨k1, m2, hr2, hend2⟩ := ihV _ _ _ x hpre.inv (by rw [hmode1, hmode]) hx1' hcar hx1
     rcases hend2 with ⟨hpre2, hmode2, hk2⟩ | hfail2
@@ -1871,7 +1877,8 @@ theorem vs_vec {src : LeanExe.Bytes} (hst : StoreRep φ h0 t0 T s) {n : Nat}
       simpa using hrel0
     have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
       (by rw [NoGc, hmode]; decide) (by rw [step_PRINT src hmode, hstep])
-    rcases emit_push hp [35, 40] (by simp) (show P_VEC < 256 by decide) w 1 0
+    rcases emit_push hp [35, 40] (by simp) (show P_VEC < 256 by decide)
+      (FrameFree.frame (by decide) (by decide) (by decide) (by decide)) w 1 0
         (vectorRef m.heap w 0) with ⟨hpre, hF, hk1, hFp, hFn, hFlt, hmode1, hx1'⟩ | hfail
     · obtain ⟨k1, m2, hr2, hend2⟩ := ihV _ _ _ x hpre.inv (by rw [hmode1, hmode]) hx1' hrel hx1
       rcases hend2 with ⟨hpre2, hmode2, hk2⟩ | hfail2
@@ -1961,7 +1968,8 @@ theorem ts_step {src : LeanExe.Bytes} (hT : T.Stable) (hst : StoreRep φ h0 t0 T
     have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
       (by rw [NoGc, hmode]; decide) (hstepF.trans hpf)
     rcases emit_set hp [32] hF1 hF0 hFt hfk ⟨(m.heap[F]!).kind, (m.heap[F]!).a, (m.heap[i]!).b,
-        (m.heap[F]!).c, (m.heap[F]!).d⟩ hfk (hp.inv.unmarked F hFt) (m.heap[i]!).a PRINT with
+        (m.heap[F]!).c, (m.heap[F]!).d⟩ hfk (hp.frames F hF0 ⟨hF1, hFt, by rw [hfk]; decide⟩).2
+        (hp.inv.unmarked F hFt) (m.heap[i]!).a PRINT with
       ⟨hpre, hF1', hk1, htop1, hx1', hmode1⟩ | hfail
     · obtain ⟨k1, m2, hr2, hend2⟩ := ihV _ _ _ x hpre.inv hmode1 hx1' hcar hx1
       rcases hend2 with ⟨hpre2, hmode2, hk2⟩ | hfail2
@@ -1991,7 +1999,9 @@ theorem ts_step {src : LeanExe.Bytes} (hT : T.Stable) (hst : StoreRep φ h0 t0 T
     have hck : kindByte (mkKind K_FRAME P_CLOSE 0) = K_FRAME :=
       kindByte_mkKind (by decide) (by decide)
     rcases emit_set hp [32, 46, 32] hF1 hF0 hFt hfk ⟨mkKind K_FRAME P_CLOSE 0, (m.heap[F]!).a,
-        wu, (m.heap[F]!).c, (m.heap[F]!).d⟩ hck (mkKind_and_marked (by decide) (by decide)) wu
+        wu, (m.heap[F]!).c, (m.heap[F]!).d⟩ hck
+        (FrameFree.frame (by decide) (by decide) (by decide) (by decide))
+        (mkKind_and_marked (by decide) (by decide)) wu
         PRINT with
       ⟨hpre, hF1', hk1, htop1, hx1', hmode1⟩ | hfail
     · obtain ⟨k1, m2, hr2, hend2⟩ := ihV _ _ _ x hpre.inv hmode1 hx1' hu hx1
@@ -2093,7 +2103,8 @@ theorem es_step {src : LeanExe.Bytes} (hst : StoreRep φ h0 t0 T s) {n : Nat}
     have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
       (by rw [NoGc, hmode]; decide) (hstepF.trans hpf)
     rcases emit_set hp [32] hF1 hF0 hFt hfk ⟨(m.heap[F]!).kind, (m.heap[F]!).a, wv,
-        UInt64.ofNat j + 1, (m.heap[F]!).d⟩ hfk (hp.inv.unmarked F hFt)
+        UInt64.ofNat j + 1, (m.heap[F]!).d⟩ hfk (hp.frames F hF0 ⟨hF1, hFt, by rw [hfk]; decide⟩).2
+        (hp.inv.unmarked F hFt)
         (vectorRef m.heap wv (UInt64.ofNat j)) PRINT with
       ⟨hpre, hF1', hk1, htop1, hx1', hmode1⟩ | hfail
     · obtain ⟨k1, m2, hr2, hend2⟩ := ihV _ _ _ x hpre.inv hmode1 hx1' hrel hx1
@@ -2248,7 +2259,8 @@ theorem nv_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
       rw [step_PRINT src hmode]; exact printStep_pair hx ho.1 hi hkb
     have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
       (by rw [NoGc, hmode]; decide) hstep
-    rcases emit_push hp [40] (by simp) (show P_TAIL < 256 by decide) (m.heap[i]!).b 0 0
+    rcases emit_push hp [40] (by simp) (show P_TAIL < 256 by decide)
+      (FrameFree.frame (by decide) (by decide) (by decide) (by decide)) (m.heap[i]!).b 0 0
         (m.heap[i]!).a with ⟨hpre, hF, hk1, hFp, hFn, hFlt, hmode1, hx1'⟩ | hfail
     · by_cases hcf : ∀ k, Path s k (.val (s.read a))
       · obtain ⟨k1, m2, hr2, hw2⟩ := ihV _ _ _ hpre.inv (by rw [hmode1, hmode]) hx1' hcar hcf
@@ -2314,7 +2326,8 @@ theorem nv_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
       simpa using hrel0
     have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
       (by rw [NoGc, hmode]; decide) (by rw [step_PRINT src hmode, hstep])
-    rcases emit_push hp [35, 40] (by simp) (show P_VEC < 256 by decide) w 1 0
+    rcases emit_push hp [35, 40] (by simp) (show P_VEC < 256 by decide)
+      (FrameFree.frame (by decide) (by decide) (by decide) (by decide)) w 1 0
         (vectorRef m.heap w 0) with ⟨hpre, hF, hk1, hFp, hFn, hFlt, hmode1, hx1'⟩ | hfail
     · by_cases hcf : ∀ k, Path s k (.val (s.read l))
       · obtain ⟨k1, m2, hr2, hw2⟩ := ihV _ _ _ hpre.inv (by rw [hmode1, hmode]) hx1' hrel hcf
@@ -2386,7 +2399,8 @@ theorem nt_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
     have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
       (by rw [NoGc, hmode]; decide) (hstepF.trans hpf)
     rcases emit_set hp [32] hF1 hF0 hFt hfk ⟨(m.heap[F]!).kind, (m.heap[F]!).a, (m.heap[i]!).b,
-        (m.heap[F]!).c, (m.heap[F]!).d⟩ hfk (hp.inv.unmarked F hFt) (m.heap[i]!).a PRINT with
+        (m.heap[F]!).c, (m.heap[F]!).d⟩ hfk (hp.frames F hF0 ⟨hF1, hFt, by rw [hfk]; decide⟩).2
+        (hp.inv.unmarked F hFt) (m.heap[i]!).a PRINT with
       ⟨hpre, hF1', hk1, htop1, hx1', hmode1⟩ | hfail
     · by_cases hcf : ∀ k, Path s k (.val (s.read a))
       · obtain ⟨k1, m2, hr2, hw2⟩ := ihV _ _ _ hpre.inv hmode1 hx1' hcar hcf
@@ -2424,7 +2438,9 @@ theorem nt_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
     have hck : kindByte (mkKind K_FRAME P_CLOSE 0) = K_FRAME :=
       kindByte_mkKind (by decide) (by decide)
     rcases emit_set hp [32, 46, 32] hF1 hF0 hFt hfk ⟨mkKind K_FRAME P_CLOSE 0, (m.heap[F]!).a,
-        wu, (m.heap[F]!).c, (m.heap[F]!).d⟩ hck (mkKind_and_marked (by decide) (by decide)) wu
+        wu, (m.heap[F]!).c, (m.heap[F]!).d⟩ hck
+        (FrameFree.frame (by decide) (by decide) (by decide) (by decide))
+        (mkKind_and_marked (by decide) (by decide)) wu
         PRINT with
       ⟨hpre, hF1', hk1, htop1, hx1', hmode1⟩ | hfail
     · obtain ⟨k1, m2, hr2, hw2⟩ := ihV _ _ _ hpre.inv hmode1 hx1' hu huI
@@ -2493,7 +2509,8 @@ theorem ne_step {src : LeanExe.Bytes} (hT : T.Stable) (hmap : MapOk φ h0 t0)
   have r1 := reach_first (src := src) hp.live (by rw [hmode]; decide)
     (by rw [NoGc, hmode]; decide) (hstepF.trans hpf)
   rcases emit_set hp [32] hF1 hF0 hFt hfk ⟨(m.heap[F]!).kind, (m.heap[F]!).a, wv,
-      UInt64.ofNat j + 1, (m.heap[F]!).d⟩ hfk (hp.inv.unmarked F hFt)
+      UInt64.ofNat j + 1, (m.heap[F]!).d⟩ hfk (hp.frames F hF0 ⟨hF1, hFt, by rw [hfk]; decide⟩).2
+      (hp.inv.unmarked F hFt)
       (vectorRef m.heap wv (UInt64.ofNat j)) PRINT with
     ⟨hpre, hF1', hk1, htop1, hx1', hmode1⟩ | hfail
   · by_cases hcf : ∀ k, Path s k (.val (s.read ls[j]!))

@@ -672,9 +672,9 @@ theorem Grows.of_ext {φ φ' : LocMap} {m m' : Machine} (hx : Ext m m')
 /-- A step that only allocates and adds locations on new slots. -/
 theorem stepEnd_grow {pc : Prim → List Val → State → Nat} {T : TopRel} {φ φ' : LocMap}
     {m m' : Machine} {c c' : Config} (hx : Ext m m') (hg : Grows φ φ' m.heap m.top.toNat)
-    (hc : ConfigRep φ' T m' c') (hcost : room m ≤ room m' + stepCost pc c) :
-    StepEnd pc T φ m m' c c' :=
-  ⟨φ', hg, hx.keep φ', hx.regs, Or.inr ⟨hc, hcost, fun i hi => (hx.newOk i hi).1⟩⟩
+    (hl : ChunkLinks m.heap m.top.toNat) (hc : ConfigRep φ' T m' c')
+    (hcost : room m ≤ room m' + stepCost pc c) : StepEnd pc T φ m m' c c' :=
+  ⟨φ', hg, hx.keep φ', hx.regs, Or.inr ⟨hc, hcost, hx.stepNew hl⟩⟩
 
 theorem pushFrame_full_eq {m : Machine} (hm : Inv m) (h : room m = 0) (hs : m.status ≠ 0)
     (sub b c d : UInt64) : pushFrame m sub b c d = { m with k := m.val } := by
@@ -689,7 +689,8 @@ every list has ended, or the error of lists that end at different elements (§6.
 `m1` that extends `m`. -/
 theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap}
     {m m1 : Machine} {c : Config} {s : State} {f : Val} {lists done : List Val} {k : List Frame}
-    {wf wl wd : UInt64} (isMap : Bool) (hT : T.Stable) (hx : Ext m m1) (he : EvalOk φ T m1 s)
+    {wf wl wd : UInt64} (isMap : Bool) (hT : T.Stable) (hx : Ext m m1)
+    (hlm : ChunkLinks m.heap m.top.toNat) (he : EvalOk φ T m1 s)
     (hf : ValRep φ m1.heap m1.top.toNat T wf f) (hl : ArgList φ m1.heap m1.top.toNat T wl lists)
     (hd : ArgList φ m1.heap m1.top.toNat T wd done.reverse) (hdn : isMap = false → done = [])
     (hk : KontRep φ m1.heap m1.top.toNat T m1.k k)
@@ -725,16 +726,17 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
     · generalize carsAndCdrs m1 wl = r at hxr hrr hkr hnr har haux
       have hxmr := hx.trans hxr
       by_cases h1 : 0 < room r
-      · have hgo : ∀ (sub dd : UInt64), sub < 65536 →
+      · have hgo : ∀ (sub dd : UInt64), sub < 65536 → FrameFree (mkKind K_FRAME sub r.loc) →
             let r2 := allocSlot r (mkKind K_FRAME sub r.loc) r.k wf r.aux dd
             Ext r r2 ∧ room r2 = room r - 1 ∧
             r2.heap[Fresh r 0]! = ⟨mkKind K_FRAME sub r.loc, r.k, wf, r.aux, dd⟩ ∧
             r2.val = ref (Fresh r 0) ∧
             FrameAt r2.heap r2.top.toNat (ref (Fresh r 0)) (Fresh r 0) sub r.loc ∧
             r2.args = r.args ∧ r2.nargs = r.nargs := by
-          intro sub dd hs
+          intro sub dd hs hf
           have hx2 := Ext.alloc hxr.inv hxr.live h1 (kind := mkKind K_FRAME sub r.loc)
             (by rw [kindByte_frame _ _ hs]; decide) r.k wf r.aux dd (mkKind_and_marked (by decide) hs)
+            hf
           have hsl := allocSlot_get hxr.inv h1 (mkKind K_FRAME sub r.loc) r.k wf r.aux dd (Fresh r 0)
           rw [if_pos rfl] at hsl
           refine ⟨hx2, allocSlot_room hxr.inv h1 _ _ _ _ _, hsl, allocSlot_val hxr.inv h1 _ _ _ _ _,
@@ -746,6 +748,7 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
         cases isMap with
         | true =>
           obtain ⟨hx2, hr2, hsl, hv2, hfa, ha2, hn2⟩ := hgo E_MAP wd (by decide)
+            (FrameFree.frame (by decide) (by decide) (by decide) (by decide))
           simp only [ite_true]
           rw [href.1]
           unfold pushFrameN
@@ -754,7 +757,7 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
           have hx12 := hxr.trans hx2
           have hxm' : Ext m { r2 with k := r2.val, val := wf, mode := APPLY } :=
             (hxmr.trans hx2).congr rfl rfl rfl rfl rfl rfl rfl rfl
-          refine stepEnd_ext hxm' ⟨rfl, hx12.val hT hf, by rw [ha2]; exact hx2.args hT har,
+          refine stepEnd_ext hxm' hlm ⟨rfl, hx12.val hT hf, by rw [ha2]; exact hx2.args hT har,
             by show r2.nargs = _; rw [hn2, hnr, List.length_map], hcars, ?_,
             (hx12.evalOk hT he).congr rfl rfl rfl rfl rfl rfl rfl rfl⟩
             (by show room m ≤ room r2 + _; rw [hr2]; omega)
@@ -767,6 +770,7 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
           · rw [hsl, hkr]; exact hx12.kont hT hk
         | false =>
           obtain ⟨hx2, hr2, hsl, hv2, hfa, ha2, hn2⟩ := hgo E_FOREACH 0 (by decide)
+            (FrameFree.frame (by decide) (by decide) (by decide) (by decide))
           simp only [Bool.false_eq_true, ite_false]
           rw [href.2]
           unfold pushFrameN
@@ -775,7 +779,7 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
           have hx12 := hxr.trans hx2
           have hxm' : Ext m { r2 with k := r2.val, val := wf, mode := APPLY } :=
             (hxmr.trans hx2).congr rfl rfl rfl rfl rfl rfl rfl rfl
-          refine stepEnd_ext hxm' ⟨rfl, hx12.val hT hf, by rw [ha2]; exact hx2.args hT har,
+          refine stepEnd_ext hxm' hlm ⟨rfl, hx12.val hT hf, by rw [ha2]; exact hx2.args hT har,
             by show r2.nargs = _; rw [hn2, hnr, List.length_map], hcars, ?_,
             (hx12.evalOk hT he).congr rfl rfl rfl rfl rfl rfl rfl rfl⟩
             (by show room m ≤ room r2 + _; rw [hr2]; omega)
@@ -833,7 +837,7 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
           have hkk : r.k = m1.k := by
             have := congrArg Machine.k (show st.1 = _ from hss); exact this
           have hgm := Grows.of_ext hx hg
-          refine stepEnd_grow (hx.trans (hxr.congr rfl rfl rfl rfl rfl rfl rfl rfl)) hgm
+          refine stepEnd_grow (hx.trans (hxr.congr rfl rfl rfl rfl rfl rfl rfl rfl)) hgm hlm
             ⟨rfl, ?_, ?_, he'.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩ ?_
           · show ValRep φ' r.heap r.top.toNat T st.2.2.1 _
             rw [hhs, hdl, ← List.length_reverse]; exact hv'
@@ -854,7 +858,7 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
         have hx' : Ext m (returnVal m1 UNSPEC) := hx.congr rfl rfl rfl rfl rfl rfl rfl rfl
         have hx1' : Ext m1 (returnVal m1 UNSPEC) :=
           (Ext.refl hm1 he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl
-        exact stepEnd_ext hx' ⟨rfl, .unspecified, hx1'.kont hT hk, hx1'.evalOk hT he⟩
+        exact stepEnd_ext hx' hlm ⟨rfl, .unspecified, hx1'.kont hT hk, hx1'.evalOk hT he⟩
           (by show room m ≤ room m1 + _; omega)
     · rw [if_neg hn]
       have href : (if isMap then Demos.Scheme.Semantics.mapNext f lists done k s
@@ -868,7 +872,7 @@ theorem mapNext_spec {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
       rw [hf']
       exact ⟨φ, Grows.refl φ m.heap _, keep_of_agree φ hx.agree, hx.regs,
         Or.inr ⟨⟨rfl, fun _ h => nomatch h⟩, by show room m ≤ room m1 + _; omega,
-          fun i hi => (hx.newOk i hi).1⟩⟩
+          hx.stepNew hlm⟩⟩
 
 /-- The next call on a machine that ran out of space changes neither the arena nor the status. -/
 theorem mapNext_failed {m1 : Machine} (hm : Inv m1) (hs : m1.status ≠ 0) (hc : room m1 = 0)

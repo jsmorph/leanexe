@@ -77,11 +77,10 @@ theorem StepEnd.congr {pc : Prim → List Val → State → Nat} {T : TopRel} {�
   rw [h1, h2] at hg hk
   refine ⟨φ', hg, hk, ⟨r1.trans h4, r2.trans h5, r3.trans h3, r4.trans h6⟩, ?_⟩
   have hr : room m₁ = room m := by unfold room; rw [h2, h3, h7]
-  have hn : ∀ i, NewIn m m' i → NewIn m₁ m' i := fun i hi => by unfold NewIn; rw [h1, h2]; exact hi
   rw [hr] at hout
   rcases hout with hout | ⟨hc, hcost, hnew⟩
   · exact Or.inl hout
-  · exact Or.inr ⟨hc, hcost, fun i hi => hnew i (hn i hi)⟩
+  · exact Or.inr ⟨hc, hcost, StepNew.congr_left hnew h1 h2⟩
 
 /-- The evaluation of a body whose chain of expressions is `cmds ++ [last]`, in the environment
 `env`, with the continuation of `m`. -/
@@ -107,7 +106,7 @@ theorem enterBody_end {pc : Prim → List Val → State → Nat} {T : TopRel} {�
     rw [hstep]
     exact ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
       Or.inr ⟨⟨rfl, ⟨N, hN, hcj⟩, henv, hk, he.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩,
-        by show room m ≤ room m + _; omega, fun i hi => absurd hi (NewSlot.not_of_eq rfl rfl i)⟩⟩
+        by show room m ≤ room m + _; omega, StepNew.of_eq rfl rfl⟩⟩
   | cons c₀ cs =>
     obtain ⟨j, hatj, hcj, hrest⟩ := hch.cons_inv
     have hj24 : j < 2 ^ 61 := by have := hatj.2.2.2.1; omega
@@ -144,8 +143,8 @@ theorem enterBody_end {pc : Prim → List Val → State → Nat} {T : TopRel} {�
       refine ⟨φ, Grows.refl φ m.heap _, hka,
         by rw [allocSlot_ok hm h]; exact ⟨rfl, rfl, rfl, rfl⟩,
         Or.inr ⟨⟨rfl, ?_, ?_, ?_, hev.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩, ?_,
-          fun i hi => (NewSlot.alloc hm h (by rw [kindByte_frame E_SEQ m.loc (by decide)]; decide)
-            _ _ _ _ i hi).1⟩⟩
+          StepNew.alloc hm h (by rw [kindByte_frame E_SEQ m.loc (by decide)]; decide)
+            (FrameFree.frame (by decide) (by decide) (by decide) (by decide)) _ _ _ _⟩⟩
       · show RunCode φ (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat _ _ c₀
         exact (show RunCode φ m.heap m.top.toNat _ _ c₀ from ⟨N, hN, hcj⟩).keep hka
           (fun _ _ e => e) htop
@@ -233,7 +232,7 @@ theorem ret_branch (names : Array UInt64) (src : LeanExe.Bytes)
     refine ⟨1, _, RuleReach.one he.live (by rw [hmode]; decide), ?_⟩
     rw [step_RETURN names src hmode, hstep]
     refine ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
-      Or.inr ⟨?_, ?_, fun i hi => absurd hi (NewSlot.not_of_eq rfl rfl i)⟩⟩
+      Or.inr ⟨?_, ?_, StepNew.of_eq rfl rfl⟩⟩
     · have hst : Demos.Scheme.Semantics.step Demos.Scheme.Semantics.Numeric.fixnum
           (.ret v (.branch a b ρ :: k) s) =
           if Demos.Scheme.Semantics.isFalse v then .eval b ρ k s else .eval a ρ k s := rfl

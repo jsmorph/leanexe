@@ -327,7 +327,7 @@ theorem append_sim : SimpleSim .append := by
       rw [hw, isPair_chainWord hchF'] at hcond
       have hje : j = isF.length := by have := of_decide_eq_false hcond; omega
       rw [hje, ← hYl, List.take_length] at heM hacc htopM
-      refine stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg
+      refine stepEnd_grow (hx.congr rfl rfl rfl rfl rfl rfl rfl rfl) hg he.links
         ⟨rfl, hacc, by show KontRep _ _ _ T st.1.k k; rw [hkM]; exact Ext.kontG hT hx hg hk,
           heM.of_regs _ _⟩ (by show room m ≤ room st.1 + _; rw [hcost]; omega)
     · obtain ⟨hst, hag, hr, hcap⟩ := hF

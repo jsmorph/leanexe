@@ -344,7 +344,7 @@ theorem topFinish_room {src : LeanExe.Bytes} {φ : LocMap} {m : Machine} {c : Co
     (hR : R ≤ room (gcStart m)) :
     ∃ m', RunReach names src 1 m m' ∧
       ((m'.status = S_SPACE ∧ R < 1) ∨ ∃ φ', RunRep src φ' m' c w ∧ R ≤ room m' + 1) := by
-  obtain ⟨φ₀, m', -, -, hmid, hw₀, hreach, φ', -, -, -, hend⟩ := h
+  obtain ⟨φ₀, m', -, -, hmid, hw₀, hreach, ⟨φ', -, -, -, hend⟩, -⟩ := h
   refine ⟨m', hreach, ?_⟩
   rcases hend with ⟨hs, hlt⟩ | ⟨⟨hc', hw'⟩, hle, -⟩
   · exact Or.inl ⟨hs, by omega⟩
@@ -418,14 +418,14 @@ theorem top_room {src : LeanExe.Bytes} {φ : LocMap} {m : Machine} {v : Val}
     runReach_one he.live (by rw [hc.1]; decide)
   match pending, rest, hc₀, hkw with
   | .expr e :: tfs, rest, hc₀, _ =>
-    obtain ⟨φ', -, -, -, hend⟩ := (ret_topExprK names src hc₀).world hw₀
+    obtain ⟨φ', -, -, -, hend⟩ := (ret_topExprK names src hc₀).1.world hw₀
     refine ⟨1, _, Nat.one_pos, h1, ?_⟩
     rcases hend with ⟨hs, hlt⟩ | ⟨⟨hc', hw'⟩, hle, -⟩
     · exact Or.inl ⟨hs, Or.inl (show R < 8 by omega)⟩
     · exact Or.inr (Or.inr ⟨φ', ⟨hc', hw', fun f hf => (by cases hf), fun v s hv => (by cases hv)⟩,
         show R ≤ _ + 8 by omega⟩)
   | .define x e :: tfs, rest, hc₀, _ =>
-    obtain ⟨φ₁, -, -, -, hend⟩ := (ret_topDefineK names src hc₀).world hw₀
+    obtain ⟨φ₁, -, -, -, hend⟩ := (ret_topDefineK names src hc₀).1.world hw₀
     rcases hend with ⟨hs, hlt⟩ | ⟨⟨hd, hw₁⟩, -, -⟩
     · exact ⟨1, _, Nat.one_pos, h1, Or.inl ⟨hs, Or.inl (show R < 8 by omega)⟩⟩
     · have hR1 := hR 1 _ φ₁ TopK s h1 hd.2.2.2.2.live (Or.inl hd.1) hd.2.2.2.2
@@ -436,7 +436,7 @@ theorem top_room {src : LeanExe.Bytes} {φ : LocMap} {m : Machine} {v : Val}
       · exact Or.inl ⟨hs, Or.inl (show R < 8 by omega)⟩
       · exact Or.inr (Or.inr ⟨φ₂, hr, show R ≤ _ + 8 by omega⟩)
   | [], [], hc₀, _ =>
-    obtain ⟨φ₁, -, -, -, hend⟩ := (ret_topEndK names src hc₀).world hw₀
+    obtain ⟨φ₁, -, -, -, hend⟩ := (ret_topEndK names src hc₀).1.world hw₀
     rcases hend with ⟨hs, hlt⟩ | ⟨⟨hc₁, hw₁⟩, -, -⟩
     · exact ⟨1, _, Nat.one_pos, h1, Or.inl ⟨hs, Or.inl (show R < 8 by omega)⟩⟩
     · have hR1 := hR 1 _ φ₁ TopK s h1 hc₁.2.2.2.live (Or.inr (Or.inl hc₁.1)) hc₁.2.2.2
@@ -447,14 +447,14 @@ theorem top_room {src : LeanExe.Bytes} {φ : LocMap} {m : Machine} {v : Val}
       · exact Or.inl ⟨hs, Or.inl (show R < 8 by omega)⟩
       · exact Or.inr (Or.inr ⟨φ₂, hr, show R ≤ _ + 8 by omega⟩)
   | [], .ok tfs :: rest, hc₀, _ =>
-    obtain ⟨φ', -, -, -, hend⟩ := (ret_topNextK names src hc₀).world hw₀
+    obtain ⟨φ', -, -, -, hend⟩ := (ret_topNextK names src hc₀).1.world hw₀
     refine ⟨1, _, Nat.one_pos, h1, ?_⟩
     rcases hend with ⟨hs, hlt⟩ | ⟨⟨hc', hw'⟩, hle, -⟩
     · exact Or.inl ⟨hs, Or.inl (show R < 8 by omega)⟩
     · exact Or.inr (Or.inr ⟨φ', ⟨hc', hw', fun f hf => (by cases hf), fun v s hv => (by cases hv)⟩,
         show R ≤ _ + 8 by omega⟩)
   | [], .error er :: rest, hc₀, hkw =>
-    obtain ⟨φ', -, -, -, hend⟩ := (ret_topErrorK names src hc₀).world hw₀
+    obtain ⟨φ', -, -, -, hend⟩ := (ret_topErrorK names src hc₀).1.world hw₀
     refine ⟨1, _, Nat.one_pos, h1, ?_⟩
     rcases hend with ⟨hs, hlt⟩ | ⟨⟨hc', hw'⟩, hle, -⟩
     · exact Or.inl ⟨hs, Or.inl (show R < 8 by omega)⟩

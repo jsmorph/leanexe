@@ -563,7 +563,7 @@ theorem closure_finish {pc : Prim → List Val → State → Nat} {T : TopRel} {
       List.map_fst_zip (by simp)]
     cases r <;> simp [bindEnv]
   rw [← hscope] at hbody
-  refine enterBody_ext hT hxM hg he' (hbody.keep hkeep hsub hxM.top) ?_
+  refine enterBody_ext hT hxM hg he.links he' (hbody.keep hkeep hsub hxM.top) ?_
     (by rw [hk2]; exact hk.keep hT' hkeep hg hxM.top) hcost
   rw [bindEnv_eq L fs r args ρ hle]
   exact EnvRep.fresh htl hxc.inv fs L hcells hn2 (fun j hj => ha2.lt j hj)

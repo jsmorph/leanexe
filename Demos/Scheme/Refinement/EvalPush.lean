@@ -61,7 +61,11 @@ theorem stepEnd_push {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
     (hk : ∀ (h1 : Array Slot) (t1 : Nat), Keep φ m.heap m.top.toNat h1 → m.top.toNat ≤ t1 →
       h1[Fresh m 0]! = ⟨mkKind K_FRAME sub n, m.k, b, cc, 0⟩ →
       FrameAt h1 t1 (ref (Fresh m 0)) (Fresh m 0) sub n →
-      KontRep φ h1 t1 T (ref (Fresh m 0)) k') :
+      KontRep φ h1 t1 T (ref (Fresh m 0)) k')
+    (hsf : sub < 256 ∧ sub ≠ E_TOP ∧ sub ≠ E_GDEF ∧ (sub = E_GSET →
+      ∃ j, Used m.heap m.top.toNat j ∧ kindByte (m.heap[j]!).kind = K_CODE ∧
+        subOf (m.heap[j]!).kind = C_GSET ∧ (m.heap[j]!).a = b) :=
+      by exact ⟨by decide, by decide, by decide, fun e => absurd e (by decide)⟩) :
     StepEnd pc T φ m { pushFrameN m sub n b cc 0 with x := x, loc := lc } c (.eval e ρ k' s) := by
   have hm := he.inv
   by_cases h : 0 < room m
@@ -75,11 +79,25 @@ theorem stepEnd_push {pc : Prim → List Val → State → Nat} {T : TopRel} {φ
     have hpush : pushFrameN m sub n b cc 0 =
         { allocSlot m (mkKind K_FRAME sub n) m.k b cc 0 with k := ref (Fresh m 0) } := by
       simp only [pushFrameN, allocSlot_val hm h]
+    have hfo : NewFrameOk (allocSlot m (mkKind K_FRAME sub n) m.k b cc 0).heap
+        (allocSlot m (mkKind K_FRAME sub n) m.k b cc 0).top.toNat (Fresh m 0) := by
+      intro _
+      rw [hslot]
+      show subOf (mkKind K_FRAME sub n) ≠ E_TOP ∧ subOf (mkKind K_FRAME sub n) ≠ E_GDEF ∧
+        (subOf (mkKind K_FRAME sub n) = E_GSET → _)
+      rw [subOf_mkKind (by decide) hsf.1]
+      refine ⟨hsf.2.1, hsf.2.2.1, fun e => ?_⟩
+      obtain ⟨j, hj, hjk, hjs, hja⟩ := hsf.2.2.2 e
+      have hkf : kindByte (mkKind K_FRAME sub n) ≠ 0 := by rw [kindByte_frame sub n hsub]; decide
+      exact ⟨j, (allocSlot_used hm h hkf _ _ _ _ j).mpr (Or.inl hj),
+        by rw [allocSlot_get_used hm _ _ _ _ _ hj]; exact hjk,
+        by rw [allocSlot_get_used hm _ _ _ _ _ hj]; exact hjs,
+        by rw [allocSlot_get_used hm _ _ _ _ _ hj]; exact hja⟩
     rw [hpush]
     refine ⟨φ, Grows.refl φ m.heap _, hka,
       by rw [allocSlot_ok hm h]; exact ⟨rfl, rfl, rfl, rfl⟩,
-      Or.inr ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_, fun i hi => (NewSlot.alloc hm h
-        (by rw [kindByte_frame sub n hsub]; decide) _ _ _ _ i hi).1⟩⟩
+      Or.inr ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_, StepNew.alloc' hm h
+        (by rw [kindByte_frame sub n hsub]; decide) _ _ _ _ hfo⟩⟩
     · show (allocSlot m _ _ _ _ _).mode = EVAL
       rw [allocSlot_ok hm h]; exact hmode
     · show RunCode φ (allocSlot m _ _ _ _ _).heap (allocSlot m _ _ _ _ _).top.toNat _ x e
@@ -223,7 +241,9 @@ theorem eval_set (names : Array UInt64) (src : LeanExe.Bytes)
       simp [C_CONST, C_LREF, C_GREF, C_APP, C_LAMBDA, C_IF, C_LSET, C_GSET]
     rw [hstep]
     refine stepEnd_push hT he hmode (by decide) rfl ⟨N, hN, he'⟩ henv
-      fun h1 t1 hka ht1 hslot1 hfr => ?_
+      (fun h1 t1 hka ht1 hslot1 hfr => ?_)
+      ⟨by decide, by decide, by decide, fun _ => ⟨i, ⟨hat.2.1, hN i hat.2.2.1,
+        by rw [hat.kind_byte (by decide)]; decide⟩, hat.kind_byte (by decide), hsub, rfl⟩⟩
     exact .assignG hfr (by rw [hslot1]; exact hsym.keep hka ht1) hsi
       (by rw [hslot1]; exact hkr' h1 t1 hka ht1)
 

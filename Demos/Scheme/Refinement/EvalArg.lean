@@ -7,7 +7,8 @@ public import Demos.Scheme.Refinement.EvalCall
 /-! Steps that only allocate, and the rules of an operator's and an operand's value (§4.1.3).
 
 `Ext m m'` states that `m'` extends `m`: the slots in use in `m` and slot 0 unchanged, new slots
-that are no symbols, no code nodes, for a string or a vector, with its chain of chunks ending at
+that are no symbols, no code nodes, no frames `E_TOP` or `E_GDEF`, for a frame `E_GSET`, with
+the symbol of a code node in use, for a string or a vector, with its chain of chunks ending at
 `NONE`, and for a vector, with its padding 0 (`NewSlot.Ok`), no decided outcome, the registers
 that every step keeps, and the start of the chain of symbols.  Every relation and the invariants
 of evaluation survive it, so a rule that allocates several slots composes its allocations with
@@ -99,14 +100,16 @@ theorem congr {m m' m'' : Machine} (he : Ext m m') (h1 : m''.heap = m'.heap)
     have hi' : NewIn m m' i := by unfold NewIn at hi ⊢; rw [h1, h3] at hi; exact hi
     rw [h1, h3]; exact he.newOk i hi'
 
-/-- An allocation of a slot that is no symbol. -/
+/-- An allocation of a slot that is no symbol and no frame of the top level, of a definition, or
+of an assignment. -/
 theorem alloc {m : Machine} (hm : Inv m) (hl : m.status = 0) (h : 0 < room m) {kind : UInt64}
-    (hk : Plain (kindByte kind)) (a b c d : UInt64) (hmk : kind &&& MARKED = 0 := by decide) :
+    (hk : Plain (kindByte kind)) (a b c d : UInt64) (hmk : kind &&& MARKED = 0 := by decide)
+    (hf : FrameFree kind := by exact FrameFree.of_kind (by decide)) :
     Ext m (allocSlot m kind a b c d) := by
   obtain ⟨hinv, ht, hag, h0, hns, -⟩ := allocSlot_core hm h hk hmk a b c d
   obtain ⟨hst, hsy, hregs, -⟩ := allocSlot_regs hm h kind a b c d
   exact ⟨hinv, by rw [hst]; exact hl, ht, hag, h0, fun i hi => by rw [(hns i hi).2]; exact hk.1,
-    hregs, hsy, allocSlot_links hm h hk a b c d, NewSlot.alloc hm h hk a b c d⟩
+    hregs, hsy, allocSlot_links hm h hk a b c d, NewSlot.alloc hm h hk hf a b c d⟩
 
 variable {φ : LocMap} {T : TopRel} {m m' : Machine}
 
@@ -150,12 +153,21 @@ theorem evalOk (hT : T.Stable) (he : Ext m m') {s : State} (hev : EvalOk φ T m 
     EvalOk φ T m' s :=
   hev.extend hT he.inv he.live he.top he.agree he.noSym he.syms he.links
 
+/-- The facts of the end of a rule whose steps only extend the arena, when the links of the old
+arena end at slots in use. -/
+theorem stepNew (he : Ext m m') (hl : ChunkLinks m.heap m.top.toNat) : StepNew m m' :=
+  ⟨fun i hi => (he.newOk i hi).1, fun i hi => (he.newOk i hi).2.1,
+    SymsAssigned.of_kind fun i hu _ => by rw [he.agree i hu],
+    VecPadAll.of_ext he.agree (fun i hi => (he.newOk i hi).1) hl, he.top⟩
+
 end Ext
 
 /-- A frame pushed while a slot is free: an extension with the frame at the slot of the
 allocation, the continuation register on it, and one slot fewer free. -/
 theorem pushFrameN_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) (h : 0 < room m)
-    (sub n b c d : UInt64) (hsub : sub < 65536) :
+    (sub n b c d : UInt64) (hsub : sub < 65536)
+    (hf : FrameFree (mkKind K_FRAME sub n) :=
+      by exact FrameFree.frame (by decide) (by decide) (by decide) (by decide)) :
     Ext m (pushFrameN m sub n b c d) ∧
     (pushFrameN m sub n b c d).heap[Fresh m 0]! = ⟨mkKind K_FRAME sub n, m.k, b, c, d⟩ ∧
     (pushFrameN m sub n b c d).k = ref (Fresh m 0) ∧
@@ -163,7 +175,7 @@ theorem pushFrameN_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) (h : 0 < 
     room (pushFrameN m sub n b c d) = room m - 1 ∧
     Fresh (pushFrameN m sub n b c d) 0 = Fresh m 1 := by
   have hxa := Ext.alloc hm hl h (kind := mkKind K_FRAME sub n)
-    (by rw [kindByte_frame sub n hsub]; decide) m.k b c d (mkKind_and_marked (by decide) hsub)
+    (by rw [kindByte_frame sub n hsub]; decide) m.k b c d (mkKind_and_marked (by decide) hsub) hf
   refine ⟨hxa.congr rfl rfl rfl rfl rfl rfl rfl rfl, ?_, ?_, ?_, ?_, ?_⟩
   · show (allocSlot m (mkKind K_FRAME sub n) m.k b c d).heap[Fresh m 0]! = _
     rw [allocSlot_get hm h, if_pos rfl]
@@ -178,9 +190,10 @@ theorem pushFrameN_spec {m : Machine} (hm : Inv m) (hl : m.status = 0) (h : 0 < 
 
 /-- A step that only allocates, ending in a machine that represents the next configuration. -/
 theorem stepEnd_ext {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap}
-    {m m' : Machine} {c c' : Config} (he : Ext m m') (hc : ConfigRep φ T m' c')
-    (hcost : room m ≤ room m' + stepCost pc c) : StepEnd pc T φ m m' c c' :=
-  ⟨φ, Grows.refl φ m.heap _, he.keep φ, he.regs, Or.inr ⟨hc, hcost, fun i hi => (he.newOk i hi).1⟩⟩
+    {m m' : Machine} {c c' : Config} (he : Ext m m') (hl : ChunkLinks m.heap m.top.toNat)
+    (hc : ConfigRep φ T m' c') (hcost : room m ≤ room m' + stepCost pc c) :
+    StepEnd pc T φ m m' c c' :=
+  ⟨φ, Grows.refl φ m.heap _, he.keep φ, he.regs, Or.inr ⟨hc, hcost, he.stepNew hl⟩⟩
 
 /-- A step that runs out of space after allocations that kept the slots in use. -/
 theorem stepEnd_space {pc : Prim → List Val → State → Nat} {T : TopRel} {φ : LocMap}
@@ -284,7 +297,7 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
       have hval1 : m1.val = ref (Fresh m0 0) := allocSlot_val hm0 h1 _ _ _ _ _
       have hFt : Fresh m0 0 < m1.top.toNat := fresh_lt_allocSlot_top hm0 h1 _ _ _ _ _
       have hr1 : room m1 = room m0 - 1 := allocSlot_room hm0 h1 _ _ _ _ _
-      refine stepEnd_ext hx ⟨rfl, hx.val hT hfv, ?_,
+      refine stepEnd_ext hx he.links ⟨rfl, hx.val hT hfv, ?_,
         by show UInt64.ofNat (done.length + 1) = _; rw [hlen1], by rw [hlen1]; omega,
         hx.kont hT hk, hx.evalOk hT he⟩
         (by show room m ≤ room m1 + _; rw [hr1, hcost, hr0]; rw [hr0] at h1; omega)
@@ -342,6 +355,7 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
       by_cases h2 : 0 < room m1
       · have hxa2 : Ext m1 m2 := Ext.alloc hm1 hl1 h2 hFk _ _ _ _
           (mkKind_and_marked (by decide) (by decide))
+          (FrameFree.frame (by decide) (by decide) (by decide) (by decide))
         have hx2 : Ext m m2 := hx1.trans hxa2
         let m' : Machine := { m2 with
                               k := m2.val
@@ -358,7 +372,7 @@ theorem ret_arg (names : Array UInt64) (src : LeanExe.Bytes)
         have hr2 : room m2 = room m1 - 1 := allocSlot_room hm1 h2 _ _ _ _ _
         have hslot1' : m2.heap[Fresh m0 0]! = ⟨P, m.val, (m.heap[i]!).d, 0, 0⟩ := by
           rw [hxa2.agree _ hu1, hslot1]
-        refine stepEnd_ext hx ⟨rfl, hx.code ⟨N, hN, hcc⟩, hx.env henv, ?_,
+        refine stepEnd_ext hx he.links ⟨rfl, hx.code ⟨N, hN, hcc⟩, hx.env henv, ?_,
           hx.evalOk hT he⟩
           (by show room m ≤ room m2 + _; rw [hr2, hr1, hcost, hr0]; rw [hr0] at h1; omega)
         show KontRep φ m2.heap m2.top.toNat T m2.val (.arg f (done ++ [v]) as ρ :: k)
@@ -431,7 +445,7 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
       (.ret v (.fn [] ρ :: k) s) = .apply v [] k s from rfl]
     exact ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
       Or.inr ⟨⟨rfl, hv, .nil, rfl, by decide, hk, he.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩,
-        by show room m ≤ room m + _; omega, fun i hi => absurd hi (NewSlot.not_of_eq rfl rfl i)⟩⟩
+        by show room m ≤ room m + _; omega, StepNew.of_eq rfl rfl⟩⟩
   | cons a as =>
     obtain ⟨j, hatj, hcj, hrest⟩ := hch.cons_inv
     have hj61 : j < 2 ^ 61 := by have := hatj.2.2.2.1; omega
@@ -481,7 +495,7 @@ theorem ret_fn (names : Array UInt64) (src : LeanExe.Bytes)
         have hx : Ext m { M2 with x := (m.heap[j]!).a, env := (m.heap[i]!).c, mode := EVAL } :=
           (hx1.trans hxa2).congr rfl rfl rfl rfl rfl rfl rfl rfl
         have hs1' : M2.heap[Fresh m0 0]! = M1.heap[Fresh m0 0]! := hxa2.agree _ hu1
-        refine stepEnd_ext hx ⟨rfl, hx.code ⟨N, hN, hcj⟩, hx.env henv, ?_, hx.evalOk hT he⟩
+        refine stepEnd_ext hx he.links ⟨rfl, hx.code ⟨N, hN, hcj⟩, hx.env henv, ?_, hx.evalOk hT he⟩
           (by
             show room m ≤ room M2 + _
             rw [hr2, hr1, hcost, hr0]; rw [hr1, hr0] at h2; rw [hr0] at h1; omega)

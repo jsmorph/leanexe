@@ -74,7 +74,7 @@ theorem apply_escape (names : Array UInt64) (src : LeanExe.Bytes)
         exact ⟨φ, Grows.refl φ m.heap _, Keep.refl φ m.heap _, ⟨rfl, rfl, rfl, rfl⟩,
           Or.inr ⟨⟨rfl, hv, hke, he.congr rfl rfl rfl rfl rfl rfl rfl rfl⟩,
             by show room m ≤ room m + _; omega,
-            fun i hi => absurd hi (NewSlot.not_of_eq rfl rfl i)⟩⟩
+            StepNew.of_eq rfl rfl⟩⟩
       | cons v2 rest2 =>
         have hn1 : (m.nargs == 1) = false := by
           rw [hn, beq_eq_false_iff_ne]; intro e1

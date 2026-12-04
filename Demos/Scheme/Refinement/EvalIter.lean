@@ -90,7 +90,7 @@ theorem ret_map (names : Array UInt64) (src : LeanExe.Bytes)
         (by rw [hs1]; show kindByte (mkKind K_PAIR 0 0) = K_PAIR; decide) ?_ ?_
       · rw [hs1]; exact hx1.val hT hv
       · rw [hs1]; exact hx1.args hT hd
-    have := mapNext_spec (pc := pc) (c := .ret v (.map f lists done :: k) s) true hT hx1
+    have := mapNext_spec (pc := pc) (c := .ret v (.map f lists done :: k) s) true hT hx1 he.links
       (hx1.evalOk hT he) (hx1.val hT hfv) (hx1.args hT hl) hd1 (fun h => nomatch h)
       (by rw [hk1]; exact hx1.kont hT hk)
       (by rw [hr1, hcost, List.length_append, List.length_singleton, hr0]; rw [hr0] at h1; omega)
@@ -137,7 +137,7 @@ theorem ret_forEach (names : Array UInt64) (src : LeanExe.Bytes)
   have hx0 : Ext m { m with k := (m.heap[i]!).a, loc := locOf m (m.heap[i]!).kind } :=
     (Ext.refl hm he.live).congr rfl rfl rfl rfl rfl rfl rfl rfl
   have := mapNext_spec (pc := pc) (c := .ret v (.forEach f lists :: k) s) (done := [])
-    false hT hx0 (hx0.evalOk hT he) (hx0.val hT hfv) (hx0.args hT hl) .nil (fun _ => rfl)
+    false hT hx0 he.links (hx0.evalOk hT he) (hx0.val hT hfv) (hx0.args hT hl) .nil (fun _ => rfl)
     (hx0.kont hT hk)
     (by show room m + _ + 0 + 1 ≤ room m + 8 * (lists.length + 2); omega)
   simpa using this

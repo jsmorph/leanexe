@@ -116,7 +116,7 @@ theorem step_PREP (names : Array UInt64) (src : LeanExe.Bytes) {m : Machine} (hm
 
 /-- The step of `PREP` after the last pair: the frame `E_TOP` of the prepared program with no
 pending form, and the value `UNSPEC` returned to it, which represents the reference's initial
-configuration; or out of space. -/
+configuration; or out of space.  The step meets `TopNew`. -/
 theorem start_step (src : LeanExe.Bytes) {m : Machine} {ds : List Datum} {F : List Nat}
     {φ : LocMap} {w : Demos.Scheme.Semantics.Ports.World} (hok : PrepOk m ds F)
     (hmode : m.mode = PREP) (hforms : m.forms = NILV) (hk : m.k = NONE)
@@ -129,7 +129,8 @@ theorem start_step (src : LeanExe.Bytes) {m : Machine} {ds : List Datum} {F : Li
         RunRep src φ (step names src m)
           (.ret .unspecified
             [.top [] (Demos.Scheme.Semantics.prepare ds Demos.Scheme.Semantics.initState).1]
-            (Demos.Scheme.Semantics.prepare ds Demos.Scheme.Semantics.initState).2) w) := by
+            (Demos.Scheme.Semantics.prepare ds Demos.Scheme.Semantics.initState).2) w) ∧
+      TopNew m (step names src m) := by
   have hno : NoGc m := by rw [NoGc, hmode]; decide
   have hd : m.mode ≠ DONE := by rw [hmode]; decide
   refine ⟨(ReachOff.one (names := names) (src := src) hok.live hd hno).runReach, ?_⟩
@@ -139,17 +140,17 @@ theorem start_step (src : LeanExe.Bytes) {m : Machine} {ds : List Datum} {F : Li
     rfl
   rw [hstep]
   rcases pushFrameN_cases hok.inv hok.live E_TOP 0 NONE m.args 0 (by decide) with
-    ⟨-, hp⟩ | ⟨-, hx, hslot, hk', hfr, -⟩
-  · left; rw [hp]; rfl
-  · right
-    have hx' := hx.congr (m'' := returnVal (pushFrameN m E_TOP 0 NONE m.args 0) UNSPEC) rfl rfl rfl
+    ⟨-, hp⟩ | ⟨-, hx, hslot, hk', hfr, -, hnew⟩
+  · rw [hp]; exact ⟨Or.inl rfl, TopNew.of_eq rfl rfl⟩
+  · have hx' := hx.congr (m'' := returnVal (pushFrameN m E_TOP 0 NONE m.args 0) UNSPEC) rfl rfl rfl
       rfl rfl rfl rfl rfl
     have hslot' : (returnVal (pushFrameN m E_TOP 0 NONE m.args 0) UNSPEC).heap[Fresh m 0]! =
         ⟨mkKind K_FRAME E_TOP 0, NONE, NONE, m.args, 0⟩ := by
       show (pushFrameN m E_TOP 0 NONE m.args 0).heap[Fresh m 0]! = _
       rw [hslot, hk]
-    refine ⟨⟨rfl, .unspecified, ?_, hx'.evalOk topK_stable hev⟩, hw.congr hx'.regs.2.2.2,
-      fun f hf => (by cases hf), fun v s hv => (by cases hv)⟩
+    refine ⟨Or.inr ⟨⟨rfl, .unspecified, ?_, hx'.evalOk topK_stable hev⟩, hw.congr hx'.regs.2.2.2,
+      fun f hf => (by cases hf), fun v s hv => (by cases hv)⟩,
+      TopNew.push hev.links hx' (fun i hi => hnew i hi) (TopFrameOk.start hslot')⟩
     show KontRep φ _ _ TopK (pushFrameN m E_TOP 0 NONE m.args 0).k _
     rw [hk']
     exact .top ⟨topR_new hx' hslot' hfr ⟨fun _ => False, fun _ h => h.elim, .nil⟩ hpr,
@@ -315,7 +316,7 @@ theorem runSound_of (hprep : PrepSpec) (hstart : StartSpec) : RunSound := by
     have hev' : EvalOk φ TopK m2
         (Demos.Scheme.Semantics.prepare ds Demos.Scheme.Semantics.initState).2 :=
       hev.anyTop (noEsc_prepare ds noEsc_initState)
-    obtain ⟨hr3, hend3⟩ := start_step src hpok hmode hforms hk hpr hev' hw2
+    obtain ⟨hr3, hend3, -⟩ := start_step src hpok hmode hforms hk hpr hev' hw2
     obtain ⟨-, hrest3⟩ := hM.det hstop (hr12.trans hr3)
     have hfr3 : OutFrame (step names src m2) :=
       ((hr12.trans hr3).frame (initMachine_frame cap outCap 2)).2.2
