@@ -1175,8 +1175,9 @@ word, and returns errno 0.  A buffer or result word that does not lie below `lim
 access outside memory, and a word or length outside the range of its C type returns errno 61
 without the call, as the Wasmtime host and the bridge of `Verified/Wasi/ForeignBridge.lean` do.
 Each test is one condition, the disjunction `|` of the conditions of its parts.
-The C function is the external function `extId j` of import `j`, declared with the types of
-`CType.ctype` and pointer parameters of type `void *`. -/
+The C function is the external function `extId j` of import `j`, declared with the types of its
+header (`CFunction.declaration`).  The Clight types of a `char` pointer depend on the target, which
+`signedChar` gives. -/
 
 /-- The identifier of the C function of import `j`. -/
 def extId (j : Nat) : ident := 32 * j + 52
@@ -1223,16 +1224,26 @@ def symbolOk : List Char → Bool
   | [] | 'l' :: 'x' :: _ | '_' :: _ => false
   | ch :: rest => isIdentStart ch && rest.all isIdentChar
 
+/-- Whether a parameter's pointer type is one that `isPointer` admits. -/
+def _root_.LeanExe.Wasi.CParam.typeOk : CParam → Bool
+  | .address pointer _ => isPointer pointer
+  | _ => true
+
 /-- Whether the translator can bridge the C function: its call has only the parameters of
 `Param.foreignKind`, its words and buffers exist, it has one result word exactly when it has a word
-result, and its symbol is a C identifier that none of the translation's names can be. -/
+result, its pointer types are those of `isPointer`, an ignored result is `void` or such a pointer,
+and its symbol is a C identifier that none of the translation's names can be. -/
 def _root_.LeanExe.Wasi.CFunction.bridgeable (f : CFunction) : Bool :=
   f.call.params.all Param.foreignKind &&
   f.params.all (CParam.inCall f.call) &&
   (match f.result with
     | .word _ => (resultParams f.call).length == 1
     | .ignored _ => (resultParams f.call).isEmpty) &&
-  symbolOk f.symbol.toList && f.symbol != "main"
+  symbolOk f.symbol.toList && f.symbol != "main" &&
+  f.params.all CParam.typeOk &&
+  (match f.result with
+    | .word _ => true
+    | .ignored spelling => spelling == "void" || isPointer spelling)
 
 /-- The C function of an import: the first of `foreign` with the import's module and name, when the
 translator can bridge it and the import has the call's core type. -/
@@ -1301,7 +1312,7 @@ def _root_.LeanExe.Wasi.CParam.rangeCond (call : Call) : CParam → Option expr
 def rangeConds (f : CFunction) : List expr := f.params.filterMap (CParam.rangeCond f.call)
 
 /-- The argument of a parameter: a word or a length converted to its C type, or the address of a
-buffer in `lx_mem` as a `void *`. -/
+buffer in `lx_mem` as a `void *`, which the call converts to the parameter's pointer type. -/
 def _root_.LeanExe.Wasi.CParam.argExpr (cap : Nat) (call : Call) : CParam → expr
   | .word ty i => castTo (CParam.wordExpr call (.word ty i)) ty.ctype
   | .length ty i => castTo (.Etempvar (localId ((bufferParams call).getD i 0 + 1)) tuint) ty.ctype
@@ -1311,8 +1322,8 @@ def _root_.LeanExe.Wasi.CParam.argExpr (cap : Nat) (call : Call) : CParam → ex
       (.Tpointer .Tvoid noattr)
 
 /-- The type of the C function. -/
-def _root_.LeanExe.Wasi.CFunction.ftype (f : CFunction) : type :=
-  .Tfunction (f.params.map CParam.ctype) f.result.ctype cc_default
+def _root_.LeanExe.Wasi.CFunction.ftype (signedChar : Bool) (f : CFunction) : type :=
+  .Tfunction (f.params.map (CParam.ctype signedChar)) (f.result.ctype signedChar) cc_default
 
 /-- The temporaries of the word of the C function's result and of the address of the result
 word. -/
@@ -1322,8 +1333,8 @@ def raddrId : ident := slotId 1 .i64
 /-- The call of the C function and, for a word result, the store of its word at the address of
 the result word, least significant byte first.  The call and the assignment of its result form the
 first part of a sequence, the form that `clightgen` gives `x = f(args);`. -/
-def bridgeCall (cap j : Nat) (f : CFunction) : statement :=
-  let callee : expr := .Evar (extId j) f.ftype
+def bridgeCall (cap : Nat) (signedChar : Bool) (j : Nat) (f : CFunction) : statement :=
+  let callee : expr := .Evar (extId j) (f.ftype signedChar)
   let args := f.params.map (CParam.argExpr cap f.call)
   match f.result with
   | .word ty =>
@@ -1335,7 +1346,7 @@ def bridgeCall (cap j : Nat) (f : CFunction) : statement :=
   | .ignored _ => .Scall none callee args
 
 /-- The bridge of import `j`, whose C function is `f`. -/
-def bridge (cap j : Nat) (f : CFunction) : function :=
+def bridge (cap : Nat) (signedChar : Bool) (j : Nat) (f : CFunction) : function :=
   { fn_return := tuint
     fn_callconv := cc_default
     fn_params := (callParams f.call).zipIdx.map fun x => (localId x.2, x.1.ty)
@@ -1346,30 +1357,38 @@ def bridge (cap j : Nat) (f : CFunction) : function :=
     fn_body := .Ssequence limSet
       (ifAnyThen (windowConds f.call) (trapStmt trapOutOfBounds (some .i32))
         (ifAnyThen (rangeConds f) ret61
-          (.Ssequence (bridgeCall cap j f) (.Sreturn (some (cint 0)))))) }
+          (.Ssequence (bridgeCall cap signedChar j f) (.Sreturn (some (cint 0)))))) }
 
 /-- The C function of an import, an external function. -/
-def externFun (f : CFunction) : fundef function :=
-  .External (.EF_external f.symbol f.sig) (f.params.map CParam.ctype) f.result.ctype cc_default
+def externFun (signedChar : Bool) (f : CFunction) : fundef function :=
+  .External (.EF_external f.symbol f.sig) (f.params.map (CParam.ctype signedChar))
+    (f.result.ctype signedChar) cc_default
 
 /-- The declaration of the C function of an import. -/
-def externDef (f : CFunction) : globdef (fundef function) type := .Gfun (externFun f)
+def externDef (signedChar : Bool) (f : CFunction) : globdef (fundef function) type :=
+  .Gfun (externFun signedChar f)
 
 /-- The declarations of the C functions of the imports of `m`. -/
-def externDefs (foreign : List CFunction) (m : Module) :
+def externDefs (foreign : List CFunction) (m : Module) (signedChar : Bool) :
     List (ident × globdef (fundef function) type) :=
-  (importFns foreign m).zipIdx.filterMap fun (f?, j) => f?.map fun f => (extId j, externDef f)
+  (importFns foreign m).zipIdx.filterMap fun (f?, j) =>
+    f?.map fun f => (extId j, externDef signedChar f)
+
+/-- The C functions of the imports of `m`, by their identifiers. -/
+def externFns (foreign : List CFunction) (m : Module) : List (ident × CFunction) :=
+  (importFns foreign m).zipIdx.filterMap fun (f?, j) => f?.map fun f => (extId j, f)
 
 def externNames (foreign : List CFunction) (m : Module) : List (ident × String) :=
   (importFns foreign m).zipIdx.filterMap fun (f?, j) => f?.map fun f => (extId j, f.symbol)
 
 /-- The translated program, the names of its globals and functions, the indices of the functions
-it contains, and the number of positions of its result globals. -/
+it contains, the number of positions of its result globals, and the C functions that it declares. -/
 structure Translation where
   cprogram : program function
   names : List (ident × String)
   funcs : List Nat
   nres : Nat
+  externs : List (ident × CFunction)
 
 /-- The global `lx_g<i>` of a Talos global, whose initial value is an `i64`. -/
 def globalDef (g : GlobalDecl) : Option (globvar type) :=
@@ -1387,8 +1406,8 @@ def sigsOf (m : Module) (foreign : List CFunction := []) : List (Option (List VT
 /-- The C function of each function of `m` by its index, the imports first: the bridge of an
 import, or the translation of a function, or `none` for one the translator does not handle. -/
 def fdefsOf (cap : Nat) (m : Module) (alignedAccess : Bool := false)
-    (foreign : List CFunction := []) : List (Option function) :=
-  (importFns foreign m).zipIdx.map (fun (f?, j) => f?.map (bridge cap j)) ++
+    (foreign : List CFunction := []) (signedChar : Bool := false) : List (Option function) :=
+  (importFns foreign m).zipIdx.map (fun (f?, j) => f?.map (bridge cap signedChar j)) ++
     m.funcs.map (trFunction cap (sigsOf m foreign) m.globals.length · alignedAccess)
 
 /-- The number of functions of `m`, the imports included. -/
@@ -1396,23 +1415,24 @@ def funcCount (m : Module) : Nat := m.imports.length + m.funcs.length
 
 /-- The functions that the C function of `k` calls. -/
 def callsOf (cap : Nat) (m : Module) (k : Nat) (alignedAccess : Bool := false)
-    (foreign : List CFunction := []) : List Nat :=
-  match (fdefsOf cap m alignedAccess foreign)[k]?.join with
+    (foreign : List CFunction := []) (signedChar : Bool := false) : List Nat :=
+  match (fdefsOf cap m alignedAccess foreign signedChar)[k]?.join with
   | some f => (callees f.fn_body).filterMap fun id => if id % 4 = 3 then some (id / 4) else none
   | none => []
 
 /-- The functions that the program contains: those that translate and call only such
 functions. -/
 def includedOf (cap : Nat) (m : Module) (alignedAccess : Bool := false)
-    (foreign : List CFunction := []) : List Nat :=
-  closeUnderCalls (callsOf cap m · alignedAccess foreign) (funcCount m + 1)
+    (foreign : List CFunction := []) (signedChar : Bool := false) : List Nat :=
+  closeUnderCalls (callsOf cap m · alignedAccess foreign signedChar) (funcCount m + 1)
     ((List.range (funcCount m)).filter fun k =>
-      ((fdefsOf cap m alignedAccess foreign)[k]?.join).isSome)
+      ((fdefsOf cap m alignedAccess foreign signedChar)[k]?.join).isSome)
 
 /-- The definition of function `k` in the program. -/
 def funDef (cap : Nat) (m : Module) (k : Nat) (alignedAccess : Bool := false)
-    (foreign : List CFunction := []) : Option (ident × globdef (fundef function) type) := do
-  let f ← (fdefsOf cap m alignedAccess foreign)[k]?.join
+    (foreign : List CFunction := []) (signedChar : Bool := false) :
+    Option (ident × globdef (fundef function) type) := do
+  let f ← (fdefsOf cap m alignedAccess foreign signedChar)[k]?.join
   pure (funId k, .Gfun (.Internal f))
 
 /-- `lx_status`, initially 0. -/
@@ -1509,23 +1529,25 @@ exceed `cap`, and `cap` must not exceed 65,535, the most pages that the compiled
 declare.  With `alignedAccess`, every `load64` and `store64` omits the test of alignment, which
 is correct only for runs whose 64-bit accesses inside memory are aligned.  `foreign` describes
 the C functions that the module's imports may be: each import must be one, and translates to its
-bridge. -/
+bridge.  `signedChar` states that the target's `char` is signed, as on x86-64 and unlike AArch64
+Linux; it gives the Clight type of a `char` pointer of a C function and has no other effect. -/
 def translate (cap : Nat) (m : Module) (alignedAccess : Bool := false)
-    (foreign : List CFunction := []) : Option Translation := do
+    (foreign : List CFunction := []) (signedChar : Bool := false) : Option Translation := do
   guard (violation m (fun imp => (importFn foreign imp).isSome) = none)
   guard ((importFns foreign m).filterMap id |>.map (·.symbol)).Nodup
   let decl ← m.memory
   guard (decl.pagesMin.toNat ≤ cap ∧ cap ≤ 65535)
   let gdefs ← m.globals.mapM globalDef
-  let included := includedOf cap m alignedAccess foreign
-  guard (included.all fun k => (callsOf cap m k alignedAccess foreign).all (included.contains ·))
-  let funs ← included.mapM (funDef cap m · alignedAccess foreign)
+  let included := includedOf cap m alignedAccess foreign signedChar
+  guard (included.all fun k =>
+    (callsOf cap m k alignedAccess foreign signedChar).all (included.contains ·))
+  let funs ← included.mapM (funDef cap m · alignedAccess foreign signedChar)
   let nres := maxResults m included
   let defs := (statusId, globdef.Gvar statusVar) ::
     (gdefs.zipIdx.map fun (g, i) => (globalId i, globdef.Gvar g)) ++
     [(pagesId, globdef.Gvar (pagesDef decl.pagesMin.toNat)), (memId, globdef.Gvar (memDef cap)),
       (punId, globdef.Gvar punDef), (sqrtId, sqrtDef)] ++
-    resDefs nres ++ externDefs foreign m ++ funs ++
+    resDefs nres ++ externDefs foreign m signedChar ++ funs ++
     [(initId, globdef.Gfun (.Internal (initFunction cap decl.data)))]
   let names := (statusId, "lx_status") ::
     ((List.range m.globals.length).map fun i => (globalId i, s!"lx_g{i}")) ++
@@ -1535,6 +1557,7 @@ def translate (cap : Nat) (m : Module) (alignedAccess : Bool := false)
   pure { cprogram := { prog_defs := defs, prog_public := defs.map (·.1), prog_main := mainId }
          names := names
          funcs := included
-         nres := nres }
+         nres := nres
+         externs := externFns foreign m }
 
 end LeanExe.Native

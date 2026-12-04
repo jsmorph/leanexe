@@ -402,7 +402,7 @@ def progDefs (cap : Nat) (decl : MemDecl) (gdefs : List (globvar type)) (nres : 
         (punId, .Gvar punDef) :: (sqrtId, sqrtDef) ::
           (resDefs nres ++ (funs ++ [(initId, .Gfun (.Internal (initFunction cap decl.data)))])))
 
-theorem externDefs_nil (m : Module) : externDefs [] m = [] := by
+theorem externDefs_nil (m : Module) (sc : Bool) : externDefs [] m sc = [] := by
   unfold externDefs importFns
   generalize 0 = n
   induction m.imports generalizing n with

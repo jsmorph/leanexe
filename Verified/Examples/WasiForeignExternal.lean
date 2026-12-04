@@ -320,10 +320,10 @@ functions reply as their bridges do with the replies of `replies`. -/
 theorem functions_callSim {A : Archi} {E : LeanExe.Native.Env} (hE : EnvOk E) {mod : Module} {c : FCtx}
     (hc : c.sigs = sigsOf mod functions) {g j : Nat} {imp : ImportDecl} {f : CFunction}
     (himp : mod.imports[j]? = some imp) (hfn : importFn functions imp = some f) {cap : Nat}
-    {b : block} (hsym : Genv.find_symbol E.ge (funId j) = some b)
-    (hptr : Genv.find_funct_ptr E.ge b = some (.Internal (bridge cap j f))) {b' : block}
+    {sc : Bool} {b : block} (hsym : Genv.find_symbol E.ge (funId j) = some b)
+    (hptr : Genv.find_funct_ptr E.ge b = some (.Internal (bridge cap sc j f))) {b' : block}
     (hsym' : Genv.find_symbol E.ge (extId j) = some b')
-    (hptr' : Genv.find_funct_ptr E.ge b' = some (externFun f)) :
+    (hptr' : Genv.find_funct_ptr E.ge b' = some (externFun sc f)) :
     CallSim A X₀ E mod (ForeignHost functions replies mod) c g j :=
   callSim_bridge hE (by rw [hc]; exact sigsOf_import himp hfn) himp hfn
     (realizes_functions f (importFn_spec hfn).1) hsym hptr hsym' hptr'

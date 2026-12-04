@@ -22,10 +22,14 @@ public import Verified.Examples.WasiForeignExternal
 
 /-!
 The executable of the translator's end-to-end test (`tests/native/run.sh`).  `native-emit emit
-DIR` writes, for each module of `cases`, the C text of its translation with `lx_mem` of `cap`
+DIR ARCH` writes, for each module of `cases`, the C text of its translation with `lx_mem` of `cap`
 pages as `DIR/NAME.c`, a host program `DIR/NAME_host.c`, and the lines that Talos's `run` gives
-for the host's calls as `DIR/NAME.expected`.  `native-emit check DIR` compares each translation
-with the Clight that `clightgen` wrote for it as `DIR/NAME.v`.
+for the host's calls as `DIR/NAME.expected`, and for a translation that declares C functions the
+check of its declarations against their headers as `DIR/NAME_decls.c`.  `native-emit check DIR
+ARCH` compares each translation with the Clight that `clightgen` wrote for it as `DIR/NAME.v`.
+ARCH, `x86_64` or `aarch64`, names the target of CompCert, whose `char` is signed on x86-64 and
+unsigned on AArch64 Linux.  `native-emit names` lists the cases, and `native-emit decls` those whose
+translation declares C functions.
 
 The host calls `lx_init`, then makes each call of the case in order, in the same memory.  An
 argument in memory is allocated with the module's `alloc` and written byte by byte: an array as
@@ -246,12 +250,18 @@ def hostText (t : Translation) (m : Module) (body : Array String) (vars : Nat) :
   "int main(void) {\n" ++ decls ++ "  lx_init();\n" ++
   String.join (body.toList.map (· ++ "\n")) ++ "  return 0;\n}\n"
 
-def emitCase (dir : String) (c : Case) : IO Unit := do
-  let some t := translate cap c.module (foreign := c.foreign)
+/-- The translation of a case for a target whose `char` is signed when `signedChar` holds. -/
+def translation (signedChar : Bool) (c : Case) : IO Translation := do
+  let some t := translate cap c.module (foreign := c.foreign) (signedChar := signedChar)
     | throw <| IO.userError s!"native-emit: {c.name}: the module does not translate"
+  pure t
+
+def emitCase (dir : String) (signedChar : Bool) (c : Case) : IO Unit := do
+  let t ← translation signedChar c
   match t.text with
   | .error e => throw <| IO.userError s!"native-emit: {c.name}: {e}"
   | .ok text => IO.FS.writeFile s!"{dir}/{c.name}.c" text
+  if let some text := t.headerCheck then IO.FS.writeFile s!"{dir}/{c.name}_decls.c" text
   let run : SimM (List String) := c.calls.mapM (simCall c.module)
   let env := foreignHostEnv c.foreign Verified.Examples.WasiForeign.reply c.module
   match run.run { store := initialStore c.module, env := env } with
@@ -590,15 +600,14 @@ def cases : List Case :=
        { name := "xxh64", args := [.array [], .word 0, .word 0] },
        { name := "xxh64", args := [.array (words 9 fun i => UInt64.ofNat (i * 0x0101010101010101)), .word 70, .word 7] }] }]
 
-def emit (dir : String) : IO Unit := do
+def emit (dir : String) (signedChar : Bool) : IO Unit := do
   IO.FS.createDirAll dir
-  for c in cases do emitCase dir c
+  for c in cases do emitCase dir signedChar c
 
-def check (dir : String) : IO UInt32 := do
+def check (dir : String) (signedChar : Bool) : IO UInt32 := do
   let mut failed := false
   for c in cases do
-    let some t := translate cap c.module (foreign := c.foreign)
-      | throw <| IO.userError s!"native-emit: {c.name}: the module does not translate"
+    let t ← translation signedChar c
     let text ← IO.FS.readFile s!"{dir}/{c.name}.v"
     match ClightCheck.check t text with
     | .error e =>
@@ -610,11 +619,27 @@ def check (dir : String) : IO UInt32 := do
         failed := true
   pure (if failed then 1 else 0)
 
+/-- Whether the `char` of CompCert's target `arch` is signed, as `cparser/Machine.ml` states. -/
+def signedCharOf : String → IO Bool
+  | "x86_64" => pure true
+  | "aarch64" => pure false
+  | arch => throw <| IO.userError s!"native-emit: the target {arch} is not x86_64 or aarch64"
+
+def usage : String :=
+  "usage: native-emit emit|check DIR x86_64|aarch64, or native-emit names|decls"
+
 def main (args : List String) : IO UInt32 := do
   match args with
-  | ["emit", dir] => emit dir; pure 0
-  | ["check", dir] => check dir
+  | ["emit", dir, arch] => do
+      emit dir (← signedCharOf arch)
+      pure 0
+  | ["check", dir, arch] => do
+      check dir (← signedCharOf arch)
   | ["names"] => do
       for c in cases do IO.println c.name
       pure 0
-  | _ => throw <| IO.userError "usage: native-emit emit|check DIR, or native-emit names"
+  | ["decls"] => do
+      for c in cases do
+        unless (externFns c.foreign c.module).isEmpty do IO.println c.name
+      pure 0
+  | _ => throw (IO.userError usage)

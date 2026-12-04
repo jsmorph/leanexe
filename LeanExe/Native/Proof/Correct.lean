@@ -93,17 +93,17 @@ theorem mem_zipIdx_of_getElem? {α : Type} {l : List α} {i : Nat} {x : α} (h :
   rw [List.mem_iff_getElem?]
   exact ⟨i, by simp [List.getElem?_zipIdx, h]⟩
 
-theorem fdefsOf_import {cap : Nat} {m : Module} {al : Bool} {foreign : List CFunction} {k : Nat}
-    {imp : ImportDecl} (hk : m.imports[k]? = some imp) :
-    (fdefsOf cap m al foreign)[k]?.join = (importFn foreign imp).map (bridge cap k) := by
+theorem fdefsOf_import {cap : Nat} {m : Module} {al : Bool} {foreign : List CFunction} {sc : Bool}
+    {k : Nat} {imp : ImportDecl} (hk : m.imports[k]? = some imp) :
+    (fdefsOf cap m al foreign sc)[k]?.join = (importFn foreign imp).map (bridge cap sc k) := by
   have hlt : k < m.imports.length := (List.getElem?_eq_some_iff.mp hk).1
   unfold fdefsOf
   rw [List.getElem?_append_left (by simp [importFns, hlt])]
   simp [List.getElem?_zipIdx, importFns, hk]
 
-theorem fdefsOf_func {cap : Nat} {m : Module} {al : Bool} {foreign : List CFunction} {k : Nat}
-    (hk : m.imports[k]? = none) :
-    (fdefsOf cap m al foreign)[k]?.join = (m.funcs[k - m.imports.length]?).bind
+theorem fdefsOf_func {cap : Nat} {m : Module} {al : Bool} {foreign : List CFunction} {sc : Bool}
+    {k : Nat} (hk : m.imports[k]? = none) :
+    (fdefsOf cap m al foreign sc)[k]?.join = (m.funcs[k - m.imports.length]?).bind
       (trFunction cap (sigsOf m foreign) m.globals.length · al) := by
   have hge : m.imports.length ≤ k := List.getElem?_eq_none_iff.mp hk
   unfold fdefsOf
@@ -125,13 +125,14 @@ theorem sigsOf_nil {m : Module} (h : m.imports = []) : sigsOf m [] = m.funcs.map
 declaration of each C function, and the bridge of each import or the translation of each other
 function that the program contains, whose callees the program contains. -/
 theorem translate_foreign_spec {m : Module} {cap : Nat} {al : Bool} {foreign : List CFunction}
-    {T : Translation} (h : translate cap m al foreign = some T) :
+    {sc : Bool} {T : Translation} (h : translate cap m al foreign sc = some T) :
     m.memIs64 = false ∧
     (∀ j imp f, m.imports[j]? = some imp → importFn foreign imp = some f →
-      (extId j, externDef f) ∈ T.cprogram.prog_defs) ∧
+      (extId j, externDef sc f) ∈ T.cprogram.prog_defs) ∧
     ∀ k fd, (funId k, globdef.Gfun (fundef.Internal fd)) ∈ T.cprogram.prog_defs →
       k ∈ T.funcs ∧
-      ((∃ imp f, m.imports[k]? = some imp ∧ importFn foreign imp = some f ∧ fd = bridge cap k f) ∨
+      ((∃ imp f, m.imports[k]? = some imp ∧ importFn foreign imp = some f ∧
+          fd = bridge cap sc k f) ∨
         (m.imports[k]? = none ∧ ∃ f, m.funcs[k - m.imports.length]? = some f ∧
           trFunction cap (sigsOf m foreign) m.globals.length f al = some fd ∧
           ∀ k', funId k' ∈ callees fd.fn_body →
@@ -140,7 +141,7 @@ theorem translate_foreign_spec {m : Module} {cap : Nat} {al : Bool} {foreign : L
   obtain ⟨hv, -, decl, -, -, gdefs, -, hclosed, funs, hfuns, rfl⟩ := h
   refine ⟨violation_memIs64 hv, ?_, ?_⟩
   · intro j imp f hj hf
-    have hx : (extId j, externDef f) ∈ externDefs foreign m := by
+    have hx : (extId j, externDef sc f) ∈ externDefs foreign m sc := by
       simp only [externDefs, List.mem_filterMap]
       exact ⟨(some f, j), mem_zipIdx_of_getElem? (by simp [importFns, hj, hf]), rfl⟩
     simp [hx]
@@ -156,7 +157,7 @@ theorem translate_foreign_spec {m : Module} {cap : Nat} {al : Bool} {foreign : L
   · simp [resDefs] at hk
   · simp [externDefs, externDef, externFun] at hk
   · obtain ⟨k0, hk0, hdef⟩ := mapM_mem' hfuns _ hk
-    cases hfd0 : (fdefsOf cap m al foreign)[k0]?.join with
+    cases hfd0 : (fdefsOf cap m al foreign sc)[k0]?.join with
     | none => simp [funDef, hfd0] at hdef
     | some fd0 =>
     simp [funDef, hfd0] at hdef
@@ -173,14 +174,14 @@ theorem translate_foreign_spec {m : Module} {cap : Nat} {al : Bool} {foreign : L
     rw [fdefsOf_func himp] at hfd0
     obtain ⟨f, hf, htr⟩ := Option.bind_eq_some_iff.mp hfd0
     refine .inr ⟨rfl, f, hf, htr, fun k' hk' => ?_⟩
-    have hcall : k' ∈ callsOf cap m k0 al foreign := by
+    have hcall : k' ∈ callsOf cap m k0 al foreign sc := by
       unfold callsOf
       rw [fdefsOf_func himp, hf, Option.bind_some, htr]
       have hm : funId k' % 4 = 3 := by show (4 * k' + 3 : Nat) % 4 = 3; omega
       exact List.mem_filterMap.mpr ⟨funId k', hk', by rw [ite_eq_left hm, funId_div]⟩
     have hin := hclosed k0 hk0 k' hcall
     obtain ⟨d, hd, hfd⟩ := mapM_mem hfuns k' hin
-    cases hfd' : (fdefsOf cap m al foreign)[k']?.join with
+    cases hfd' : (fdefsOf cap m al foreign sc)[k']?.join with
     | none => simp [funDef, hfd'] at hfd
     | some fd' =>
     simp [funDef, hfd'] at hfd
@@ -212,7 +213,7 @@ theorem translate_spec {m : Module} {cap : Nat} {al : Bool} {T : Translation}
     exact ⟨f, hf, hkf, htr, hclosed⟩
 
 theorem translate_nres {m : Module} {cap : Nat} {al : Bool} {foreign : List CFunction}
-    {T : Translation} (h : translate cap m al foreign = some T) :
+    {sc : Bool} {T : Translation} (h : translate cap m al foreign sc = some T) :
     T.nres = maxResults m T.funcs := by
   simp [translate, Option.bind_eq_some_iff] at h
   obtain ⟨-, -, decl, -, -, gdefs, -, -, funs, -, rfl⟩ := h
@@ -220,12 +221,13 @@ theorem translate_nres {m : Module} {cap : Nat} {al : Bool} {foreign : List CFun
 
 /-- Each function index of a translation has its definition in the program. -/
 theorem translate_funcs {m : Module} {cap : Nat} {al : Bool} {foreign : List CFunction}
-    {T : Translation} (h : translate cap m al foreign = some T) {k : Nat} (hk : k ∈ T.funcs) :
+    {sc : Bool} {T : Translation} (h : translate cap m al foreign sc = some T) {k : Nat}
+    (hk : k ∈ T.funcs) :
     ∃ fd, (funId k, globdef.Gfun (fundef.Internal fd)) ∈ T.cprogram.prog_defs := by
   simp [translate, Option.bind_eq_some_iff] at h
   obtain ⟨-, -, decl, -, -, gdefs, -, -, funs, hfuns, rfl⟩ := h
   obtain ⟨d, hd, hfd⟩ := mapM_mem hfuns k hk
-  cases hfd' : (fdefsOf cap m al foreign)[k]?.join with
+  cases hfd' : (fdefsOf cap m al foreign sc)[k]?.join with
   | none => simp [funDef, hfd'] at hfd
   | some fd =>
   simp [funDef, hfd'] at hfd
@@ -296,15 +298,16 @@ its Talos function at every fuel, from a host environment whose functions reply 
 do, when `X` realizes each C function and the global environment holds the program's functions
 and the C functions of its imports. -/
 theorem translate_foreign_correct {m : Module} {cap : Nat} {al : Bool}
-    {foreign : List CFunction} {T : Translation} (h : translate cap m al foreign = some T)
-    (hE : EnvOk E) (hG : E.globals.length = m.globals.length) (hcap : E.cap = cap)
+    {foreign : List CFunction} {sc : Bool} {T : Translation}
+    (h : translate cap m al foreign sc = some T) (hE : EnvOk E)
+    (hG : E.globals.length = m.globals.length) (hcap : E.cap = cap)
     (hnres : T.nres ≤ E.nres)
     (hF : ∀ k fd, (funId k, globdef.Gfun (fundef.Internal fd)) ∈ T.cprogram.prog_defs →
       ∃ b, Genv.find_symbol E.ge (funId k) = some b ∧
         Genv.find_funct_ptr E.ge b = some (.Internal fd))
     (hXf : ∀ j imp f, m.imports[j]? = some imp → importFn foreign imp = some f →
       ∃ b, Genv.find_symbol E.ge (extId j) = some b ∧
-        Genv.find_funct_ptr E.ge b = some (externFun f))
+        Genv.find_funct_ptr E.ge b = some (externFun sc f))
     {R : CFunction → CRequest → trace → CReply → Prop}
     (hX : ∀ f ∈ foreign, X.Realizes f (R f)) :
     ∀ F k fd, (funId k, globdef.Gfun (fundef.Internal fd)) ∈ T.cprogram.prog_defs →

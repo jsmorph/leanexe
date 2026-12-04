@@ -34,6 +34,12 @@ def CType.spelling : CType → String
   | .ulongLong => "unsigned long long"
   | .size => "size_t"
 
+/-- A C pointer type of the forms `void *`, `const void *`, `char *`, `const char *`,
+`unsigned char *`, and `const unsigned char *`. -/
+def isPointer (s : String) : Bool :=
+  ["void *", "const void *", "char *", "const char *", "unsigned char *",
+    "const unsigned char *"].contains s
+
 /-- A parameter of a C function: the call's word argument `index` converted to `type`, the address
 of the call's buffer `index` as the C pointer type `pointer`, or the length of buffer `index`
 converted to `type`.  The buffers are the call's inputs and outputs in the order of its

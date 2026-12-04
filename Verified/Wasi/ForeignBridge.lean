@@ -68,12 +68,6 @@ def isHeader (s : String) : Bool :=
     !part.isEmpty && part != "." && part != ".." &&
       part.all fun c => c.isAlphanum || c == '_' || c == '-' || c == '.'
 
-/-- A C pointer type of the forms `void *`, `const void *`, `char *`, `const char *`,
-`unsigned char *`, and `const unsigned char *`. -/
-def isPointer (s : String) : Bool :=
-  ["void *", "const void *", "char *", "const char *", "unsigned char *",
-    "const unsigned char *"].contains s
-
 /-- The kinds of the call's parameters, or an error for a parameter that a C call does not
 have. -/
 def _root_.LeanExe.Wasi.CFunction.kinds (f : CFunction) : Except String String := do

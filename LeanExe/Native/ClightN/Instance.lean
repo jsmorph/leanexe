@@ -645,7 +645,7 @@ elab "inst_ok" : tactic => do
   let hT := mkConst (tc.getPrefix ++ `translation_eq)
   let hks := mkConst (tc.getPrefix ++ `translation_funcs)
   let some (_, lhs, _) := (← inferType hT).eq? | throwError "inst_ok: the type of {hT}"
-  unless lhs.isAppOfArity ``translate 4 && (lhs.getArg! 2).isConstOf ``Bool.false &&
+  unless lhs.isAppOfArity ``translate 5 && (lhs.getArg! 2).isConstOf ``Bool.false &&
       (lhs.getArg! 3).isAppOfArity ``List.nil 1 do
     throwError "inst_ok: {hT} is not about translate with the test of alignment and without C \
       functions"

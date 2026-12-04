@@ -625,7 +625,7 @@ def cMain : String :=
   "}\n"
 
 def cText (p : program function) : Except String String := do
-  pure ((← LeanExe.Native.cprogram name name (fun _ => false) p) ++ cMain)
+  pure ((← LeanExe.Native.cprogram name name (fun _ => false) (fun _ => none) p) ++ cMain)
 
 def hex (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
 
@@ -665,7 +665,7 @@ def expected (A : Archi) (p : program function) (fuel : Nat) : String :=
 /-! ## Trace programs: C text and expected output -/
 
 def traceText (p : program function) : Except String String :=
-  LeanExe.Native.cprogram name name (fun _ => false) p
+  LeanExe.Native.cprogram name name (fun _ => false) (fun _ => none) p
 
 /-- `PrintAST.name_of_chunk` of CompCert's `common/PrintAST.ml`. -/
 def chunkName : memory_chunk → String

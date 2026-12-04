@@ -262,7 +262,7 @@ theorem bridgeable_spec {f : CFunction} (h : f.bridgeable = true) :
     (∀ p ∈ f.params, p.inCall f.call = true) ∧
       ∀ ty, f.result = .word ty → (resultParams f.call).length = 1 := by
   simp only [CFunction.bridgeable, Bool.and_eq_true, List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨-, hin⟩, hres⟩, -⟩, -⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨-, hin⟩, hres⟩, -⟩, -⟩, -⟩, -⟩ := h
   refine ⟨hin, fun ty hr => ?_⟩
   rw [hr] at hres
   simpa using hres
@@ -590,14 +590,14 @@ theorem layout_of {A : Archi} {E : Env} (hE : EnvOk E) {f : CFunction} {args : L
 
 section
 
-variable {A : Archi} {X : ExtSem} {E : Env}
+variable {A : Archi} {X : ExtSem} {E : Env} {sc : Bool}
 
-theorem bridge_entry (cap j : Nat) (f : CFunction) (vs : List val) (m : mem)
+theorem bridge_entry (cap : Nat) (sc : Bool) (j : Nat) (f : CFunction) (vs : List val) (m : mem)
     (hlen : vs.length = (callParams f.call).length) :
-    ∃ le, function_entry2 (bridge cap j f) vs m empty_env le m ∧
+    ∃ le, function_entry2 (bridge cap sc j f) vs m empty_env le m ∧
       ∀ i, i < vs.length → le[localId i]? = vs[i]? := by
   obtain ⟨le1, hbind, hget, -⟩ := bind_params (callParams f.call) 0 vs
-    (create_undef_temps (bridge cap j f).fn_temps) hlen
+    (create_undef_temps (bridge cap sc j f).fn_temps) hlen
   refine ⟨le1, .intro le1 rfl ?_ ?_ hbind, fun i hi => by simpa using hget i (by omega)⟩
   · show (var_names ((callParams f.call).zipIdx.map fun x => (localId x.2, x.1.ty))).Nodup
     rw [var_names_params]
@@ -624,7 +624,7 @@ theorem eval_argExpr (hE : EnvOk E) {cap : Nat} {le : temp_env} {m : mem} {f : C
     (hv : CParam.arg E.mem (requestOf f.call args wm) ((windowsOf f.call args).map (·.1)) p =
       some v) :
     ∃ v0, eval_expr A E.ge empty_env le m (CParam.argExpr cap f.call p) v0 ∧
-      sem_cast A v0 (typeof (CParam.argExpr cap f.call p)) p.ctype m = some v := by
+      sem_cast A v0 (typeof (CParam.argExpr cap f.call p)) (p.ctype sc) m = some v := by
   cases p with
   | word ty i =>
       simp only [CParam.inCall, decide_eq_true_eq] at hp
@@ -706,7 +706,7 @@ theorem eval_args (hE : EnvOk E) {cap : Nat} {le : temp_env} {m : mem} {f : CFun
       ps.mapM (CParam.arg E.mem (requestOf f.call args wm) ((windowsOf f.call args).map (·.1))) =
         some vs →
       eval_exprlist A E.ge empty_env le m (ps.map (CParam.argExpr cap f.call))
-        (ps.map CParam.ctype) vs
+        (ps.map (CParam.ctype sc)) vs
   | [], vs, _, h => by
       simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h
       subst h
@@ -752,9 +752,9 @@ theorem bridge_run_sim (hE : EnvOk E) {mod : Module} {foreign : List CFunction}
     {R : CFunction → CRequest → trace → CReply → Prop} {j : Nat} {imp : ImportDecl}
     {f : CFunction} (himp : mod.imports[j]? = some imp) (hfn : importFn foreign imp = some f)
     (hX : X.Realizes f (R f)) {b : block} (hsym : Genv.find_symbol E.ge (extId j) = some b)
-    (hptr : Genv.find_funct_ptr E.ge b = some (externFun f)) (cap : Nat) (al : Bool) (g : Nat) :
+    (hptr : Genv.find_funct_ptr E.ge b = some (externFun sc f)) (cap : Nat) (al : Bool) (g : Nat) :
     RunSimFun A X E mod (ForeignHost foreign R mod) al g j (callParams f.call) [.i32]
-      (bridge cap j f) := by
+      (bridge cap sc j f) := by
   intro α st args m env hH htyped hg hs _
   obtain ⟨-, hbr, hps, hrs⟩ := importFn_spec hfn
   obtain ⟨hin, hres1⟩ := bridgeable_spec hbr
@@ -766,7 +766,7 @@ theorem bridge_run_sim (hE : EnvOk E) {mod : Module} {foreign : List CFunction}
     rw [hcargs]; rfl
   have hpages : st.mem.pages ≤ 65535 := Nat.le_trans hg.2.le_cap hE.cap
   -- The entry and `lim`.
-  obtain ⟨le1, hentry, hget1⟩ := bridge_entry cap j f (cargs.map cval) m
+  obtain ⟨le1, hentry, hget1⟩ := bridge_entry cap sc j f (cargs.map cval) m
     (by simp [hall.length_eq])
   have hle1 : ∀ i v, cargs[i]? = some v → le1[localId i]? = some (cval v) := by
     intro i v hv
@@ -851,7 +851,7 @@ theorem bridge_run_sim (hE : EnvOk E) {mod : Module} {foreign : List CFunction}
         exact eval_outOfRange he hv rfl
     | address _ _ => simp [CParam.rangeCond] at he
   have hrany : rpairs.any (·.2) = !f.converts req := any_rangePairs f.call req f.params
-  let body := (bridge cap j f).fn_body
+  let body := (bridge cap sc j f).fn_body
   by_cases hb : InBounds f.call cargs st.mem.pages
   case neg =>
     obtain ⟨st', hinv, hk⟩ := hbh.outside st cargs hall hb
@@ -859,12 +859,12 @@ theorem bridge_run_sim (hE : EnvOk E) {mod : Module} {foreign : List CFunction}
       (some .i32)
     have hW := exec_ifAnyThen_true wpairs hweval (by rw [hwany, decide_eq_false hb]; rfl)
       (rest := ifAnyThen (rangeConds f) ret61
-        (.Ssequence (bridgeCall cap j f) (.Sreturn (some (cint 0))))) htrap (by simp [trapOut])
+        (.Ssequence (bridgeCall cap sc j f) (.Sreturn (some (cint 0))))) htrap (by simp [trapOut])
     rw [hwmap] at hW
     have hbody : exec_stmt A X E.ge empty_env le1 m body (E0 ++ E0) le2 m'
         (trapOut (some .i32)) :=
       .exec_Sseq_1 _ _ _ _ _ _ _ _ _ _ _ _ hlim hW
-    have hcall : eval_funcall A X E.ge m (.Internal (bridge cap j f))
+    have hcall : eval_funcall A X E.ge m (.Internal (bridge cap sc j f))
         (argVals (callParams f.call) args) (E0 ++ E0) m' (zval .i32) := by
       rw [hargv]
       exact .eval_funcall_internal _ _ _ _ _ _ _ _ _ _ _ _ hentry hbody (outcome_zero .i32 m')
@@ -886,13 +886,13 @@ theorem bridge_run_sim (hE : EnvOk E) {mod : Module} {foreign : List CFunction}
     case false =>
       obtain ⟨st', hinv, hk⟩ := hbh.range st cargs hall hb hcv
       have hR := exec_ifAnyThen_true (X := X) rpairs hreval (by rw [hrany, hcv]; rfl)
-        (s := ret61) (rest := .Ssequence (bridgeCall cap j f) (.Sreturn (some (cint 0))))
+        (s := ret61) (rest := .Ssequence (bridgeCall cap sc j f) (.Sreturn (some (cint 0))))
         (.exec_Sreturn_some _ _ _ _ _ (.eval_Econst_int _ _)) (by simp)
       rw [hrmap] at hR
       have hbody : exec_stmt A X E.ge empty_env le1 m body (E0 ++ E0) le2 m
           (.Out_return (some (.Vint (UInt32.ofNat 61), tuint))) :=
         .exec_Sseq_1 _ _ _ _ _ _ _ _ _ _ _ _ hlim (hW hR)
-      have hcall : eval_funcall A X E.ge m (.Internal (bridge cap j f))
+      have hcall : eval_funcall A X E.ge m (.Internal (bridge cap sc j f))
           (argVals (callParams f.call) args) (E0 ++ E0) m (cval (.i32 61)) := by
         rw [hargv]
         exact .eval_funcall_internal _ _ _ _ _ _ _ _ _ _ _ _ hentry hbody
@@ -915,21 +915,22 @@ theorem bridge_run_sim (hE : EnvOk E) {mod : Module} {foreign : List CFunction}
       have hrel1 : MemRel A E (writeOutputs st.mem (outputPairs f cargs r)) st.memoryCaps m1 :=
         MemRel.fillOutputs hE _ hg.2
       have hse1 : Mem.SameExcept E.mem m m1 := SameExcept.fillOutputs E.mem m _
-      have hcallee : eval_expr A E.ge empty_env le2 m (.Evar (extId j) f.ftype)
+      have hcallee : eval_expr A E.ge empty_env le2 m (.Evar (extId j) (f.ftype sc))
           (.Vptr b Ptrofs.zero) :=
         .eval_Elvalue _ _ _ _ _ (eval_lvalue_global hsym) (.deref_loc_reference rfl)
-      have hfind : Genv.find_funct E.ge (.Vptr b Ptrofs.zero) = some (externFun f) := by
+      have hfind : Genv.find_funct E.ge (.Vptr b Ptrofs.zero) = some (externFun sc f) := by
         simp [Genv.find_funct, hptr]
-      have hevl := eval_args (A := A) (cap := cap) (le := le2) (m := m) hE hall hle2 hin hargs
+      have hevl := eval_args (A := A) (sc := sc) (cap := cap) (le := le2) (m := m) hE hall hle2 hin
+        hargs
       have hscall : ∀ optid, exec_stmt A X E.ge empty_env le2 m
-          (.Scall optid (.Evar (extId j) f.ftype) (f.params.map (CParam.argExpr cap f.call))) t
+          (.Scall optid (.Evar (extId j) (f.ftype sc)) (f.params.map (CParam.argExpr cap f.call))) t
           (set_opttemp optid vres le2) m1 .Out_normal := fun optid =>
         .exec_Scall _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ rfl hcallee hevl hfind rfl
           (.eval_funcall_external _ _ _ _ _ _ _ _ _ hext)
       have hstore : ∀ {le' : temp_env} {m2 : mem} {t' : trace}, Mem.SameExcept E.mem m1 m2 →
           MemRel A E (replyMem f cargs st.mem r) st.memoryCaps m2 →
-          exec_stmt A X E.ge empty_env le2 m (bridgeCall cap j f) t' le' m2 .Out_normal →
-          RunOutcome A X E (callParams f.call) [.i32] (bridge cap j f)
+          exec_stmt A X E.ge empty_env le2 m (bridgeCall cap sc j f) t' le' m2 .Out_normal →
+          RunOutcome A X E (callParams f.call) [.i32] (bridge cap sc j f)
             (run g mod j st args env) args m := by
         intro le' m2 t' hse2 hrel2 hbc
         have hbody : exec_stmt A X E.ge empty_env le1 m body (E0 ++ (t' ++ E0)) le' m2
@@ -937,7 +938,7 @@ theorem bridge_run_sim (hE : EnvOk E) {mod : Module} {foreign : List CFunction}
           .exec_Sseq_1 _ _ _ _ _ _ _ _ _ _ _ _ hlim
             (hW (hR' (.exec_Sseq_1 _ _ _ _ _ _ _ _ _ _ _ _ hbc
               (.exec_Sreturn_some _ _ _ _ _ (.eval_Econst_int _ _)))))
-        have hcall : eval_funcall A X E.ge m (.Internal (bridge cap j f))
+        have hcall : eval_funcall A X E.ge m (.Internal (bridge cap sc j f))
             (argVals (callParams f.call) args) (E0 ++ (t' ++ E0)) m2
             (cval (.i32 0)) := by
           rw [hargv]
@@ -1013,9 +1014,9 @@ theorem callSim_bridge (hE : EnvOk E) {mod : Module} {foreign : List CFunction}
     (himp : mod.imports[j]? = some imp) (hfn : importFn foreign imp = some f)
     (hX : X.Realizes f (R f)) {cap : Nat} {b : block}
     (hsym : Genv.find_symbol E.ge (funId j) = some b)
-    (hptr : Genv.find_funct_ptr E.ge b = some (.Internal (bridge cap j f))) {b' : block}
+    (hptr : Genv.find_funct_ptr E.ge b = some (.Internal (bridge cap sc j f))) {b' : block}
     (hsym' : Genv.find_symbol E.ge (extId j) = some b')
-    (hptr' : Genv.find_funct_ptr E.ge b' = some (externFun f)) :
+    (hptr' : Genv.find_funct_ptr E.ge b' = some (externFun sc f)) :
     CallSim A X E mod (ForeignHost foreign R mod) c g j :=
   ⟨_, _, b, _, hsig, hsym, hptr, by
       simp only [type_of_function, bridge, type_of_params_zipIdx]; rfl,

@@ -246,7 +246,7 @@ without the test of alignment and without C functions. -/
 def isAlignedEq (module translation : Name) (type : Expr) : Bool :=
   match type.consumeMData.eq? with
   | some (_, lhs, rhs) =>
-      lhs.isAppOfArity ``translate 4 && (lhs.getArg! 0).isConstOf ``nativeCap &&
+      lhs.isAppOfArity ``translate 5 && (lhs.getArg! 0).isConstOf ``nativeCap &&
         (lhs.getArg! 1).isConstOf module && (lhs.getArg! 2).isConstOf ``Bool.true &&
         (lhs.getArg! 3).isAppOfArity ``List.nil 1 &&
         rhs.isAppOfArity ``Option.some 2 && (rhs.getArg! 1).isConstOf translation

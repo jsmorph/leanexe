@@ -11,12 +11,13 @@ The C functions that a translated program calls, as the translation declares the
 on the external semantics `X : LClight.ExtSem` that the native theorems take for each,
 `ExtSem.Realizes X f R`.
 
-The translation declares the C function of a `CFunction` `f` with the C types of `CType.ctype`, a
-pointer parameter as `void *`, and calls it as `EF_external f.symbol f.sig`.  The request of a call
-at the C level, `CRequest`, holds the call's words and the bytes of its buffers, inputs and outputs
-in the order of the call's parameters, an output with the bytes of its window before the call.  A
-reply, `CReply`, holds the word of the C function's result and the bytes of each output after the
-call.  `R` is a relation from a request to the trace of the call and its reply.
+The translation declares the C function of a `CFunction` `f` with the types of its header
+(`CFunction.declaration`), whose Clight types `CParam.ctype` and `CResult.ctype` give, and calls it
+as `EF_external f.symbol f.sig`.  The request of a call at the C level, `CRequest`, holds the call's
+words and the bytes of its buffers, inputs and outputs in the order of the call's parameters, an
+output with the bytes of its window before the call.  A reply, `CReply`, holds the word of the C
+function's result and the bytes of each output after the call.  `R` is a relation from a request
+to the trace of the call and its reply.
 
 `ExtSem.Realizes X f R` states, for every memory `m` that holds the request's buffers in one block
 at addresses below `2^32` (`Layout`), with every argument converted to its C type (`CFunction.args`):
@@ -76,23 +77,52 @@ def CType.toWord : CType → val → Option UInt64
   | _, .Vlong n => some n
   | _, _ => none
 
-def CParam.ctype : CParam → type
+/-- The Clight type that a pointer type of `isPointer` points to, as `clightgen` gives it: without
+`const`, and with `char` signed when `signedChar` holds, as CompCert's `cparser/Machine.ml` makes it
+on x86-64, and unsigned otherwise, as on AArch64 Linux. -/
+def pointee (signedChar : Bool) (s : String) : type :=
+  if s == "char *" || s == "const char *" then
+    .Tint .I8 (if signedChar then .Signed else .Unsigned) noattr
+  else if s == "unsigned char *" || s == "const unsigned char *" then .Tint .I8 .Unsigned noattr
+  else .Tvoid
+
+def CParam.ctype (signedChar : Bool) : CParam → type
   | .word ty _ | .length ty _ => ty.ctype
-  | .address _ _ => .Tpointer .Tvoid noattr
+  | .address pointer _ => .Tpointer (pointee signedChar pointer) noattr
 
 def CParam.xtype : CParam → xtype
   | .word ty _ | .length ty _ => ty.xtype
   | .address _ _ => .Xptr
 
-/-- The Clight type of a result: an ignored result of `void` is `void`, and an ignored pointer is
-`void *`. -/
-def CResult.ctype : CResult → type
+/-- The Clight type of a result: an ignored result is `void` or a pointer type. -/
+def CResult.ctype (signedChar : Bool) : CResult → type
   | .word ty => ty.ctype
-  | .ignored spelling => if spelling = "void" then .Tvoid else .Tpointer .Tvoid noattr
+  | .ignored spelling =>
+      if spelling = "void" then .Tvoid else .Tpointer (pointee signedChar spelling) noattr
 
 def CResult.xtype : CResult → xtype
   | .word ty => ty.xtype
   | .ignored spelling => if spelling = "void" then .Xvoid else .Xptr
+
+/-- The spelling of a C type in the translation, which includes no header: `size_t` is
+`unsigned long`, its type in glibc on both LP64 targets. -/
+def CType.declSpelling : CType → String
+  | .size => "unsigned long"
+  | ty => ty.spelling
+
+def CParam.declSpelling : CParam → String
+  | .word ty _ | .length ty _ => ty.declSpelling
+  | .address pointer _ => pointer
+
+/-- The translation's declaration of the C function, with the types of its header. -/
+def CFunction.declaration (f : CFunction) : String :=
+  let result := match f.result with
+    | .word ty => ty.declSpelling
+    | .ignored spelling => spelling
+  let params := if f.params.isEmpty then "void"
+    else ", ".intercalate (f.params.map CParam.declSpelling)
+  let gap := if result.endsWith "*" then "" else " "
+  s!"{result}{gap}{f.symbol}({params});\n"
 
 /-- The signature of the C function, which `clightgen` derives from its declaration
 (`signature_of_type`). -/
