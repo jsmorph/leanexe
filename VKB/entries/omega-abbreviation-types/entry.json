@@ -10,11 +10,10 @@
   ],
   "declarations": [
     "Demos.Scheme.Semantics.Loc",
-    "Demos.Scheme.Refinement.closureMap_inj",
+    "Demos.Scheme.Refinement.closureMap_cases",
     "Demos.Scheme.Refinement.StoreRep.none_of_ge"
   ],
   "examples": [
-    "Demos.Scheme.Refinement.closureMap_ok",
-    "Demos.Scheme.Refinement.closure_finish"
+    "Demos.Scheme.Refinement.closureMap_ok"
   ]
 }
