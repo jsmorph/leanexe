@@ -13,20 +13,28 @@ console input (`Console.outcome`).
 `RunSound` (part R7): an outcome of the machine other than the resource outcomes, out of space
 (status byte 5), steps exhausted (6), and output limit (7), is the reference's outcome.
 
-`StatementA c1 c0` (part G8) is Clinger's Definition 5, proper tail recursion in space, stated for
-the reference semantics with linked environments (his Figure 8), at the constants `c1` and `c0`,
-which do not depend on the program: every program whose reference run ends with the bytes `bs`,
-whose configurations all have `space` at most `N`, and whose rules each write at most `W` bytes of
-output, with at most `W` bytes of the final text, a value's or a fault's, gives `bs` in every arena
-of at least `c1 (N + |src| + W) + c0` slots, up to the largest arena, with enough steps and an
-output buffer that holds `bs`: the run of `runStep` from the initial machine stops after some
-number `n` of steps with the bytes `bs`, which the export gives for every fuel of at least `n`.
-The constants are parameters, since an existential pair of constants would admit `c0` above the
-largest arena.  The term `W` counts the printer's frames: the printer allocates a frame for each
-list or vector it writes, and no collection runs while one rule writes, so a rule that writes a
-shared structure needs slots in proportion to its output even when the space is small.
+`StatementA c1 c0` (part G8) has the form of Clinger's Definition 5, proper tail recursion in
+space, for the reference semantics and the measure `space` (Space.lean), at the constants `c1` and
+`c0`, which do not depend on the program: every program whose reference run ends with the bytes
+`bs`, whose configurations all have `space` at most `N`, and whose rules each write at most `W`
+bytes of output, with at most `W` bytes of the final text, a value's or a fault's, gives `bs` in
+every arena of at least `c1 (N + |src| + W) + c0` slots, up to the largest arena, with enough steps
+and an output buffer that holds `bs`: the run of `runStep` from the initial machine stops after
+some number `n` of steps with the bytes `bs`, which the export gives for every fuel of at least
+`n`.  The constants are parameters, since an existential pair of constants would admit `c0` above
+the largest arena.  The term `W` counts the printer's frames: the printer allocates a frame for
+each list or vector it writes, and no collection runs while one rule writes, so a rule that writes
+a shared structure needs slots in proportion to its output even when the space is small.  The
+measure follows Clinger's Figure 8 (linked environments) but counts the bindings that an inner
+binding of the same variable shadows, which his environments, finite functions, drop.  The
+machine's closures keep them too, so statement A does not give proper tail recursion in his sense:
+a program that keeps `N` closures, each made in the scope of a shadowed vector of `N` elements,
+keeps about `N² / 3` slots, and a tail-recursive loop that passes on a closure made in the scope
+of a shadowed binding needs 4 more slots for each iteration, while his measure grows linearly in
+`N` for the first and stays constant for the second (question 39).
 
-`LemmaB c1 c0` (part G8): after every collection of such a run, the slots in use are at most
+`LemmaB c1 c0` (part G8): after every collection of a run in mode 2 of a program shorter than
+`2^22` bytes, whether or not the reference's run ends, the slots in use are at most
 `c1 (space c + |src|) + c0` for a configuration `c` of the reference's run: the one that the
 machine represents, or the one that follows it when it lies between the two steps of a rule of
 the top level.

@@ -18,10 +18,13 @@ it reaches.
 
 `space c` counts the configuration's registers and frames (`cfgSize`: each frame 1 and the lengths
 of its lists of expressions and values, and the arguments of a call), 1 for each location in the
-store that `c` reaches, the length of each distinct spelling of a symbol that `c` holds, and the
-continuation of each distinct escape that `c` holds.  A string or a vector counts through the
-locations of its elements, so an object counts once however many values refer to it; the frames of
-an escape's continuation count once for each escape that holds them. -/
+store that `c` reaches, the length plus 1 of each distinct spelling of a symbol that `c` holds,
+and the continuation of each distinct escape that `c` holds, an escape being its identity with its
+continuation.  A string or a vector counts through the locations of its elements, so an object
+counts once however many values refer to it; the frames of an escape's continuation count once for
+each escape that holds them.  The environment is the reference's list of bindings, which keeps a
+binding that an inner binding of the same variable shadows, as the machine's chain of cells does.
+Clinger's Figure 8 counts the graph of the environment, which drops it (question 39). -/
 
 namespace Demos.Scheme.Refinement
 
